@@ -238,6 +238,7 @@ func NewRouter(app *App) *gin.Engine {
 		apiGroup.POST("/auth/session", rateLimit(app.loginLimiter), app.handleEstablishSession)
 		apiGroup.GET("/auth/handoff-continue", rateLimit(app.loginLimiter), app.handleHandoffContinue)
 		apiGroup.GET("/auth/redeem", rateLimit(app.loginLimiter), app.handleRedeemHandoff)
+		apiGroup.GET("/auth/cli-redeem", rateLimit(app.loginLimiter), app.handleCliRedeem)
 		apiGroup.POST("/auth/logout", app.handleLogout)
 		apiGroup.POST("/devices/enroll", rateLimit(app.enrollLimiter), app.handleDeviceEnroll)
 		apiGroup.POST("/servers/enroll", rateLimit(app.enrollLimiter), app.handleMeshServerEnroll)

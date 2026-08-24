@@ -31,6 +31,7 @@ xadmin, xgit (app), xcodespaces, marketplace, xgroup, xdriver são **produtos/ho
 - **Dispatch (Fase 69.5):** workflows com `on.workflow_dispatch` podem ser executados pelo botão Play da sidebar Actions; a execução permanece no runner `act` da malha.
 - **Cliente oficial:** `xg` é o equivalente XGIT ao `gh`. Use-o para `auth status`, `repo view`, `pr list|create|merge`, `tag create` e `actions run`; `git` fica para histórico e transporte. O token é somente `XGIT_TOKEN` e nunca é persistido.
 - **Autenticação:** `xg auth login` usa XAUTH no navegador, callback local e ticket de uso único; o JWE fica em `~/.config/xg/token` com modo `0600`. Actions cobertas: list, view, run, log, cancel, approve e rerun. Repositórios cobertos: list, view e clone.
+- **Runner obrigatório:** Actions só executam com um `MeshServer` `role=runner` registrado, IP na malha, token emitido em Compute, Docker e `act` instalados e `xvpn-runner.service` ativo. Sem peer, jobs permanecem `pending`.
 
 ## Docs
 

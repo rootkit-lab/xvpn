@@ -38,7 +38,7 @@ export function CodespacesEnvCard({
   const canWrite =
     (isAdminRole(user?.role) && canWriteAdminProduct(user?.role, user?.products, 'forge')) ||
     (myRole != null && ROLE_RANK[myRole] >= ROLE_RANK.maintainer)
-  const fetchEnvs = useCallback(() => api.getProjectCodespaceEnvs(`${org}/${slug}`), [org, slug])
+  const fetchEnvs = useCallback(() => api.getProjectActionsEnvs(`${org}/${slug}`), [org, slug])
   const { data, reload } = usePollingData(fetchEnvs, 20_000)
   const [rows, setRows] = useState<DraftEnv[]>([])
   const [busy, setBusy] = useState(false)
@@ -63,13 +63,13 @@ export function CodespacesEnvCard({
     e.preventDefault()
     setBusy(true)
     try {
-      await api.putProjectCodespaceEnvs(
+      await api.putProjectActionsEnvs(
         `${org}/${slug}`,
         rows
           .filter((r) => r.name.trim())
           .map((r) => ({ name: r.name.trim(), value: r.value, secret: r.secret })),
       )
-      toast.success('ENVs do codespace salvos')
+      toast.success('Secrets e variáveis salvos')
       await reload()
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Falha ao salvar ENVs')
@@ -81,11 +81,10 @@ export function CodespacesEnvCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Codespaces</CardTitle>
+        <CardTitle className="text-base">Actions secrets e variáveis</CardTitle>
         <CardDescription>
-          ENVs injetados no <code className="text-xs">docker run</code> no Create. Assistente (GLM /
-          generate commit) fica em xadmin → Settings, não aqui. Mudança de ENV exige Recreate do
-          codespace.
+          Como no GitHub Actions: secrets ficam mascarados e variáveis são expostas ao workflow. Os
+          valores são entregues somente ao runner autenticado e nunca entram no Git ou nos logs.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -155,7 +154,7 @@ export function CodespacesEnvCard({
 
 function EnvReadOnly({ items }: { items: ProjectCodespaceEnv[] }) {
   if (items.length === 0) {
-    return <p className="text-sm text-muted-foreground">Nenhum ENV. Maintainer+ grava nesta seção.</p>
+    return <p className="text-sm text-muted-foreground">Nenhum secret ou variável. Maintainer+ grava nesta seção.</p>
   }
   return (
     <ul className="flex flex-col gap-1 text-sm">

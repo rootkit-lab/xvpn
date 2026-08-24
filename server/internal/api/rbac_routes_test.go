@@ -189,6 +189,7 @@ var rbacRouteCases = []rbacRouteCase{
 	{"get-project-git", http.MethodGet, "/api/projects/xcorp/missing/git", nil, "any"},
 	{"get-project-codespace-envs", http.MethodGet, "/api/projects/xcorp/missing/codespaces/envs", nil, "any"},
 	{"put-project-codespace-envs", http.MethodPut, "/api/projects/xcorp/missing/codespaces/envs", putProjectEnvsRequest{}, "any"},
+	{"create-project-tag", http.MethodPost, "/api/projects/xcorp/missing/tags", createProjectTagRequest{Name: "v0.1.0", Ref: "main"}, "any"},
 	{"init-project-git", http.MethodPost, "/api/projects/xcorp/missing/git", nil, "adminOnly"},
 	{"set-protected-branches", http.MethodPut, "/api/projects/xcorp/missing/protected-branches", setProtectedBranchesRequest{Branches: []protectedBranchJSON{{Pattern: "main", MinPushRole: store.ProjectRoleMaintainer}}}, "adminOnly"},
 	{"list-project-branches", http.MethodGet, "/api/projects/xcorp/missing/branches", nil, "any"},

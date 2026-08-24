@@ -49,6 +49,12 @@ func TestCiJobEnqueueClaimAndArtifact(t *testing.T) {
 	if err := app.Store.DB.Create(&srv).Error; err != nil {
 		t.Fatal(err)
 	}
+	if err := app.Store.DB.Create(&[]store.ProjectEnv{
+		{ProjectID: row.ID, Name: "XVPN_PUBLISH_TOKEN", Value: "publish-secret", Secret: true},
+		{ProjectID: row.ID, Name: "XVPN_SYNC_URL", Value: "https://sync.example", Secret: false},
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	app.enqueueCiJob(row, ciTriggerPush, "refs/heads/main", strings.Repeat("a", 40), nil)
 
@@ -86,6 +92,9 @@ func TestCiJobEnqueueClaimAndArtifact(t *testing.T) {
 	}
 	if claim.PackagesToken != "" {
 		t.Fatal("job sem XVPN_PACKAGES_TOKEN no script não deveria receber JWE")
+	}
+	if claim.Secrets["XVPN_PUBLISH_TOKEN"] != "publish-secret" || claim.Variables["XVPN_SYNC_URL"] != "https://sync.example" {
+		t.Fatalf("envs do projeto não chegaram ao runner: secrets=%v variables=%v", claim.Secrets, claim.Variables)
 	}
 
 	rec = doRunner(t, router, http.MethodPost, "/api/ci/jobs/"+itoa(claim.ID)+"/log", nil, token, "10.66.66.9:9")

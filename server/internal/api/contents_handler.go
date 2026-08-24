@@ -118,7 +118,7 @@ func (a *App) handlePutContents(c *gin.Context) {
 				if a.canApproveCi(user, proj) {
 					st = store.CiPending
 				}
-				a.enqueueCiJobAs(proj, ciTriggerMR, "refs/heads/"+res.Branch, sha, &n, user.Username, st)
+				a.enqueueMatchingWorkflows(proj, ciTriggerMR, "refs/heads/"+res.Branch, sha, &n, user.Username, st)
 			}
 		}
 	}

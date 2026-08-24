@@ -88,7 +88,7 @@ Smart HTTP (não é `/api`). Fora da VPN o Nginx recusa. Sem `git://`.
 | GET | `/api/xgit/overview` | sessão | perfil, populares, heatmap (1 ano) e activity (commits, repos, MRs + comentários XCHAT) |
 | GET | `/api/xgit/stars` | sessão | repositórios com estrela |
 | GET | `/api/ci/workflow-templates` | sessão | galeria New workflow (`?category=publish&q=`). Categorias + cards. Publish: npm/pypi/generic/maven/nuget/gem |
-| POST | `/api/projects/:org/:slug/workflows` | developer+ ou `forge` | `{template_id}` grava `.xvpn-ci.sh`. Placeholders `{{REPO}}` viram `<org>/<slug>`. Sem interpolar JWE |
+| POST | `/api/projects/:org/:slug/workflows` | developer+ ou `forge` | `{template_id}` grava `.github/workflows/<name>.yml` (Fase 69) ou legado `.xvpn-ci.sh`. Placeholders `{{REPO}}` viram `<org>/<slug>`. Sem interpolar JWE |
 | GET | `/api/xgit/packages` | sessão | packages visíveis (ACL do projeto). `project_slug` = `<org>/<slug>`. Exemplos `xcorp/hello-*` no boot (45.3) |
 | GET | `/api/projects/:org/:slug/packages` | sessão + ACL | lista + `can_publish` |
 | POST | `/api/projects/:org/:slug/packages` | developer+ ou `forge` | multipart `name`, `version`, `kind` (`generic`/`npm`/`pypi`/`maven`/`nuget`/`rubygems`), `file` (≤64 MiB) |
@@ -164,7 +164,9 @@ Smart HTTP (não é `/api`). Fora da VPN o Nginx recusa. Sem `git://`.
 | POST | `/api/xcodespaces/:id/commit` | developer+ | commit no worktree; branch protegida → nova branch + PR |
 | PUT | `/api/projects/:org/:slug/contents` | developer+ | commit no bare; branch protegida sem push → nova branch + PR |
 | GET | `/api/projects/:org/:slug/archive` | sessão + ACL | ZIP da ref (`?ref=`) |
-| GET | `/api/projects/:org/:slug/jobs` | sessão + ACL | lista CI. `?workflow=ci&mr=N`. Inclui `workflows` |
+| POST | `/api/projects/:org/:slug/tags` | maintainer+ ou `forge` | cria tag leve sem sobrescrever; body `{name, ref}` |
+| POST | `/api/projects/:org/:slug/actions/:workflow/dispatch` | developer+ | enfileira workflow com `workflow_dispatch`; body opcional `{ref}` |
+| GET | `/api/projects/:org/:slug/jobs` | sessão + ACL | lista CI. `?workflow=<name>&mr=N`. Inclui `workflows` de `.github/workflows` (Fase 69, executor `act`) |
 | GET | `/api/projects/:org/:slug/jobs/:n` | sessão + ACL | run enriquecido (title, event, jobs, can_*) |
 | GET | `/api/projects/:org/:slug/jobs/:n/log` | sessão + ACL | texto |
 | GET | `/api/projects/:org/:slug/jobs/:n/artifact` | sessão + ACL | blob |

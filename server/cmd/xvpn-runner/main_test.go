@@ -1,0 +1,77 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestRunJobExecutesWorkflowWithAct(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git não está no PATH")
+	}
+	work := t.TempDir()
+	repo := filepath.Join(work, "repo")
+	runTestCommand(t, work, git, "init", repo)
+	runTestCommand(t, repo, git, "config", "user.email", "test@example.com")
+	runTestCommand(t, repo, git, "config", "user.name", "xvpn-test")
+	workflow := filepath.Join(repo, ".github", "workflows")
+	if err := os.MkdirAll(workflow, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	workflowPath := filepath.Join(workflow, "ci.yml")
+	if err := os.WriteFile(workflowPath, []byte("name: ci\non: pull_request\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runTestCommand(t, repo, git, "add", ".")
+	runTestCommand(t, repo, git, "commit", "-m", "test")
+	sha := strings.TrimSpace(string(runTestCommand(t, repo, git, "rev-parse", "HEAD")))
+
+	argsFile := filepath.Join(work, "act-args")
+	act := filepath.Join(work, "act")
+	if err := os.WriteFile(act, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$XVPN_TEST_ACT_ARGS\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XVPN_ACT_BIN", act)
+	t.Setenv("XVPN_TEST_ACT_ARGS", argsFile)
+	t.Setenv("XVPN_PUBLISH_TOKEN", "publish-secret")
+
+	status, logText, artifact := runJob(&claimJob{
+		Slug:         "xcorp/lab",
+		SHA:          sha,
+		Ref:          "refs/heads/main",
+		Workflow:     "ci",
+		CloneURL:     repo,
+		WorkflowPath: ".github/workflows/ci.yml",
+		ActEvent:     "pull_request",
+		Secrets:      map[string]string{"XVPN_PUBLISH_TOKEN": "publish-secret"},
+		Variables:    map[string]string{"XVPN_SYNC_URL": "https://sync.example"},
+	}, "runner-token", "https://xgit.example")
+	if status != "success" || artifact != "" {
+		t.Fatalf("runJob: status=%s artifact=%q log=%s", status, artifact, logText)
+	}
+	args, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(args)
+	for _, expected := range []string{"pull_request", "-W", ".github/workflows/ci.yml", "--secret", "XVPN_PUBLISH_TOKEN=publish-secret", "--env", "XVPN_SYNC_URL=https://sync.example"} {
+		if !strings.Contains(got, expected) {
+			t.Fatalf("act args missing %q: %s", expected, got)
+		}
+	}
+}
+
+func runTestCommand(t *testing.T, dir, name string, args ...string) []byte {
+	t.Helper()
+	command := exec.Command(name, args...)
+	command.Dir = dir
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%s %v: %v\n%s", name, args, err, output)
+	}
+	return output
+}

@@ -16,17 +16,19 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/rootkit-lab/xvpn/server/internal/auth"
+	"github.com/rootkit-lab/xvpn/server/internal/ci"
 	"github.com/rootkit-lab/xvpn/server/internal/forge"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 )
 
 const (
-	ciTriggerPush  = "push"
-	ciTriggerMR    = "mr"
-	ciWorkflow     = "ci"
-	ciWorkflowPath = ".xvpn-ci.sh"
-	maxCiLogBytes  = 2 << 20
-	ciURLHint      = "http://10.66.66.1:8080"
+	ciTriggerPush     = "push"
+	ciTriggerMR       = "mr"
+	ciTriggerDispatch = "dispatch"
+	ciWorkflow        = "ci"
+	ciWorkflowPath    = ".xvpn-ci.sh"
+	maxCiLogBytes     = 2 << 20
+	ciURLHint         = "http://10.66.66.1:8080"
 )
 
 var (
@@ -90,9 +92,13 @@ type ciRunnerJSON struct {
 type ciClaimJSON struct {
 	ID uint `json:"id"`
 	ciJobJSON
-	Slug          string `json:"slug"`
-	CloneURL      string `json:"clone_url"`
-	PackagesToken string `json:"packages_token,omitempty"`
+	Slug          string            `json:"slug"`
+	CloneURL      string            `json:"clone_url"`
+	WorkflowPath  string            `json:"workflow_path,omitempty"`
+	ActEvent      string            `json:"act_event,omitempty"`
+	PackagesToken string            `json:"packages_token,omitempty"`
+	Secrets       map[string]string `json:"secrets,omitempty"`
+	Variables     map[string]string `json:"variables,omitempty"`
 }
 
 type ciFinishRequest struct {
@@ -115,6 +121,9 @@ func (a *App) RequireVPN() gin.HandlerFunc {
 func ciEvent(trigger string) string {
 	if trigger == ciTriggerMR {
 		return "pull_request"
+	}
+	if trigger == ciTriggerDispatch {
+		return "workflow_dispatch"
 	}
 	return "push"
 }
@@ -185,7 +194,7 @@ func (a *App) ciJobJSONFor(proj store.Project, user store.User, job store.CiJob)
 		HasLog:             job.LogRel != "",
 		HasArtifact:        job.ArtifactRel != "",
 		Error:              job.Error,
-		Jobs:               []ciJobStepJSON{{Name: ciWorkflow, Status: job.Status}},
+		Jobs:               []ciJobStepJSON{{Name: workflow, Status: job.Status}},
 		DurationMs:         a.ciJobDurationMs(job),
 		StartedAt:          job.StartedAt,
 		FinishedAt:         job.FinishedAt,
@@ -213,18 +222,116 @@ func (a *App) ciJobJSONFor(proj store.Project, user store.User, job store.CiJob)
 
 func (a *App) enqueuePushJobs(proj store.Project, updates []forge.RefUpdate, actor string) {
 	for _, u := range updates {
-		if forge.IsZeroOID(u.NewHex) || !strings.HasPrefix(u.Ref, "refs/heads/") {
+		if forge.IsZeroOID(u.NewHex) {
 			continue
 		}
-		a.enqueueCiJobAs(proj, ciTriggerPush, u.Ref, u.NewHex, nil, actor, store.CiPending)
+		trigger := ciTriggerPush
+		switch {
+		case strings.HasPrefix(u.Ref, "refs/heads/"):
+			trigger = ciTriggerPush
+		case strings.HasPrefix(u.Ref, "refs/tags/"):
+			trigger = ciTriggerPush // Matches trata tag via OnTag
+		default:
+			continue
+		}
+		a.enqueueMatchingWorkflows(proj, trigger, u.Ref, u.NewHex, nil, actor, store.CiPending)
 	}
 }
 
 func (a *App) enqueueCiJob(proj store.Project, trigger, ref, sha string, mrNumber *uint) {
-	a.enqueueCiJobAs(proj, trigger, ref, sha, mrNumber, "", store.CiPending)
+	a.enqueueMatchingWorkflows(proj, trigger, ref, sha, mrNumber, "", store.CiPending)
 }
 
-func (a *App) enqueueCiJobAs(proj store.Project, trigger, ref, sha string, mrNumber *uint, actor string, status store.CiJobStatus) *store.CiJob {
+type dispatchWorkflowRequest struct {
+	Ref string `json:"ref"`
+}
+
+func (a *App) handleDispatchWorkflow(c *gin.Context) {
+	proj, user, ok := a.loadProjectBySlug(c)
+	if !ok {
+		return
+	}
+	if !a.canGitPush(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão para executar workflow"})
+		return
+	}
+	name := strings.TrimSpace(c.Param("workflow"))
+	if name == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "workflow obrigatório"})
+		return
+	}
+	var req dispatchWorkflowRequest
+	if c.Request.ContentLength != 0 {
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "payload inválido"})
+			return
+		}
+	}
+	ref := strings.TrimSpace(req.Ref)
+	if ref == "" {
+		ref = "main"
+	}
+	sha, err := forge.RevParse(a.gitDir(), a.projectRepo(proj), ref)
+	if err != nil && ref == "main" {
+		ref = "master"
+		sha, err = forge.RevParse(a.gitDir(), a.projectRepo(proj), ref)
+	}
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "ref não encontrada"})
+		return
+	}
+	all, err := ci.Discover(a.gitDir(), a.projectRepo(proj), sha)
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "falha ao ler workflows"})
+		return
+	}
+	var selected *ci.Workflow
+	for i := range all {
+		if all[i].Name == name {
+			selected = &all[i]
+			break
+		}
+	}
+	if selected == nil || !selected.OnDispatch {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "workflow não aceita workflow_dispatch"})
+		return
+	}
+	job := a.enqueueCiJobAs(proj, ciTriggerDispatch, "refs/heads/"+ref, sha, nil, user.Username, store.CiPending, name)
+	if job == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "falha ao enfileirar workflow"})
+		return
+	}
+	c.JSON(http.StatusCreated, a.ciJobJSONFor(proj, user, *job))
+}
+
+// enqueueMatchingWorkflows cria um CiJob por workflow cujo on: casa (Fase 69).
+func (a *App) enqueueMatchingWorkflows(proj store.Project, trigger, ref, sha string, mrNumber *uint, actor string, status store.CiJobStatus) []*store.CiJob {
+	sha = strings.TrimSpace(sha)
+	ref = strings.TrimSpace(ref)
+	if sha == "" || ref == "" || forge.IsZeroOID(sha) {
+		return nil
+	}
+	all, err := ci.Discover(a.gitDir(), a.projectRepo(proj), sha)
+	if err != nil || len(all) == 0 {
+		if j := a.enqueueCiJobAs(proj, trigger, ref, sha, mrNumber, actor, status, ciWorkflow); j != nil {
+			return []*store.CiJob{j}
+		}
+		return nil
+	}
+	matched := ci.Matching(all, trigger, ref)
+	if len(matched) == 0 {
+		return nil
+	}
+	out := make([]*store.CiJob, 0, len(matched))
+	for _, wf := range matched {
+		if j := a.enqueueCiJobAs(proj, trigger, ref, sha, mrNumber, actor, status, wf.Name); j != nil {
+			out = append(out, j)
+		}
+	}
+	return out
+}
+
+func (a *App) enqueueCiJobAs(proj store.Project, trigger, ref, sha string, mrNumber *uint, actor string, status store.CiJobStatus, workflow ...string) *store.CiJob {
 	sha = strings.TrimSpace(sha)
 	ref = strings.TrimSpace(ref)
 	if sha == "" || ref == "" || forge.IsZeroOID(sha) {
@@ -232,6 +339,10 @@ func (a *App) enqueueCiJobAs(proj store.Project, trigger, ref, sha string, mrNum
 	}
 	if !status.Valid() {
 		status = store.CiPending
+	}
+	wfName := ciWorkflow
+	if len(workflow) > 0 && strings.TrimSpace(workflow[0]) != "" {
+		wfName = strings.TrimSpace(workflow[0])
 	}
 	var last store.CiJob
 	number := uint(1)
@@ -245,7 +356,7 @@ func (a *App) enqueueCiJobAs(proj store.Project, trigger, ref, sha string, mrNum
 		Ref:                ref,
 		SHA:                sha,
 		MergeRequestNumber: mrNumber,
-		Workflow:           ciWorkflow,
+		Workflow:           wfName,
 		Actor:              strings.TrimSpace(actor),
 		Status:             status,
 	}
@@ -253,7 +364,7 @@ func (a *App) enqueueCiJobAs(proj store.Project, trigger, ref, sha string, mrNum
 		return nil
 	}
 	_ = a.ensureProjectFilesDir(a.projectRepo(proj))
-	_ = a.Store.LogAudit("system", "project.ci.enqueue", fmt.Sprintf("%s#%d %s", proj.Slug, job.Number, trigger))
+	_ = a.Store.LogAudit("system", "project.ci.enqueue", fmt.Sprintf("%s#%d %s %s", proj.Slug, job.Number, wfName, trigger))
 	return &job
 }
 
@@ -365,12 +476,8 @@ func (a *App) handleListCiJobs(c *gin.Context) {
 		}
 		q = q.Where("merge_request_number = ?", n)
 	}
-	if wf := strings.TrimSpace(c.Query("workflow")); wf != "" && wf != ciWorkflow {
-		c.JSON(http.StatusOK, gin.H{
-			"items":     []ciJobJSON{},
-			"workflows": []ciWorkflowJSON{{Name: ciWorkflow, Path: ciWorkflowPath}},
-		})
-		return
+	if wf := strings.TrimSpace(c.Query("workflow")); wf != "" {
+		q = q.Where("workflow = ?", wf)
 	}
 	var rows []store.CiJob
 	if err := q.Order("number desc").Limit(80).Find(&rows).Error; err != nil {
@@ -383,8 +490,46 @@ func (a *App) handleListCiJobs(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"items":     items,
-		"workflows": []ciWorkflowJSON{{Name: ciWorkflow, Path: ciWorkflowPath}},
+		"workflows": a.listWorkflowJSON(proj, rows),
 	})
+}
+
+func (a *App) listWorkflowJSON(proj store.Project, jobs []store.CiJob) []ciWorkflowJSON {
+	seen := map[string]ciWorkflowJSON{}
+	sha := ""
+	for _, j := range jobs {
+		if sha == "" && j.SHA != "" {
+			sha = j.SHA
+		}
+		name := strings.TrimSpace(j.Workflow)
+		if name == "" {
+			name = ciWorkflow
+		}
+		if _, ok := seen[name]; !ok {
+			seen[name] = ciWorkflowJSON{Name: name, Path: ciWorkflowPath}
+		}
+	}
+	if sha == "" {
+		for _, branch := range []string{"main", "master"} {
+			if resolved, err := forge.RevParse(a.gitDir(), a.projectRepo(proj), branch); err == nil {
+				sha = resolved
+				break
+			}
+		}
+	}
+	if discovered, err := ci.Discover(a.gitDir(), a.projectRepo(proj), sha); err == nil {
+		for _, wf := range discovered {
+			seen[wf.Name] = ciWorkflowJSON{Name: wf.Name, Path: wf.Path}
+		}
+	}
+	if len(seen) == 0 {
+		return []ciWorkflowJSON{{Name: ciWorkflow, Path: ciWorkflowPath}}
+	}
+	out := make([]ciWorkflowJSON, 0, len(seen))
+	for _, w := range seen {
+		out = append(out, w)
+	}
+	return out
 }
 
 func (a *App) loadCiJob(c *gin.Context) (store.Project, store.User, store.CiJob, bool) {
@@ -502,7 +647,7 @@ func (a *App) handleRerunCiJob(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "só é possível reexecutar um run encerrado"})
 		return
 	}
-	next := a.enqueueCiJobAs(proj, job.Trigger, job.Ref, job.SHA, job.MergeRequestNumber, user.Username, store.CiPending)
+	next := a.enqueueCiJobAs(proj, job.Trigger, job.Ref, job.SHA, job.MergeRequestNumber, user.Username, store.CiPending, job.Workflow)
 	if next == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
@@ -564,7 +709,8 @@ func (a *App) handleCiClaim(c *gin.Context) {
 			continue
 		}
 		token := ""
-		if a.ciScriptWantsPackagesToken(proj, job.SHA) {
+		wfPath := ci.ResolveWorkflowPath(a.gitDir(), a.projectRepo(proj), job.SHA, job.Workflow)
+		if a.ciScriptWantsPackagesToken(proj, job.SHA, wfPath) {
 			token = a.issuePackagesTokenForJob(job, proj)
 		}
 		c.JSON(http.StatusOK, ciClaimJSON{
@@ -572,11 +718,29 @@ func (a *App) handleCiClaim(c *gin.Context) {
 			ciJobJSON:     a.ciJobJSON(job),
 			Slug:          a.projectRepo(proj),
 			CloneURL:      a.projectCloneURL(proj),
+			WorkflowPath:  wfPath,
+			ActEvent:      ci.ActEvent(job.Trigger),
 			PackagesToken: token,
+			Secrets:       a.projectCiEnvs(proj.ID, true),
+			Variables:     a.projectCiEnvs(proj.ID, false),
 		})
 		return
 	}
 	c.JSON(http.StatusNoContent, nil)
+}
+
+func (a *App) projectCiEnvs(projectID uint, secret bool) map[string]string {
+	var rows []store.ProjectEnv
+	if err := a.Store.DB.Where("project_id = ? AND secret = ?", projectID, secret).Find(&rows).Error; err != nil {
+		return nil
+	}
+	out := map[string]string{}
+	for _, e := range rows {
+		if store.ValidProjectEnvName(e.Name) && !store.BlockedProjectEnvName(e.Name) && store.ValidProjectEnvValue(e.Value) {
+			out[e.Name] = e.Value
+		}
+	}
+	return out
 }
 
 // issuePackagesTokenForJob emite um JWE curto amarrado ao <org>/<slug>
@@ -604,11 +768,15 @@ func (a *App) issuePackagesTokenForJob(job store.CiJob, proj store.Project) stri
 	return tok
 }
 
-func (a *App) ciScriptWantsPackagesToken(proj store.Project, sha string) bool {
+func (a *App) ciScriptWantsPackagesToken(proj store.Project, sha, scriptPath string) bool {
 	if a.gitDir() == "" || strings.TrimSpace(sha) == "" {
 		return false
 	}
-	body, _, err := forge.ReadBlob(a.gitDir(), a.projectRepo(proj), sha, ciWorkflowPath)
+	path := strings.TrimSpace(scriptPath)
+	if path == "" {
+		path = ciWorkflowPath
+	}
+	body, _, err := forge.ReadBlob(a.gitDir(), a.projectRepo(proj), sha, path)
 	if err != nil {
 		return false
 	}

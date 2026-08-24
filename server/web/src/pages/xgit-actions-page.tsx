@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { CirclePlus, GitBranch, Server } from 'lucide-react'
+import { CirclePlus, GitBranch, Play, Server } from 'lucide-react'
+import { toast } from 'sonner'
 import { api, type CiJob, type CiWorkflow } from '@/lib/api'
 import { formatCompactDuration, formatRelativeTime } from '@/lib/format'
 import { usePollingData } from '@/hooks/use-polling-data'
@@ -51,6 +52,8 @@ export function XgitActionsPage() {
               key={wf.name}
               workflow={wf}
               active={workflow === wf.name}
+              org={org}
+              slug={slug}
               onSelect={() => setSearch({ workflow: wf.name })}
             />
           ))}
@@ -100,19 +103,38 @@ function WorkflowLink({
 }: {
   workflow: CiWorkflow
   active: boolean
+  org: string
+  slug: string
   onSelect: () => void
 }) {
+  async function dispatch() {
+    try {
+      await api.dispatchWorkflow(`${org}/${slug}`, workflow.name)
+      toast.success(`Workflow ${workflow.name} enfileirado`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao executar workflow')
+    }
+  }
+
   return (
-    <button
-      type="button"
-      className={cn(
-        'flex w-full rounded-md px-2 py-1.5 text-left font-mono text-xs',
-        active ? 'bg-muted/50 text-foreground' : 'text-muted-foreground hover:text-foreground',
-      )}
-      onClick={onSelect}
-    >
-      {workflow.name}
-    </button>
+    <div className="mt-1 flex items-center gap-1">
+      <button
+        type="button"
+        className={cn(
+          'min-w-0 flex-1 rounded-md px-2 py-1.5 text-left font-mono text-xs',
+          active ? 'bg-muted/50 text-foreground' : 'text-muted-foreground hover:text-foreground',
+        )}
+        onClick={onSelect}
+      >
+        {workflow.name}
+      </button>
+      {workflow.path.endsWith('.yml') || workflow.path.endsWith('.yaml') ? (
+        <Button type="button" variant="ghost" size="icon" className="size-7" onClick={dispatch} title={`Executar ${workflow.name}`}>
+          <Play className="size-3.5" />
+          <span className="sr-only">Executar {workflow.name}</span>
+        </Button>
+      ) : null}
+    </div>
   )
 }
 

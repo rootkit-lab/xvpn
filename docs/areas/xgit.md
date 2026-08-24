@@ -26,7 +26,10 @@ xadmin, xgit (app), xcodespaces, marketplace, xgroup, xdriver são **produtos/ho
 - Path canónico `<org>/<slug>`. Sem path plano.
 - Bare em `/opt/xvpn/data/git/<org>/<slug>.git` no nó **data** (NFS montado no control para o `xvpn-server`).
 - Escopo produto no xadmin: `forge`.
+- **Actions (Fase 69):** workflows = `.github/workflows/*.yml`; execução com `act` no peer `runner` (não GitHub-hosted, não `.sh`). Origem canónica: `xcorp/xvpn` no forge.
+- **Releases (Fase 69.4):** tags leves podem ser criadas no bare por endpoint autenticado e nunca são sobrescritas. A compatibilidade completa da API GitHub para PRs/releases ainda está pendente.
+- **Dispatch (Fase 69.5):** workflows com `on.workflow_dispatch` podem ser executados pelo botão Play da sidebar Actions; a execução permanece no runner `act` da malha.
 
 ## Docs
 
-- `PLAN.md` §6.15 · [`../api.md`](../api.md) · skill `new-intranet-app` para app novo.
+- `PLAN.md` §6.15 · [`../api.md`](../api.md) · skill `new-intranet-app` para app novo · ROADMAP Fase 69.

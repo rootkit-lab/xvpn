@@ -1148,7 +1148,7 @@ A sidebar de Actions oferece execução manual para workflows YAML que declaram 
 
 ### 13.9 Cliente oficial XGIT
 
-O monorepo distribui `server/cmd/xg`, equivalente ao `gh`, para todos os repositórios do forge. `xg auth status`, `xg repo view`, `xg pr list|create|merge`, `xg tag create` e `xg actions run` usam a API XGIT; `xg push`/`xg pull` delegam ao Git. O token de sessão vem exclusivamente de `XGIT_TOKEN`, sem armazenamento local. Agentes devem usar XGIT por padrão e não abrir PRs ou merges no GitHub.
+O monorepo distribui `server/cmd/xg`, equivalente ao `gh`, para todos os repositórios do forge. `xg auth login` autentica pelo XAUTH e grava o JWE apenas em `~/.config/xg/token` com modo `0600`; `XGIT_TOKEN` é override de automação. `xg auth status`, `xg repo view`, `xg pr list|create|merge`, `xg tag create` e `xg actions list|view|run|log|cancel|approve|rerun` usam a API XGIT; `xg push`/`xg pull` delegam ao Git. Agentes devem usar XGIT por padrão e não abrir PRs ou merges no GitHub.
 
 ## 14. Estado e próximos passos
 

@@ -1915,6 +1915,7 @@ O monorepo `xcorp/xvpn` deixa o GitHub-hosted como executor. A aba Actions do XG
 - [x] **69.3** Secrets e variáveis em Settings do repositório via `ProjectEnv`; claim autenticado entrega env/`act --secret` e `--env`
 - [~] **69.4** Endpoint autenticado para tags leves implementado; falta compatibilidade GitHub API para PR/release do `release-please`
 - [x] **69.5** `workflow_dispatch` na UI Actions
+- [x] Cliente `xg` com autenticação XAUTH e cobertura operacional de repositórios, PR/MR, tags e Actions
 - [ ] **69.6** SSH `post-receive` enfileira igual ao HTTP; docs; smoke push → runs na aba Actions **sem** GitHub Actions
 
 **Critério de saída:** push em `main` no xgit cria runs (`ci`, …) na aba Actions; o peer corre o YAML com `act`; log no detalhe — sem abrir `github.com/.../actions` e sem ficheiros `.sh` de workflow.

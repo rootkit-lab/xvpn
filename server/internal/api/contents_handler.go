@@ -11,7 +11,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/rootkit-lab/xvpn/server/internal/forge"
-	"github.com/rootkit-lab/xvpn/server/internal/store"
 )
 
 type putContentsRequest struct {
@@ -109,16 +108,14 @@ func (a *App) handlePutContents(c *gin.Context) {
 		openPR = *req.OpenPR || mustPR
 	}
 	if openPR && res.Branch != targetBranch {
-		mr, err := a.insertMergeRequest(proj, user, msg, req.Description, res.Branch, targetBranch)
-		if err == nil {
-			out.MergeRequestNumber = &mr.Number
-			if sha, err := forge.RevParse(a.gitDir(), a.projectRepo(proj), res.Branch); err == nil {
-				n := mr.Number
-				st := store.CiAwaitingApproval
-				if a.canApproveCi(user, proj) {
-					st = store.CiPending
-				}
-				a.enqueueMatchingWorkflows(proj, ciTriggerMR, "refs/heads/"+res.Branch, sha, &n, user.Username, st)
+		if existing, ok := a.findOpenMR(proj, res.Branch, targetBranch); ok {
+			out.MergeRequestNumber = &existing.Number
+			a.enqueueCIForOpenPR(proj, user, existing)
+		} else {
+			mr, err := a.insertMergeRequest(proj, user, msg, req.Description, res.Branch, targetBranch)
+			if err == nil {
+				out.MergeRequestNumber = &mr.Number
+				a.enqueueCIForOpenPR(proj, user, mr)
 			}
 		}
 	}

@@ -286,8 +286,12 @@ func TestMergeRequestReviewDiffAndCIBlock(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := uint(1)
+	sha, err := forge.RevParse(app.Config.GitDir, "xcorp/lab", "feat")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := app.Store.DB.Model(&store.CiJob{}).Where("project_id = ? AND merge_request_number = ?", proj.ID, n).
-		Update("status", store.CiFailed).Error; err != nil {
+		Updates(map[string]any{"status": store.CiFailed, "sha": sha}).Error; err != nil {
 		t.Fatal(err)
 	}
 	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/merge-requests/1/merge", nil, adminTok)

@@ -117,6 +117,7 @@ func (s MergeRequestStatus) Valid() bool {
 
 // MergeRequest é o caminho de merge em branch protegida (PLAN.md §6.15).
 // ThreadID é um DirectThread Kind=mr; SocialPostID é a issue no XGROUP.
+// API interna mantém merge-requests; UI e CLI usam Pull request (PR).
 type MergeRequest struct {
 	ID           uint               `gorm:"primaryKey"`
 	ProjectID    uint               `gorm:"uniqueIndex:idx_project_mr;not null"`
@@ -127,6 +128,10 @@ type MergeRequest struct {
 	TargetBranch string             `gorm:"not null"`
 	AuthorID     uint               `gorm:"not null;index"`
 	Status       MergeRequestStatus `gorm:"not null;default:open;index"`
+	Labels       []string           `gorm:"serializer:json"`
+	AssigneeIDs  []uint             `gorm:"serializer:json"`
+	ReviewerIDs  []uint             `gorm:"serializer:json"`
+	MilestoneID  *uint              `gorm:"index"`
 	ThreadID     uint               `gorm:"not null;index"`
 	SocialPostID *uint
 	MergedAt     *time.Time

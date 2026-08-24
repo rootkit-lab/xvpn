@@ -166,7 +166,7 @@ export function CiJobPage() {
               <>
                 {' '}
                 from a maintainer in{' '}
-                <Link to={xgitPath(`${org}/${slug}/mrs/${data.merge_request_number}`)} className="text-primary hover:underline">
+                <Link to={xgitPath(`${org}/${slug}/pulls/${data.merge_request_number}`)} className="text-primary hover:underline">
                   #{data.merge_request_number}
                 </Link>
                 .

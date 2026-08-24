@@ -150,14 +150,14 @@ function ActivityRow({ item }: { item: XgitActivityItem }) {
     return (
       <div className="watch-complication rounded-[18px] p-4">
         <p className="text-sm text-muted-foreground">
-          Abriu um merge request em{' '}
+          Abriu um pull request em{' '}
           <Link to={xgitPath(item.slug ?? '')} className="text-primary hover:underline">
             {item.slug}
           </Link>
           {item.comments ? ` que recebeu ${item.comments} comentários no XCHAT` : ''}
         </p>
         <Link
-          to={xgitPath(`${item.slug}/mrs/${item.number}`)}
+          to={xgitPath(`${item.slug}/pulls/${item.number}`)}
           className="mt-2 block font-medium hover:underline"
         >
           {item.title}

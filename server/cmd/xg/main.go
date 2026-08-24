@@ -283,19 +283,51 @@ func prCommand(args []string) error {
 	}
 	switch action {
 	case "list":
+		fs := flag.NewFlagSet("xg pr list", flag.ContinueOnError)
+		state := fs.String("state", "open", "open|closed|merged|all")
+		if fs.Parse(args[1:]) != nil {
+			return errUsage
+		}
+		path := "/projects/" + org + "/" + slug + "/merge-requests"
+		if *state != "" && *state != "all" {
+			path += "?status=" + url.QueryEscape(*state)
+		}
 		var out any
-		err = c.request(http.MethodGet, "/projects/"+org+"/"+slug+"/merge-requests?status=open", nil, &out)
+		err = c.request(http.MethodGet, path, nil, &out)
+		if err == nil {
+			err = printJSON(out)
+		}
+	case "view":
+		if len(args) != 2 {
+			return errUsage
+		}
+		var out any
+		err = c.request(http.MethodGet, "/projects/"+org+"/"+slug+"/merge-requests/"+args[1], nil, &out)
 		if err == nil {
 			err = printJSON(out)
 		}
 	case "create":
 		fs := flag.NewFlagSet("xg pr create", flag.ContinueOnError)
-		title, desc, source, target := fs.String("title", "", "título"), fs.String("body", "", "descrição"), fs.String("head", "", "branch de origem"), fs.String("base", "main", "branch destino")
+		title := fs.String("title", "", "título")
+		desc := fs.String("body", "", "descrição")
+		bodyFile := fs.String("body-file", "", "arquivo markdown da descrição")
+		source := fs.String("head", "", "branch de origem")
+		target := fs.String("base", "main", "branch destino")
 		if fs.Parse(args[1:]) != nil || *title == "" || *source == "" {
 			return errUsage
 		}
+		body := strings.TrimSpace(*desc)
+		if *bodyFile != "" {
+			raw, readErr := os.ReadFile(*bodyFile)
+			if readErr != nil {
+				return readErr
+			}
+			body = strings.TrimSpace(string(raw))
+		}
 		var out any
-		err = c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/merge-requests", map[string]string{"title": *title, "description": *desc, "source_branch": *source, "target_branch": *target}, &out)
+		err = c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/merge-requests", map[string]string{
+			"title": *title, "description": body, "source_branch": *source, "target_branch": *target,
+		}, &out)
 		if err == nil {
 			err = printJSON(out)
 		}
@@ -305,6 +337,15 @@ func prCommand(args []string) error {
 		}
 		var out any
 		err = c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/merge-requests/"+args[1]+"/merge", nil, &out)
+		if err == nil {
+			err = printJSON(out)
+		}
+	case "close":
+		if len(args) != 2 {
+			return errUsage
+		}
+		var out any
+		err = c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/merge-requests/"+args[1]+"/close", nil, &out)
 		if err == nil {
 			err = printJSON(out)
 		}
@@ -446,7 +487,7 @@ func tokenPath() string {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "uso: xg auth login|logout|status | repo list|view|clone | push [args] | pull [args] | pr list|create|merge | tag create | actions list|view|run|log|cancel|approve|rerun")
+	fmt.Fprintln(os.Stderr, "uso: xg auth login|logout|status | repo list|view|clone | push [args] | pull [args] | pr list|view|create|merge|close | tag create | actions list|view|run|log|cancel|approve|rerun")
 }
 func env(key, fallback string) string {
 	if value := strings.TrimSpace(os.Getenv(key)); value != "" {

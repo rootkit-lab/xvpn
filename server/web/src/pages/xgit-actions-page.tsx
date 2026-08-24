@@ -99,6 +99,8 @@ export function XgitActionsPage() {
 function WorkflowLink({
   workflow,
   active,
+  org,
+  slug,
   onSelect,
 }: {
   workflow: CiWorkflow

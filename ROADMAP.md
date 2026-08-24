@@ -1911,7 +1911,7 @@ O monorepo `xcorp/xvpn` deixa o GitHub-hosted como executor. A aba Actions do XG
 ### Checklist
 
 - [x] **69.1** Discover + match `on:` + enqueue N jobs; lista `workflows` na API/UI
-- [~] **69.2** Claim com `workflow_path` + evento; `xvpn-runner` invoca `act -W <yml>`; peer com Docker + `act` instalado
+- [~] **69.2** Código do claim/runner validado; provisionamento operacional bloqueado até existir peer `role=runner` com Docker + `act` instalado
 - [x] **69.3** Secrets e variáveis em Settings do repositório via `ProjectEnv`; claim autenticado entrega env/`act --secret` e `--env`
 - [~] **69.4** Endpoint autenticado para tags leves implementado; falta compatibilidade GitHub API para PR/release do `release-please`
 - [x] **69.5** `workflow_dispatch` na UI Actions

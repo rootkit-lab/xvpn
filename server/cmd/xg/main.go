@@ -162,6 +162,14 @@ func authLogin() error {
 	port := listener.Addr().(*net.TCPAddr).Port
 	tickets := make(chan string, 1)
 	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			_ = r.ParseForm()
+			if token := strings.TrimSpace(r.FormValue("token")); token != "" {
+				_, _ = io.WriteString(w, "XGIT autenticado. Você pode fechar esta janela.")
+				tickets <- "token:" + token
+				return
+			}
+		}
 		ticket := strings.TrimSpace(r.URL.Query().Get("ticket"))
 		if ticket == "" {
 			http.Error(w, "ticket ausente", http.StatusBadRequest)
@@ -183,6 +191,13 @@ func authLogin() error {
 	case <-time.After(2 * time.Minute):
 		return errors.New("tempo esgotado aguardando autenticação XAUTH")
 	}
+	if strings.HasPrefix(ticket, "token:") {
+		if err := saveToken(strings.TrimPrefix(ticket, "token:")); err != nil {
+			return err
+		}
+		fmt.Println("XGIT autenticado via XAUTH")
+		return nil
+	}
 	base := strings.TrimRight(env("XGIT_URL", "https://xgit.corp.ihuull.com"), "/")
 	res, err := http.Get(base + "/api/auth/cli-redeem?ticket=" + url.QueryEscape(ticket))
 	if err != nil {
@@ -198,14 +213,18 @@ func authLogin() error {
 	if err := json.NewDecoder(res.Body).Decode(&body); err != nil || strings.TrimSpace(body.Token) == "" {
 		return errors.New("XAUTH não entregou token")
 	}
-	if err := os.MkdirAll(filepath.Dir(tokenPath()), 0o700); err != nil {
-		return err
-	}
-	if err := os.WriteFile(tokenPath(), []byte(body.Token+"\n"), 0o600); err != nil {
+	if err := saveToken(body.Token); err != nil {
 		return err
 	}
 	fmt.Println("XGIT autenticado via XAUTH")
 	return nil
+}
+
+func saveToken(token string) error {
+	if err := os.MkdirAll(filepath.Dir(tokenPath()), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(tokenPath(), []byte(strings.TrimSpace(token)+"\n"), 0o600)
 }
 
 func openBrowser(target string) error {

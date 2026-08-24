@@ -1146,6 +1146,10 @@ O forge expõe `POST /api/projects/:org/:slug/tags` para criar uma tag leve a pa
 
 A sidebar de Actions oferece execução manual para workflows YAML que declaram `workflow_dispatch`. O endpoint `POST /api/projects/:org/:slug/actions/:workflow/dispatch` aceita `{ref}`, exige developer+ e cria um `CiJob` com evento `workflow_dispatch`; o runner executa o mesmo YAML via `act`.
 
+### 13.9 Cliente oficial XGIT
+
+O monorepo distribui `server/cmd/xg`, equivalente ao `gh`, para todos os repositórios do forge. `xg auth status`, `xg repo view`, `xg pr list|create|merge`, `xg tag create` e `xg actions run` usam a API XGIT; `xg push`/`xg pull` delegam ao Git. O token de sessão vem exclusivamente de `XGIT_TOKEN`, sem armazenamento local. Agentes devem usar XGIT por padrão e não abrir PRs ou merges no GitHub.
+
 ## 14. Estado e próximos passos
 
 **MVP (Fases 0–8) concluído (2026-08-13).** Produção: VPS, WireGuard, control-plane + painel, cliente Linux, empacotamento, Samba/FileBrowser só em `wg0`, logs/métricas.

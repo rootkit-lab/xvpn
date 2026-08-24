@@ -29,6 +29,7 @@ xadmin, xgit (app), xcodespaces, marketplace, xgroup, xdriver são **produtos/ho
 - **Actions (Fase 69):** workflows = `.github/workflows/*.yml`; execução com `act` no peer `runner` (não GitHub-hosted, não `.sh`). Origem canónica: `xcorp/xvpn` no forge.
 - **Releases (Fase 69.4):** tags leves podem ser criadas no bare por endpoint autenticado e nunca são sobrescritas. A compatibilidade completa da API GitHub para PRs/releases ainda está pendente.
 - **Dispatch (Fase 69.5):** workflows com `on.workflow_dispatch` podem ser executados pelo botão Play da sidebar Actions; a execução permanece no runner `act` da malha.
+- **Cliente oficial:** `xg` é o equivalente XGIT ao `gh`. Use-o para `auth status`, `repo view`, `pr list|create|merge`, `tag create` e `actions run`; `git` fica para histórico e transporte. O token é somente `XGIT_TOKEN` e nunca é persistido.
 
 ## Docs
 

@@ -1,0 +1,13 @@
+---
+description: Fluxo oficial de Git no XGIT para todos os repositórios
+alwaysApply: true
+---
+
+# XGIT é o forge oficial
+
+- Use `xg` para autenticação, consulta de repositório, PR/MR, tags e Actions.
+- Use `git` somente para operações de transporte e histórico (`clone`, `fetch`, `pull`, `push`, `status`, `diff`, `commit`).
+- Não use `gh` nem GitHub como destino de PR, merge, tag ou workflow.
+- O remoto canônico deve apontar para `git@xgit.corp.ihuull.com:<org>/<slug>.git`.
+- `xg auth login` autentica via XAUTH; o token local fica somente em `~/.config/xg/token` com modo `0600`. `XGIT_TOKEN` é override para automação. Nunca grave JWE, senha ou chave privada em arquivos do repositório.
+- Antes de publicar: VPN ativa, testes passando, `git diff --check` limpo e branch de feature criada.

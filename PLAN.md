@@ -802,11 +802,13 @@ Um projeto = um par `<org>/<slug>` (Fase 58). Pode espelhar um `App.Slug` do mar
 
 **Merge requests (Fase 41).** MR no Mongo; UI no xadmin (`/admin/xgit/:slug/mrs/:iid`). Abrir cria uma thread XCHAT (`DirectThread.Kind=mr`, sem colidir com DM 1:1) e um post no XGROUP do projeto (comentários = issue). Merge no servidor (`git worktree` + `--no-ff`) respeita protected branch: developer abre; maintainer+ (ou `forge`) mergeia em `main`/`master`. Sem GitLab. Chat no chrome (status bar + rail + popouts), sem FAB/modal.
 
-**CI (Fase 42).** Push (receive-pack) e merge de MR enfileiram um `CiJob`. O agent `xvpn-runner` (binário separado, systemd no peer `role=runner`) reclama o job em `http://10.66.66.1:8080/api/ci/*` — só VPN (`RequireVPN`); Nginx público (127.0.0.1) cai. Token do runner gerado no detalhe do MeshServer, uma vez. Clone no agent com Basic `runner:<token>` (só fetch). O claim inclui `packages_token` só se o `.xvpn-ci.sh` menciona `XVPN_PACKAGES_TOKEN` e o actor existe: JWE `aud=packages` + `repo=<org>/<slug>`, TTL 2h, rejeitado fora desse registry. Sem fallback para owner. O runner exporta o env — o script nunca interpola o token (Fase 59). Script: `.xvpn-ci.sh` no repo (senão `echo ok`). Log/artifact em `/opt/xvpn/data/projects/<slug>/ci/<n>/` (XDRIVER). Sem porta nova. Sem job no PID do `xvpn-server`.
+**CI (Fase 42).** Push (receive-pack) e merge de MR enfileiram `CiJob`s. O agent `xvpn-runner` (binário separado, systemd no peer `role=runner`) reclama o job em `http://10.66.66.1:8080/api/ci/*` — só VPN (`RequireVPN`); Nginx público (127.0.0.1) cai. Token do runner gerado no detalhe do MeshServer, uma vez. Clone no agent com Basic `runner:<token>` (só fetch). O claim inclui `packages_token` só se o script menciona `XVPN_PACKAGES_TOKEN` e o actor existe: JWE `aud=packages` + `repo=<org>/<slug>`, TTL 2h, rejeitado fora desse registry. Sem fallback para owner. O runner exporta o env — o script nunca interpola o token (Fase 59). Log/artifact em `/opt/xvpn/data/projects/<org>/<slug>/ci/<n>/` (XDRIVER). Sem porta nova. Sem job no PID do `xvpn-server`.
 
-**Actions (Fase 42.1).** UI no XGIT no estilo GitHub Actions (sidebar de workflows, lista de runs, detalhe com grafo). Workflow único `ci`. Abrir MR como developer (sem `forge`) cria o run em `awaiting_approval`; maintainer+ **Approve and run** → `pending`. Runner não reclama run aguardando aprovação. Re-run cria um run novo. Sem YAML multi-job, sem caches/métricas.
+**Actions (Fase 42.1).** UI no XGIT no estilo GitHub Actions (sidebar de workflows, lista de runs, detalhe com grafo). Abrir MR como developer (sem `forge`) cria o run em `awaiting_approval`; maintainer+ **Approve and run** → `pending`. Runner não reclama run aguardando aprovação. Re-run cria um run novo. Sem caches/métricas.
 
-**New workflow (Fase 42.2 + 59).** `/:org/:slug/actions/new?category=deployment` é a galeria do GitHub Actions (categorias + cards). `GET /api/ci/workflow-templates` e `POST /api/projects/:org/:slug/workflows` gravam `.xvpn-ci.sh`. Categoria **Publish a package**: npm / PyPI / Maven / NuGet / RubyGems contra `xgit.corp` (JWE no runner, nunca no script). Continua um job `ci`. Sem YAML multi-workflow.
+**New workflow (Fase 42.2 + 59).** `/:org/:slug/actions/new?category=deployment` é a galeria do GitHub Actions (categorias + cards). `GET /api/ci/workflow-templates` e `POST /api/projects/:org/:slug/workflows` gravam YAML em `.github/workflows/` (Fase 69) ou legado `.xvpn-ci.sh`. Categoria **Publish a package**: npm / PyPI / Maven / NuGet / RubyGems contra `xgit.corp` (JWE no runner, nunca no script).
+
+**Multi-workflow Actions (Fase 69).** Paridade com o GitHub Actions do monorepo. Workflows = **só** `.github/workflows/*.yml` (mesmo YAML; sem `.sh` paralelo). Em push/MR/tag o forge descobre os ficheiros, casa o `on:` e enfileira um `CiJob` por workflow. O peer `xvpn-runner` executa com **[`nektos/act`](https://github.com/nektos/act)** (o mesmo motor do act_runner Gitea/Forgejo) — `uses:`, `run:`, `services:`, matrix no subset suportado pelo act. Claim devolve `workflow_path` (ex. `.github/workflows/ci.yml`) + evento. Sem portar pipelines para shell. Secrets = env/`--secret` do peer (`ProjectEnv`), não GitHub Secrets. `release-please` continua a action oficial no YAML; o forge só precisa de token/API equivalentes no runner (69.4).
 
 **Packages (Fases 45 + 59).** Registry no estilo [GitHub Packages](https://docs.github.com/en/packages): o artefacto vive **ao lado do código** no `<org>/<slug>`. Auth = JWE (o PAT do GitHub). Maven: `https://xgit.corp.ihuull.com/api/packages/<org>/<slug>/maven` (`settings.xml` + `mvn deploy`, SNAPSHOT ok). npm: `…/npm/`. PyPI Simple: `…/pypi/simple/`. NuGet: `…/nuget/index.json`. RubyGems: `…/rubygems/`. Generic: upload multipart. Containers em `registry.corp.ihuull.com` (`registry:2`, Fase 60). UI da aba Packages: empty state “Get started” com um card por registry (como o GitHub).
 
@@ -1058,6 +1060,7 @@ Convenções de nomenclatura de pasta usadas de propósito, para ficar previsív
 | **42. CI** | Runners peers + artifacts XDRIVER | Job não roda no PID do xvpn-server |
 | **42.1 Actions GitHub-like** | lista/detalhe/aprovação no XGIT | MR de developer espera Approve and run |
 | **42.2 New workflow** | galeria `actions/new?category=` | Configure grava `.xvpn-ci.sh` |
+| **69. Multi-workflow Actions** | `.github/workflows/*.yml` + `act` no peer runner | mesmo YAML do GitHub; sem `.sh` |
 | **43. Serviços orquestrados** | mongo/redis/rabbit/lb no local e na malha | Bind só wg0; control-plane Mongo intocado |
 | **44. Backups externos** | restic+rclone no Settings | Destino off-site configurável |
 | **45.1–45.2 Packages** | npm + generic + PyPI no `xgit.corp` | Sem Harbor; só VPN |
@@ -1083,7 +1086,7 @@ Convenções de nomenclatura de pasta usadas de propósito, para ficar previsív
 | **56. Demo ports** | `demo-<nome>.corp` → VIP `.254` → DNAT `:*` no container | só VPN; não é o Ports da Microsoft |
 | **57. Canário Flask** | repo `teste` + Flask + PTY ao vivo + Ports `/proc` | smoke-test demo-*; CI client condicional |
 
-Estimativa de esforço (uma pessoa, dedicação parcial): 6–10 semanas para o conjunto completo (fases 0–8). As fases 2–4 são as mais longas. Fases 35–57 são o ciclo xadmin + UX do forge; **58–64** são org `<org>/<slug>`, registries, Pages/Wiki, Security, Agents e detect. Detalhe no `ROADMAP.md`.
+Estimativa de esforço (uma pessoa, dedicação parcial): 6–10 semanas para o conjunto completo (fases 0–8). As fases 2–4 são as mais longas. Fases 35–57 são o ciclo xadmin + UX do forge; **58–64** são org `<org>/<slug>`, registries, Pages/Wiki, Security, Agents e detect; **69** fecha Actions multi-workflow no XGIT (origem canónica deixa de ser o GitHub). Detalhe no `ROADMAP.md`.
 
 ---
 
@@ -1130,6 +1133,22 @@ A skill `release-status` (`.cursor/skills/release-status/`) consulta as PRs de r
 O `CHANGELOG.md` na raiz do monorepo **não** é substituído pelos changelogs por componente — ele continua registrando mudanças "de projeto" que não pertencem a um componente específico (documentação, `.cursor/`, workflow de Git, infraestrutura/VPS). Essa separação já está em uso desde a fundação do projeto.
 
 ---
+
+### 13.6 Actions secrets e variáveis (Fase 69.3)
+
+No Settings de cada repositório, Maintainer+ administra entradas `ProjectEnv` para workflows. Secrets são write-only na UI; variáveis não secretas podem ser exibidas a quem tem permissão de leitura. O claim autenticado entrega secrets via `act --secret` e variáveis via `act --env`; nomes reservados e valores inválidos são rejeitados, e os valores não entram em logs, auditoria ou no Git. O endpoint legado de Codespaces permanece compatível.
+
+### 13.7 Releases e tags no XGIT (Fase 69.4)
+
+O forge expõe `POST /api/projects/:org/:slug/tags` para criar uma tag leve a partir de uma ref existente. A operação exige Maintainer+ ou produto `forge`, valida o nome, resolve o commit no bare e recusa sobrescrever uma tag existente. Os workflows YAML permanecem intactos. A compatibilidade completa com a API GitHub usada pelo `release-please` (PR de release, refs e releases/artefatos) ainda é necessária antes de marcar esta fase como concluída.
+
+### 13.8 `workflow_dispatch` (Fase 69.5)
+
+A sidebar de Actions oferece execução manual para workflows YAML que declaram `workflow_dispatch`. O endpoint `POST /api/projects/:org/:slug/actions/:workflow/dispatch` aceita `{ref}`, exige developer+ e cria um `CiJob` com evento `workflow_dispatch`; o runner executa o mesmo YAML via `act`.
+
+### 13.9 Cliente oficial XGIT
+
+O monorepo distribui `server/cmd/xg`, equivalente ao `gh`, para todos os repositórios do forge. `xg auth login` autentica pelo XAUTH e grava o JWE apenas em `~/.config/xg/token` com modo `0600`; `XGIT_TOKEN` é override de automação. `xg auth status`, `xg repo view`, `xg pr list|create|merge`, `xg tag create` e `xg actions list|view|run|log|cancel|approve|rerun` usam a API XGIT; `xg push`/`xg pull` delegam ao Git. Agentes devem usar XGIT por padrão e não abrir PRs ou merges no GitHub.
 
 ## 14. Estado e próximos passos
 

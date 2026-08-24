@@ -4,7 +4,7 @@ Checklist de execução do projeto, fase a fase. Baseado nas decisões arquitetu
 
 Convenção: `[ ]` pendente · `[x]` concluído · `[~]` em andamento/parcial.
 
-> **Status:** Ciclos **v0.2**–**v0.7** (Fases 0–34) em código. **Fases 35–66** na `main` e no VPS. **Fase 67** = redes overlay (infra ≠ users) + cutover do nó `data` + **xmonitor**. Auth: **só JWE**. Fases 0–21 são históricas (hostname era `vpn.officeempresa.com`).
+> **Status:** Ciclos **v0.2**–**v0.7** (Fases 0–34) em código. **Fases 35–66** na `main` e no VPS. **Fase 67** = redes overlay + cutover data + **xmonitor**. **Fase 68** = single-node. **Fase 69** = Actions multi-workflow no XGIT (paridade operacional com GitHub Actions; `origin` do monorepo = xgit). Auth: **só JWE**. Fases 0–21 são históricas (hostname era `vpn.officeempresa.com`).
 >
 > **Único item parcial da Fase 15:** `[~]` E2E Windows real + helper como Windows Service (rota `/32` já corrigida no código — falta máquina/VM).
 >
@@ -1896,6 +1896,32 @@ Runbook: [`docs/runbooks/single-node-migration.md`](./docs/runbooks/single-node-
 
 ---
 
+## Fase 69 — Multi-workflow Actions (paridade GitHub)
+
+O monorepo `xcorp/xvpn` deixa o GitHub-hosted como executor. A aba Actions do XGIT lista e corre os **mesmos** `.github/workflows/*.yml` (`ci`, `marketplace-sync`, `release-client`, `release-chat`, `release-please`, `xbot-notify`).
+
+**Decisões**
+
+- Formato = GitHub Actions YAML. **Sem** `.sh` espelho em `.xgit/workflows/`.
+- Discover só em `.github/workflows/*.yml` (+ legado `.xvpn-ci.sh` se o repo ainda não tiver YAML).
+- Um `CiJob` por workflow cujo `on:` casa (push/MR/tag / `workflow_dispatch`).
+- Execução no peer = **`act`** (nektos/act) — mesmo motor que o act_runner; não reinventar `uses:`/`run:`.
+- `origin` local = `git@xgit.corp.ihuull.com:xcorp/xvpn.git`.
+
+### Checklist
+
+- [x] **69.1** Discover + match `on:` + enqueue N jobs; lista `workflows` na API/UI
+- [~] **69.2** Claim com `workflow_path` + evento; `xvpn-runner` invoca `act -W <yml>`; peer com Docker + `act` instalado
+- [x] **69.3** Secrets e variáveis em Settings do repositório via `ProjectEnv`; claim autenticado entrega env/`act --secret` e `--env`
+- [~] **69.4** Endpoint autenticado para tags leves implementado; falta compatibilidade GitHub API para PR/release do `release-please`
+- [x] **69.5** `workflow_dispatch` na UI Actions
+- [x] Cliente `xg` com autenticação XAUTH e cobertura operacional de repositórios, PR/MR, tags e Actions
+- [ ] **69.6** SSH `post-receive` enfileira igual ao HTTP; docs; smoke push → runs na aba Actions **sem** GitHub Actions
+
+**Critério de saída:** push em `main` no xgit cria runs (`ci`, …) na aba Actions; o peer corre o YAML com `act`; log no detalhe — sem abrir `github.com/.../actions` e sem ficheiros `.sh` de workflow.
+
+---
+
 ## Como usar este arquivo
 
 - **Parte I (0–8):** histórica / concluída — não reabrir checkboxes sem motivo.
@@ -1916,6 +1942,7 @@ Runbook: [`docs/runbooks/single-node-migration.md`](./docs/runbooks/single-node-
 - **Parte XVI (65):** camadas IAM ≠ ACL no xadmin. Sem reescrever `HasProduct(forge)` nos handlers de git/CI nesta fase.
 - **Parte XVII (66):** nó `data` na malha + `xcorp/xvpn` no forge. Cutover → Fase 67.
 - **Parte XVIII (67):** redes overlay (67.1) **antes** do cutover. Depois data na infra (git/Docker/Mongo) + xmonitor. Control fica hub WG/Nginx/`xvpn-server`/Samba/landpages.
+- **Parte XIX (68–69):** single-node (68) e Actions multi-workflow no XGIT (69) — `xcorp/xvpn` deixa de depender do GitHub Actions.
 - Trabalho → branch → PR → squash (`CONTRIBUTING.md`). Atualize checkboxes **na mesma PR**.
 - Mudança de arquitetura → atualizar `PLAN.md` na mesma branch.
 

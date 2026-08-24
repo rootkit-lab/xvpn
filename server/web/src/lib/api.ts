@@ -1553,6 +1553,13 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ items }),
     }),
+  getProjectActionsEnvs: (slug: string) =>
+    request<{ items: ProjectCodespaceEnv[] }>(projectAPI(slug, `/actions/envs`)),
+  putProjectActionsEnvs: (slug: string, items: { name: string; value: string; secret: boolean }[]) =>
+    request<{ items: ProjectCodespaceEnv[] }>(projectAPI(slug, `/actions/envs`), {
+      method: 'PUT',
+      body: JSON.stringify({ items }),
+    }),
   getProjectGit: (slug: string) => request<ProjectGit>(projectAPI(slug, `/git`)),
   initProjectGit: (slug: string) =>
     request<ProjectGit>(projectAPI(slug, `/git`), { method: 'POST' }),
@@ -1783,6 +1790,11 @@ export const api = {
     request<CiJob>(projectAPI(slug, `/jobs/${n}/approve`), { method: 'POST' }),
   rerunCiJob: (slug: string, n: number) =>
     request<CiJob>(projectAPI(slug, `/jobs/${n}/rerun`), { method: 'POST' }),
+  dispatchWorkflow: (slug: string, workflow: string, ref = 'main') =>
+    request<CiJob>(projectAPI(slug, `/actions/${encodeURIComponent(workflow)}/dispatch`), {
+      method: 'POST',
+      body: JSON.stringify({ ref }),
+    }),
   listProjectRunners: (slug: string) =>
     request<{ items: CiRunner[] }>(projectAPI(slug, `/runners`)),
   downloadCiArtifact: (slug: string, n: number) =>

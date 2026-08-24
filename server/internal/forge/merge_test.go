@@ -55,6 +55,30 @@ func TestListAndMergeBranches(t *testing.T) {
 	}
 }
 
+func TestCreateTagIsIdempotentAndDoesNotOverwrite(t *testing.T) {
+	if _, err := LookGit(); err != nil {
+		t.Skip("git não está no PATH")
+	}
+	root := t.TempDir()
+	if err := InitBare(root, "xcorp/lab"); err != nil {
+		t.Fatal(err)
+	}
+	seedTwoBranches(t, root, "xcorp/lab")
+	sha, err := RevParse(root, "xcorp/lab", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := CreateTag(root, "xcorp/lab", "v0.1.0", sha); err != nil {
+		t.Fatal(err)
+	}
+	if err := CreateTag(root, "xcorp/lab", "v0.1.0", sha); err != ErrTagExists {
+		t.Fatalf("segunda criação: %v", err)
+	}
+	if err := CreateTag(root, "xcorp/lab", "bad..tag", sha); err != ErrInvalidBranch {
+		t.Fatalf("tag inválida: %v", err)
+	}
+}
+
 func seedTwoBranches(t *testing.T, root, slug string) {
 	t.Helper()
 	dir, err := RepoPath(root, slug)

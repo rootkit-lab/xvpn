@@ -1,8 +1,11 @@
 package forge
 
 import (
+	"errors"
 	"strings"
 )
+
+var ErrTagExists = errors.New("tag já existe")
 
 var privateKeyNeedles = []string{
 	"BEGIN RSA PRIVATE KEY",
@@ -48,4 +51,35 @@ func ResetRef(root, slug, ref, sha string) error {
 		return gitCmd(bin, "--git-dir="+dir, "update-ref", "-d", ref).Run()
 	}
 	return gitCmd(bin, "--git-dir="+dir, "update-ref", ref, sha).Run()
+}
+
+// CreateTag cria uma tag leve no commit informado. Não sobrescreve tags existentes.
+func CreateTag(root, slug, name, sha string) error {
+	name = strings.TrimSpace(name)
+	sha = strings.TrimSpace(sha)
+	if !ValidBranchName(name) || strings.HasPrefix(name, "refs/") || strings.Contains(name, "..") {
+		return ErrInvalidBranch
+	}
+	if sha == "" || IsZeroOID(sha) {
+		return ErrBranchMissing
+	}
+	dir, err := RepoPath(root, slug)
+	if err != nil {
+		return err
+	}
+	bin, err := LookGit()
+	if err != nil {
+		return err
+	}
+	if _, err := RevParseRaw(root, slug, sha); err != nil {
+		return err
+	}
+	ref := "refs/tags/" + name
+	if _, err := gitCmd(bin, "--git-dir="+dir, "show-ref", "--verify", "--quiet", ref).Output(); err == nil {
+		return ErrTagExists
+	}
+	if err := gitCmd(bin, "--git-dir="+dir, "update-ref", ref, sha).Run(); err != nil {
+		return err
+	}
+	return nil
 }

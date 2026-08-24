@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/rootkit-lab/xvpn/server/internal/ci"
 	"github.com/rootkit-lab/xvpn/server/internal/forge"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 )
@@ -121,23 +122,45 @@ func (s *Service) rejectSecretPush(proj store.Project, updates []forge.RefUpdate
 
 func (s *Service) enqueuePushJobs(proj store.Project, updates []forge.RefUpdate, actor string) {
 	for _, u := range updates {
-		if forge.IsZeroOID(u.NewHex) || !strings.HasPrefix(u.Ref, "refs/heads/") {
+		if forge.IsZeroOID(u.NewHex) {
 			continue
 		}
-		var last store.CiJob
-		number := uint(1)
-		if err := s.Access.DB.Where("project_id = ?", proj.ID).Order("number desc").First(&last).Error; err == nil {
-			number = last.Number + 1
+		if !strings.HasPrefix(u.Ref, "refs/heads/") && !strings.HasPrefix(u.Ref, "refs/tags/") {
+			continue
 		}
-		_ = s.Access.DB.Create(&store.CiJob{
-			ProjectID: proj.ID,
-			Number:    number,
-			Trigger:   "push",
-			Ref:       u.Ref,
-			SHA:       u.NewHex,
-			Workflow:  "ci",
-			Actor:     strings.TrimSpace(actor),
-			Status:    store.CiPending,
-		}).Error
+		repo := forge.RepoName(proj.Organization.Slug, proj.Slug)
+		all, err := ci.Discover(s.Access.GitDir, repo, u.NewHex)
+		if err != nil || len(all) == 0 {
+			s.createCiJob(proj, u.Ref, u.NewHex, actor, "ci")
+			continue
+		}
+		matched := ci.Matching(all, ci.TriggerPush, u.Ref)
+		if len(matched) == 0 {
+			continue
+		}
+		for _, wf := range matched {
+			s.createCiJob(proj, u.Ref, u.NewHex, actor, wf.Name)
+		}
 	}
+}
+
+func (s *Service) createCiJob(proj store.Project, ref, sha, actor, workflow string) {
+	var last store.CiJob
+	number := uint(1)
+	if err := s.Access.DB.Where("project_id = ?", proj.ID).Order("number desc").First(&last).Error; err == nil {
+		number = last.Number + 1
+	}
+	if workflow == "" {
+		workflow = "ci"
+	}
+	_ = s.Access.DB.Create(&store.CiJob{
+		ProjectID: proj.ID,
+		Number:    number,
+		Trigger:   "push",
+		Ref:       ref,
+		SHA:       sha,
+		Workflow:  workflow,
+		Actor:     strings.TrimSpace(actor),
+		Status:    store.CiPending,
+	}).Error
 }

@@ -1,5 +1,6 @@
-// xvpn-runner executa jobs CI num peer da malha (Fase 42).
+// xvpn-runner executa jobs CI num peer da malha (Fase 42 + 69).
 // Não roda no PID do xvpn-server. Só fala com 10.66.66.1:8080 (VPN).
+// Workflows GitHub Actions (.github/workflows/*.yml) correm via nektos/act.
 package main
 
 import (
@@ -37,7 +38,7 @@ func main() {
 			time.Sleep(3 * time.Second)
 			continue
 		}
-		log.Printf("job #%d %s %s", job.Number, job.Slug, job.SHA)
+		log.Printf("job #%d %s %s workflow=%s", job.Number, job.Slug, job.SHA, job.Workflow)
 		status, out, art := runJob(job, token, gitHost)
 		_ = putLog(client, base, token, job.ID, out)
 		if art != "" {
@@ -50,13 +51,18 @@ func main() {
 }
 
 type claimJob struct {
-	ID            uint   `json:"id"`
-	Number        uint   `json:"number"`
-	Slug          string `json:"slug"`
-	SHA           string `json:"sha"`
-	Ref           string `json:"ref"`
-	CloneURL      string `json:"clone_url"`
-	PackagesToken string `json:"packages_token"`
+	ID            uint              `json:"id"`
+	Number        uint              `json:"number"`
+	Slug          string            `json:"slug"`
+	SHA           string            `json:"sha"`
+	Ref           string            `json:"ref"`
+	Workflow      string            `json:"workflow"`
+	CloneURL      string            `json:"clone_url"`
+	WorkflowPath  string            `json:"workflow_path"`
+	ActEvent      string            `json:"act_event"`
+	PackagesToken string            `json:"packages_token"`
+	Secrets       map[string]string `json:"secrets"`
+	Variables     map[string]string `json:"variables"`
 }
 
 func claim(c *http.Client, base, token string) (*claimJob, error) {
@@ -102,20 +108,82 @@ func runJob(job *claimJob, token, gitHost string) (status, logText, artifact str
 		clone = "https://runner:" + token + "@" + u
 	}
 	var buf bytes.Buffer
-	if err := runCmd(&buf, work, "", "git", "clone", "--depth", "50", clone, src); err != nil {
+	if err := runCmd(&buf, work, nil, "git", "clone", "--depth", "50", clone, src); err != nil {
 		return "failed", buf.String() + "\n" + err.Error(), ""
 	}
 	if job.SHA != "" {
-		_ = runCmd(&buf, src, "", "git", "fetch", "--depth", "50", "origin", job.SHA)
-		if err := runCmd(&buf, src, "", "git", "checkout", job.SHA); err != nil {
+		_ = runCmd(&buf, src, nil, "git", "fetch", "--depth", "50", "origin", job.SHA)
+		if err := runCmd(&buf, src, nil, "git", "checkout", job.SHA); err != nil {
 			return "failed", buf.String() + "\n" + err.Error(), ""
 		}
 	}
-	script := filepath.Join(src, ".xvpn-ci.sh")
-	if _, err := os.Stat(script); err != nil {
-		_ = os.WriteFile(script, []byte("#!/bin/sh\necho ok\n"), 0o755)
+
+	wfPath := strings.TrimSpace(job.WorkflowPath)
+	extra := map[string]string{
+		"XVPN_SHA":      job.SHA,
+		"XVPN_WORKFLOW": job.Workflow,
+		"GITHUB_SHA":    job.SHA,
+		"GITHUB_REF":    job.Ref,
 	}
-	if err := runCmd(&buf, src, job.PackagesToken, "sh", script); err != nil {
+	if job.PackagesToken != "" {
+		extra["XVPN_PACKAGES_TOKEN"] = job.PackagesToken
+	}
+	for key, value := range job.Variables {
+		extra[key] = value
+	}
+
+	// Legado: repo sem YAML Actions.
+	if wfPath == "" || strings.HasSuffix(wfPath, ".sh") || wfPath == ".xvpn-ci.sh" {
+		script := filepath.Join(src, ".xvpn-ci.sh")
+		if wfPath != "" && strings.HasSuffix(wfPath, ".sh") {
+			script = filepath.Join(src, wfPath)
+		}
+		if _, err := os.Stat(script); err != nil {
+			_ = os.WriteFile(script, []byte("#!/bin/sh\necho ok\n"), 0o755)
+		}
+		fmt.Fprintf(&buf, "+ legacy script=%s\n", script)
+		if err := runCmd(&buf, src, extra, "sh", script); err != nil {
+			return "failed", buf.String(), packArtifacts(src)
+		}
+		return "success", buf.String(), packArtifacts(src)
+	}
+
+	event := strings.TrimSpace(job.ActEvent)
+	if event == "" {
+		event = "push"
+	}
+	actBin := env("XVPN_ACT_BIN", "act")
+	if _, err := exec.LookPath(actBin); err != nil {
+		return "failed", buf.String() + "\nact não encontrado no PATH do peer (instale nektos/act)\n", ""
+	}
+
+	args := []string{
+		event,
+		"-W", wfPath,
+		"--directory", src,
+		"-C", src,
+		"--actor", "xvpn-runner",
+	}
+	// Secrets do ambiente do peer (ProjectEnv / systemd) → act.
+	for _, key := range []string{
+		"XVPN_PUBLISH_TOKEN", "XVPN_SYNC_URL", "XBOT_TOKEN",
+		"XVPN_PACKAGES_TOKEN", "GITHUB_TOKEN",
+	} {
+		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+			args = append(args, "--secret", key+"="+v)
+		}
+	}
+	if job.PackagesToken != "" {
+		args = append(args, "--secret", "XVPN_PACKAGES_TOKEN="+job.PackagesToken)
+	}
+	for key, value := range job.Secrets {
+		args = append(args, "--secret", key+"="+value)
+	}
+	for key, value := range job.Variables {
+		args = append(args, "--env", key+"="+value)
+	}
+	fmt.Fprintf(&buf, "+ act %s -W %s\n", event, wfPath)
+	if err := runCmd(&buf, src, extra, actBin, args...); err != nil {
 		return "failed", buf.String(), packArtifacts(src)
 	}
 	return "success", buf.String(), packArtifacts(src)
@@ -127,7 +195,7 @@ func packArtifacts(src string) string {
 		return ""
 	}
 	out := filepath.Join(os.TempDir(), fmt.Sprintf("xvpn-art-%d.tar", time.Now().UnixNano()))
-	if err := runCmd(io.Discard, src, "", "tar", "-cf", out, "ci-artifacts"); err != nil {
+	if err := runCmd(io.Discard, src, nil, "tar", "-cf", out, "ci-artifacts"); err != nil {
 		return ""
 	}
 	return out
@@ -197,14 +265,17 @@ func putArtifact(c *http.Client, base, token string, id uint, path string) error
 	return nil
 }
 
-func runCmd(w io.Writer, dir, packagesToken string, name string, args ...string) error {
+func runCmd(w io.Writer, dir string, extra map[string]string, name string, args ...string) error {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
 	cmd.Stdout = w
 	cmd.Stderr = w
 	env := append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1")
-	if tok := strings.TrimSpace(packagesToken); tok != "" {
-		env = append(env, "XVPN_PACKAGES_TOKEN="+tok)
+	for k, v := range extra {
+		if strings.TrimSpace(k) == "" {
+			continue
+		}
+		env = append(env, k+"="+v)
 	}
 	cmd.Env = env
 	return cmd.Run()

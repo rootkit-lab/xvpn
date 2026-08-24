@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -164,22 +165,15 @@ func runJob(job *claimJob, token, gitHost string) (status, logText, artifact str
 		"-C", src,
 		"--actor", "xvpn-runner",
 	}
-	// Secrets do ambiente do peer (ProjectEnv / systemd) → act.
-	for _, key := range []string{
-		"XVPN_PUBLISH_TOKEN", "XVPN_SYNC_URL", "XBOT_TOKEN",
-		"XVPN_PACKAGES_TOKEN", "GITHUB_TOKEN",
-	} {
-		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-			args = append(args, "--secret", key+"="+v)
-		}
-	}
 	if job.PackagesToken != "" {
 		args = append(args, "--secret", "XVPN_PACKAGES_TOKEN="+job.PackagesToken)
 	}
-	for key, value := range job.Secrets {
+	for _, key := range sortedEnvKeys(job.Secrets) {
+		value := job.Secrets[key]
 		args = append(args, "--secret", key+"="+value)
 	}
-	for key, value := range job.Variables {
+	for _, key := range sortedEnvKeys(job.Variables) {
+		value := job.Variables[key]
 		args = append(args, "--env", key+"="+value)
 	}
 	fmt.Fprintf(&buf, "+ act %s -W %s\n", event, wfPath)
@@ -187,6 +181,15 @@ func runJob(job *claimJob, token, gitHost string) (status, logText, artifact str
 		return "failed", buf.String(), packArtifacts(src)
 	}
 	return "success", buf.String(), packArtifacts(src)
+}
+
+func sortedEnvKeys(values map[string]string) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func packArtifacts(src string) string {

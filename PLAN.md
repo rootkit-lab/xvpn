@@ -2,7 +2,7 @@
 
 > Rede privada própria (estilo "VPN pessoal com exit node"), painel web de administração e cliente desktop (Windows/Linux) construído em Go + Wails3 + React/Tailwind/shadcn, hospedado no seu VPS Ubuntu.
 >
-> **Estado atual (v0.7+):** portal/enroll em `https://xvpn.ihuull.com`. **xadmin** (Fases 35+) é o gerenciador geral **só na intranet** (`xadmin.corp.ihuull.com`); `/admin` público deixa de servir o painel. Landing `www.ihuull.com` / `ihuu.com`; Marketplace em `marketplace.ihuull.com` (schema em [`docs/marketplace.md`](./docs/marketplace.md)); Drive só em `xdriver.corp.ihuull.com`. XGROUP: perfil `xgroup.ihuull.com/<user>`, feed no corp. Apps desktop na intranet `*.corp.ihuull.com`. Auth **só JWE**. Mongo do control-plane em `127.0.0.1:27017` quando `XVPN_MONGO_URI` está set; senão SQLite (testes/CI). `ldpops.appapisip.com` não muda. Runbook DNS: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). API: [`docs/api.md`](./docs/api.md). Alvo: §6.14–§6.19.
+> **Estado atual (v0.7+):** single-node em `66.29.147.100`. Portal/enroll em `https://xvpn.ihuull.com`. **xadmin** só na intranet (`xadmin.corp.ihuull.com`). Landing `www.ihuull.com` / `ihuu.com`; Marketplace em `marketplace.ihuull.com`; Drive só em `xdriver.corp.ihuull.com`. Auth **só JWE**. `ldpops.appapisip.com` ainda no legado `.72` (Fase 68.5). Runbook DNS: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). API: [`docs/api.md`](./docs/api.md). Alvo: §6.14–§6.19.
 
 ---
 
@@ -830,8 +830,8 @@ O VPS `206.189.224.72` já está no BitLaunch. O xadmin lista, rotula e provisio
 
 | Nó | IP | Papel | Função |
 |---|---|---|---|
-| Control | `206.189.224.72` (`10.66.66.1`) | `control` | WireGuard, Nginx, `xvpn-server`, enroll, landpages-ops |
-| Data | `66.29.147.100` (peer em `10.66.66.0/24` após enroll) | `mesh` manual | Mongo, git bare, containers — alivia RAM/CPU do control |
+| Control+Data (single-node) | `66.29.147.100` (`10.66.66.1`) | `control` + `runner` | WireGuard hub, Nginx, `xvpn-server`, enroll, dnsmasq, Samba, git bare, Docker, `xvpn-runner` |
+| Legacy landpages (temporário) | `206.189.224.72` | — | Só `landpages-ops` / `ldpops.appapisip.com` até Fase 68.5 |
 
 Cadastro do data: **Compute → Cadastrar VPS existente** (`POST /api/servers/register`), não BitLaunch e **não** inventário no XGIT. Bootstrap no host via SSH do laptop; chave privada SSH e WireGuard **nunca** no control-plane. Cutover de Mongo/git/Docker é fase operacional posterior (backends ainda resolvem em `*.corp` → `.1`; Nginx faz proxy ao peer quando migrar). Bind de serviços no data: só `wg0` / loopback.
 
@@ -1140,7 +1140,7 @@ No Settings de cada repositório, Maintainer+ administra entradas `ProjectEnv` p
 
 ### 13.7 Releases e tags no XGIT (Fase 69.4)
 
-O forge expõe `POST /api/projects/:org/:slug/tags` para criar uma tag leve a partir de uma ref existente. A operação exige Maintainer+ ou produto `forge`, valida o nome, resolve o commit no bare e recusa sobrescrever uma tag existente. Os workflows YAML permanecem intactos. A compatibilidade completa com a API GitHub usada pelo `release-please` (PR de release, refs e releases/artefatos) ainda é necessária antes de marcar esta fase como concluída.
+O forge expõe `POST /api/projects/:org/:slug/tags` para tags leves. Compat **REST** GitHub v3 em `/api/v3` (alias `/repos/...`): repo, refs, pulls, contents, tags, releases sintéticos e labels em issues/PR — o suficiente para Octokit apontar `GITHUB_API_URL` ao xgit. **GraphQL** (histórico de commits/PRs do `release-please`) ainda não existe; até lá o workflow completo do release-please no runner pode falhar na classificação de commits.
 
 ### 13.8 `workflow_dispatch` (Fase 69.5)
 

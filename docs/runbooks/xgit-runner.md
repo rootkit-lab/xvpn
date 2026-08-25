@@ -2,6 +2,10 @@
 
 O control-plane enfileira `CiJob`; ele nao executa Actions. Para consumir jobs, um peer precisa estar registrado no XGIT com `role=runner` e rodar `xvpn-runner` dentro da VPN.
 
+## Single-node (Fase 68+)
+
+Em produção o hub e o runner vivem no **mesmo** host `66.29.147.100` (`10.66.66.1`). O peer Compute `data` tem `role=runner`; `XVPN_CI_URL=http://10.66.66.1:8080` e `XVPN_GIT_HOST=https://xgit.corp.ihuull.com` (resolver via `/etc/hosts` ou dnsmasq para o IP do hub — **nao** o IP publico, senao o certificado falha).
+
 ## Provisionamento
 
 1. Em `xadmin.corp.ihuull.com` → Compute, cadastre o host com `role=runner`, um hostname unico e IP WireGuard na sub-rede `10.66.66.0/24`.
@@ -24,6 +28,28 @@ sudo systemctl enable --now xvpn-runner.service
 sudo journalctl -u xvpn-runner.service -f
 ```
 
+## Clone do job (Fase 69.2)
+
+O runner faz `git clone --depth 50 --branch <branch>` quando `job.Ref` e `refs/heads/...`. Sem `--branch`, o shallow clone pega `main` e o checkout do SHA do PR falha (`unadvertised object` / 502 no `git-upload-pack`).
+
+## Enfileirar CI (HTTP e SSH — Fase 69.6)
+
+- **Smart HTTP:** apos `git-receive-pack`, `enqueuePushJobs` cria jobs; se a branch tem PR aberto, o evento e `pull_request`.
+- **SSH (`git@xgit`):** `xvpn-git-shell` compara heads antes/depois do `receive-pack` e enfileira igual (`OpenWriter` no SQLite — nao `OpenReadOnly`).
+
+Smoke: `git push` numa branch com PR aberto → job `pending`/`running` em Actions; falha de CI **nao** fecha o PR.
+
+## release-please (Fase 69.4)
+
+Compat REST em `https://xgit.corp.ihuull.com/api/v3` (alias `/repos/...`). No runner, ProjectEnv pode definir:
+
+```text
+GITHUB_API_URL=https://xgit.corp.ihuull.com/api/v3
+GITHUB_TOKEN=<JWE com forge>
+```
+
+GraphQL ainda nao esta implementado — workflows que dependem so de GraphQL para historico podem falhar.
+
 ## Diagnostico
 
 ```bash
@@ -31,6 +57,13 @@ systemctl status xvpn-runner.service
 command -v act
 docker info
 ```
+
+| Sintoma | Causa tipica |
+|---|---|
+| `runner fora do peer esperado` | `wg_ip` do MeshServer != IP WireGuard real |
+| `502` / `unadvertised object` | clone sem `--branch` (binario runner antigo) |
+| Push SSH sem job CI | `xvpn-git-shell` antigo ou `xvpn.db` sem escrita para grupo `xvpn` |
+| Cert errado no clone HTTPS | `/etc/hosts` apontando xgit para IP publico |
 
 Na API do projeto, `GET /api/projects/<org>/<slug>/runners` deve retornar o peer. Na aba Actions, jobs `pending` passam para `running` depois do claim.
 

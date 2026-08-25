@@ -4,7 +4,7 @@ Checklist de execução do projeto, fase a fase. Baseado nas decisões arquitetu
 
 Convenção: `[ ]` pendente · `[x]` concluído · `[~]` em andamento/parcial.
 
-> **Status:** Ciclos **v0.2**–**v0.7** (Fases 0–34) em código. **Fases 35–66** na `main` e no VPS. **Fase 67** = redes overlay + cutover data + **xmonitor**. **Fase 68** = single-node. **Fase 69** = Actions multi-workflow no XGIT (paridade operacional com GitHub Actions; `origin` do monorepo = xgit). Auth: **só JWE**. Fases 0–21 são históricas (hostname era `vpn.officeempresa.com`).
+> **Status:** Ciclos **v0.2**–**v0.7** (Fases 0–34) em código. **Fases 35–67** na `main`. **Fase 68** = single-node `66.29.147.100` (cutover feito; cancelar `.72` / landpages pendente). **Fase 69** = Actions multi-workflow no XGIT (69.2/69.6 ok; 69.4 REST shim, GraphQL pendente). Auth: **só JWE**. Fases 0–21 são históricas (hostname era `vpn.officeempresa.com`).
 >
 > **Único item parcial da Fase 15:** `[~]` E2E Windows real + helper como Windows Service (rota `/32` já corrigida no código — falta máquina/VM).
 >
@@ -1884,11 +1884,11 @@ Um `/24` mistura notebook e Mongo. Antes do cutover: redes no xadmin (infra ≠ 
 
 Cancelar o VPS `206.189.224.72`. Consolidar hub WG, Nginx, `xvpn-server`, dnsmasq, Samba, Docker e dados em **um** host. Cloudflare reponta A públicos.
 
-- [ ] **68.1** Preparar `.100` (rsync, pacotes, registry local, sem cutover)
-- [ ] **68.2** Cloudflare — todos os A → `66.29.147.100` (DNS only)
-- [ ] **68.3** Cutover (janela): hub WG, smoke VPN + `*.corp` + públicos
-- [ ] **68.4** Docs (`AGENTS.md`, `PLAN.md`) + cancelar `.72` após validação
-- [ ] **68.5** `landpages-ops` — migrar ou rehospedar antes de apagar control
+- [x] **68.1** Preparar `.100` (rsync, pacotes, registry local, sem cutover)
+- [x] **68.2** Cloudflare — todos os A → `66.29.147.100` (DNS only)
+- [x] **68.3** Cutover (janela): hub WG, smoke VPN + `*.corp` + públicos — 2026-08-23; clientes precisam **reenroll** (`66.29.147.100:51820`)
+- [~] **68.4** Docs (`AGENTS.md`, `PLAN.md`, runbooks) atualizados para host único — **cancelar `.72` ainda pendente** (janela estável + 68.5)
+- [ ] **68.5** `landpages-ops` — migrar ou rehospedar antes de apagar control (`ldpops.appapisip.com` permanece no `.72` até decisão)
 
 Runbook: [`docs/runbooks/single-node-migration.md`](./docs/runbooks/single-node-migration.md).
 
@@ -1911,12 +1911,12 @@ O monorepo `xcorp/xvpn` deixa o GitHub-hosted como executor. A aba Actions do XG
 ### Checklist
 
 - [x] **69.1** Discover + match `on:` + enqueue N jobs; lista `workflows` na API/UI
-- [~] **69.2** Runner operacional em `data` (single-node `.100`) — **causa raiz do 502 no clone:** `xvpn-runner` fazia `git clone --depth 50` sem `--branch`, pegando `main` por padrão; em PRs o SHA só existe na branch do PR → `git-upload-pack` devolvia 502 / `unadvertised object`. Corrigido: clone com `--branch` derivado de `job.Ref` (`refs/heads/...`). Observabilidade extra: `forge.Serve` agora propaga `stderr` do `git-http-backend` nos logs.
+- [x] **69.2** Runner operacional em `data` (single-node `.100`) — clone com `--branch` a partir de `job.Ref`; stderr do `git-http-backend` nos logs
 - [x] **69.3** Secrets e variáveis em Settings do repositório via `ProjectEnv`; claim autenticado entrega env/`act --secret` e `--env`
-- [~] **69.4** Endpoint autenticado para tags leves implementado; falta compatibilidade GitHub API para PR/release do `release-please`
+- [~] **69.4** Shim REST GitHub `/api/v3` (repo, refs, pulls, contents, tags, releases, labels) implementado; GraphQL ainda falta para histórico completo do `release-please`
 - [x] **69.5** `workflow_dispatch` na UI Actions
 - [x] Cliente `xg` com autenticação XAUTH e cobertura operacional de repositórios, PR/MR, tags e Actions
-- [ ] **69.6** SSH `post-receive` enfileira igual ao HTTP; docs; smoke push → runs na aba Actions **sem** GitHub Actions
+- [x] **69.6** Push SSH enfileira CI igual ao HTTP (`gitssh` snapshot pós-`receive-pack` + `OpenWriter`); docs no runbook do runner; smoke: push em branch com PR → job na aba Actions
 
 **Critério de saída:** push em `main` no xgit cria runs (`ci`, …) na aba Actions; o peer corre o YAML com `act`; log no detalhe — sem abrir `github.com/.../actions` e sem ficheiros `.sh` de workflow.
 

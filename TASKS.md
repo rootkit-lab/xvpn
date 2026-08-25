@@ -1,32 +1,28 @@
-# TASKS — Edição da sidebar do PR
+# TASKS — Closeout Fases 68 + 69 (parcial)
 
-> Branch: `feat/pr-sidebar-edit`
-> PR: [#7](https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/7)
-> Fase: **47.2** (paridade PR GitHub — remanescente)
+> Branch: `chore/roadmap-69-68-closeout`
+> PR: _(abrir com ship-pr)_
+> Fase: **68** (docs) + **69.2/69.4/69.6**
 
 ## Objetivo
 
-Permitir editar reviewers, assignees, labels e milestone na sidebar do pull request (como no GitHub), via PATCH já existente.
-
-## Contexto
-
-Backend `handlePatchMergeRequest` já aceita `labels` / `assignees` / `reviewers` / `milestone_number`. A UI só mostrava valores. `Save(&mr)` no PATCH pode falhar com campos JSON nil — usar `Updates` seletivo.
+Fechar checkboxes operacionais (69.2, 69.6, 68.1–68.3), atualizar docs single-node, e avançar 69.4 com shim REST GitHub `/api/v3` (GraphQL permanece pendente).
 
 ## Checklist
 
-- [x] Sidebar editável (reviewers, assignees, labels, milestone) quando `can_edit` e PR open
-- [x] PATCH usa `Updates` (não `Save` completo) para metadata
-- [x] `docs/api.md` — campos PATCH do PR
-- [x] Testes Go relevantes passam
-- [x] Build do painel OK
+- [x] ROADMAP 68.1–68.3 `[x]`; 68.4 docs; **não** cancelar `.72` (68.5 landpages)
+- [x] AGENTS.md / PLAN.md / runbooks: produção = `66.29.147.100`
+- [x] ROADMAP 69.2 + 69.6 `[x]` + docs runner
+- [x] 69.4 shim `/api/v3` REST (GraphQL → ROADMAP `[~]`)
+- [x] `go test` GitHub compat + MR
 
 ## Fora de escopo
 
-- Projects (só link de leitura; vínculo via work-projects)
-- Participants (derivado)
-- Edição de título/descrição (já existe)
+- Cancelar VPS `.72` (68.5 landpages-ops)
+- GraphQL completo do release-please
 
 ## Critério de saída
 
-1. Em PR aberto com `can_edit`, alterar assignee/label/reviewer/milestone e recarregar → valores persistidos.
-2. `xg pr view` / GET MR refletem a metadata.
+1. Docs refletem single-node `.100`.
+2. 69.2/69.6 fechados no ROADMAP.
+3. 69.4 REST em `/api/v3`; GraphQL documentado como próximo passo.

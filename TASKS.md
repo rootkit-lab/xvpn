@@ -1,7 +1,7 @@
 # TASKS — Edição da sidebar do PR
 
 > Branch: `feat/pr-sidebar-edit`
-> PR: _(abrir com ship-pr)_
+> PR: [#7](https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/7)
 > Fase: **47.2** (paridade PR GitHub — remanescente)
 
 ## Objetivo

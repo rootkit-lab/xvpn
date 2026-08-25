@@ -182,10 +182,22 @@ func TestCiEnqueueOnMergeAndSkipDelete(t *testing.T) {
 	if len(listed.Items) < 2 {
 		t.Fatalf("esperado job ao abrir e ao mergear o MR: %+v", listed.Items)
 	}
+	sawMR, sawPush := false, false
 	for _, it := range listed.Items {
-		if it.Trigger != ciTriggerMR {
-			t.Fatalf("esperado trigger mr: %+v", it)
+		switch it.Trigger {
+		case ciTriggerMR:
+			sawMR = true
+		case ciTriggerPush:
+			sawPush = true
+		default:
+			t.Fatalf("trigger inesperado: %+v", it)
 		}
+	}
+	if !sawMR {
+		t.Fatalf("esperado trigger mr: %+v", listed.Items)
+	}
+	if !sawPush {
+		t.Fatalf("esperado trigger push após merge (release-please): %+v", listed.Items)
 	}
 
 	var row store.Project

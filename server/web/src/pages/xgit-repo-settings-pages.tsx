@@ -433,7 +433,23 @@ export function XgitRepoSettingsBranchesPage() {
 }
 
 export function XgitRepoSettingsActionsPage() {
-  const { org, slug } = useProjectSettings()
+  const { org, slug, canWrite, data, reload } = useProjectSettings()
+  const [busy, setBusy] = useState(false)
+  const full = `${org}/${slug}`
+
+  async function toggleForkPRs(next: boolean) {
+    setBusy(true)
+    try {
+      await api.updateProject(full, { actions_fork_prs: next })
+      toast.success(next ? 'Actions em PRs externos ligados' : 'Actions em PRs externos desligados')
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao salvar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -452,6 +468,32 @@ export function XgitRepoSettingsActionsPage() {
           <Button asChild variant="outline" size="sm">
             <Link to={xgitRepoPath(org, slug, 'actions')}>Abrir Actions</Link>
           </Button>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Permissions</CardTitle>
+          <CardDescription>
+            Com a opção desligada (default), só developer+ (ou forge) dispara workflows ao abrir PR —
+            equivalente a não correr Actions de fork PRs no GitHub. O XGIT ainda não tem forks
+            first-class.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {!data ? (
+            <Skeleton className="h-8 w-48" />
+          ) : (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={Boolean(data.actions_fork_prs)}
+                disabled={!canWrite || busy}
+                onCheckedChange={(v) => {
+                  if (canWrite) void toggleForkPRs(v === true)
+                }}
+              />
+              Run workflows from external / fork-like pull requests
+            </label>
+          )}
         </CardContent>
       </Card>
     </div>
@@ -479,6 +521,21 @@ export function XgitRepoSettingsSecretsPage() {
         slug={slug}
         myRole={data.members?.find((m) => m.user_id === user?.id)?.role}
       />
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Codespaces machine</CardTitle>
+          <CardDescription>
+            Imagem e CPU são fixos na plataforma — não há picker de machine type (gap vs GitHub).
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="text-sm text-muted-foreground">
+          <p>
+            Imagem <code className="text-xs">ihuull/codespace:1.98.2</code> · ~1,5 GiB / 1 vCPU ·
+            idle-stop 30 min. Detalhe em{' '}
+            <code className="text-xs">docs/runbooks/codespaces.md</code>.
+          </p>
+        </CardContent>
+      </Card>
     </div>
   )
 }

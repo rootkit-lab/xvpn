@@ -167,7 +167,7 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | GET | `/api/projects/:org/:slug/git` | sessão | `clone_url`, `exists`, `default_branch`, `protected_branches` |
 | POST | `/api/projects/:org/:slug/git` | admin + `forge` | cria o bare se faltar |
 | PUT | `/api/projects/:org/:slug/protected-branches` | admin + `forge` | substitui a lista (padrões por nome; `required_approvals`, `required_status_checks`) |
-| PATCH | `/api/projects/:org/:slug` | maintainer+ / `forge` | inclui `default_branch` (atualiza HEAD do bare + protege o padrão); `archived` bool → `archived_at` |
+| PATCH | `/api/projects/:org/:slug` | maintainer+ / `forge` | inclui `default_branch` (atualiza HEAD do bare + protege o padrão); `archived` bool → `archived_at`; `actions_fork_prs` bool (default false) |
 | DELETE | `/api/projects/:org/:slug` | admin + `forge` | body `{confirm: slug}`; remove bare + members/envs/hooks; audit `project.delete` |
 | POST | `/api/projects/:org/:slug/transfer` | maintainer+ origem e destino (ou `forge`) | body `{org}`; muda `organization_id` e move bare; 409 se slug conflita |
 | GET/POST | `/api/projects/:org/:slug/environments` | maintainer+ | lista/cria environments (`name`, `required_reviewers` opcional) |

@@ -55,9 +55,12 @@ type Project struct {
 	// DefaultBranch é a branch canónica do repo (como GitHub default_branch).
 	// Vazio = inferir de HEAD / heurística main|master.
 	DefaultBranch string `gorm:"not null;default:''"`
-	ArchivedAt    *time.Time
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// ActionsForkPRs: se true, workflows podem correr em PRs de autores
+	// sem membership developer+ (paridade "fork PR Actions"). Default off.
+	ActionsForkPRs bool `gorm:"not null;default:false"`
+	ArchivedAt     *time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 
 	Organization ForgeOrganization `gorm:"foreignKey:OrganizationID"`
 	Team         *OrgTeam          `gorm:"foreignKey:TeamID"`

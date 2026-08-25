@@ -31,14 +31,15 @@ type createProjectRequest struct {
 }
 
 type updateProjectRequest struct {
-	Name          *string              `json:"name"`
-	Description   *string              `json:"description"`
-	FilesEnabled  *bool                `json:"files_enabled"`
-	Visibility    *store.AppVisibility `json:"visibility"`
-	Network       *store.AppNetwork    `json:"network"`
-	Runners       *[]string            `json:"runners"`
-	DefaultBranch *string              `json:"default_branch"`
-	Archived      *bool                `json:"archived"`
+	Name           *string              `json:"name"`
+	Description    *string              `json:"description"`
+	FilesEnabled   *bool                `json:"files_enabled"`
+	Visibility     *store.AppVisibility `json:"visibility"`
+	Network        *store.AppNetwork    `json:"network"`
+	Runners        *[]string            `json:"runners"`
+	DefaultBranch  *string              `json:"default_branch"`
+	Archived       *bool                `json:"archived"`
+	ActionsForkPRs *bool                `json:"actions_fork_prs"`
 }
 
 type deleteProjectRequest struct {
@@ -65,33 +66,34 @@ type projectMemberResponse struct {
 }
 
 type projectResponse struct {
-	Org           string                  `json:"org"`
-	Slug          string                  `json:"slug"`
-	FullName      string                  `json:"full_name"`
-	Name          string                  `json:"name"`
-	Description   string                  `json:"description"`
-	AppID         *uint                   `json:"app_id,omitempty"`
-	SocialGroupID uint                    `json:"social_group_id"`
-	FilesEnabled  bool                    `json:"files_enabled"`
-	Visibility    store.AppVisibility     `json:"visibility"`
-	Network       store.AppNetwork        `json:"network"`
-	Runners       []string                `json:"runners"`
-	MemberCount   int                     `json:"member_count"`
-	Members       []projectMemberResponse `json:"members,omitempty"`
-	CreatedAt     time.Time               `json:"created_at"`
-	UpdatedAt     time.Time               `json:"updated_at"`
-	Language      string                  `json:"language,omitempty"`
-	LastCommitAt  *time.Time              `json:"last_commit_at,omitempty"`
-	Starred       bool                    `json:"starred"`
-	StarCount     int64                   `json:"star_count"`
-	Spark         []int                   `json:"spark,omitempty"`
-	Team          string                  `json:"team,omitempty"`
-	DefaultBranch string                  `json:"default_branch,omitempty"`
-	ArchivedAt    *time.Time              `json:"archived_at,omitempty"`
-	HTMLURL       string                  `json:"html_url,omitempty"`
-	APIURL        string                  `json:"api_url,omitempty"`
-	CloneURL      string                  `json:"clone_url,omitempty"`
-	GitRemote     string                  `json:"git_remote,omitempty"`
+	Org            string                  `json:"org"`
+	Slug           string                  `json:"slug"`
+	FullName       string                  `json:"full_name"`
+	Name           string                  `json:"name"`
+	Description    string                  `json:"description"`
+	AppID          *uint                   `json:"app_id,omitempty"`
+	SocialGroupID  uint                    `json:"social_group_id"`
+	FilesEnabled   bool                    `json:"files_enabled"`
+	Visibility     store.AppVisibility     `json:"visibility"`
+	Network        store.AppNetwork        `json:"network"`
+	Runners        []string                `json:"runners"`
+	MemberCount    int                     `json:"member_count"`
+	Members        []projectMemberResponse `json:"members,omitempty"`
+	CreatedAt      time.Time               `json:"created_at"`
+	UpdatedAt      time.Time               `json:"updated_at"`
+	Language       string                  `json:"language,omitempty"`
+	LastCommitAt   *time.Time              `json:"last_commit_at,omitempty"`
+	Starred        bool                    `json:"starred"`
+	StarCount      int64                   `json:"star_count"`
+	Spark          []int                   `json:"spark,omitempty"`
+	Team           string                  `json:"team,omitempty"`
+	DefaultBranch  string                  `json:"default_branch,omitempty"`
+	ArchivedAt     *time.Time              `json:"archived_at,omitempty"`
+	ActionsForkPRs bool                    `json:"actions_fork_prs"`
+	HTMLURL        string                  `json:"html_url,omitempty"`
+	APIURL         string                  `json:"api_url,omitempty"`
+	CloneURL       string                  `json:"clone_url,omitempty"`
+	GitRemote      string                  `json:"git_remote,omitempty"`
 }
 
 func (a *App) canSeeProject(user store.User, proj store.Project) bool {
@@ -176,27 +178,28 @@ func (a *App) projectResponse(proj store.Project, withMembers bool) projectRespo
 	_ = a.Store.DB.Model(&store.ProjectMember{}).Where("project_id = ?", proj.ID).Count(&count).Error
 	org := a.projectOrgSlug(proj)
 	out := projectResponse{
-		Org:           org,
-		Slug:          proj.Slug,
-		FullName:      forge.RepoName(org, proj.Slug),
-		Name:          proj.Name,
-		Description:   proj.Description,
-		AppID:         proj.AppID,
-		SocialGroupID: proj.SocialGroupID,
-		FilesEnabled:  proj.FilesEnabled,
-		Visibility:    proj.Visibility,
-		Network:       proj.Network,
-		Runners:       runners,
-		MemberCount:   int(count),
-		CreatedAt:     proj.CreatedAt,
-		UpdatedAt:     proj.UpdatedAt,
-		Team:          a.teamSlug(proj.TeamID),
-		DefaultBranch: a.ghDefaultBranch(proj),
-		ArchivedAt:    proj.ArchivedAt,
-		HTMLURL:       a.ghHTMLURL(proj, ""),
-		APIURL:        gitCloneHost + "/api/projects/" + forge.RepoName(org, proj.Slug),
-		CloneURL:      a.projectCloneURL(proj),
-		GitRemote:     "git@xgit.corp.ihuull.com:" + forge.RepoName(org, proj.Slug) + ".git",
+		Org:            org,
+		Slug:           proj.Slug,
+		FullName:       forge.RepoName(org, proj.Slug),
+		Name:           proj.Name,
+		Description:    proj.Description,
+		AppID:          proj.AppID,
+		SocialGroupID:  proj.SocialGroupID,
+		FilesEnabled:   proj.FilesEnabled,
+		Visibility:     proj.Visibility,
+		Network:        proj.Network,
+		Runners:        runners,
+		MemberCount:    int(count),
+		CreatedAt:      proj.CreatedAt,
+		UpdatedAt:      proj.UpdatedAt,
+		Team:           a.teamSlug(proj.TeamID),
+		DefaultBranch:  a.ghDefaultBranch(proj),
+		ArchivedAt:     proj.ArchivedAt,
+		ActionsForkPRs: proj.ActionsForkPRs,
+		HTMLURL:        a.ghHTMLURL(proj, ""),
+		APIURL:         gitCloneHost + "/api/projects/" + forge.RepoName(org, proj.Slug),
+		CloneURL:       a.projectCloneURL(proj),
+		GitRemote:      "git@xgit.corp.ihuull.com:" + forge.RepoName(org, proj.Slug) + ".git",
 	}
 	if !withMembers {
 		return out
@@ -452,6 +455,9 @@ func (a *App) handleUpdateProject(c *gin.Context) {
 		} else {
 			proj.ArchivedAt = nil
 		}
+	}
+	if req.ActionsForkPRs != nil {
+		proj.ActionsForkPRs = *req.ActionsForkPRs
 	}
 	if err := a.Store.DB.Save(&proj).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})

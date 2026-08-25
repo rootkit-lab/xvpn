@@ -230,6 +230,9 @@ func (a *App) openMRNumberForBranch(proj store.Project, branch string) *uint {
 }
 
 func (a *App) enqueueCIForOpenPR(proj store.Project, user store.User, mr store.MergeRequest) {
+	if !a.allowActionsForPRAuthor(proj, user) {
+		return
+	}
 	sha, err := forge.RevParse(a.gitDir(), a.projectRepo(proj), mr.SourceBranch)
 	if err != nil {
 		return
@@ -240,6 +243,20 @@ func (a *App) enqueueCIForOpenPR(proj store.Project, user store.User, mr store.M
 		st = store.CiPending
 	}
 	a.enqueueMatchingWorkflows(proj, ciTriggerMR, "refs/heads/"+mr.SourceBranch, sha, &n, user.Username, st)
+}
+
+// allowActionsForPRAuthor: com actions_fork_prs off (default), só developer+
+// (ou produto forge) dispara workflows no open do PR — equivalente a não
+// correr Actions de fork PRs no GitHub.
+func (a *App) allowActionsForPRAuthor(proj store.Project, user store.User) bool {
+	if proj.ActionsForkPRs {
+		return true
+	}
+	if store.HasProduct(user.Role, user.Products, store.ProductForge) {
+		return true
+	}
+	role, ok := a.projectMemberRole(user, proj)
+	return ok && role.Rank() >= store.ProjectRoleDeveloper.Rank()
 }
 
 func (a *App) handleListProjectBranches(c *gin.Context) {

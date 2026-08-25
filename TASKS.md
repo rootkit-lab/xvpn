@@ -1,24 +1,22 @@
-# TASKS — XGIT Rulesets MVP (Settings F)
+# TASKS — XGIT Actions + Codespaces settings (Settings G)
 
-> Branch: `feat/xgit-rulesets`
+> Branch: `feat/xgit-actions-codespaces-settings`
 > PR: _(abrir com ship-pr)_
-> Fase: Settings — Fase F (Rulesets MVP)
+> Fase: Settings — Fase G (P3)
 
 ## Objetivo
 
-`required_approvals` + `required_status_checks` em `ProtectedBranch`, enforçados no merge/`checks_block`, UI em Settings → Branches.
+`actions_fork_prs` (default off) + UI Settings → Actions; documentar Codespaces com imagem/CPU fixos (sem machine picker).
 
 ## Checklist
 
-- [x] Campos em ProtectedBranch
-- [x] PUT protected-branches aceita os campos
-- [x] mrChecksBlock enforça approvals + status checks
-- [x] UI Rules na GitCard / Settings → Branches
-- [x] docs/areas/xgit.md
+- [x] Campo `Project.ActionsForkPRs` + PATCH + enforcement no open PR
+- [x] UI Actions → Permissions
+- [x] Docs Codespaces machine fixa + card informativo
 - [x] Testes
 - [x] Sem segredos
 
 ## Fora de escopo
 
-- Actions permissions, Codespaces machine types, bypass actors, CODEOWNERS
+- Forks first-class, machine type picker
 - Editar o plan file

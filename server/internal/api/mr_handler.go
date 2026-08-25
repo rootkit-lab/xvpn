@@ -375,13 +375,17 @@ func (a *App) handleMergeMergeRequest(c *gin.Context) {
 	}
 	now := time.Now()
 	uid := user.ID
-	mr.Status = store.MRMerged
-	mr.MergedAt = &now
-	mr.MergedByID = &uid
-	if err := a.Store.DB.Save(&mr).Error; err != nil {
+	if err := a.Store.DB.Model(&mr).Updates(map[string]any{
+		"status":       store.MRMerged,
+		"merged_at":    now,
+		"merged_by_id": uid,
+	}).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
+	mr.Status = store.MRMerged
+	mr.MergedAt = &now
+	mr.MergedByID = &uid
 	note := store.Message{
 		ThreadKind: store.ThreadKindDM,
 		ThreadID:   mr.ThreadID,
@@ -411,11 +415,11 @@ func (a *App) handleCloseMergeRequest(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão para fechar"})
 		return
 	}
-	mr.Status = store.MRClosed
-	if err := a.Store.DB.Save(&mr).Error; err != nil {
+	if err := a.Store.DB.Model(&mr).Update("status", store.MRClosed).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
+	mr.Status = store.MRClosed
 	_ = a.Store.LogAudit(callerUsername(c), "project.pr.close", fmt.Sprintf("%s#%d", proj.Slug, mr.Number))
 	c.JSON(http.StatusOK, a.mrJSON(mr))
 }

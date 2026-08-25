@@ -129,6 +129,34 @@ func migrateDevicesNetworkID(db *gorm.DB) error {
 	return db.Exec("ALTER TABLE devices ADD COLUMN network_id integer NOT NULL DEFAULT 0").Error
 }
 
+// migrateMergeRequestMetadataColumns adiciona labels/assignees/reviewers/milestone
+// em bancos que já tinham merge_requests antes da paridade PR GitHub.
+// AutoMigrate às vezes atrasa ou falha em silêncio com serializer:json no SQLite.
+func migrateMergeRequestMetadataColumns(db *gorm.DB) error {
+	if db == nil || !db.Migrator().HasTable(&MergeRequest{}) {
+		return nil
+	}
+	adds := []struct {
+		field  string
+		column string
+		ddl    string
+	}{
+		{"Labels", "labels", "ALTER TABLE merge_requests ADD COLUMN labels text"},
+		{"AssigneeIDs", "assignee_ids", "ALTER TABLE merge_requests ADD COLUMN assignee_ids text"},
+		{"ReviewerIDs", "reviewer_ids", "ALTER TABLE merge_requests ADD COLUMN reviewer_ids text"},
+		{"MilestoneID", "milestone_id", "ALTER TABLE merge_requests ADD COLUMN milestone_id integer"},
+	}
+	for _, a := range adds {
+		if db.Migrator().HasColumn(&MergeRequest{}, a.field) {
+			continue
+		}
+		if err := db.Exec(a.ddl).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // migrateOverlayNetworkCIDRColumn renomeia c_id_r → cidr. O GORM serializa
 // o campo CIDR como c_id_r sem column: tag; a #179 criou assim em produção.
 func migrateOverlayNetworkCIDRColumn(db *gorm.DB) error {

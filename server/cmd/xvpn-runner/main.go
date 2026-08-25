@@ -178,6 +178,14 @@ func runJob(job *claimJob, token, gitHost string) (status, logText, artifact str
 	}
 	for _, key := range sortedEnvKeys(job.Secrets) {
 		value := job.Secrets[key]
+		// JWE do forge como GITHUB_TOKEN faz o act autenticar o clone de
+		// actions em github.com e falhar. Preferir XGIT_TOKEN (secret) +
+		// GITHUB_TOKEN só como env no container.
+		if key == "GITHUB_TOKEN" && looksLikeForgeJWE(value) {
+			args = append(args, "--env", "GITHUB_TOKEN="+value)
+			args = append(args, "--secret", "XGIT_TOKEN="+value)
+			continue
+		}
 		args = append(args, "--secret", key+"="+value)
 	}
 	for _, key := range sortedEnvKeys(job.Variables) {
@@ -189,6 +197,18 @@ func runJob(job *claimJob, token, gitHost string) (status, logText, artifact str
 		return "failed", buf.String(), packArtifacts(src)
 	}
 	return "success", buf.String(), packArtifacts(src)
+}
+
+func looksLikeForgeJWE(token string) bool {
+	// JWE compacto: 5 segmentos. Tokens GitHub (ghp_/github_pat_) não.
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return false
+	}
+	if strings.HasPrefix(token, "ghp_") || strings.HasPrefix(token, "github_pat_") {
+		return false
+	}
+	return strings.Count(token, ".") == 4
 }
 
 func branchFromRef(ref string) string {

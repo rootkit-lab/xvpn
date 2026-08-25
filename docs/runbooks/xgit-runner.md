@@ -53,7 +53,7 @@ curl -X PUT -H "Authorization: Bearer $JWE" -H "Content-Type: application/json" 
   -d '{"items":[
     {"name":"GITHUB_API_URL","value":"https://xgit.corp.ihuull.com/api/v3","secret":false},
     {"name":"GITHUB_GRAPHQL_URL","value":"https://xgit.corp.ihuull.com/api/graphql","secret":false},
-    {"name":"GITHUB_TOKEN","value":"<JWE forge>","secret":true}
+    {"name":"XGIT_TOKEN","value":"<JWE forge>","secret":true}
   ]}'
 ```
 
@@ -62,8 +62,10 @@ Valores tipicos:
 ```text
 GITHUB_API_URL=https://xgit.corp.ihuull.com/api/v3
 GITHUB_GRAPHQL_URL=https://xgit.corp.ihuull.com/api/graphql
-GITHUB_TOKEN=<JWE com forge>
+XGIT_TOKEN=<JWE com forge>
 ```
+
+O workflow `release-please.yml` usa `secrets.XGIT_TOKEN` (não `GITHUB_TOKEN`): o `act` clona actions públicas de github.com; um JWE em `GITHUB_TOKEN` quebra o clone. O runner também remapeia JWE em `GITHUB_TOKEN` → env + `XGIT_TOKEN`.
 
 Secrets (`secret:true`) → `act --secret`; demais → `act --env`. Alias: `/api/projects/.../codespaces/envs`.
 

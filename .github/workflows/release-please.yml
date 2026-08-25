@@ -14,7 +14,10 @@ jobs:
   release-please:
     runs-on: ubuntu-latest
     steps:
+      # token = JWE do forge (ProjectEnv XGIT_TOKEN). Não usar secrets.GITHUB_TOKEN:
+      # o act clona actions de github.com com GITHUB_TOKEN e rejeita JWE.
       - uses: googleapis/release-please-action@v4
         with:
+          token: ${{ secrets.XGIT_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json

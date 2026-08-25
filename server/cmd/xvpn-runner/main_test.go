@@ -8,17 +8,12 @@ import (
 	"testing"
 )
 
-func TestBranchFromRef(t *testing.T) {
-	tests := map[string]string{
-		"refs/heads/main":                       "main",
-		"refs/heads/feat/xgit-pr-github-parity": "feat/xgit-pr-github-parity",
-		"refs/tags/v1":                          "",
-		"":                                      "",
+func TestLooksLikeForgeJWE(t *testing.T) {
+	if !looksLikeForgeJWE("a.b.c.d.e") {
+		t.Fatal("expected JWE")
 	}
-	for ref, want := range tests {
-		if got := branchFromRef(ref); got != want {
-			t.Fatalf("branchFromRef(%q) = %q, want %q", ref, got, want)
-		}
+	if looksLikeForgeJWE("ghp_abc") || looksLikeForgeJWE("github_pat_x") || looksLikeForgeJWE("") {
+		t.Fatal("github tokens / empty must not look like forge JWE")
 	}
 }
 

@@ -1,17 +1,16 @@
-# TASKS — Fix resolveRev OID + smoke 69.4
+# TASKS — Runner: XGIT_TOKEN vs act clone + release-please smoke
 
-> Branch: `fix/resolve-rev-full-sha`
-> PR: _(abrir com ship-pr)_
+> Branch: `fix/runner-forge-token-act-clone`
 > Fase: **69.4**
 
 ## Objetivo
 
-Corrigir `resolveRev` para aceitar SHA completo (Discover/dispatch) e fechar smoke GraphQL + release-please (ROADMAP 69.4).
+Permitir `release-please` no `act`: não usar JWE como `GITHUB_TOKEN` no clone de actions; workflow usa `XGIT_TOKEN`.
 
 ## Checklist
 
-- [x] resolveRev: hex OID antes de ValidBranchName
-- [ ] teste forge
-- [ ] ship → land → deploy
-- [ ] smoke GraphQL + `xg actions run release-please`
-- [ ] ROADMAP 69.4 `[x]`
+- [x] runner remapeia JWE GITHUB_TOKEN → env + XGIT_TOKEN secret
+- [x] release-please.yml usa secrets.XGIT_TOKEN
+- [x] deploy.sh inclui xvpn-runner
+- [ ] ship → land → deploy → smoke job success
+- [ ] ROADMAP 69.4 [x]

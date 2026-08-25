@@ -18,7 +18,7 @@ import (
 
 // Compatibilidade mínima com a GitHub REST API v3 (Fase 69.4) para o
 // release-please via GITHUB_API_URL apuntando a este host (/api/v3).
-// GraphQL e upload de assets ficam de fora nesta fase.
+// GraphQL: ver github_graphql.go (GITHUB_GRAPHQL_URL). Upload de assets fica de fora.
 
 func (a *App) mountGitHubCompat(g *gin.RouterGroup) {
 	g.GET("/repos/:owner/:repo", a.ghGetRepo)

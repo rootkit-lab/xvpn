@@ -7,7 +7,9 @@ description: Consulta as PRs de release mantidas pelo release-please (uma por co
 
 O [release-please](https://github.com/googleapis/release-please) (ver `PLAN.md` §13) mantém automaticamente uma Pull Request de release por componente (`server`, `xvpn-client`, `xvpn-chat`), sempre atualizada com o changelog acumulado desde a última versão publicada, com o label `autorelease: pending`. Mergear essa PR é o que efetivamente corta a tag/release do componente.
 
-O catálogo (`/my/marketplace`, Apps do cliente) **só** lista o que tem GitHub Release com asset — ver skill `marketplace-publish`. Feat na `main` não publica o `xvpn-chat` sozinho.
+O catálogo (`/my/marketplace`, Apps do cliente) **só** lista o que tem Release com asset — ver skill `marketplace-publish`. Feat na `main` não publica o `xvpn-chat` sozinho.
+
+**Forge canônico = XGIT.** Use `xg`, não `gh`. O workflow `release-please` no runner precisa de REST + **GraphQL** no xgit (`GITHUB_API_URL` + `GITHUB_GRAPHQL_URL`) — ver skill `xgit-github-graphql` / Fase 69.4.
 
 ## Uso
 
@@ -17,11 +19,12 @@ O catálogo (`/my/marketplace`, Apps do cliente) **só** lista o que tem GitHub 
 
 ## O que o script faz
 
-1. Lista todas as PRs abertas com o label `autorelease: pending` via `gh pr list --search "label:autorelease: pending" --state open`.
-2. Para cada uma, mostra título, branch, e um trecho do corpo (que contém o changelog gerado automaticamente pelo release-please).
-3. Se nenhuma PR de release estiver aberta, informa que não há releases pendentes (todos os componentes estão na última versão publicada, ou o workflow ainda não foi criado).
+1. Lista PRs abertas com label `autorelease: pending` via `xg pr list` (fallback: API forge).
+2. Para cada uma, mostra título, branch e trecho do corpo (changelog do release-please).
+3. Se nenhuma PR de release estiver aberta, informa que não há releases pendentes (todos na última versão, ou o workflow ainda não rodou no xgit).
 
 ## Depois de consultar
 
-- Revisar o changelog gerado antes de mergear — o release-please infere `feat`/`fix`/`!` a partir dos títulos de PR squash-mergeados (Conventional Commits), mas vale conferir se algum commit foi classificado errado.
-- Mergear a PR de release com a skill `land-pr` (não `--admin`). A tag dispara `release-chat.yml` / `release-client.yml` e o sync do marketplace.
+- Revisar o changelog gerado antes de mergear — o release-please infere `feat`/`fix`/`!` a partir dos títulos de PR squash-mergeados (Conventional Commits).
+- Mergear a PR de release com a skill `land-pr`. A tag dispara `release-chat.yml` / `release-client.yml` e o sync do marketplace.
+- Se o workflow não abrir PR de release no xgit: checar runner + `GITHUB_GRAPHQL_URL` (skill `xgit-github-graphql`).

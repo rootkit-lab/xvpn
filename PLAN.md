@@ -1138,9 +1138,24 @@ O `CHANGELOG.md` na raiz do monorepo **não** é substituído pelos changelogs p
 
 No Settings de cada repositório, Maintainer+ administra entradas `ProjectEnv` para workflows. Secrets são write-only na UI; variáveis não secretas podem ser exibidas a quem tem permissão de leitura. O claim autenticado entrega secrets via `act --secret` e variáveis via `act --env`; nomes reservados e valores inválidos são rejeitados, e os valores não entram em logs, auditoria ou no Git. O endpoint legado de Codespaces permanece compatível.
 
-### 13.7 Releases e tags no XGIT (Fase 69.4)
+### 13.7 Releases e tags no XGIT (Fase 69.4) — **prioridade máxima**
 
-O forge expõe `POST /api/projects/:org/:slug/tags` para tags leves. Compat **REST** GitHub v3 em `/api/v3` (alias `/repos/...`): repo, refs, pulls, contents, tags, releases sintéticos e labels em issues/PR — o suficiente para Octokit apontar `GITHUB_API_URL` ao xgit. **GraphQL** (histórico de commits/PRs do `release-please`) ainda não existe; até lá o workflow completo do release-please no runner pode falhar na classificação de commits.
+**Estado:** tags nativas + **REST** GitHub v3 em `/api/v3` (alias `/repos/...`) prontos. **GraphQL é o bloqueio restante** para o `release-please` no runner (`GITHUB_API_URL` + `GITHUB_GRAPHQL_URL`).
+
+| Camada | Path | Status |
+|---|---|---|
+| Tags leves | `POST /api/projects/:org/:slug/tags` | feito |
+| REST Octokit | `/api/v3/repos/...` | feito |
+| GraphQL Octokit | `POST /api/graphql` (e `/graphql`) | **código feito — smoke `release-please` pendente antes de `[x]`** |
+
+**Subset GraphQL mínimo** (espelhar queries de `googleapis/release-please` `src/github-api.ts`):
+
+1. `repository(owner, name) { defaultBranchRef { name } }`
+2. `ref(qualifiedName) { target { ... on Commit { history { nodes { oid message associatedPullRequests { nodes { number title baseRefName headRefName labels { nodes { name } } } } } } } } }`
+3. `pullRequests(baseRefName, states, orderBy) { nodes { number title body mergeCommit { oid } files { nodes { path } } labels { nodes { name } } } pageInfo }`
+4. Histórico de releases/tags o suficiente para “commits since last release”
+
+**Não** implementar o schema GraphQL inteiro do GitHub — só o que o release-please chama. Critério de saída: workflow `release-please.yml` via `act` abre/atualiza PR `autorelease: pending` em `xgit.corp`.
 
 ### 13.8 `workflow_dispatch` (Fase 69.5)
 

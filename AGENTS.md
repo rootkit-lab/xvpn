@@ -6,6 +6,10 @@ Este arquivo contém o contexto que qualquer agente (Cursor, ou outro compatíve
 
 VPN privada própria com exit node via VPS + painel web de administração + cliente desktop (Windows/Linux) em Go/Wails3/React. Arquitetura completa e decisões justificadas estão em [`PLAN.md`](./PLAN.md). Progresso e checklist estão em [`ROADMAP.md`](./ROADMAP.md) — **sempre atualize os checkboxes do `ROADMAP.md`** ao concluir uma tarefa nele listada. Trabalho da **branch/PR atual** vive em [`TASKS.md`](./TASKS.md) (skill `tasks`).
 
+## Prioridade máxima atual (Fase 69.4)
+
+**GraphQL GitHub no XGIT** — código do subset `release-please` / Octokit em `POST /api/graphql` (+ REST `/api/v3`). **Próximo:** deploy + smoke no runner (`GITHUB_GRAPHQL_URL`) antes de marcar ROADMAP 69.4 `[x]`. Ordem: [`TASKS.md`](./TASKS.md) · skill `xgit-github-graphql`. **Não** priorizar cancelar `.72` / 68.5 até fechar o smoke.
+
 ## Fatos que não mudam (não redescubra, não contradiga sem justificar)
 
 - **VPS de produção real**: `66.29.147.100` (single-node BitLaunch — hub WG, Nginx, `xvpn-server`, dnsmasq, Samba, git, runner). Ubuntu LTS; acesso root via chave SSH (sem senha). O antigo control `206.189.224.72` (DigitalOcean) ficou só para `landpages-ops` (`ldpops.appapisip.com`) até migrar/cancelar (Fase 68.5). Trate comandos no `.100` como produção.
@@ -39,7 +43,7 @@ VPN privada própria com exit node via VPS + painel web de administração + cli
 - `.cursor/hooks.json` — bloqueia comandos de shell claramente destrutivos e formata arquivos Go/TS automaticamente após edição.
 - `.cursor/skills/` — workflows executáveis para tarefas recorrentes:
   - Infraestrutura: auditoria de segurança do VPS (`vps-security-audit`), operações manuais de peer WireGuard (`wireguard-peer-ops`), checagem de colisão de porta/domínio/corp (`port-domain-registry-check`), deploy do binário (`deploy-xvpn-server`), app de intranet novo (`new-intranet-app`) e notify do xbot (`xbot-notify`).
-  - Git/GitHub: criar branch (`start-task`), checklist da PR (`tasks` → `TASKS.md`), abrir PR (`ship-pr`), squash-merge (`land-pr`), releases pendentes (`release-status`) e publicação no catálogo (`marketplace-publish`) — ver [`PLAN.md` §13](./PLAN.md#13-versionamento-e-releases).
+  - Git/XGIT: criar branch (`start-task`), checklist da PR (`tasks` → `TASKS.md`), abrir PR (`ship-pr`), squash-merge (`land-pr`), releases pendentes (`release-status` via `xg`), shim GraphQL release-please (`xgit-github-graphql`) e publicação no catálogo (`marketplace-publish`) — ver [`PLAN.md` §13](./PLAN.md#13-versionamento-e-releases).
   - Painel: chrome do chat (`chat-chrome`) — status bar + rail direito (contatos RTL) + janelas de conversa no rodapé (Facebook), nunca FAB nem modal.
   - UI: design system (`desktop-app-ui` / `design-system`) — `shared/ui` SASS, painel = xvpn = xchat; catálogo em `shared/ui/COMPONENTS.md`. Não copiar tokens.
   Use-as em vez de reinventar os mesmos comandos a cada vez.

@@ -210,6 +210,9 @@ func finishOpen(db *gorm.DB) (*Store, error) {
 	if err := migrateOverlayNetworkCIDRColumn(db); err != nil {
 		return nil, fmt.Errorf("migrando overlay_networks.cidr: %w", err)
 	}
+	if err := migrateMergeRequestMetadataColumns(db); err != nil {
+		return nil, fmt.Errorf("migrando merge_requests metadata: %w", err)
+	}
 	if err := db.AutoMigrate(allModels()...); err != nil {
 		return nil, fmt.Errorf("migrando schema: %w", err)
 	}

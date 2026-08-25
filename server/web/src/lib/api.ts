@@ -926,6 +926,11 @@ export interface Project {
   star_count?: number
   spark?: number[]
   team?: string
+  default_branch?: string
+  html_url?: string
+  api_url?: string
+  clone_url?: string
+  git_remote?: string
 }
 
 export interface ForgeOrgTeam {
@@ -1009,6 +1014,7 @@ export interface ProjectCodespaceEnv {
 export interface ProjectGit {
   clone_url: string
   exists: boolean
+  default_branch?: string
   protected_branches: ProtectedBranch[]
 }
 
@@ -1569,6 +1575,7 @@ export const api = {
       visibility?: MarketplaceVisibility
       network?: MarketplaceNetwork
       runners?: string[]
+      default_branch?: string
     },
   ) => request<Project>(projectAPI(slug, ``), { method: 'PATCH', body: JSON.stringify(body) }),
   setProjectMembers: (slug: string, members: { user_id: number; role: ProjectRole }[]) =>

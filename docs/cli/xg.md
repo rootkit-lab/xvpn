@@ -57,10 +57,12 @@ xg repo clone org/slug
 
 O CLI usa o repositório do diretório atual (remote XGIT). Flags Go aceitam `-title` e `--title`.
 
+**`--base` omitido** → usa `default_branch` do projeto (`xg repo view`), como o `gh pr create` moderno. Não assume `main`.
+
 ```bash
-# criar ( --head default = branch atual )
-xg pr create --title "feat(x): mensagem" --body "## Summary" --base main
-xg pr create --title "fix: ..." --body-file /tmp/body.md --head feat/x --base main
+# criar ( --head default = branch atual; --base = default_branch do repo )
+xg pr create --title "feat(x): mensagem" --body "## Summary"
+xg pr create --title "fix: ..." --body-file /tmp/body.md --head feat/x --base master
 
 xg pr list --state open          # open|closed|merged|all
 xg pr view 12
@@ -72,6 +74,26 @@ xg pr merge 12 --squash --delete-branch
 # admin: força merge apesar de checks failed (maintainer/forge; auditado)
 xg pr merge 12 --squash --admin --delete-branch
 ```
+
+### Default branch (Settings)
+
+Fonte de verdade por repositório (paridade GitHub):
+
+1. Setting persistido (`PATCH /api/projects/:org/:slug` com `{"default_branch":"master"}` ou compat `PATCH /api/v3/repos/:owner/:repo`).
+2. `git symbolic-ref HEAD` no bare.
+3. Fallback heurístico `main` → `master` → primeira branch.
+
+```bash
+xg repo view | jq -r .default_branch
+# UI: projeto → card Git → Default branch
+# Compat: curl -X PATCH .../api/v3/repos/org/slug -d '{"default_branch":"master"}'
+```
+
+Ao mudar o default, o forge atualiza o HEAD do bare e garante a branch na lista de protegidas.
+
+### Branch protection
+
+Regras por **padrão de nome** (`main`, `master`, `release/*`) — não um literal global. Push direto exige `min_push_role`; merge via PR. Configurável no card Git / `PUT .../protected-branches`.
 
 Campos úteis no JSON:
 
@@ -90,7 +112,7 @@ Campos úteis no JSON:
 Exemplo para scripts:
 
 ```bash
-num=$(xg pr create --title "$TITLE" --body "$BODY" --base main | jq -r .number)
+num=$(xg pr create --title "$TITLE" --body "$BODY" | jq -r .number)
 url=$(xg pr view "$num" | jq -r .html_url)
 ```
 
@@ -165,13 +187,13 @@ git checkout -b feat/exemplo
 # ... commits ...
 git push -u origin HEAD
 
-xg pr create --title "feat(x): exemplo" --body "## Summary\n- ..." --base main
+xg pr create --title "feat(x): exemplo" --body "## Summary\n- ..."
 # anote .number
 
 xg actions list --mr <n> --watch
 xg pr merge <n> --squash --delete-branch
 
-git checkout main && git pull --ff-only
+git checkout "$(xg repo view | jq -r .default_branch)" && git pull --ff-only
 git branch -D feat/exemplo   # se ainda existir localmente
 ```
 

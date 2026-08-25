@@ -17,24 +17,26 @@ import (
 )
 
 type createProjectRequest struct {
-	Org          string              `json:"org"`
-	Slug         string              `json:"slug"`
-	Name         string              `json:"name"`
-	Description  string              `json:"description"`
-	FilesEnabled bool                `json:"files_enabled"`
-	Visibility   store.AppVisibility `json:"visibility"`
-	Network      store.AppNetwork    `json:"network"`
-	Runners      []string            `json:"runners"`
-	Team         string              `json:"team"`
+	Org           string              `json:"org"`
+	Slug          string              `json:"slug"`
+	Name          string              `json:"name"`
+	Description   string              `json:"description"`
+	FilesEnabled  bool                `json:"files_enabled"`
+	Visibility    store.AppVisibility `json:"visibility"`
+	Network       store.AppNetwork    `json:"network"`
+	Runners       []string            `json:"runners"`
+	Team          string              `json:"team"`
+	DefaultBranch string              `json:"default_branch"`
 }
 
 type updateProjectRequest struct {
-	Name         *string              `json:"name"`
-	Description  *string              `json:"description"`
-	FilesEnabled *bool                `json:"files_enabled"`
-	Visibility   *store.AppVisibility `json:"visibility"`
-	Network      *store.AppNetwork    `json:"network"`
-	Runners      *[]string            `json:"runners"`
+	Name          *string              `json:"name"`
+	Description   *string              `json:"description"`
+	FilesEnabled  *bool                `json:"files_enabled"`
+	Visibility    *store.AppVisibility `json:"visibility"`
+	Network       *store.AppNetwork    `json:"network"`
+	Runners       *[]string            `json:"runners"`
+	DefaultBranch *string              `json:"default_branch"`
 }
 
 type projectMemberIn struct {
@@ -357,7 +359,7 @@ func (a *App) handleCreateProject(c *gin.Context) {
 			teamID = &team.ID
 		}
 	}
-	proj, err := a.createProject(user.ID, org, slug, name, strings.TrimSpace(req.Description), vis, net, req.Runners, req.FilesEnabled, teamID)
+	proj, err := a.createProject(user.ID, org, slug, name, strings.TrimSpace(req.Description), vis, net, req.Runners, req.FilesEnabled, teamID, req.DefaultBranch)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
@@ -415,6 +417,19 @@ func (a *App) handleUpdateProject(c *gin.Context) {
 	enableFiles := req.FilesEnabled != nil && *req.FilesEnabled && !proj.FilesEnabled
 	if req.FilesEnabled != nil {
 		proj.FilesEnabled = *req.FilesEnabled
+	}
+	if req.DefaultBranch != nil {
+		if err := a.setProjectDefaultBranch(&proj, *req.DefaultBranch); err != nil {
+			switch {
+			case errors.Is(err, forge.ErrInvalidBranch):
+				c.JSON(http.StatusBadRequest, gin.H{"error": "default_branch inválida"})
+			case errors.Is(err, forge.ErrBranchMissing):
+				c.JSON(http.StatusBadRequest, gin.H{"error": "branch inexistente"})
+			default:
+				c.JSON(http.StatusBadGateway, gin.H{"error": "não foi possível alterar default_branch"})
+			}
+			return
+		}
 	}
 	if err := a.Store.DB.Save(&proj).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
@@ -481,7 +496,7 @@ func (a *App) handleSetProjectMembers(c *gin.Context) {
 	c.JSON(http.StatusOK, a.projectResponse(proj, true))
 }
 
-func (a *App) createProject(ownerID uint, org store.ForgeOrganization, slug, name, desc string, vis store.AppVisibility, net store.AppNetwork, runners []string, files bool, teamID *uint) (store.Project, error) {
+func (a *App) createProject(ownerID uint, org store.ForgeOrganization, slug, name, desc string, vis store.AppVisibility, net store.AppNetwork, runners []string, files bool, teamID *uint, defaultBranch string) (store.Project, error) {
 	g := store.SocialGroup{
 		Name:        name,
 		Description: "Projeto " + slug,
@@ -502,6 +517,13 @@ func (a *App) createProject(ownerID uint, org store.ForgeOrganization, slug, nam
 	if runners == nil {
 		runners = []string{}
 	}
+	def := strings.TrimSpace(defaultBranch)
+	if def == "" {
+		def = "main"
+	}
+	if !forge.ValidBranchName(def) {
+		def = "main"
+	}
 	proj := store.Project{
 		OrganizationID: org.ID,
 		TeamID:         teamID,
@@ -514,6 +536,7 @@ func (a *App) createProject(ownerID uint, org store.ForgeOrganization, slug, nam
 		Visibility:     vis,
 		Network:        net,
 		Runners:        runners,
+		DefaultBranch:  def,
 	}
 	proj.Organization = org
 	if err := a.Store.DB.Create(&proj).Error; err != nil {
@@ -528,8 +551,11 @@ func (a *App) createProject(ownerID uint, org store.ForgeOrganization, slug, nam
 	if files {
 		_ = a.ensureProjectFilesDir(a.projectRepo(proj))
 	}
-	a.ensureDefaultProtected(proj.ID)
+	a.ensureDefaultProtectedFor(proj.ID, def)
 	_ = a.ensureGitRepo(proj)
+	if root := a.gitDir(); root != "" {
+		_ = forge.SetDefaultBranch(root, a.projectRepo(proj), def)
+	}
 	return proj, nil
 }
 
@@ -565,7 +591,7 @@ func (a *App) ensureProjectForApp(app store.App) error {
 	if name == "" {
 		name = slug
 	}
-	_, err = a.createProject(owner.ID, org, slug, name, strings.TrimSpace(app.Description), app.Visibility, app.Network, nil, false, nil)
+	_, err = a.createProject(owner.ID, org, slug, name, strings.TrimSpace(app.Description), app.Visibility, app.Network, nil, false, nil, "main")
 	return err
 }
 

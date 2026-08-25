@@ -29,8 +29,9 @@ xadmin, xgit (app), xcodespaces, marketplace, xgroup, xdriver são **produtos/ho
 - **Actions (Fase 69):** workflows = `.github/workflows/*.yml`; execução com `act` no peer `runner` (não GitHub-hosted, não `.sh`). Origem canónica: `xcorp/xvpn` no forge.
 - **Releases (Fase 69.4) — P0:** tags + shim REST `/api/v3` + **GraphQL** (`POST /api/graphql`) implementados no código. Fechar ROADMAP só após smoke `release-please` no runner (`GITHUB_API_URL` + `GITHUB_GRAPHQL_URL`). Ver `TASKS.md` / skill `xgit-github-graphql`.
 - **Dispatch (Fase 69.5):** workflows com `on.workflow_dispatch` podem ser executados pelo botão Play da sidebar Actions; a execução permanece no runner `act` da malha.
-- **Cliente oficial:** `xg` é o equivalente XGIT ao `gh`. Use-o para `auth status`, `repo view`, `pr list|create|merge`, `tag create` e `actions list|view|run|log|cancel|approve|rerun`; `git` fica para histórico e transporte. Token em `~/.config/xg/token` (`0600`); `XGIT_TOKEN` é override de automação.
-- **Autenticação:** `xg auth login` usa XAUTH no navegador, callback local e ticket de uso único. Referência de flags, exit codes e exemplos: [`docs/cli/xg.md`](../cli/xg.md).
+- **Cliente oficial:** `xg` é o equivalente XGIT ao `gh`. Use-o para `auth status`, `repo view`, `pr list|create|merge`, `tag create` e `actions list|view|run|log|cancel|approve|rerun`; `git` fica para histórico e transporte. Token em `~/.config/xg/token` (`0600`); `XGIT_TOKEN` é override de automação. `xg pr create` sem `--base` usa `default_branch` do projeto.
+- **Default branch:** setting por repo (`PATCH` projeto ou `/api/v3/repos/...`); sincroniza `HEAD` do bare; UI no card Git. Proteções = padrões de nome (`main`, `master`, `release/*`), não literal global.
+- **Autenticação:** `xg auth login` usa XAUTH no navegador, callback local e ticket de uso único. Referência: [`docs/cli/xg.md`](../cli/xg.md).
 - **Runner obrigatório:** Actions só executam com um `MeshServer` `role=runner` registrado, IP na malha, token emitido em Compute, Docker e `act` instalados e `xvpn-runner.service` ativo. Sem peer, jobs permanecem `pending`.
 
 ## Docs

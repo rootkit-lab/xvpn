@@ -62,10 +62,14 @@ git push -u origin "$current_branch"
 echo "Abrindo Pull Request no XGIT..."
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
+base="$(xg repo view | jq -r '.default_branch // "main"')"
+if [ -z "$base" ] || [ "$base" = "null" ]; then
+  base="main"
+fi
 if [ -n "$body" ]; then
-  xg pr create --title "$title" --body "$body" --base main --head "$current_branch" >"$tmp"
+  xg pr create --title "$title" --body "$body" --base "$base" --head "$current_branch" >"$tmp"
 else
-  xg pr create --title "$title" --body "" --base main --head "$current_branch" >"$tmp"
+  xg pr create --title "$title" --body "" --base "$base" --head "$current_branch" >"$tmp"
 fi
 num=$(jq -r '.number // empty' "$tmp")
 url=$(jq -r '.html_url // empty' "$tmp")

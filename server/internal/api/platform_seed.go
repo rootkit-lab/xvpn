@@ -41,7 +41,7 @@ func (a *App) SeedPlatformRepo() error {
 	}
 	_, err = a.createProject(owner.ID, org, store.PlatformRepoSlug, "XVPN Platform",
 		"Monorepo da plataforma ihuull (server, shared, xadmin, codespace API). Produtos xadmin/xgit/xcodespaces são superfícies deste repo — não VPS.",
-		store.AppVisibilityRestricted, store.AppNetworkVPN, nil, false, nil)
+		store.AppVisibilityRestricted, store.AppNetworkVPN, nil, false, nil, "main")
 	if err != nil {
 		return err
 	}
@@ -75,7 +75,7 @@ func (a *App) SeedXmonitorRepo() error {
 	}
 	_, err = a.createProject(owner.ID, org, store.XmonitorRepoSlug, "XMONITOR",
 		"Monitoramento da malha ihuull (HTTP corp, WireGuard, nós data). UI em xmonitor.corp.",
-		store.AppVisibilityRestricted, store.AppNetworkVPN, nil, false, nil)
+		store.AppVisibilityRestricted, store.AppNetworkVPN, nil, false, nil, "main")
 	if err != nil {
 		return err
 	}

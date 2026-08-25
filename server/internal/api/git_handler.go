@@ -300,6 +300,7 @@ type protectedBranchJSON struct {
 type projectGitResponse struct {
 	CloneURL          string                `json:"clone_url"`
 	Exists            bool                  `json:"exists"`
+	DefaultBranch     string                `json:"default_branch"`
 	ProtectedBranches []protectedBranchJSON `json:"protected_branches"`
 }
 
@@ -316,6 +317,7 @@ func (a *App) projectGitJSON(proj store.Project) projectGitResponse {
 	return projectGitResponse{
 		CloneURL:          a.projectCloneURL(proj),
 		Exists:            forge.Exists(a.gitDir(), a.projectRepo(proj)),
+		DefaultBranch:     a.ghDefaultBranch(proj),
 		ProtectedBranches: out,
 	}
 }
@@ -337,7 +339,7 @@ func (a *App) handleInitProjectGit(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "não foi possível criar o repositório"})
 		return
 	}
-	a.ensureDefaultProtected(proj.ID)
+	a.ensureDefaultProtectedFor(proj.ID, a.ghDefaultBranch(proj))
 	_ = a.Store.LogAudit(callerUsername(c), "project.git.init", proj.Slug)
 	c.JSON(http.StatusOK, a.projectGitJSON(proj))
 }
@@ -399,12 +401,16 @@ func (a *App) ensureGitRepo(proj store.Project) error {
 }
 
 func (a *App) ensureDefaultProtected(projectID uint) {
+	a.ensureDefaultProtectedFor(projectID, "main")
+}
+
+func (a *App) ensureDefaultProtectedFor(projectID uint, defaultBranch string) {
 	var n int64
 	_ = a.Store.DB.Model(&store.ProtectedBranch{}).Where("project_id = ?", projectID).Count(&n).Error
 	if n > 0 {
 		return
 	}
-	for _, def := range store.DefaultProtectedBranches {
+	for _, def := range store.ProtectedPatternsForDefault(defaultBranch) {
 		row := store.ProtectedBranch{ProjectID: projectID, Pattern: def.Pattern, MinPushRole: def.MinPushRole}
 		_ = a.Store.DB.Create(&row).Error
 	}

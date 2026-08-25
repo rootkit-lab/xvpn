@@ -61,7 +61,11 @@ xg pr merge "$pr" --squash --delete-branch
 
 echo
 echo "=== Sync main ==="
-git checkout main
+default_branch="$(xg repo view | jq -r '.default_branch // "main"')"
+if [ -z "$default_branch" ] || [ "$default_branch" = "null" ]; then
+  default_branch="main"
+fi
+git checkout "$default_branch"
 git pull --ff-only
 if [ -n "$head_ref" ]; then
   git branch -D "$head_ref" 2>/dev/null || true

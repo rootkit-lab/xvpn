@@ -164,9 +164,11 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | GET | `/api/projects/:org/:slug/tree` | sessão + ACL | `?ref=&path=` |
 | GET | `/api/projects/:org/:slug/blob` | sessão + ACL | `?path=` obrigatório, `?ref=` |
 | GET | `/api/projects/:org/:slug/commits` | sessão + ACL | `?ref=&path=&n=` |
-| GET | `/api/projects/:org/:slug/git` | sessão | `clone_url`, `exists`, `protected_branches` |
+| GET | `/api/projects/:org/:slug/git` | sessão | `clone_url`, `exists`, `default_branch`, `protected_branches` |
 | POST | `/api/projects/:org/:slug/git` | admin + `forge` | cria o bare se faltar |
-| PUT | `/api/projects/:org/:slug/protected-branches` | admin + `forge` | substitui a lista |
+| PUT | `/api/projects/:org/:slug/protected-branches` | admin + `forge` | substitui a lista (padrões por nome, ex. `main`, `release/*`) |
+| PATCH | `/api/projects/:org/:slug` | maintainer+ / `forge` | inclui `default_branch` (atualiza HEAD do bare + protege o padrão) |
+| PATCH | `/api/v3/repos/:owner/:repo` | maintainer+ | compat GitHub: `default_branch`, `description`, `name` |
 | GET | `/api/projects/:org/:slug/branches` | sessão + ACL do projeto | heads do bare |
 | GET | `/api/projects/:org/:slug/issues` | sessão + ACL | `?status=&q=&author=&assignee=&label=&mentioned=&milestone=&sort=` (`me` em author/assignee/mentioned). Resposta: `items`, `open_count`, `closed_count` |
 | POST | `/api/projects/:org/:slug/issues` | reporter+ ou `forge` | abre issue + thread XCHAT + post XGROUP. `milestone` = número |

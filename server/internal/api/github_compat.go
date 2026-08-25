@@ -22,6 +22,7 @@ import (
 
 func (a *App) mountGitHubCompat(g *gin.RouterGroup) {
 	g.GET("/repos/:owner/:repo", a.ghGetRepo)
+	g.PATCH("/repos/:owner/:repo", a.ghPatchRepo)
 	g.GET("/repos/:owner/:repo/git/ref/*ref", a.ghGetRef)
 	g.GET("/repos/:owner/:repo/git/refs/*ref", a.ghGetRef)
 	g.POST("/repos/:owner/:repo/git/refs", a.ghCreateRef)
@@ -72,11 +73,64 @@ func (a *App) ghHTMLURL(proj store.Project, suffix string) string {
 }
 
 func (a *App) ghDefaultBranch(proj store.Project) string {
+	if def := strings.TrimSpace(proj.DefaultBranch); def != "" {
+		if forge.ValidBranchName(def) {
+			if !forge.Exists(a.gitDir(), a.projectRepo(proj)) || !forge.HasCommits(a.gitDir(), a.projectRepo(proj)) {
+				return def
+			}
+			if forge.BranchExists(a.gitDir(), a.projectRepo(proj), def) {
+				return def
+			}
+		}
+	}
+	if head, err := forge.ReadSymbolicHEAD(a.gitDir(), a.projectRepo(proj)); err == nil && head != "" {
+		return head
+	}
 	heads, err := forge.ListBranches(a.gitDir(), a.projectRepo(proj))
 	if err != nil || len(heads) == 0 {
+		if def := strings.TrimSpace(proj.DefaultBranch); def != "" {
+			return def
+		}
 		return "main"
 	}
 	return defaultHead(heads)
+}
+
+// setProjectDefaultBranch persiste o setting, atualiza HEAD do bare e garante proteção.
+func (a *App) setProjectDefaultBranch(proj *store.Project, branch string) error {
+	branch = strings.TrimSpace(branch)
+	if !forge.ValidBranchName(branch) {
+		return forge.ErrInvalidBranch
+	}
+	repo := a.projectRepo(*proj)
+	root := a.gitDir()
+	if root != "" && repo != "" && forge.Exists(root, repo) {
+		if err := forge.SetDefaultBranch(root, repo, branch); err != nil {
+			return err
+		}
+	}
+	proj.DefaultBranch = branch
+	if err := a.Store.DB.Model(proj).Update("default_branch", branch).Error; err != nil {
+		return err
+	}
+	a.ensureProtectedPattern(proj.ID, branch)
+	return nil
+}
+
+func (a *App) ensureProtectedPattern(projectID uint, pattern string) {
+	pattern = strings.TrimSpace(pattern)
+	if pattern == "" || !forge.ValidBranchPattern(pattern) {
+		return
+	}
+	var n int64
+	_ = a.Store.DB.Model(&store.ProtectedBranch{}).
+		Where("project_id = ? AND pattern = ?", projectID, pattern).Count(&n).Error
+	if n > 0 {
+		return
+	}
+	_ = a.Store.DB.Create(&store.ProtectedBranch{
+		ProjectID: projectID, Pattern: pattern, MinPushRole: store.ProjectRoleMaintainer,
+	}).Error
 }
 
 func normalizeGitRefParam(raw string) string {
@@ -110,6 +164,64 @@ func (a *App) ghGetRepo(c *gin.Context) {
 		"owner": gin.H{
 			"login": a.projectOrgSlug(proj),
 		},
+	})
+}
+
+// ghPatchRepo espelha PATCH /repos/{owner}/{repo} (subset: default_branch, description, name display).
+func (a *App) ghPatchRepo(c *gin.Context) {
+	proj, user, ok := a.loadGHRepo(c)
+	if !ok {
+		return
+	}
+	if !a.canMaintainerWrite(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"message": "Forbidden"})
+		return
+	}
+	var req struct {
+		DefaultBranch *string `json:"default_branch"`
+		Description   *string `json:"description"`
+		Name          *string `json:"name"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"message": "Invalid request"})
+		return
+	}
+	if req.Description != nil {
+		proj.Description = strings.TrimSpace(*req.Description)
+		_ = a.Store.DB.Model(&proj).Update("description", proj.Description).Error
+	}
+	if req.Name != nil {
+		name := strings.TrimSpace(*req.Name)
+		if name != "" {
+			proj.Name = name
+			_ = a.Store.DB.Model(&proj).Update("name", name).Error
+		}
+	}
+	if req.DefaultBranch != nil {
+		if err := a.setProjectDefaultBranch(&proj, *req.DefaultBranch); err != nil {
+			switch {
+			case errors.Is(err, forge.ErrInvalidBranch):
+				c.JSON(http.StatusUnprocessableEntity, gin.H{"message": "Validation Failed", "errors": []gin.H{{"message": "default_branch invalid"}}})
+			case errors.Is(err, forge.ErrBranchMissing):
+				c.JSON(http.StatusUnprocessableEntity, gin.H{"message": "Validation Failed", "errors": []gin.H{{"message": "default_branch does not exist"}}})
+			default:
+				c.JSON(http.StatusUnprocessableEntity, gin.H{"message": err.Error()})
+			}
+			return
+		}
+	}
+	_ = a.Store.LogAudit(callerUsername(c), "project.gh.patch", proj.Slug)
+	full := a.ghFullName(proj)
+	c.JSON(http.StatusOK, gin.H{
+		"id":             proj.ID,
+		"name":           proj.Slug,
+		"full_name":      full,
+		"private":        proj.Visibility == store.AppVisibilityRestricted,
+		"description":    proj.Description,
+		"default_branch": a.ghDefaultBranch(proj),
+		"html_url":       a.ghHTMLURL(proj, ""),
+		"clone_url":      a.projectCloneURL(proj),
+		"owner":          gin.H{"login": a.projectOrgSlug(proj)},
 	})
 }
 

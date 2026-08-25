@@ -411,7 +411,7 @@ func prCommand(args []string) error {
 		desc := fs.String("body", "", "descrição")
 		bodyFile := fs.String("body-file", "", "arquivo markdown da descrição")
 		source := fs.String("head", "", "branch de origem (default: branch atual)")
-		target := fs.String("base", "main", "branch destino")
+		target := fs.String("base", "", "branch destino (default: default_branch do repo)")
 		repo := fs.String("repo", "", "org/slug")
 		if fs.Parse(reorderFlagArgs(args[1:], "title", "body", "body-file", "head", "base", "repo")) != nil {
 			return errUsage
@@ -430,6 +430,13 @@ func prCommand(args []string) error {
 		if strings.TrimSpace(*title) == "" {
 			return errUsage
 		}
+		base := strings.TrimSpace(*target)
+		if base == "" {
+			base, err = repoDefaultBranch(c, org, slug)
+			if err != nil {
+				return err
+			}
+		}
 		body := strings.TrimSpace(*desc)
 		if *bodyFile != "" {
 			raw, readErr := os.ReadFile(*bodyFile)
@@ -440,7 +447,7 @@ func prCommand(args []string) error {
 		}
 		var out any
 		if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/merge-requests", map[string]string{
-			"title": *title, "description": body, "source_branch": head, "target_branch": *target,
+			"title": *title, "description": body, "source_branch": head, "target_branch": base,
 		}, &out); err != nil {
 			return err
 		}
@@ -508,7 +515,7 @@ func tagCommand(args []string) error {
 	}
 	fs := flag.NewFlagSet("xg tag create", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	name, ref := fs.String("name", "", "nome da tag"), fs.String("ref", "main", "ref")
+	name, ref := fs.String("name", "", "nome da tag"), fs.String("ref", "", "ref (default: default_branch)")
 	repo := fs.String("repo", "", "org/slug")
 	if fs.Parse(args[1:]) != nil || *name == "" {
 		return errUsage
@@ -525,8 +532,15 @@ func tagCommand(args []string) error {
 	if err != nil {
 		return err
 	}
+	tagRef := strings.TrimSpace(*ref)
+	if tagRef == "" {
+		tagRef, err = repoDefaultBranch(c, org, slug)
+		if err != nil {
+			return err
+		}
+	}
 	var out any
-	if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/tags", map[string]string{"name": *name, "ref": *ref}, &out); err != nil {
+	if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/tags", map[string]string{"name": *name, "ref": tagRef}, &out); err != nil {
 		return err
 	}
 	return printJSON(out)
@@ -633,8 +647,16 @@ func actionsCommand(args []string) error {
 		if err != nil {
 			return err
 		}
+		o, s, err := resolveRepo("", org, slug)
+		if err != nil {
+			return err
+		}
+		ref, err := repoDefaultBranch(c, o, s)
+		if err != nil {
+			ref = "main"
+		}
 		var out any
-		if err := c.request(http.MethodPost, base+"/actions/"+url.PathEscape(args[1])+"/dispatch", map[string]string{"ref": "main"}, &out); err != nil {
+		if err := c.request(http.MethodPost, base+"/actions/"+url.PathEscape(args[1])+"/dispatch", map[string]string{"ref": ref}, &out); err != nil {
 			return err
 		}
 		return printJSON(out)
@@ -772,6 +794,17 @@ func resolveRepo(flagRepo, org, slug string) (string, string, error) {
 	return o, s, err
 }
 
+func repoDefaultBranch(c *client, org, slug string) (string, error) {
+	var out map[string]any
+	if err := c.request(http.MethodGet, "/projects/"+org+"/"+slug, nil, &out); err != nil {
+		return "", err
+	}
+	if def, _ := out["default_branch"].(string); strings.TrimSpace(def) != "" {
+		return strings.TrimSpace(def), nil
+	}
+	return "main", nil
+}
+
 func currentBranch() (string, error) {
 	cmd := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD")
 	data, err := cmd.Output()
@@ -902,7 +935,7 @@ repo:
 pr:
   xg pr list [--state open|closed|merged|all] [--repo org/slug]
   xg pr view <n> [--repo org/slug]
-  xg pr create --title T [--body B|--body-file F] [--head BRANCH] [--base main] [--repo org/slug]
+  xg pr create --title T [--body B|--body-file F] [--head BRANCH] [--base BRANCH] [--repo org/slug]
   xg pr merge <n> [--squash] [--delete-branch] [--admin] [--repo org/slug]
   xg pr close <n> [--repo org/slug]
 

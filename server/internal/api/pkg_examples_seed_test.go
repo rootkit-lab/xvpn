@@ -66,7 +66,7 @@ func TestSeedSkipsForeignHelloSlug(t *testing.T) {
 		t.Fatal("xcorp ausente")
 	}
 	if _, err := app.createProject(alice.ID, org, "hello-js", "mine", "repo da alice",
-		store.AppVisibilityRestricted, store.AppNetworkVPN, nil, false, nil); err != nil {
+		store.AppVisibilityRestricted, store.AppNetworkVPN, nil, false, nil, "main"); err != nil {
 		t.Fatal(err)
 	}
 	if err := app.SeedLanguagePackageExamples(); err != nil {

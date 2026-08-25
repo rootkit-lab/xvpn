@@ -316,7 +316,12 @@ export function GitCard({ org, slug, username, canWrite }: { org: string; slug: 
   const fetchGit = useCallback(() => api.getProjectGit(`${org}/${slug}`), [org, slug])
   const { data, loading, error, reload } = usePollingData(fetchGit, 20_000)
   const [pattern, setPattern] = useState('main')
+  const [defaultBranch, setDefaultBranch] = useState('')
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (data?.default_branch) setDefaultBranch(data.default_branch)
+  }, [data?.default_branch])
 
   async function initRepo() {
     setBusy(true)
@@ -347,6 +352,22 @@ export function GitCard({ org, slug, username, canWrite }: { org: string; slug: 
     }
   }
 
+  async function saveDefaultBranch(e: FormEvent) {
+    e.preventDefault()
+    const next = defaultBranch.trim()
+    if (!next) return
+    setBusy(true)
+    try {
+      await api.updateProject(`${org}/${slug}`, { default_branch: next })
+      toast.success(`Default branch: ${next}`)
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao definir default branch')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function addProtected(e: FormEvent) {
     e.preventDefault()
     if (!data) return
@@ -370,7 +391,7 @@ export function GitCard({ org, slug, username, canWrite }: { org: string; slug: 
     setBusy(true)
     try {
       await api.setProtectedBranches(
-        slug,
+        `${org}/${slug}`,
         data.protected_branches.filter((b) => b.pattern !== patternName),
       )
       toast.success('Proteção removida')
@@ -391,8 +412,8 @@ export function GitCard({ org, slug, username, canWrite }: { org: string; slug: 
       <CardHeader>
         <CardTitle className="text-base">Git</CardTitle>
         <CardDescription>
-          Clone só em <code className="font-mono text-xs">xgit.corp</code> com VPN. Usuário e senha da conta.
-          Guest/reporter leem; developer faz push; maintainer em branch protegida.
+          Clone só em <code className="font-mono text-xs">xgit.corp</code> com VPN. Default branch e proteções
+          seguem o modelo GitHub (Settings → General / Branches).
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -408,13 +429,44 @@ export function GitCard({ org, slug, username, canWrite }: { org: string; slug: 
             </Button>
           ) : null}
         </div>
+        {canWrite ? (
+          <form onSubmit={saveDefaultBranch} className="flex flex-wrap items-end gap-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="default-branch">Default branch</Label>
+              <Input
+                id="default-branch"
+                value={defaultBranch}
+                onChange={(e) => setDefaultBranch(e.target.value)}
+                placeholder="main"
+                className="font-mono"
+              />
+            </div>
+            <Button type="submit" disabled={busy || !defaultBranch.trim() || defaultBranch === data.default_branch}>
+              Salvar default
+            </Button>
+          </form>
+        ) : (
+          <p className="text-sm">
+            Default branch:{' '}
+            <code className="font-mono text-xs">{data.default_branch || '—'}</code>
+          </p>
+        )}
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium">Branches protegidas</p>
+          <p className="text-xs text-muted-foreground">
+            Padrões por nome (ex.: <code className="font-mono">main</code>, <code className="font-mono">release/*</code>) —
+            push direto exige o papel mínimo; merge via PR.
+          </p>
           {(data.protected_branches ?? []).map((b) => (
             <div key={b.pattern} className="flex items-center justify-between gap-2 text-sm">
               <span className="font-mono text-xs">
                 {b.pattern}{' '}
                 <span className="text-muted-foreground">({b.min_push_role}+)</span>
+                {b.pattern === data.default_branch ? (
+                  <Badge variant="secondary" className="ml-2">
+                    default
+                  </Badge>
+                ) : null}
               </span>
               {canWrite ? (
                 <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void removeProtected(b.pattern)}>

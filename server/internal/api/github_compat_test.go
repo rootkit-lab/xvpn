@@ -36,6 +36,24 @@ func TestGitHubCompat_GetRepoAndPulls(t *testing.T) {
 		t.Fatalf("default_branch: %v", repo["default_branch"])
 	}
 
+	rec = doJSON(t, router, http.MethodPatch, "/api/v3/repos/xcorp/lab", map[string]string{"default_branch": "feat"}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch default_branch: %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &repo); err != nil {
+		t.Fatal(err)
+	}
+	if repo["default_branch"] != "feat" {
+		t.Fatalf("after patch: %v", repo["default_branch"])
+	}
+	var proj store.Project
+	if err := app.Store.DB.Where("slug = ?", "lab").First(&proj).Error; err != nil {
+		t.Fatal(err)
+	}
+	if proj.DefaultBranch != "feat" {
+		t.Fatalf("persisted: %q", proj.DefaultBranch)
+	}
+
 	rec = doJSON(t, router, http.MethodGet, "/repos/xcorp/lab", nil, adminTok)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("get repo alias: %d %s", rec.Code, rec.Body.String())

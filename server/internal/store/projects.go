@@ -1,6 +1,9 @@
 package store
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // ProjectRole é o papel de um membro no forge (PLAN.md §6.15).
 type ProjectRole string
@@ -49,9 +52,12 @@ type Project struct {
 	Visibility     AppVisibility `gorm:"not null;default:global"`
 	Network        AppNetwork    `gorm:"not null;default:vpn"`
 	Runners        []string      `gorm:"serializer:json"`
-	ArchivedAt     *time.Time
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// DefaultBranch é a branch canónica do repo (como GitHub default_branch).
+	// Vazio = inferir de HEAD / heurística main|master.
+	DefaultBranch string `gorm:"not null;default:''"`
+	ArchivedAt    *time.Time
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 
 	Organization ForgeOrganization `gorm:"foreignKey:OrganizationID"`
 	Team         *OrgTeam          `gorm:"foreignKey:TeamID"`
@@ -96,10 +102,30 @@ type ProtectedBranch struct {
 	CreatedAt   time.Time
 }
 
-// DefaultProtectedBranches são as regras criadas com o projeto.
+// DefaultProtectedBranches são as regras criadas com o projeto quando
+// ainda não há proteção. Preferir ensureDefaultProtected(projectID, defaultBranch).
 var DefaultProtectedBranches = []ProtectedBranch{
 	{Pattern: "main", MinPushRole: ProjectRoleMaintainer},
 	{Pattern: "master", MinPushRole: ProjectRoleMaintainer},
+}
+
+// ProtectedPatternsForDefault devolve a lista inicial: a default branch
+// (se válida) mais main/master para repos em transição.
+func ProtectedPatternsForDefault(defaultBranch string) []ProtectedBranch {
+	def := strings.TrimSpace(defaultBranch)
+	if def == "" {
+		def = "main"
+	}
+	seen := map[string]struct{}{def: {}}
+	out := []ProtectedBranch{{Pattern: def, MinPushRole: ProjectRoleMaintainer}}
+	for _, p := range []string{"main", "master"} {
+		if _, ok := seen[p]; ok {
+			continue
+		}
+		seen[p] = struct{}{}
+		out = append(out, ProtectedBranch{Pattern: p, MinPushRole: ProjectRoleMaintainer})
+	}
+	return out
 }
 
 // MergeRequestStatus é o ciclo de vida do MR (Fase 41).

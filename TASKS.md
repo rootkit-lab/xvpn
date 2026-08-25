@@ -40,10 +40,15 @@ Alinhar o XGIT ao fluxo e terminologia do GitHub: **Pull Request (PR)**, não MR
 ### Docs / QA
 
 - [ ] Atualizar `docs/api.md` (campos PR + terminologia)
-- [ ] `go test ./server/...` verde
-- [ ] `npm run build` painel verde
+- [x] `go test ./server/...` verde
+- [x] `npm run build` painel verde
 - [ ] Deploy `xvpn-server` após merge
 - [ ] Smoke: abrir PR, falhar CI, confirmar PR permanece open; merge bloqueado até checks OK
+
+## PR
+
+- **#5** — `feat/xgit-pr-github-parity` → `main`
+- URL: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/5
 
 ## Critério de saída
 

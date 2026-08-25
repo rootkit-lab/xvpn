@@ -79,6 +79,32 @@ Smart HTTP (não é `/api`). Fora da VPN o Nginx recusa. Sem `git://`.
 | POST | `/:org/:slug/git-upload-pack` | idem | |
 | GET | `/:org/:slug/info/refs?service=git-receive-pack` | idem | push: developer+; branch protegida = maintainer+ |
 | POST | `/:org/:slug/git-receive-pack` | idem | |
+
+### GitHub API v3 (compat)
+
+Shim REST mínimo para o `release-please` / Octokit com
+`GITHUB_API_URL=https://xgit.corp.ihuull.com/api/v3` (Bearer JWE = mesmo
+token do forge). Também responde em `/repos/:owner/:repo/...` (sem
+`/api/v3`). **Não** implementa GraphQL nem upload de assets de release.
+
+| Método | Path | Notas |
+|---|---|---|
+| GET | `/api/v3/repos/:owner/:repo` | metadados (`full_name`, `default_branch`, `private`) |
+| GET | `/api/v3/repos/:owner/:repo/git/ref/*ref` | `heads/main`, `tags/v1` |
+| GET/POST/PATCH | `/api/v3/repos/:owner/:repo/git/refs…` | criar/atualizar branch ou tag leve |
+| GET/POST/PATCH | `/api/v3/repos/:owner/:repo/pulls…` | lista/cria/edita/fecha MR (mapeado) |
+| GET/PUT | `/api/v3/repos/:owner/:repo/contents/*path` | ler/gravar blob (content base64) |
+| GET | `/api/v3/repos/:owner/:repo/tags` | lista tags |
+| POST | `/api/v3/repos/:owner/:repo/git/tags` | tag anotada leve (object=sha) |
+| POST | `/api/v3/repos/:owner/:repo/releases` | cria tag + JSON sintético estilo GitHub |
+| POST/DELETE | `/api/v3/repos/:owner/:repo/issues/:number/labels…` | labels da PR de release (número = MR) |
+
+`html_url` usa `https://xgit.corp.ihuull.com/{owner}/{repo}/pulls/{n}`.
+ACL idêntica ao forge (sessão/JWE). Rotas nativas `/api/projects/...`
+permanecem.
+
+| Método | Path | Auth | Notas |
+|---|---|---|---|
 | GET | `/api/xgit/settings` | sessão | defaults do forge + `clone_host` |
 | PATCH | `/api/xgit/settings` | admin + `forge` | visibility/network padrão, `allow_member_create` |
 | GET | `/api/orgs/:org` | sessão | home da org: times, repos visíveis (ACL), templates abertos no time `workflows` |

@@ -27,7 +27,7 @@ xadmin, xgit (app), xcodespaces, marketplace, xgroup, xdriver são **produtos/ho
 - Bare em `/opt/xvpn/data/git/<org>/<slug>.git` no nó **data** (NFS montado no control para o `xvpn-server`).
 - Escopo produto no xadmin: `forge`.
 - **Actions (Fase 69):** workflows = `.github/workflows/*.yml`; execução com `act` no peer `runner` (não GitHub-hosted, não `.sh`). Origem canónica: `xcorp/xvpn` no forge.
-- **Releases (Fase 69.4):** tags leves podem ser criadas no bare por endpoint autenticado e nunca são sobrescritas. A compatibilidade completa da API GitHub para PRs/releases ainda está pendente.
+- **Releases (Fase 69.4):** tags leves via endpoint autenticado (sem overwrite). Shim REST GitHub `/api/v3` (e `/repos/...`) cobre repo/refs/pulls/contents/tags/releases/labels para o `release-please`. **GraphQL ainda falta** para histórico completo do release-please.
 - **Dispatch (Fase 69.5):** workflows com `on.workflow_dispatch` podem ser executados pelo botão Play da sidebar Actions; a execução permanece no runner `act` da malha.
 - **Cliente oficial:** `xg` é o equivalente XGIT ao `gh`. Use-o para `auth status`, `repo view`, `pr list|create|merge`, `tag create` e `actions run`; `git` fica para histórico e transporte. O token é somente `XGIT_TOKEN` e nunca é persistido.
 - **Autenticação:** `xg auth login` usa XAUTH no navegador, callback local e ticket de uso único; o JWE fica em `~/.config/xg/token` com modo `0600`. Actions cobertas: list, view, run, log, cancel, approve e rerun. Repositórios cobertos: list, view e clone.

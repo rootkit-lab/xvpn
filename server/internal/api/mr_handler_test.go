@@ -299,9 +299,71 @@ func TestMergeRequestReviewDiffAndCIBlock(t *testing.T) {
 		t.Fatalf("CI failed deveria bloquear merge: %d %s", rec.Code, rec.Body.String())
 	}
 
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/merge-requests/1/merge", map[string]any{
+		"admin": true, "squash": true, "delete_branch": true,
+	}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("admin squash merge: %d %s", rec.Code, rec.Body.String())
+	}
+	var merged mergeRequestJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &merged); err != nil {
+		t.Fatal(err)
+	}
+	if !merged.AdminOverride || merged.MergeMethod != "squash" || merged.DeletedBranch != "feat" {
+		t.Fatalf("admin squash fields: %+v", merged)
+	}
+	if forge.BranchExists(app.Config.GitDir, "xcorp/lab", "feat") {
+		t.Fatal("source branch deveria ter sido apagada")
+	}
+
 	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/jobs?mr=1", nil, adminTok)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("jobs?mr=: %d", rec.Code)
+	}
+}
+
+func TestMRCommitsAndDiffAfterMerge(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git não está no PATH")
+	}
+	app, router, adminTok := setupGitApp(t)
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{Org: "xcorp", Slug: "lab", Name: "Lab"}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d", rec.Code)
+	}
+	seedProjectBranches(t, app.Config.GitDir, "xcorp/lab")
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/merge-requests", createMRRequest{
+		Title: "Add feat", SourceBranch: "feat", TargetBranch: "main",
+	}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("open: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/merge-requests/1/merge", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("merge: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/merge-requests/1/commits", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("commits: %d %s", rec.Code, rec.Body.String())
+	}
+	var commits struct {
+		Items []forge.CommitInfo `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &commits); err != nil {
+		t.Fatal(err)
+	}
+	if len(commits.Items) == 0 {
+		t.Fatal("após merge ainda deve listar commits do PR (merge^1..merge^2)")
+	}
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/merge-requests/1/diff", nil, adminTok)
+	var diff struct {
+		Diff string `json:"diff"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &diff); err != nil {
+		t.Fatal(err)
+	}
+	if diff.Diff == "" || !strings.Contains(diff.Diff, "feat.txt") {
+		t.Fatalf("após merge diff vazio/errado: %q", diff.Diff)
 	}
 }
 

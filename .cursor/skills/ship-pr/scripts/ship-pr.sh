@@ -1,5 +1,5 @@
 #!/bin/bash
-# Envia a branch atual e abre um Pull Request com título em Conventional Commits.
+# Envia a branch atual e abre um Pull Request no XGIT com título Conventional Commits.
 # Uso: ship-pr.sh "<tipo>(<escopo>): <título>" ["<corpo opcional>"]
 set -euo pipefail
 
@@ -9,6 +9,15 @@ if [ $# -lt 1 ]; then
 fi
 title="$1"
 body="${2:-}"
+
+if ! command -v xg >/dev/null 2>&1; then
+  echo "Erro: xg não encontrado no PATH. Instale com server/deploy/install-xg.sh" >&2
+  exit 1
+fi
+if ! command -v jq >/dev/null 2>&1; then
+  echo "Erro: jq é necessário para parsear a saída JSON do xg." >&2
+  exit 1
+fi
 
 current_branch=$(git rev-parse --abbrev-ref HEAD)
 
@@ -44,12 +53,27 @@ Confira cada item ANTES de continuar (Ctrl+C para abortar e ajustar):
 =====================================================================
 EOF
 
+echo "Checando auth XGIT..."
+xg auth status
+
 echo "Enviando branch '$current_branch'..."
 git push -u origin "$current_branch"
 
-echo "Abrindo Pull Request..."
+echo "Abrindo Pull Request no XGIT..."
+tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
 if [ -n "$body" ]; then
-  gh pr create --title "$title" --body "$body" --base main
+  xg pr create --title "$title" --body "$body" --base main --head "$current_branch" >"$tmp"
 else
-  gh pr create --title "$title" --body "" --base main
+  xg pr create --title "$title" --body "" --base main --head "$current_branch" >"$tmp"
 fi
+num=$(jq -r '.number // empty' "$tmp")
+url=$(jq -r '.html_url // empty' "$tmp")
+if [ -z "$num" ]; then
+  echo "Erro: xg pr create não retornou number:" >&2
+  cat "$tmp" >&2
+  exit 1
+fi
+echo "PR #$num"
+[ -n "$url" ] && echo "$url"
+cat "$tmp"

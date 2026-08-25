@@ -1,17 +1,15 @@
-# TASKS — merge enfileira push (release-please)
+# TASKS — Actions graph + Annotations + PR commits + CLI xg
 
-> Branch: `fix/merge-enqueue-push-release-please`
-> PR: _(abrir)_
-> Fase: **69.4** (smoke)
-
-## Objetivo
-
-Após merge de PR, o forge deve enfileirar workflows `on.push` (ex. `release-please`), não só `pull_request`. ProjectEnv `GITHUB_*` já está via API; falta o evento push + dispatch manual.
+> Branch: `feat/actions-graph-annotations-pr-commits`
+> Fase: paridade Actions / PR / CLI
 
 ## Checklist
 
-- [x] No merge: `enqueueMatchingWorkflows` com `push` além de `mr`
-- [x] `workflow_dispatch` em `release-please.yml`
-- [ ] PR + land + deploy
-- [ ] `xg actions run release-please` smoke
-- [ ] ROADMAP 69.4 `[x]` se verde
+- [x] Commits/Files após merge via `merge^1..merge^2`
+- [x] ResolveWorkflowPath prefere YAML a `.xvpn-ci.sh`
+- [x] Modelo `CiAnnotation` + persist no finish/log + GET annotations
+- [x] Parse workflow graph (needs, matrix, concurrency) no JSON do job
+- [x] UI Summary: workflow graph + Annotations
+- [x] `xg`: merge `--squash`/`--delete-branch`/`--admin`, `actions --watch`, remotes XGIT, exit codes, `docs/cli/xg.md`
+- [x] ship-pr / land-pr usam `xg` (sem `gh`)
+- [ ] PR + land + deploy + reinstalar `xg` local

@@ -74,6 +74,11 @@ type projectResponse struct {
 	StarCount     int64                   `json:"star_count"`
 	Spark         []int                   `json:"spark,omitempty"`
 	Team          string                  `json:"team,omitempty"`
+	DefaultBranch string                  `json:"default_branch,omitempty"`
+	HTMLURL       string                  `json:"html_url,omitempty"`
+	APIURL        string                  `json:"api_url,omitempty"`
+	CloneURL      string                  `json:"clone_url,omitempty"`
+	GitRemote     string                  `json:"git_remote,omitempty"`
 }
 
 func (a *App) canSeeProject(user store.User, proj store.Project) bool {
@@ -173,6 +178,11 @@ func (a *App) projectResponse(proj store.Project, withMembers bool) projectRespo
 		CreatedAt:     proj.CreatedAt,
 		UpdatedAt:     proj.UpdatedAt,
 		Team:          a.teamSlug(proj.TeamID),
+		DefaultBranch: a.ghDefaultBranch(proj),
+		HTMLURL:       a.ghHTMLURL(proj, ""),
+		APIURL:        gitCloneHost + "/api/projects/" + forge.RepoName(org, proj.Slug),
+		CloneURL:      a.projectCloneURL(proj),
+		GitRemote:     "git@xgit.corp.ihuull.com:" + forge.RepoName(org, proj.Slug) + ".git",
 	}
 	if !withMembers {
 		return out

@@ -17,7 +17,29 @@ import (
 	"time"
 )
 
-var errUsage = errors.New("uso inválido")
+var (
+	errUsage     = errors.New("uso inválido")
+	errAuth      = errors.New("não autenticado")
+	errNotFound  = errors.New("não encontrado")
+	errBlocked   = errors.New("operação bloqueada")
+	errCIFailed  = errors.New("checks falharam")
+	errCITimeout = errors.New("timeout aguardando checks")
+)
+
+type exitError struct {
+	code int
+	err  error
+}
+
+func (e *exitError) Error() string { return e.err.Error() }
+func (e *exitError) Unwrap() error { return e.err }
+
+func exitWrap(code int, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &exitError{code: code, err: err}
+}
 
 type client struct {
 	base  string
@@ -27,12 +49,34 @@ type client struct {
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
+		var ee *exitError
+		if errors.As(err, &ee) {
+			if !errors.Is(ee.err, errUsage) {
+				fmt.Fprintln(os.Stderr, "xg:", ee.err)
+			} else {
+				usage()
+			}
+			os.Exit(ee.code)
+		}
 		if errors.Is(err, errUsage) {
 			usage()
 			os.Exit(2)
 		}
 		fmt.Fprintln(os.Stderr, "xg:", err)
-		os.Exit(1)
+		code := 1
+		switch {
+		case errors.Is(err, errAuth):
+			code = 3
+		case errors.Is(err, errNotFound):
+			code = 4
+		case errors.Is(err, errBlocked):
+			code = 5
+		case errors.Is(err, errCIFailed):
+			code = 6
+		case errors.Is(err, errCITimeout):
+			code = 7
+		}
+		os.Exit(code)
 	}
 }
 
@@ -53,6 +97,9 @@ func run(args []string) error {
 		return tagCommand(args[1:])
 	case "actions":
 		return actionsCommand(args[1:])
+	case "help", "-h", "--help":
+		usage()
+		return nil
 	default:
 		return errUsage
 	}
@@ -67,13 +114,22 @@ func newClient() (*client, error) {
 		}
 	}
 	if token == "" {
-		return nil, errors.New("XGIT_TOKEN é obrigatório; não é salvo pelo xg")
+		return nil, fmt.Errorf("%w: rode xg auth login ou defina XGIT_TOKEN", errAuth)
 	}
 	return &client{
 		base:  strings.TrimRight(env("XGIT_URL", "https://xgit.corp.ihuull.com"), "/"),
 		token: token,
-		http:  &http.Client{},
+		http:  &http.Client{Timeout: 60 * time.Second},
 	}, nil
+}
+
+type httpError struct {
+	status int
+	body   string
+}
+
+func (e *httpError) Error() string {
+	return fmt.Sprintf("HTTP %d: %s", e.status, e.body)
 }
 
 func (c *client) request(method, path string, payload any, out any) error {
@@ -95,12 +151,22 @@ func (c *client) request(method, path string, payload any, out any) error {
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: provider indisponível: %v", errAuth, err)
 	}
 	defer res.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(res.Body, 4<<20))
 	if res.StatusCode >= 300 {
-		return fmt.Errorf("HTTP %d: %s", res.StatusCode, strings.TrimSpace(string(data)))
+		he := &httpError{status: res.StatusCode, body: strings.TrimSpace(string(data))}
+		switch {
+		case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
+			return fmt.Errorf("%w: %v", errAuth, he)
+		case res.StatusCode == http.StatusNotFound:
+			return fmt.Errorf("%w: %v", errNotFound, he)
+		case res.StatusCode == http.StatusConflict:
+			return fmt.Errorf("%w: %v", errBlocked, he)
+		default:
+			return he
+		}
 	}
 	if out != nil && len(data) > 0 {
 		return json.Unmarshal(data, out)
@@ -116,12 +182,16 @@ func (c *client) requestText(method, path string, out *string) error {
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	res, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: provider indisponível: %v", errAuth, err)
 	}
 	defer res.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(res.Body, 2<<20))
 	if res.StatusCode >= 300 {
-		return fmt.Errorf("HTTP %d: %s", res.StatusCode, strings.TrimSpace(string(data)))
+		he := &httpError{status: res.StatusCode, body: strings.TrimSpace(string(data))}
+		if res.StatusCode == http.StatusNotFound {
+			return fmt.Errorf("%w: %v", errNotFound, he)
+		}
+		return he
 	}
 	*out = string(data)
 	return nil
@@ -143,11 +213,11 @@ func authCommand(args []string) error {
 	}
 	c, err := newClient()
 	if err != nil {
-		return err
+		return exitWrap(3, err)
 	}
 	var out map[string]any
 	if err := c.request(http.MethodGet, "/status", nil, &out); err != nil {
-		return err
+		return exitWrap(3, err)
 	}
 	fmt.Println("XGIT conectado")
 	return nil
@@ -244,7 +314,10 @@ func repoCommand(args []string) error {
 		return printJSON(out)
 	}
 	if len(args) >= 2 && args[0] == "clone" {
-		cloneArgs := []string{"clone", "https://" + args[1]}
+		cloneArgs := []string{"clone", "git@xgit.corp.ihuull.com:" + strings.TrimPrefix(args[1], "git@xgit.corp.ihuull.com:")}
+		if !strings.Contains(args[1], ":") && !strings.HasPrefix(args[1], "http") {
+			cloneArgs = []string{"clone", "git@xgit.corp.ihuull.com:" + args[1] + ".git"}
+		}
 		if len(args) > 2 {
 			cloneArgs = append(cloneArgs, args[2])
 		}
@@ -253,7 +326,7 @@ func repoCommand(args []string) error {
 	if len(args) != 1 || args[0] != "view" {
 		return errUsage
 	}
-	org, slug, err := currentRepo()
+	org, slug, remote, err := currentRepo()
 	if err != nil {
 		return err
 	}
@@ -265,6 +338,12 @@ func repoCommand(args []string) error {
 	if err := c.request(http.MethodGet, "/projects/"+org+"/"+slug, nil, &out); err != nil {
 		return err
 	}
+	if _, ok := out["git_remote"]; !ok && remote != "" {
+		out["git_remote"] = remote
+	}
+	if _, ok := out["resolved_remote"]; !ok {
+		out["resolved_remote"] = remote
+	}
 	return printJSON(out)
 }
 
@@ -273,47 +352,81 @@ func prCommand(args []string) error {
 		return errUsage
 	}
 	action := args[0]
-	org, slug, err := currentRepo()
-	if err != nil {
-		return err
+	fsRepo := ""
+	org, slug, _, err := currentRepo()
+	if err != nil && action != "help" {
+		// --repo pode salvar quando não há remote local
+		org, slug = "", ""
 	}
-	c, err := newClient()
-	if err != nil {
-		return err
+	c, errClient := newClient()
+	if errClient != nil && action != "help" {
+		return errClient
 	}
 	switch action {
 	case "list":
 		fs := flag.NewFlagSet("xg pr list", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
 		state := fs.String("state", "open", "open|closed|merged|all")
+		repo := fs.String("repo", "", "org/slug (override do remote local)")
 		if fs.Parse(args[1:]) != nil {
 			return errUsage
+		}
+		org, slug, err = resolveRepo(*repo, org, slug)
+		if err != nil {
+			return err
 		}
 		path := "/projects/" + org + "/" + slug + "/merge-requests"
 		if *state != "" && *state != "all" {
 			path += "?status=" + url.QueryEscape(*state)
 		}
 		var out any
-		err = c.request(http.MethodGet, path, nil, &out)
-		if err == nil {
-			err = printJSON(out)
+		if err := c.request(http.MethodGet, path, nil, &out); err != nil {
+			return err
 		}
+		return printJSON(out)
 	case "view":
-		if len(args) != 2 {
+		fs := flag.NewFlagSet("xg pr view", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		repo := fs.String("repo", "", "org/slug")
+		rest := args[1:]
+		_ = fs.Parse(rest)
+		pos := fs.Args()
+		if len(pos) != 1 {
 			return errUsage
 		}
-		var out any
-		err = c.request(http.MethodGet, "/projects/"+org+"/"+slug+"/merge-requests/"+args[1], nil, &out)
-		if err == nil {
-			err = printJSON(out)
+		org, slug, err = resolveRepo(*repo, org, slug)
+		if err != nil {
+			return err
 		}
+		var out any
+		if err := c.request(http.MethodGet, "/projects/"+org+"/"+slug+"/merge-requests/"+pos[0], nil, &out); err != nil {
+			return err
+		}
+		return printJSON(out)
 	case "create":
 		fs := flag.NewFlagSet("xg pr create", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
 		title := fs.String("title", "", "título")
 		desc := fs.String("body", "", "descrição")
 		bodyFile := fs.String("body-file", "", "arquivo markdown da descrição")
-		source := fs.String("head", "", "branch de origem")
+		source := fs.String("head", "", "branch de origem (default: branch atual)")
 		target := fs.String("base", "main", "branch destino")
-		if fs.Parse(args[1:]) != nil || *title == "" || *source == "" {
+		repo := fs.String("repo", "", "org/slug")
+		if fs.Parse(args[1:]) != nil {
+			return errUsage
+		}
+		org, slug, err = resolveRepo(*repo, org, slug)
+		if err != nil {
+			return err
+		}
+		head := strings.TrimSpace(*source)
+		if head == "" {
+			head, err = currentBranch()
+			if err != nil {
+				return err
+			}
+		}
+		if strings.TrimSpace(*title) == "" {
 			return errUsage
 		}
 		body := strings.TrimSpace(*desc)
@@ -325,34 +438,67 @@ func prCommand(args []string) error {
 			body = strings.TrimSpace(string(raw))
 		}
 		var out any
-		err = c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/merge-requests", map[string]string{
-			"title": *title, "description": body, "source_branch": *source, "target_branch": *target,
-		}, &out)
-		if err == nil {
-			err = printJSON(out)
+		if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/merge-requests", map[string]string{
+			"title": *title, "description": body, "source_branch": head, "target_branch": *target,
+		}, &out); err != nil {
+			return err
 		}
+		return printJSON(out)
 	case "merge":
-		if len(args) != 2 {
+		fs := flag.NewFlagSet("xg pr merge", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		squash := fs.Bool("squash", false, "squash merge")
+		deleteBranch := fs.Bool("delete-branch", false, "apaga branch de origem após merge")
+		admin := fs.Bool("admin", false, "força merge mesmo com checks failed (auditável)")
+		repo := fs.String("repo", "", "org/slug")
+		if fs.Parse(args[1:]) != nil {
 			return errUsage
 		}
-		var out any
-		err = c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/merge-requests/"+args[1]+"/merge", nil, &out)
-		if err == nil {
-			err = printJSON(out)
+		pos := fs.Args()
+		if len(pos) != 1 {
+			return errUsage
 		}
+		org, slug, err = resolveRepo(*repo, org, slug)
+		if err != nil {
+			return err
+		}
+		payload := map[string]bool{
+			"squash":        *squash,
+			"delete_branch": *deleteBranch,
+			"admin":         *admin,
+		}
+		var out map[string]any
+		if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/merge-requests/"+pos[0]+"/merge", payload, &out); err != nil {
+			return err
+		}
+		if adminOverride, _ := out["admin_override"].(bool); adminOverride {
+			fmt.Fprintln(os.Stderr, "xg: merge admin — checks ignorados (auditado)")
+		}
+		return printJSON(out)
 	case "close":
-		if len(args) != 2 {
+		fs := flag.NewFlagSet("xg pr close", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		repo := fs.String("repo", "", "org/slug")
+		if fs.Parse(args[1:]) != nil {
 			return errUsage
 		}
-		var out any
-		err = c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/merge-requests/"+args[1]+"/close", nil, &out)
-		if err == nil {
-			err = printJSON(out)
+		pos := fs.Args()
+		if len(pos) != 1 {
+			return errUsage
 		}
+		org, slug, err = resolveRepo(*repo, org, slug)
+		if err != nil {
+			return err
+		}
+		var out any
+		if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/merge-requests/"+pos[0]+"/close", nil, &out); err != nil {
+			return err
+		}
+		return printJSON(out)
 	default:
+		_ = fsRepo
 		return errUsage
 	}
-	return err
 }
 
 func tagCommand(args []string) error {
@@ -360,11 +506,17 @@ func tagCommand(args []string) error {
 		return errUsage
 	}
 	fs := flag.NewFlagSet("xg tag create", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
 	name, ref := fs.String("name", "", "nome da tag"), fs.String("ref", "main", "ref")
+	repo := fs.String("repo", "", "org/slug")
 	if fs.Parse(args[1:]) != nil || *name == "" {
 		return errUsage
 	}
-	org, slug, err := currentRepo()
+	org, slug, _, err := currentRepo()
+	if err != nil {
+		org, slug = "", ""
+	}
+	org, slug, err = resolveRepo(*repo, org, slug)
 	if err != nil {
 		return err
 	}
@@ -383,75 +535,291 @@ func actionsCommand(args []string) error {
 	if len(args) == 0 {
 		return errUsage
 	}
-	org, slug, err := currentRepo()
+	org, slug, _, err := currentRepo()
 	if err != nil {
-		return err
+		org, slug = "", ""
 	}
 	c, err := newClient()
 	if err != nil {
 		return err
 	}
-	path := "/projects/" + org + "/" + slug
-	var out any
+	pathBase := func(repoFlag string) (string, error) {
+		o, s, e := resolveRepo(repoFlag, org, slug)
+		if e != nil {
+			return "", e
+		}
+		return "/projects/" + o + "/" + s, nil
+	}
 	switch args[0] {
 	case "list":
-		err = c.request(http.MethodGet, path+"/jobs", nil, &out)
-	case "view":
-		if len(args) != 2 {
+		fs := flag.NewFlagSet("xg actions list", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		mr := fs.String("mr", "", "filtrar por número do PR")
+		watch := fs.Bool("watch", false, "aguardar checks terminarem")
+		interval := fs.Duration("interval", 5*time.Second, "intervalo do --watch")
+		timeout := fs.Duration("timeout", 30*time.Minute, "timeout do --watch")
+		repo := fs.String("repo", "", "org/slug")
+		if fs.Parse(args[1:]) != nil {
 			return errUsage
 		}
-		err = c.request(http.MethodGet, path+"/jobs/"+args[1], nil, &out)
+		base, err := pathBase(*repo)
+		if err != nil {
+			return err
+		}
+		path := base + "/jobs"
+		if *mr != "" {
+			path += "?mr=" + url.QueryEscape(*mr)
+		}
+		if !*watch {
+			var out any
+			if err := c.request(http.MethodGet, path, nil, &out); err != nil {
+				return err
+			}
+			return printJSON(out)
+		}
+		deadline := time.Now().Add(*timeout)
+		for {
+			var out map[string]any
+			if err := c.request(http.MethodGet, path, nil, &out); err != nil {
+				return err
+			}
+			items, _ := out["items"].([]any)
+			pending, failed := summarizeJobs(items)
+			fmt.Fprintf(os.Stderr, "xg: checks pending=%d failed=%d total=%d\n", pending, failed, len(items))
+			if pending == 0 {
+				_ = printJSON(out)
+				if failed > 0 {
+					return errCIFailed
+				}
+				return nil
+			}
+			if time.Now().After(deadline) {
+				_ = printJSON(out)
+				return errCITimeout
+			}
+			time.Sleep(*interval)
+		}
+	case "view":
+		fs := flag.NewFlagSet("xg actions view", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		repo := fs.String("repo", "", "org/slug")
+		if fs.Parse(args[1:]) != nil {
+			return errUsage
+		}
+		pos := fs.Args()
+		if len(pos) != 1 {
+			return errUsage
+		}
+		base, err := pathBase(*repo)
+		if err != nil {
+			return err
+		}
+		var out map[string]any
+		if err := c.request(http.MethodGet, base+"/jobs/"+pos[0], nil, &out); err != nil {
+			return err
+		}
+		if _, ok := out["html_url"]; !ok {
+			o, s, _ := resolveRepo(*repo, org, slug)
+			out["html_url"] = c.base + "/" + o + "/" + s + "/actions/" + pos[0]
+			out["log_url"] = c.base + "/api/projects/" + o + "/" + s + "/jobs/" + pos[0] + "/log"
+		}
+		return printJSON(out)
 	case "run":
 		if len(args) != 2 {
 			return errUsage
 		}
-		err = c.request(http.MethodPost, path+"/actions/"+url.PathEscape(args[1])+"/dispatch", map[string]string{"ref": "main"}, &out)
+		base, err := pathBase("")
+		if err != nil {
+			return err
+		}
+		var out any
+		if err := c.request(http.MethodPost, base+"/actions/"+url.PathEscape(args[1])+"/dispatch", map[string]string{"ref": "main"}, &out); err != nil {
+			return err
+		}
+		return printJSON(out)
 	case "cancel", "approve", "rerun":
 		if len(args) != 2 {
 			return errUsage
 		}
-		action := map[string]string{"cancel": "cancel", "approve": "approve", "rerun": "rerun"}[args[0]]
-		err = c.request(http.MethodPost, path+"/jobs/"+args[1]+"/"+action, nil, &out)
+		base, err := pathBase("")
+		if err != nil {
+			return err
+		}
+		action := args[0]
+		var out any
+		if err := c.request(http.MethodPost, base+"/jobs/"+args[1]+"/"+action, nil, &out); err != nil {
+			return err
+		}
+		return printJSON(out)
 	case "log":
-		if len(args) != 2 {
+		fs := flag.NewFlagSet("xg actions log", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		repo := fs.String("repo", "", "org/slug")
+		if fs.Parse(args[1:]) != nil {
 			return errUsage
 		}
-		var text string
-		err = c.requestText(http.MethodGet, path+"/jobs/"+args[1]+"/log", &text)
-		if err == nil {
-			fmt.Print(text)
-			return nil
+		pos := fs.Args()
+		if len(pos) != 1 {
+			return errUsage
 		}
+		base, err := pathBase(*repo)
+		if err != nil {
+			return err
+		}
+		var text string
+		if err := c.requestText(http.MethodGet, base+"/jobs/"+pos[0]+"/log", &text); err != nil {
+			return err
+		}
+		fmt.Print(text)
+		return nil
 	default:
 		return errUsage
 	}
-	if err != nil {
-		return err
+}
+
+func summarizeJobs(items []any) (pending, failed int) {
+	for _, raw := range items {
+		m, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		st, _ := m["status"].(string)
+		switch st {
+		case "pending", "running", "awaiting_approval":
+			pending++
+		case "failed":
+			failed++
+		}
 	}
-	return printJSON(out)
+	return pending, failed
 }
 
 func gitCommand(name string, args []string) error {
 	cmd := exec.Command("git", append([]string{name}, args...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Dir, _ = os.Getwd()
-	return cmd.Run()
+	if err := cmd.Run(); err != nil {
+		if ee, ok := err.(*exec.ExitError); ok {
+			return exitWrap(ee.ExitCode(), err)
+		}
+		return err
+	}
+	return nil
 }
 
 func gitCommandArgs(args ...string) error {
 	cmd := exec.Command("git", args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Dir, _ = os.Getwd()
-	return cmd.Run()
+	if err := cmd.Run(); err != nil {
+		if ee, ok := err.(*exec.ExitError); ok {
+			return exitWrap(ee.ExitCode(), err)
+		}
+		return err
+	}
+	return nil
 }
 
-func currentRepo() (string, string, error) {
-	cmd := exec.Command("git", "config", "--get", "remote.origin.url")
+func resolveRepo(flagRepo, org, slug string) (string, string, error) {
+	flagRepo = strings.TrimSpace(flagRepo)
+	if flagRepo != "" {
+		parts := strings.Split(flagRepo, "/")
+		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+			return "", "", errors.New("--repo deve ser org/slug")
+		}
+		return parts[0], parts[1], nil
+	}
+	if org != "" && slug != "" {
+		return org, slug, nil
+	}
+	o, s, _, err := currentRepo()
+	return o, s, err
+}
+
+func currentBranch() (string, error) {
+	cmd := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD")
 	data, err := cmd.Output()
 	if err != nil {
-		return "", "", errors.New("não foi possível ler remote.origin.url")
+		return "", errors.New("não foi possível ler a branch atual")
 	}
-	remote := strings.TrimSpace(string(data))
+	b := strings.TrimSpace(string(data))
+	if b == "" || b == "HEAD" {
+		return "", errors.New("branch atual inválida; passe --head")
+	}
+	return b, nil
+}
+
+func currentRepo() (org, slug, remoteURL string, err error) {
+	remotes, err := listRemotes()
+	if err != nil {
+		return "", "", "", err
+	}
+	// Prefer remotes pointing at xgit; origin if it is xgit; else any xgit remote.
+	var originURL, xgitURL, xgitName string
+	for name, u := range remotes {
+		if name == "origin" {
+			originURL = u
+		}
+		if isXGITRemote(u) {
+			xgitURL = u
+			xgitName = name
+			if name == "origin" {
+				break
+			}
+		}
+	}
+	chosen := originURL
+	if isXGITRemote(originURL) {
+		chosen = originURL
+	} else if xgitURL != "" {
+		chosen = xgitURL
+		_ = xgitName
+	}
+	if chosen == "" {
+		return "", "", "", errors.New("nenhum remote git encontrado")
+	}
+	if !isXGITRemote(chosen) && xgitURL == "" {
+		return "", "", "", fmt.Errorf("remote %q não é XGIT; configure origin para git@xgit.corp.ihuull.com:<org>/<slug>.git ou remova o remote github", chosen)
+	}
+	if !isXGITRemote(chosen) {
+		chosen = xgitURL
+	}
+	org, slug, err = parseOrgSlug(chosen)
+	return org, slug, chosen, err
+}
+
+func listRemotes() (map[string]string, error) {
+	cmd := exec.Command("git", "remote", "-v")
+	data, err := cmd.Output()
+	if err != nil {
+		return nil, errors.New("não foi possível listar remotes (está num clone git?)")
+	}
+	out := map[string]string{}
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		if strings.HasSuffix(fields[0]+" "+fields[1], "(push)") {
+			continue
+		}
+		// name url (fetch)
+		if len(fields) >= 3 && fields[2] == "(fetch)" {
+			out[fields[0]] = fields[1]
+		} else if len(fields) >= 2 && !strings.Contains(fields[1], "(") {
+			out[fields[0]] = fields[1]
+		}
+	}
+	return out, nil
+}
+
+func isXGITRemote(u string) bool {
+	u = strings.ToLower(u)
+	return strings.Contains(u, "xgit.corp.ihuull.com") || strings.Contains(u, "xgit.corp")
+}
+
+func parseOrgSlug(remote string) (string, string, error) {
+	remote = strings.TrimSpace(remote)
 	remote = strings.TrimSuffix(remote, ".git")
 	remote = strings.TrimSuffix(remote, "/")
 	parts := strings.Split(remote, "/")
@@ -487,8 +855,33 @@ func tokenPath() string {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "uso: xg auth login|logout|status | repo list|view|clone | push [args] | pull [args] | pr list|view|create|merge|close | tag create | actions list|view|run|log|cancel|approve|rerun")
+	fmt.Fprintln(os.Stderr, `uso: xg <comando>
+
+auth:
+  xg auth login|logout|status
+
+repo:
+  xg repo list|view|clone <org/slug>
+
+pr:
+  xg pr list [--state open|closed|merged|all] [--repo org/slug]
+  xg pr view <n> [--repo org/slug]
+  xg pr create --title T [--body B|--body-file F] [--head BRANCH] [--base main] [--repo org/slug]
+  xg pr merge <n> [--squash] [--delete-branch] [--admin] [--repo org/slug]
+  xg pr close <n> [--repo org/slug]
+
+actions:
+  xg actions list [--mr N] [--watch] [--interval 5s] [--timeout 30m] [--repo org/slug]
+  xg actions view|log|cancel|approve|rerun <id>
+  xg actions run <workflow>
+
+git:
+  xg push|pull [args...]   # delega ao git; preserva exit code
+
+Docs: docs/cli/xg.md
+Exit codes: 0 ok | 2 uso | 3 auth | 4 not found | 5 bloqueado | 6 CI failed | 7 CI timeout`)
 }
+
 func env(key, fallback string) string {
 	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
 		return value

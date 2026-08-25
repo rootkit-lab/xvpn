@@ -188,7 +188,7 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | POST | `/api/projects/:org/:slug/merge-requests` | developer+ ou `forge` | abre MR + thread XCHAT + post XGROUP |
 | GET | `/api/projects/:org/:slug/merge-requests/:iid` | sessão + ACL | `can_merge`, `checks_block` |
 | PATCH | `/api/projects/:org/:slug/merge-requests/:iid` | autor ou maintainer+ | título, descrição, `labels`, `assignees`, `reviewers`, `milestone_number` (0 = limpar); só se aberto |
-| POST | `/api/projects/:org/:slug/merge-requests/:iid/merge` | maintainer+ se target protegida | bloqueia se CI do PR falhou |
+| POST | `/api/projects/:org/:slug/merge-requests/:iid/merge` | maintainer+ se target protegida | body opcional `{squash,delete_branch,admin}`; bloqueia se CI falhou salvo `admin` (audit `project.pr.merge.admin`) |
 | POST | `/api/projects/:org/:slug/merge-requests/:iid/close` | autor, maintainer+ ou `forge` | |
 | GET | `/api/projects/:org/:slug/merge-requests/:iid/commits` | sessão + ACL | `base..head` |
 | GET | `/api/projects/:org/:slug/merge-requests/:iid/diff` | sessão + ACL | unified, teto 1 MiB |
@@ -209,12 +209,15 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | POST | `/api/projects/:org/:slug/tags` | maintainer+ ou `forge` | cria tag leve sem sobrescrever; body `{name, ref}` |
 | POST | `/api/projects/:org/:slug/actions/:workflow/dispatch` | developer+ | enfileira workflow com `workflow_dispatch`; body opcional `{ref}` |
 | GET | `/api/projects/:org/:slug/jobs` | sessão + ACL | lista CI. `?workflow=<name>&mr=N`. Inclui `workflows` de `.github/workflows` (Fase 69, executor `act`) |
-| GET | `/api/projects/:org/:slug/jobs/:n` | sessão + ACL | run enriquecido (title, event, jobs, can_*) |
+| GET | `/api/projects/:org/:slug/jobs/:n` | sessão + ACL | run enriquecido (title, event, `jobs`, `graph`, `annotations`, can_*) |
+| GET | `/api/projects/:org/:slug/jobs/:n/annotations` | sessão + ACL | Annotations persistidas (`error`/`warning`/`notice`); fallback parse do log |
 | GET | `/api/projects/:org/:slug/jobs/:n/log` | sessão + ACL | texto |
 | GET | `/api/projects/:org/:slug/jobs/:n/artifact` | sessão + ACL | blob |
 | POST | `/api/projects/:org/:slug/jobs/:n/cancel` | maintainer+ ou `forge` | também em `awaiting_approval` |
 | POST | `/api/projects/:org/:slug/jobs/:n/approve` | maintainer+ ou `forge` | `awaiting_approval` → `pending` |
 | POST | `/api/projects/:org/:slug/jobs/:n/rerun` | maintainer+ ou `forge` | run terminal → novo `pending` |
+
+`graph` vem do YAML Actions (`needs`, matrix, concurrency). Annotations são ingeridas no finish/log do runner (`::error::`, exit code, erros de compilador).
 | GET | `/api/projects/:org/:slug/runners` | sessão + ACL | peers `role=runner` do projeto (sem token) |
 | POST | `/api/servers/:id/runner-token` | admin + `compute` | token uma vez; só `role=runner` |
 | GET | `/api/ci/jobs/next` | VPN + token do runner | 204 se vazio |

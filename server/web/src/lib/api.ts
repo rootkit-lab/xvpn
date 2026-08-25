@@ -760,10 +760,30 @@ export type CiJobStatus =
   | 'success'
   | 'failed'
   | 'canceled'
+  | 'skipped'
 
 export interface CiJobStep {
   name: string
-  status: CiJobStatus
+  status: CiJobStatus | string
+  needs?: string[]
+}
+
+export interface CiAnnotation {
+  level: 'error' | 'warning' | 'notice' | string
+  message: string
+  title?: string
+  path?: string
+  start_line?: number
+  end_line?: number
+  start_column?: number
+  end_column?: number
+  job_name?: string
+  step_name?: string
+}
+
+export interface CiGraph {
+  jobs: CiJobStep[]
+  concurrency?: { group?: string; cancel_in_progress?: boolean }
 }
 
 export interface CiWorkflow {
@@ -802,6 +822,8 @@ export interface CiJob {
   has_artifact: boolean
   error?: string
   jobs: CiJobStep[]
+  graph?: CiGraph
+  annotations?: CiAnnotation[]
   duration_ms?: number
   can_approve?: boolean
   can_rerun?: boolean

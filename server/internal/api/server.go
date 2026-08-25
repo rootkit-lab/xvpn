@@ -459,6 +459,7 @@ func NewRouter(app *App) *gin.Engine {
 			authed.GET("/projects/:org/:slug/jobs", app.handleListCiJobs)
 			authed.POST("/projects/:org/:slug/actions/:workflow/dispatch", app.handleDispatchWorkflow)
 			authed.GET("/projects/:org/:slug/jobs/:n", app.handleGetCiJob)
+			authed.GET("/projects/:org/:slug/jobs/:n/annotations", app.handleGetCiJobAnnotations)
 			authed.GET("/projects/:org/:slug/jobs/:n/log", app.handleGetCiJobLog)
 			authed.GET("/projects/:org/:slug/jobs/:n/artifact", app.handleGetCiJobArtifact)
 			authed.POST("/projects/:org/:slug/jobs/:n/cancel", app.handleCancelCiJob)

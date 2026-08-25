@@ -45,7 +45,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	st, err := store.Open(cfg.DBPath)
+	st, err := store.OpenWriter(cfg.DBPath)
 	if err != nil {
 		return err
 	}

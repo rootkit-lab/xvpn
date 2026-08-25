@@ -80,28 +80,43 @@ Smart HTTP (não é `/api`). Fora da VPN o Nginx recusa. Sem `git://`.
 | GET | `/:org/:slug/info/refs?service=git-receive-pack` | idem | push: developer+; branch protegida = maintainer+ |
 | POST | `/:org/:slug/git-receive-pack` | idem | |
 
-### GitHub API v3 (compat)
+### GitHub API v3 (compat) — feito
 
 Shim REST mínimo para o `release-please` / Octokit com
 `GITHUB_API_URL=https://xgit.corp.ihuull.com/api/v3` (Bearer JWE = mesmo
 token do forge). Também responde em `/repos/:owner/:repo/...` (sem
-`/api/v3`). **Não** implementa GraphQL nem upload de assets de release.
+`/api/v3`). **Não** faz upload de assets de release.
 
 | Método | Path | Notas |
 |---|---|---|
 | GET | `/api/v3/repos/:owner/:repo` | metadados (`full_name`, `default_branch`, `private`) |
 | GET | `/api/v3/repos/:owner/:repo/git/ref/*ref` | `heads/main`, `tags/v1` |
 | GET/POST/PATCH | `/api/v3/repos/:owner/:repo/git/refs…` | criar/atualizar branch ou tag leve |
-| GET/POST/PATCH | `/api/v3/repos/:owner/:repo/pulls…` | lista/cria/edita/fecha MR (mapeado) |
+| GET/POST/PATCH | `/api/v3/repos/:owner/:repo/pulls…` | lista/cria/edita/fecha PR (mapeado) |
 | GET/PUT | `/api/v3/repos/:owner/:repo/contents/*path` | ler/gravar blob (content base64) |
 | GET | `/api/v3/repos/:owner/:repo/tags` | lista tags |
 | POST | `/api/v3/repos/:owner/:repo/git/tags` | tag anotada leve (object=sha) |
 | POST | `/api/v3/repos/:owner/:repo/releases` | cria tag + JSON sintético estilo GitHub |
-| POST/DELETE | `/api/v3/repos/:owner/:repo/issues/:number/labels…` | labels da PR de release (número = MR) |
+| POST/DELETE | `/api/v3/repos/:owner/:repo/issues/:number/labels…` | labels da PR de release (número = PR) |
 
 `html_url` usa `https://xgit.corp.ihuull.com/{owner}/{repo}/pulls/{n}`.
 ACL idêntica ao forge (sessão/JWE). Rotas nativas `/api/projects/...`
 permanecem.
+
+### GitHub GraphQL (compat) — **implementado (smoke P0 pendente)**
+
+Endpoint: `POST /api/graphql` e alias `/graphql`
+(`GITHUB_GRAPHQL_URL=https://xgit.corp.ihuull.com/api/graphql`). Auth:
+Bearer JWE. Subset do `release-please` (`PLAN.md` §13.7):
+
+1. `repository` + `defaultBranchRef`
+2. `ref.target.history` + `associatedPullRequests` (labels, mergeCommit, files)
+3. `pullRequests(baseRefName, states, orderBy)` (mergeCommit, files, labels)
+4. `releases` sintéticos a partir de tags leves
+
+Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
+`{ "data": { "repository": null } }`. Critério de fechar 69.4: smoke
+`release-please` via `act` no runner.
 
 | Método | Path | Auth | Notas |
 |---|---|---|---|

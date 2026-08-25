@@ -451,8 +451,9 @@ func NewRouter(app *App) *gin.Engine {
 			authed.PUT("/projects/:org/:slug/contents", app.handlePutContents)
 			authed.GET("/projects/:org/:slug/archive", app.handleGetArchive)
 
-			// GitHub REST v3 compat (Fase 69.4) — release-please via GITHUB_API_URL=/api/v3
+			// GitHub REST v3 + GraphQL compat (Fase 69.4) — release-please
 			app.mountGitHubCompat(authed.Group("/v3"))
+			app.mountGitHubGraphQL(authed)
 			authed.GET("/ci/workflow-templates", app.handleListWorkflowTemplates)
 			authed.POST("/projects/:org/:slug/workflows", app.handleApplyWorkflowTemplate)
 			authed.GET("/projects/:org/:slug/jobs", app.handleListCiJobs)
@@ -668,6 +669,7 @@ func NewRouter(app *App) *gin.Engine {
 	ghRoot := r.Group("")
 	ghRoot.Use(auth.RequireAuth(app.Tokens), app.refreshCallerFromDB(), auth.RejectPackagesScopedToken())
 	app.mountGitHubCompat(ghRoot)
+	app.mountGitHubGraphQL(ghRoot)
 
 	// Smart HTTP (Fase 40): só xgit.corp. Fora da VPN o Nginx recusa.
 	git := r.Group("")

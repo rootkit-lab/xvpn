@@ -39,16 +39,28 @@ O runner faz `git clone --depth 50 --branch <branch>` quando `job.Ref` e `refs/h
 
 Smoke: `git push` numa branch com PR aberto → job `pending`/`running` em Actions; falha de CI **nao** fecha o PR.
 
-## release-please (Fase 69.4)
+## release-please (Fase 69.4) — GraphQL implementado; smoke P0
 
-Compat REST em `https://xgit.corp.ihuull.com/api/v3` (alias `/repos/...`). No runner, ProjectEnv pode definir:
+REST (`/api/v3`) e GraphQL (`POST /api/graphql`, alias `/graphql`) no forge.
+No runner, ProjectEnv:
 
 ```text
 GITHUB_API_URL=https://xgit.corp.ihuull.com/api/v3
+GITHUB_GRAPHQL_URL=https://xgit.corp.ihuull.com/api/graphql
 GITHUB_TOKEN=<JWE com forge>
 ```
 
-GraphQL ainda nao esta implementado — workflows que dependem so de GraphQL para historico podem falhar.
+Smoke: disparar `release-please.yml` via `act` e confirmar PR
+`autorelease: pending`. Só então marcar ROADMAP 69.4 `[x]`.
+
+Diagnóstico rápido:
+
+```bash
+curl -sS -X POST "https://xgit.corp.ihuull.com/api/graphql" \
+  -H "Authorization: Bearer $XGIT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"query":"query { repository(owner:\"xcorp\", name:\"xvpn\") { defaultBranchRef { name } } }"}'
+```
 
 ## Diagnostico
 

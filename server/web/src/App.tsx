@@ -93,8 +93,38 @@ const XgitAgentsPage = lazy(() => import('@/pages/xgit-agents-page').then((m) =>
 const XgitActionsNewPage = lazy(() =>
   import('@/pages/xgit-actions-new-page').then((m) => ({ default: m.XgitActionsNewPage })),
 )
-const XgitRepoSettingsPage = lazy(() =>
-  import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitRepoSettingsPage })),
+const XgitRepoSettingsLayout = lazy(() =>
+  import('@/pages/xgit-repo-settings-layout').then((m) => ({ default: m.XgitRepoSettingsLayout })),
+)
+const XgitRepoSettingsIndex = lazy(() =>
+  import('@/pages/xgit-repo-settings-layout').then((m) => ({ default: m.XgitRepoSettingsIndex })),
+)
+const XgitRepoSettingsGeneralPage = lazy(() =>
+  import('@/pages/xgit-repo-settings-pages').then((m) => ({ default: m.XgitRepoSettingsGeneralPage })),
+)
+const XgitRepoSettingsCollaboratorsPage = lazy(() =>
+  import('@/pages/xgit-repo-settings-pages').then((m) => ({ default: m.XgitRepoSettingsCollaboratorsPage })),
+)
+const XgitRepoSettingsBranchesPage = lazy(() =>
+  import('@/pages/xgit-repo-settings-pages').then((m) => ({ default: m.XgitRepoSettingsBranchesPage })),
+)
+const XgitRepoSettingsActionsPage = lazy(() =>
+  import('@/pages/xgit-repo-settings-pages').then((m) => ({ default: m.XgitRepoSettingsActionsPage })),
+)
+const XgitRepoSettingsSecretsPage = lazy(() =>
+  import('@/pages/xgit-repo-settings-pages').then((m) => ({ default: m.XgitRepoSettingsSecretsPage })),
+)
+const XgitRepoSettingsPagesPage = lazy(() =>
+  import('@/pages/xgit-repo-settings-pages').then((m) => ({ default: m.XgitRepoSettingsPagesPage })),
+)
+const XgitRepoSettingsSecurityPage = lazy(() =>
+  import('@/pages/xgit-repo-settings-pages').then((m) => ({ default: m.XgitRepoSettingsSecurityPage })),
+)
+const XgitRepoSettingsWebhooksPage = lazy(() =>
+  import('@/pages/xgit-repo-settings-pages').then((m) => ({ default: m.XgitRepoSettingsWebhooksPage })),
+)
+const XgitRepoSettingsEnvironmentsPage = lazy(() =>
+  import('@/pages/xgit-repo-settings-pages').then((m) => ({ default: m.XgitRepoSettingsEnvironmentsPage })),
 )
 const XcodespacesHomePage = lazy(() =>
   import('@/pages/xcodespaces-home-page').then((m) => ({ default: m.XcodespacesHomePage })),
@@ -335,7 +365,18 @@ function XGitCorpApp() {
               <Route path="actions" element={<XgitActionsPage />} />
               <Route path="actions/new" element={<XgitActionsNewPage />} />
               <Route path="actions/:n" element={<CiJobPage />} />
-              <Route path="settings" element={<XgitRepoSettingsPage />} />
+              <Route path="settings" element={<XgitRepoSettingsLayout />}>
+                <Route index element={<XgitRepoSettingsIndex />} />
+                <Route path="general" element={<XgitRepoSettingsGeneralPage />} />
+                <Route path="collaborators" element={<XgitRepoSettingsCollaboratorsPage />} />
+                <Route path="branches" element={<XgitRepoSettingsBranchesPage />} />
+                <Route path="actions" element={<XgitRepoSettingsActionsPage />} />
+                <Route path="pages" element={<XgitRepoSettingsPagesPage />} />
+                <Route path="webhooks" element={<XgitRepoSettingsWebhooksPage />} />
+                <Route path="environments" element={<XgitRepoSettingsEnvironmentsPage />} />
+                <Route path="security" element={<XgitRepoSettingsSecurityPage />} />
+                <Route path="secrets" element={<XgitRepoSettingsSecretsPage />} />
+              </Route>
             </Route>
           </Route>
         </Route>
@@ -494,7 +535,18 @@ function XAdminCorpApp() {
                 <Route path="actions" element={<XgitActionsPage />} />
                 <Route path="actions/new" element={<XgitActionsNewPage />} />
                 <Route path="actions/:n" element={<CiJobPage />} />
-                <Route path="settings" element={<XgitRepoSettingsPage />} />
+                <Route path="settings" element={<XgitRepoSettingsLayout />}>
+                <Route index element={<XgitRepoSettingsIndex />} />
+                <Route path="general" element={<XgitRepoSettingsGeneralPage />} />
+                <Route path="collaborators" element={<XgitRepoSettingsCollaboratorsPage />} />
+                <Route path="branches" element={<XgitRepoSettingsBranchesPage />} />
+                <Route path="actions" element={<XgitRepoSettingsActionsPage />} />
+                <Route path="pages" element={<XgitRepoSettingsPagesPage />} />
+                <Route path="webhooks" element={<XgitRepoSettingsWebhooksPage />} />
+                <Route path="environments" element={<XgitRepoSettingsEnvironmentsPage />} />
+                <Route path="security" element={<XgitRepoSettingsSecurityPage />} />
+                <Route path="secrets" element={<XgitRepoSettingsSecretsPage />} />
+              </Route>
               </Route>
             </Route>
           </Route>

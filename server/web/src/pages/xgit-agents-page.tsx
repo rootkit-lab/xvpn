@@ -20,7 +20,7 @@ export function XgitAgentsPage() {
   )
   const { data, loading, error } = usePollingData(fetchAgents, 15_000)
   const items = data?.items ?? []
-  const settings = xgitRepoPath(org, slug, 'settings')
+  const settings = xgitRepoPath(org, slug, 'settings/secrets')
 
   const filters = useMemo(
     () =>
@@ -51,7 +51,7 @@ export function XgitAgentsPage() {
         <div className="rounded-md border border-dashed border-border/70 px-4 py-8 text-sm text-muted-foreground">
           <p>Nenhuma sessão de agente neste repositório.</p>
           <p className="mt-2">
-            Configure o ambiente em <Link to={settings}>Settings → Codespaces</Link>.
+            Configure secrets em <Link to={settings}>Settings → Secrets and variables</Link>.
           </p>
         </div>
       ) : (

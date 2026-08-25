@@ -1,31 +1,37 @@
-# TASKS — Default branch + settings estilo GitHub
+# TASKS — Settings do repo em subpáginas (GitHub-like)
 
-> Branch: `feat/repo-default-branch-settings`
+> Branch: `feat/repo-settings-subpages`
 > PR: _(abrir com ship-pr)_
-> Fase: XGIT parity / settings
 
 ## Objetivo
 
-Fonte de verdade por repo para `default_branch` (como GitHub): DB + HEAD bare + API/CLI/UI; proteções amarradas ao nome/padrão da branch.
+Trocar a lista única em `/…/settings` por subpáginas com sidebar (como GitHub), e mapear gaps vs Settings do GitHub.
 
 ## Checklist
 
-- [x] `Project.DefaultBranch` + `forge.Set/ReadDefaultBranch` (symbolic-ref HEAD)
-- [x] `ghDefaultBranch`: setting → HEAD → heurística main/master
-- [x] PATCH projeto + PATCH `/api/v3/repos/:owner/:repo` com `default_branch`
-- [x] Ao mudar default: atualiza HEAD; garante branch na lista protegida
-- [x] `xg pr create` / ship-pr / land-pr usam default do repo
-- [x] UI Git: seletor Default branch + docs `docs/cli/xg.md`
-- [x] Testes Go relevantes
-- [ ] PR + land + deploy
+- [x] Layout settings com NavLink + Outlet
+- [x] Rotas: general, collaborators, branches, actions, pages, security, secrets (+ placeholders webhooks/environments)
+- [x] Cards existentes repartidos; Pages com API atual; secrets fora do rótulo “Codespaces”
+- [x] Gap documentado em `docs/areas/xgit.md`
+- [x] tsc / smoke rotas
+- [ ] ship-pr → land → deploy
 
-## Fora de escopo
+## Gap vs GitHub (próximas tarefas)
 
-- Rulesets GitHub completos (bypass allowances, code owners, conversation resolution)
-- Migração automática de repos legados para `main`
+| Área GitHub | XGIT agora | Próximo |
+|---|---|---|
+| General (nome, visibility) | Settings → General | Danger zone (archive/delete/transfer) |
+| Collaborators | Settings → Collaborators | Teams / outside collaborators fine |
+| Branches (default + protection) | Settings → Branches | Rulesets UI completa |
+| Actions | Link + runners em General | Permissions / fork PRs / artifact retention |
+| Secrets and variables | Settings → Secrets | Environment secrets (com Environments) |
+| Pages | Settings → Pages (publish docs/public) | Custom domain / build status |
+| Security | Aba Security + link em Settings | Dependabot config UI |
+| Webhooks | Placeholder | API + entrega + secrets |
+| Environments | Placeholder | CRUD + protection rules |
+| Deploy keys | — | SSH deploy keys por repo |
+| Codespaces | (secrets eram mislabeled) | Machine / image / prebuilds se produto |
 
 ## Critério de saída
 
-- `xg repo view` / compat REST devolvem `default_branch` do setting
-- `xg pr create` sem `--base` abre PR contra o default (ex.: `master` em evilsuite)
-- PATCH default_branch muda `git symbolic-ref HEAD` no bare
+`/org/slug/settings` → `…/settings/general`; cada item da sidebar é uma página.

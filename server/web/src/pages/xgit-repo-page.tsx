@@ -23,14 +23,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import {
-  GitCard,
-  MembersForm,
-  MembersRead,
-  RulesForm,
-  RulesRead,
-} from '@/pages/project-detail-page'
-import { CodespacesEnvCard } from '@/pages/xgit-codespaces-settings'
+import { GitCard } from '@/pages/project-detail-page'
 import { GitFileIcon } from '@/components/git-file-icon'
 import { MarkdownDoc } from '@/components/markdown-doc'
 import { isMarkdownFile } from '@/lib/git-file'
@@ -706,46 +699,6 @@ export { XgitMilestonesPage, XgitLabelsPage } from '@/pages/xgit-milestones-page
 export { XgitProjectsPage, XgitProjectBoardPage } from '@/pages/xgit-projects-page'
 
 export { XgitActionsPage } from '@/pages/xgit-actions-page'
-
-export function XgitRepoSettingsPage() {
-  const { org = '', slug = '' } = useParams()
-  const { user } = useAuth()
-  const canWrite = isAdminRole(user?.role) && canWriteAdminProduct(user?.role, user?.products, 'forge')
-  const fetchProject = useCallback(() => api.getProject(`${org}/${slug}`), [slug])
-  const { data, reload } = usePollingData(fetchProject, 20_000)
-  if (!data) return <Skeleton className="h-32 w-full" />
-  return (
-    <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
-      <aside className="flex flex-col gap-1 text-sm">
-        <p className="hud-label px-2 text-muted-foreground/70">Settings</p>
-        <a href="#general" className="rounded-md bg-muted/40 px-2 py-1.5 hover:bg-muted/60">
-          General
-        </a>
-        <a href="#collaborators" className="px-2 py-1.5 text-muted-foreground hover:text-foreground">
-          Collaborators
-        </a>
-        <a href="#branches" className="px-2 py-1.5 text-muted-foreground hover:text-foreground">
-          Branches
-        </a>
-        <a href="#codespaces" className="px-2 py-1.5 text-muted-foreground hover:text-foreground">
-          Codespaces
-        </a>
-      </aside>
-      <div className="flex flex-col gap-6">
-        <section id="general">{canWrite ? <RulesForm project={data} onSaved={reload} /> : <RulesRead project={data} />}</section>
-        <section id="collaborators">
-          {canWrite ? <MembersForm project={data} onSaved={reload} /> : <MembersRead project={data} />}
-        </section>
-        <section id="branches">
-          <GitCard org={org} slug={slug} username={user?.username ?? ''} canWrite={canWrite} />
-        </section>
-        <section id="codespaces">
-          <CodespacesEnvCard org={org} slug={slug} myRole={data.members?.find((m) => m.user_id === user?.id)?.role} />
-        </section>
-      </div>
-    </div>
-  )
-}
 
 function sortTree(items: GitTreeEntry[]) {
   return [...items].sort((a, b) => {

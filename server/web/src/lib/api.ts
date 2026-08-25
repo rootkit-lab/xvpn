@@ -768,6 +768,31 @@ export interface CiJobStep {
   needs?: string[]
 }
 
+export interface CiLogStep {
+  name: string
+  status: CiJobStatus | string
+  job_name?: string
+  duration_ms?: number
+  log_start: number
+  log_end: number
+}
+
+export interface CiFailFast {
+  step_name: string
+  job_name?: string
+  log_start: number
+  log_end: number
+  excerpt: string
+}
+
+export interface CiLogChunk {
+  content: string
+  offset: number
+  next: number
+  complete: boolean
+  size?: number
+}
+
 export interface CiAnnotation {
   level: 'error' | 'warning' | 'notice' | string
   message: string
@@ -791,6 +816,14 @@ export interface CiWorkflow {
   path: string
 }
 
+export interface CiJobsFilter {
+  workflow?: string
+  mr?: number
+  status?: string
+  branch?: string
+  event?: string
+}
+
 export interface WorkflowTemplateCategory {
   id: string
   label: string
@@ -808,6 +841,7 @@ export interface WorkflowTemplate {
 export interface CiJob {
   number: number
   workflow: string
+  workflow_path?: string
   title: string
   event: string
   trigger: string
@@ -822,6 +856,8 @@ export interface CiJob {
   has_artifact: boolean
   error?: string
   jobs: CiJobStep[]
+  steps?: CiLogStep[]
+  fail_fast?: CiFailFast
   graph?: CiGraph
   annotations?: CiAnnotation[]
   duration_ms?: number
@@ -1908,10 +1944,17 @@ export const api = {
       projectAPI(slug, `/workflows`),
       { method: 'POST', body: JSON.stringify({ template_id: templateId }) },
     ),
-  listCiJobs: (slug: string, workflow?: string, mr?: number) => {
+  listCiJobs: (slug: string, workflowOrFilter?: string | CiJobsFilter, mr?: number) => {
+    const filter: CiJobsFilter =
+      typeof workflowOrFilter === 'string' || workflowOrFilter == null
+        ? { workflow: workflowOrFilter, mr }
+        : workflowOrFilter
     const q = new URLSearchParams()
-    if (workflow) q.set('workflow', workflow)
-    if (mr) q.set('mr', String(mr))
+    if (filter.workflow) q.set('workflow', filter.workflow)
+    if (filter.mr) q.set('mr', String(filter.mr))
+    if (filter.status) q.set('status', filter.status)
+    if (filter.branch) q.set('branch', filter.branch)
+    if (filter.event) q.set('event', filter.event)
     const qs = q.toString()
     return request<{ items: CiJob[]; workflows: CiWorkflow[] }>(
       projectAPI(slug, `/jobs${qs ? `?${qs}` : ''}`),
@@ -1920,6 +1963,14 @@ export const api = {
   getCiJob: (slug: string, n: number) =>
     request<CiJob>(projectAPI(slug, `/jobs/${n}`)),
   getCiJobLog: (slug: string, n: number) => requestText(projectAPI(slug, `/jobs/${n}/log`)),
+  getCiJobLogSince: (slug: string, n: number, since: number) =>
+    request<CiLogChunk>(projectAPI(slug, `/jobs/${n}/log?since=${since}`)),
+  getCiJobSteps: (slug: string, n: number, job?: string) => {
+    const q = job ? `?job=${encodeURIComponent(job)}` : ''
+    return request<{ items: CiLogStep[]; fail_fast?: CiFailFast }>(
+      projectAPI(slug, `/jobs/${n}/steps${q}`),
+    )
+  },
   cancelCiJob: (slug: string, n: number) =>
     request<CiJob>(projectAPI(slug, `/jobs/${n}/cancel`), { method: 'POST' }),
   approveCiJob: (slug: string, n: number) =>

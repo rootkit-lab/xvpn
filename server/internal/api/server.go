@@ -473,6 +473,8 @@ func NewRouter(app *App) *gin.Engine {
 			authed.GET("/projects/:org/:slug/jobs/:n", app.handleGetCiJob)
 			authed.GET("/projects/:org/:slug/jobs/:n/annotations", app.handleGetCiJobAnnotations)
 			authed.GET("/projects/:org/:slug/jobs/:n/log", app.handleGetCiJobLog)
+			authed.GET("/projects/:org/:slug/jobs/:n/steps", app.handleGetCiJobSteps)
+			authed.GET("/projects/:org/:slug/jobs/:n/jobs/:jobName/steps", app.handleGetCiJobSteps)
 			authed.GET("/projects/:org/:slug/jobs/:n/artifact", app.handleGetCiJobArtifact)
 			authed.POST("/projects/:org/:slug/jobs/:n/cancel", app.handleCancelCiJob)
 			authed.POST("/projects/:org/:slug/jobs/:n/approve", app.handleApproveCiJob)

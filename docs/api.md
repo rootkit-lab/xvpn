@@ -219,10 +219,12 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | GET | `/api/projects/:org/:slug/archive` | sessão + ACL | ZIP da ref (`?ref=`) |
 | POST | `/api/projects/:org/:slug/tags` | maintainer+ ou `forge` | cria tag leve sem sobrescrever; body `{name, ref}` |
 | POST | `/api/projects/:org/:slug/actions/:workflow/dispatch` | developer+ | enfileira workflow com `workflow_dispatch`; body opcional `{ref}` |
-| GET | `/api/projects/:org/:slug/jobs` | sessão + ACL | lista CI. `?workflow=<name>&mr=N`. Inclui `workflows` de `.github/workflows` (Fase 69, executor `act`) |
+| GET | `/api/projects/:org/:slug/jobs` | sessão + ACL | lista CI. `?workflow=&mr=&status=in_progress\|failed\|success&branch=&event=`. Inclui `workflows` (Fase 69, `act`). Job JSON: `steps`, `fail_fast`, `workflow_path` |
 | GET | `/api/projects/:org/:slug/jobs/:n` | sessão + ACL | run enriquecido (title, event, `jobs`, `graph`, `annotations`, can_*) |
 | GET | `/api/projects/:org/:slug/jobs/:n/annotations` | sessão + ACL | Annotations persistidas (`error`/`warning`/`notice`); fallback parse do log |
-| GET | `/api/projects/:org/:slug/jobs/:n/log` | sessão + ACL | texto |
+| GET | `/api/projects/:org/:slug/jobs/:n/log` | sessão + ACL | texto completo; `?since=N` → JSON `{content,offset,next,complete}`; `Accept: text/event-stream` ou `?stream=1` → SSE |
+| GET | `/api/projects/:org/:slug/jobs/:n/steps` | sessão + ACL | steps parseados do log act; `?job=` filtra |
+| GET | `/api/projects/:org/:slug/jobs/:n/jobs/:jobName/steps` | sessão + ACL | idem, filtrado por job |
 | GET | `/api/projects/:org/:slug/jobs/:n/artifact` | sessão + ACL | blob |
 | POST | `/api/projects/:org/:slug/jobs/:n/cancel` | maintainer+ ou `forge` | também em `awaiting_approval` |
 | POST | `/api/projects/:org/:slug/jobs/:n/approve` | maintainer+ ou `forge` | `awaiting_approval` → `pending` |
@@ -232,7 +234,7 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | GET | `/api/projects/:org/:slug/runners` | sessão + ACL | peers `role=runner` do projeto (sem token) |
 | POST | `/api/servers/:id/runner-token` | admin + `compute` | token uma vez; só `role=runner` |
 | GET | `/api/ci/jobs/next` | VPN + token do runner | 204 se vazio |
-| POST | `/api/ci/jobs/:id/log` | VPN + token | |
+| POST | `/api/ci/jobs/:id/log` | VPN + token | corpo = log; default sobrescreve; `?append=1` ou `X-CI-Log-Append: 1` concatena (máx. ~2 MiB) |
 | POST | `/api/ci/jobs/:id/finish` | VPN + token | |
 | POST | `/api/ci/jobs/:id/artifact` | VPN + token | multipart `file` |
 | GET | `/api/services` | viewer+ | lista; `?project=` |

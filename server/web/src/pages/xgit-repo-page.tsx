@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { BookOpen, ChevronRight, Clock, Code2, Copy, Download, GitBranch, Lock, Pencil, Scale, Shield, Tag } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, ApiError, type GitLangStat, type GitTreeEntry, type Project } from '@/lib/api'
@@ -130,6 +130,7 @@ export function XgitCodePage() {
   const { org = '', slug = '' } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { user } = useAuth()
   const canWrite = isAdminRole(user?.role) && canWriteAdminProduct(user?.role, user?.products, 'forge')
   const fetchBranches = useCallback(() => api.listProjectBranches(`${org}/${slug}`), [slug])
@@ -141,7 +142,13 @@ export function XgitCodePage() {
   const [csBusy, setCsBusy] = useState(false)
   const fetchSpaces = useCallback(() => api.listCodespaces(`${org}/${slug}`), [org, slug])
   const { data: spaces, reload: reloadSpaces } = usePollingData(fetchSpaces, 20_000)
-  const activeRef = ref || (branches.includes('main') ? 'main' : branches[0] || 'HEAD')
+  const refFromQuery = searchParams.get('ref') || ''
+  const activeRef =
+    ref ||
+    (refFromQuery && branches.includes(refFromQuery) ? refFromQuery : '') ||
+    (branches.includes('main') ? 'main' : branches[0] || 'HEAD')
+  // SHA / tag from Actions “Open in editor” (?ref=) even if not in branch list.
+  const blobRef = ref || refFromQuery || activeRef
 
   const filePath = useMemo(() => {
     const m = location.pathname.match(/\/blob\/(.*)$/)
@@ -153,16 +160,16 @@ export function XgitCodePage() {
   }, [location.pathname])
 
   const fetchTree = useCallback(
-    () => api.listProjectTree(`${org}/${slug}`, activeRef, filePath ? parentPath(filePath) : dirPath),
-    [slug, activeRef, filePath, dirPath],
+    () => api.listProjectTree(`${org}/${slug}`, blobRef, filePath ? parentPath(filePath) : dirPath),
+    [slug, blobRef, filePath, dirPath],
   )
   const fetchBlob = useCallback(
-    () => (filePath ? api.getProjectBlob(`${org}/${slug}`, filePath, activeRef) : Promise.resolve(null)),
-    [slug, filePath, activeRef],
+    () => (filePath ? api.getProjectBlob(`${org}/${slug}`, filePath, blobRef) : Promise.resolve(null)),
+    [slug, filePath, blobRef],
   )
   const fetchCommits = useCallback(
-    () => api.listProjectCommits(`${org}/${slug}`, activeRef, dirPath || filePath),
-    [slug, activeRef, dirPath, filePath],
+    () => api.listProjectCommits(`${org}/${slug}`, blobRef, dirPath || filePath),
+    [slug, blobRef, dirPath, filePath],
   )
   const { data: tree, loading: treeLoading } = usePollingData(fetchTree, 20_000)
   const { data: blob } = usePollingData(fetchBlob, 30_000)
@@ -172,8 +179,8 @@ export function XgitCodePage() {
 
   const readme = (tree?.items ?? []).find((e) => /^readme(\.md)?$/i.test(e.name) && e.type === 'blob')
   const fetchReadme = useCallback(
-    () => (readme && !filePath ? api.getProjectBlob(`${org}/${slug}`, readme.path, activeRef) : Promise.resolve(null)),
-    [slug, readme?.path, activeRef, filePath],
+    () => (readme && !filePath ? api.getProjectBlob(`${org}/${slug}`, readme.path, blobRef) : Promise.resolve(null)),
+    [slug, readme?.path, blobRef, filePath],
   )
   const { data: readmeBlob } = usePollingData(fetchReadme, 30_000)
 

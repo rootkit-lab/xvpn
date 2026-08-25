@@ -1,35 +1,48 @@
-# TASKS — XGIT Environments (Settings)
+# TASKS — XGIT Actions job viewer (C2)
 
-> Branch: `feat/xgit-environments`
-> PR: _(abrir com ship-pr)_
-> Fase: Settings P1 — Environments
+> Branch: `feat/xgit-actions-job-viewer`
+> PR: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/24
+> Fase: Settings / Actions UX — Phase C2
 
 ## Objetivo
 
-CRUD de environments por repo + secrets/variáveis por environment (GitHub-like Settings → Environments).
+Lista de Actions filtrável + job viewer estilo GitHub (steps, logs live, fail-fast) para substituir a parede de runs e a página de job pouco útil.
 
 ## Contexto
 
-- `ProjectEnvironment` (nome único por repo); `ProjectEnv.EnvironmentID` NULL = secrets de Actions no nível do repositório.
-- Claim CI continua entregando só secrets de repo; secrets de env exigem `environment:` no job (quando o runner passar a honrar).
+- Runs/jobs CI já existem (`ci_handler`, páginas `xgit-actions-page` / `ci-job-page`).
+- Logs act (`##[group]`, `⭐ Run`) precisam de parser em `server/internal/ci/`.
+- Runner hoje sobrescreve o log inteiro; precisa append + `?since=` / SSE compatível com runners antigos.
+- Fora deste PR: Danger zone, Deploy keys, Rulesets.
 
 ## Checklist
 
-- [x] Model `ProjectEnvironment` + `ProjectEnv.EnvironmentID` + AutoMigrate
-- [x] API environments CRUD (maintainer+)
-- [x] GET/PUT `/actions/envs?environment=NAME` (repo-level sem query)
-- [x] UI Settings → Environments + clarificar Secrets (Repository)
-- [x] Testes Go (CRUD + secrets com environment_id)
-- [x] docs/api.md + docs/areas/xgit.md
+- [x] C2.1 — Lista: filtros (status / workflow / branch / event), "Running now", rows compactas, `?job=`, skeleton
+- [x] C2.2 — Parser act → steps + API + UI sidebar/steps/log slice/`?job=` + graph deprioritized + link workflow blob
+- [x] C2.3 — Append log no runner + GET log `?since=` e/ou SSE + UI live com fallback poll
+- [x] C2.4 — Fail-fast panel (último step falho + ~30 linhas + Open in editor)
+- [x] `docs/areas/xgit.md` — gap Actions UX
+- [x] `go test` parser + API since/append
+- [x] Sem Danger / Deploy keys / Rulesets
 - [x] Sem segredos no Git
 
 ## Fora de escopo
 
-- Wait timer / protection rules pesadas
-- Codespaces machine types
-- Deploy keys, Danger zone, Rulesets
-- Runner aplicando `jobs.*.environment` (só documentado)
+- Danger zone, Deploy keys, Rulesets
+- Editar o plan file
+- Wait timer / protection rules de environments
+- Reescrever o runner act completo
+- Matrix UI rica / re-run failed jobs only / artifacts browser
 
 ## Critério de saída
 
-`go test` nos pacotes store/api focados; criar environment na UI, gravar secret scoped, listar repo-level sem misturar.
+- Lista filtra e separa runs em andamento; deep link `?job=` abre o job certo
+- Detalhe mostra steps colapsáveis com fatia de log; annotations saltam para linha
+- Runner pode append; UI atualiza log ao vivo (SSE ou poll)
+- Job falho mostra painel fail-fast no topo
+- PR aberta com título Conventional Commits
+
+## Notas para o agente
+
+- Skills: trabalho → `ship-pr` (`xg pr create`)
+- Nunca commit em `main`. Não editar plan file.

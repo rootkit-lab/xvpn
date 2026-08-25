@@ -376,3 +376,103 @@ func doRunner(t *testing.T, router http.Handler, method, path string, body any, 
 	headers := map[string]string{"Authorization": "Bearer " + token}
 	return doJSONFrom(t, router, method, path, body, remote, headers)
 }
+
+func TestCiLogAppendAndSince(t *testing.T) {
+	app, router, adminTok := setupGitApp(t)
+	app.Config.DriverProjectsDir = t.TempDir()
+	app.Config.WireGuardAllowedSubnet = "10.66.66.0/24"
+
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{Org: "xcorp", Slug: "lab", Name: "Lab"}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d", rec.Code)
+	}
+	var row store.Project
+	if err := app.Store.DB.Where("slug = ?", "lab").First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	token := "runner-token-log-append"
+	hash, err := auth.HashPassword(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := store.MeshServer{
+		BitLaunchID: "ci-log", Name: "runner-log", Hostname: "runner-log",
+		Role: store.ServerRoleRunner, WgIP: "10.66.66.19", Labels: []string{"runner"},
+		RunnerTokenHash: hash, Status: "active",
+	}
+	if err := app.Store.DB.Create(&srv).Error; err != nil {
+		t.Fatal(err)
+	}
+	app.enqueueCiJob(row, ciTriggerPush, "refs/heads/main", strings.Repeat("a", 40), nil)
+	rec = doRunner(t, router, http.MethodGet, "/api/ci/jobs/next", nil, token, "10.66.66.19:9")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("claim: %d %s", rec.Code, rec.Body.String())
+	}
+	var claim ciClaimJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &claim); err != nil {
+		t.Fatal(err)
+	}
+
+	postLog := func(body, query string) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/ci/jobs/"+itoa(claim.ID)+"/log"+query, strings.NewReader(body))
+		req.RemoteAddr = "10.66.66.19:9"
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec = httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("log%s: %d %s", query, rec.Code, rec.Body.String())
+		}
+	}
+	postLog("line1\n", "")
+	postLog("line2\n", "?append=1")
+	postLog("[job] ⭐ Run go test\n[job] FAIL\nProcess completed with exit code 1\n", "?append=1")
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/jobs/1/log?since=0", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("since: %d %s", rec.Code, rec.Body.String())
+	}
+	var chunk struct {
+		Content  string `json:"content"`
+		Next     int    `json:"next"`
+		Complete bool   `json:"complete"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &chunk); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(chunk.Content, "line1\nline2\n") || chunk.Next < 10 {
+		t.Fatalf("chunk: %+v", chunk)
+	}
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/jobs/1/log?since="+itoa(uint(chunk.Next)), nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("since empty: %d", rec.Code)
+	}
+	var empty struct {
+		Content string `json:"content"`
+		Offset  int    `json:"offset"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &empty); err != nil {
+		t.Fatal(err)
+	}
+	if empty.Content != "" || empty.Offset != chunk.Next {
+		t.Fatalf("empty tail: %+v", empty)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/jobs/1/steps", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("steps: %d %s", rec.Code, rec.Body.String())
+	}
+	var stepsResp struct {
+		Items    []ciLogStepJSON `json:"items"`
+		FailFast *ciFailFastJSON `json:"fail_fast"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &stepsResp); err != nil {
+		t.Fatal(err)
+	}
+	if len(stepsResp.Items) == 0 {
+		t.Fatal("expected parsed steps")
+	}
+	if stepsResp.FailFast == nil || !strings.Contains(stepsResp.FailFast.Excerpt, "FAIL") {
+		t.Fatalf("fail_fast: %+v", stepsResp.FailFast)
+	}
+}

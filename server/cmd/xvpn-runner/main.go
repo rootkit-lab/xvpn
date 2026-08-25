@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -40,8 +41,11 @@ func main() {
 			continue
 		}
 		log.Printf("job #%d %s %s workflow=%s", job.Number, job.Slug, job.SHA, job.Workflow)
-		status, out, art := runJob(job, token, gitHost)
-		_ = putLog(client, base, token, job.ID, out)
+		live := newLiveLog(client, base, token, job.ID)
+		status, art := runJob(job, token, gitHost, live)
+		out := live.Close()
+		// Substituição final garante consistência (runners antigos sem append também).
+		_ = putLog(client, base, token, job.ID, out, false)
 		if art != "" {
 			_ = putArtifact(client, base, token, job.ID, art)
 		}
@@ -94,10 +98,11 @@ func claim(c *http.Client, base, token string) (*claimJob, error) {
 	return &job, nil
 }
 
-func runJob(job *claimJob, token, gitHost string) (status, logText, artifact string) {
+func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifact string) {
 	work, err := os.MkdirTemp("", "xvpn-job-")
 	if err != nil {
-		return "failed", err.Error(), ""
+		fmt.Fprintln(out, err.Error())
+		return "failed", ""
 	}
 	defer os.RemoveAll(work)
 	src := filepath.Join(work, "src")
@@ -108,21 +113,22 @@ func runJob(job *claimJob, token, gitHost string) (status, logText, artifact str
 	if u, ok := strings.CutPrefix(clone, "https://"); ok {
 		clone = "https://runner:" + token + "@" + u
 	}
-	var buf bytes.Buffer
 	cloneArgs := []string{"clone", "--depth", "50"}
 	if branch := branchFromRef(job.Ref); branch != "" && strings.HasPrefix(clone, "https://") {
 		cloneArgs = append(cloneArgs, "--branch", branch)
 	}
 	cloneArgs = append(cloneArgs, clone, src)
-	if err := runCmd(&buf, work, nil, "git", cloneArgs...); err != nil {
-		return "failed", buf.String() + "\n" + err.Error(), ""
+	if err := runCmd(out, work, nil, "git", cloneArgs...); err != nil {
+		fmt.Fprintln(out, err.Error())
+		return "failed", ""
 	}
 	if job.SHA != "" {
-		if err := runCmd(&buf, src, nil, "git", "checkout", job.SHA); err != nil {
+		if err := runCmd(out, src, nil, "git", "checkout", job.SHA); err != nil {
 			// Fallback: shallow fetch do objeto (só funciona se o ref do job estiver correto).
-			_ = runCmd(&buf, src, nil, "git", "fetch", "--depth", "50", "origin", job.SHA)
-			if err := runCmd(&buf, src, nil, "git", "checkout", job.SHA); err != nil {
-				return "failed", buf.String() + "\n" + err.Error(), ""
+			_ = runCmd(out, src, nil, "git", "fetch", "--depth", "50", "origin", job.SHA)
+			if err := runCmd(out, src, nil, "git", "checkout", job.SHA); err != nil {
+				fmt.Fprintln(out, err.Error())
+				return "failed", ""
 			}
 		}
 	}
@@ -150,11 +156,11 @@ func runJob(job *claimJob, token, gitHost string) (status, logText, artifact str
 		if _, err := os.Stat(script); err != nil {
 			_ = os.WriteFile(script, []byte("#!/bin/sh\necho ok\n"), 0o755)
 		}
-		fmt.Fprintf(&buf, "+ legacy script=%s\n", script)
-		if err := runCmd(&buf, src, extra, "sh", script); err != nil {
-			return "failed", buf.String(), packArtifacts(src)
+		fmt.Fprintf(out, "+ legacy script=%s\n", script)
+		if err := runCmd(out, src, extra, "sh", script); err != nil {
+			return "failed", packArtifacts(src)
 		}
-		return "success", buf.String(), packArtifacts(src)
+		return "success", packArtifacts(src)
 	}
 
 	event := strings.TrimSpace(job.ActEvent)
@@ -163,7 +169,8 @@ func runJob(job *claimJob, token, gitHost string) (status, logText, artifact str
 	}
 	actBin := env("XVPN_ACT_BIN", "act")
 	if _, err := exec.LookPath(actBin); err != nil {
-		return "failed", buf.String() + "\nact não encontrado no PATH do peer (instale nektos/act)\n", ""
+		fmt.Fprintln(out, "act não encontrado no PATH do peer (instale nektos/act)")
+		return "failed", ""
 	}
 
 	args := []string{
@@ -202,11 +209,11 @@ func runJob(job *claimJob, token, gitHost string) (status, logText, artifact str
 		value := job.Variables[key]
 		args = append(args, "--env", key+"="+value)
 	}
-	fmt.Fprintf(&buf, "+ act %s -W %s\n", event, wfPath)
-	if err := runCmd(&buf, src, extra, actBin, args...); err != nil {
-		return "failed", buf.String(), packArtifacts(src)
+	fmt.Fprintf(out, "+ act %s -W %s\n", event, wfPath)
+	if err := runCmd(out, src, extra, actBin, args...); err != nil {
+		return "failed", packArtifacts(src)
 	}
-	return "success", buf.String(), packArtifacts(src)
+	return "success", packArtifacts(src)
 }
 
 func looksLikeForgeJWE(token string) bool {
@@ -251,12 +258,85 @@ func packArtifacts(src string) string {
 	return out
 }
 
-func putLog(c *http.Client, base, token string, id uint, body string) error {
-	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/api/ci/jobs/%d/log", base, id), strings.NewReader(body))
+// liveLog acumula stdout/stderr e faz POST ?append=1 periodicamente.
+type liveLog struct {
+	mu     sync.Mutex
+	buf    bytes.Buffer
+	sent   int
+	client *http.Client
+	base   string
+	token  string
+	id     uint
+	stop   chan struct{}
+	wg     sync.WaitGroup
+}
+
+func newLiveLog(c *http.Client, base, token string, id uint) *liveLog {
+	l := &liveLog{
+		client: c,
+		base:   base,
+		token:  token,
+		id:     id,
+		stop:   make(chan struct{}),
+	}
+	l.wg.Add(1)
+	go func() {
+		defer l.wg.Done()
+		t := time.NewTicker(2 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-l.stop:
+				l.flush(true)
+				return
+			case <-t.C:
+				l.flush(true)
+			}
+		}
+	}()
+	return l
+}
+
+func (l *liveLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.Write(p)
+}
+
+func (l *liveLog) flush(appendMode bool) {
+	l.mu.Lock()
+	if l.buf.Len() <= l.sent {
+		l.mu.Unlock()
+		return
+	}
+	chunk := append([]byte(nil), l.buf.Bytes()[l.sent:]...)
+	first := l.sent == 0
+	l.sent = l.buf.Len()
+	l.mu.Unlock()
+	_ = putLog(l.client, l.base, l.token, l.id, string(chunk), appendMode && !first)
+}
+
+func (l *liveLog) Close() string {
+	close(l.stop)
+	l.wg.Wait()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.String()
+}
+
+func putLog(c *http.Client, base, token string, id uint, body string, appendMode bool) error {
+	url := fmt.Sprintf("%s/api/ci/jobs/%d/log", base, id)
+	if appendMode {
+		url += "?append=1"
+	}
+	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(body))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
+	if appendMode {
+		req.Header.Set("X-CI-Log-Append", "1")
+	}
 	res, err := c.Do(req)
 	if err != nil {
 		return err

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -51,6 +52,24 @@ type ciJobStepJSON struct {
 	Needs  []string `json:"needs,omitempty"`
 }
 
+// ciLogStepJSON é um step parseado do log act (job viewer).
+type ciLogStepJSON struct {
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	JobName    string `json:"job_name,omitempty"`
+	DurationMs *int64 `json:"duration_ms,omitempty"`
+	LogStart   int    `json:"log_start"`
+	LogEnd     int    `json:"log_end"`
+}
+
+type ciFailFastJSON struct {
+	StepName string `json:"step_name"`
+	JobName  string `json:"job_name,omitempty"`
+	LogStart int    `json:"log_start"`
+	LogEnd   int    `json:"log_end"`
+	Excerpt  string `json:"excerpt"`
+}
+
 type ciAnnotationJSON struct {
 	Level       string `json:"level"`
 	Message     string `json:"message"`
@@ -82,6 +101,7 @@ type ciWorkflowJSON struct {
 type ciJobJSON struct {
 	Number             uint               `json:"number"`
 	Workflow           string             `json:"workflow"`
+	WorkflowPath       string             `json:"workflow_path,omitempty"`
 	Title              string             `json:"title"`
 	Event              string             `json:"event"`
 	Trigger            string             `json:"trigger"`
@@ -96,6 +116,8 @@ type ciJobJSON struct {
 	HasArtifact        bool               `json:"has_artifact"`
 	Error              string             `json:"error,omitempty"`
 	Jobs               []ciJobStepJSON    `json:"jobs"`
+	Steps              []ciLogStepJSON    `json:"steps,omitempty"`
+	FailFast           *ciFailFastJSON    `json:"fail_fast,omitempty"`
 	Graph              *ciGraphJSON       `json:"graph,omitempty"`
 	Annotations        []ciAnnotationJSON `json:"annotations,omitempty"`
 	DurationMs         *int64             `json:"duration_ms,omitempty"`
@@ -233,7 +255,13 @@ func (a *App) ciJobJSONFor(proj store.Project, user store.User, job store.CiJob)
 			out.Graph = graph
 			out.Jobs = steps
 		}
+		out.WorkflowPath = a.ciWorkflowPath(proj, job)
 		out.Annotations = a.ciAnnotationsJSON(job.ID)
+		logBody := a.ciJobLogBody(proj, job)
+		if logBody != "" {
+			out.Steps = a.ciLogStepsJSON(logBody)
+			out.FailFast = a.ciFailFastJSON(logBody, out.Steps)
+		}
 	} else {
 		out.Title = fmt.Sprintf("ci #%d", job.Number)
 	}
@@ -257,7 +285,7 @@ func (a *App) ciBuildGraph(proj store.Project, job store.CiJob) (*ciGraphJSON, [
 	if wf == "" {
 		wf = ciWorkflow
 	}
-	path := ci.ResolveWorkflowPath(a.gitDir(), a.projectRepo(proj), job.SHA, wf)
+	path := a.ciWorkflowPath(proj, job)
 	if path == "" || strings.HasSuffix(path, ".sh") {
 		return nil, nil
 	}
@@ -269,12 +297,7 @@ func (a *App) ciBuildGraph(proj store.Project, job store.CiJob) (*ciGraphJSON, [
 	if len(g.Jobs) == 0 {
 		return nil, nil
 	}
-	logBody := ""
-	if job.LogRel != "" {
-		if b, err := a.readCiFile(a.projectRepo(proj), job.LogRel); err == nil {
-			logBody = string(b)
-		}
-	}
+	logBody := a.ciJobLogBody(proj, job)
 	g = ci.ApplyRunStatus(g, string(job.Status))
 	g = ci.InferJobStatusesFromLog(g, logBody)
 	steps := make([]ciJobStepJSON, 0, len(g.Jobs))
@@ -293,6 +316,73 @@ func (a *App) ciBuildGraph(proj store.Project, job store.CiJob) (*ciGraphJSON, [
 		}
 	}
 	return out, steps
+}
+
+func (a *App) ciWorkflowPath(proj store.Project, job store.CiJob) string {
+	wf := strings.TrimSpace(job.Workflow)
+	if wf == "" {
+		wf = ciWorkflow
+	}
+	return ci.ResolveWorkflowPath(a.gitDir(), a.projectRepo(proj), job.SHA, wf)
+}
+
+func (a *App) ciJobLogBody(proj store.Project, job store.CiJob) string {
+	if job.LogRel == "" {
+		return ""
+	}
+	b, err := a.readCiFile(a.projectRepo(proj), job.LogRel)
+	if err != nil {
+		return ""
+	}
+	return b
+}
+
+func (a *App) ciLogStepsJSON(logBody string) []ciLogStepJSON {
+	parsed := ci.ParseLogSteps(logBody)
+	out := make([]ciLogStepJSON, 0, len(parsed))
+	for _, s := range parsed {
+		out = append(out, ciLogStepJSON{
+			Name: s.Name, Status: s.Status, JobName: s.JobName,
+			DurationMs: s.Duration, LogStart: s.LogStart, LogEnd: s.LogEnd,
+		})
+	}
+	return out
+}
+
+func (a *App) ciFailFastJSON(logBody string, steps []ciLogStepJSON) *ciFailFastJSON {
+	parsed := make([]ci.LogStep, 0, len(steps))
+	for _, s := range steps {
+		parsed = append(parsed, ci.LogStep{
+			Name: s.Name, Status: s.Status, JobName: s.JobName,
+			Duration: s.DurationMs, LogStart: s.LogStart, LogEnd: s.LogEnd,
+		})
+	}
+	failed := ci.LastFailedStep(parsed)
+	if failed == nil {
+		return nil
+	}
+	lines := strings.Split(strings.ReplaceAll(logBody, "\r\n", "\n"), "\n")
+	start := failed.LogStart
+	end := failed.LogEnd
+	if start < 0 {
+		start = 0
+	}
+	if end > len(lines) {
+		end = len(lines)
+	}
+	// ~30 linhas finais do step falho.
+	excerptStart := start
+	if end-excerptStart > 30 {
+		excerptStart = end - 30
+	}
+	excerpt := strings.Join(lines[excerptStart:end], "\n")
+	return &ciFailFastJSON{
+		StepName: failed.Name,
+		JobName:  failed.JobName,
+		LogStart: excerptStart,
+		LogEnd:   end,
+		Excerpt:  excerpt,
+	}
 }
 
 func (a *App) ciAnnotationsJSON(jobID uint) []ciAnnotationJSON {
@@ -612,6 +702,31 @@ func (a *App) handleListCiJobs(c *gin.Context) {
 	if wf := strings.TrimSpace(c.Query("workflow")); wf != "" {
 		q = q.Where("workflow = ?", wf)
 	}
+	if branch := strings.TrimSpace(c.Query("branch")); branch != "" {
+		q = q.Where("ref = ? OR ref = ?", "refs/heads/"+branch, branch)
+	}
+	if event := strings.TrimSpace(c.Query("event")); event != "" {
+		switch event {
+		case "push":
+			q = q.Where("trigger = ?", ciTriggerPush)
+		case "pull_request", "mr":
+			q = q.Where("trigger = ?", ciTriggerMR)
+		case "workflow_dispatch", "dispatch":
+			q = q.Where("trigger = ?", ciTriggerDispatch)
+		}
+	}
+	if status := strings.TrimSpace(c.Query("status")); status != "" {
+		switch status {
+		case "in_progress", "running":
+			q = q.Where("status IN ?", []store.CiJobStatus{store.CiPending, store.CiRunning, store.CiAwaitingApproval})
+		case "failed":
+			q = q.Where("status = ?", store.CiFailed)
+		case "success":
+			q = q.Where("status = ?", store.CiSuccess)
+		default:
+			q = q.Where("status = ?", store.CiJobStatus(status))
+		}
+	}
 	var rows []store.CiJob
 	if err := q.Order("number desc").Limit(80).Find(&rows).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
@@ -734,11 +849,138 @@ func (a *App) handleGetCiJobLog(c *gin.Context) {
 	}
 	body, err := a.readCiFile(a.projectRepo(proj), job.LogRel)
 	if err != nil {
+		if strings.TrimSpace(c.Query("since")) != "" || c.Query("stream") == "1" || wantsSSE(c) {
+			c.JSON(http.StatusOK, gin.H{
+				"content":  "",
+				"offset":   0,
+				"next":     0,
+				"complete": job.Status.Terminal(),
+				"size":     0,
+			})
+			return
+		}
 		c.JSON(http.StatusNotFound, gin.H{"error": "log indisponível"})
+		return
+	}
+	if wantsSSE(c) || c.Query("stream") == "1" {
+		a.streamCiJobLog(c, proj, job, body)
+		return
+	}
+	if raw := strings.TrimSpace(c.Query("since")); raw != "" {
+		since, err := strconv.Atoi(raw)
+		if err != nil || since < 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "since inválido"})
+			return
+		}
+		if since > len(body) {
+			since = len(body)
+		}
+		chunk := body[since:]
+		c.JSON(http.StatusOK, gin.H{
+			"content":  chunk,
+			"offset":   since,
+			"next":     len(body),
+			"complete": job.Status.Terminal(),
+			"size":     len(body),
+		})
 		return
 	}
 	c.Header("Content-Type", "text/plain; charset=utf-8")
 	c.String(http.StatusOK, body)
+}
+
+func wantsSSE(c *gin.Context) bool {
+	accept := strings.ToLower(c.GetHeader("Accept"))
+	return strings.Contains(accept, "text/event-stream")
+}
+
+func (a *App) streamCiJobLog(c *gin.Context, proj store.Project, job store.CiJob, initial string) {
+	c.Header("Content-Type", "text/event-stream")
+	c.Header("Cache-Control", "no-cache")
+	c.Header("Connection", "keep-alive")
+	c.Status(http.StatusOK)
+	flusher, ok := c.Writer.(http.Flusher)
+	if !ok {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "stream indisponível"})
+		return
+	}
+	writeEvent := func(event string, payload any) {
+		b, _ := json.Marshal(payload)
+		_, _ = fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", event, b)
+		flusher.Flush()
+	}
+	next := 0
+	if initial != "" {
+		writeEvent("log", gin.H{"content": initial, "offset": 0, "next": len(initial)})
+		next = len(initial)
+	}
+	if job.Status.Terminal() {
+		writeEvent("done", gin.H{"complete": true, "next": next})
+		return
+	}
+	ticker := time.NewTicker(1500 * time.Millisecond)
+	defer ticker.Stop()
+	deadline := time.After(5 * time.Minute)
+	for {
+		select {
+		case <-c.Request.Context().Done():
+			return
+		case <-deadline:
+			writeEvent("done", gin.H{"complete": false, "next": next})
+			return
+		case <-ticker.C:
+			var fresh store.CiJob
+			if err := a.Store.DB.First(&fresh, job.ID).Error; err != nil {
+				writeEvent("done", gin.H{"complete": true, "next": next})
+				return
+			}
+			body, err := a.readCiFile(a.projectRepo(proj), fresh.LogRel)
+			if err == nil && len(body) > next {
+				chunk := body[next:]
+				writeEvent("log", gin.H{"content": chunk, "offset": next, "next": len(body)})
+				next = len(body)
+			}
+			if fresh.Status.Terminal() {
+				writeEvent("done", gin.H{"complete": true, "next": next, "status": string(fresh.Status)})
+				return
+			}
+		}
+	}
+}
+
+func (a *App) handleGetCiJobSteps(c *gin.Context) {
+	proj, _, job, ok := a.loadCiJob(c)
+	if !ok {
+		return
+	}
+	logBody := a.ciJobLogBody(proj, job)
+	steps := a.ciLogStepsJSON(logBody)
+	jobName := strings.TrimSpace(c.Param("jobName"))
+	if jobName == "" {
+		jobName = strings.TrimSpace(c.Query("job"))
+	}
+	if jobName != "" {
+		filtered := ci.StepsForJob(toCILogSteps(steps), jobName)
+		steps = make([]ciLogStepJSON, 0, len(filtered))
+		for _, s := range filtered {
+			steps = append(steps, ciLogStepJSON{
+				Name: s.Name, Status: s.Status, JobName: s.JobName,
+				DurationMs: s.Duration, LogStart: s.LogStart, LogEnd: s.LogEnd,
+			})
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"items": steps, "fail_fast": a.ciFailFastJSON(logBody, steps)})
+}
+
+func toCILogSteps(in []ciLogStepJSON) []ci.LogStep {
+	out := make([]ci.LogStep, 0, len(in))
+	for _, s := range in {
+		out = append(out, ci.LogStep{
+			Name: s.Name, Status: s.Status, JobName: s.JobName,
+			Duration: s.DurationMs, LogStart: s.LogStart, LogEnd: s.LogEnd,
+		})
+	}
+	return out
 }
 
 func (a *App) handleGetCiJobArtifact(c *gin.Context) {
@@ -1011,15 +1253,32 @@ func (a *App) handleCiLog(c *gin.Context) {
 		return
 	}
 	rel := fmt.Sprintf("ci/%d/job.log", job.Number)
-	body = []byte(redactCiSecrets(string(body)))
-	if err := a.writeCiFile(a.projectRepo(proj), rel, body); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
-		return
+	chunk := redactCiSecrets(string(body))
+	appendMode := c.Query("append") == "1" ||
+		strings.EqualFold(c.GetHeader("X-CI-Log-Append"), "1") ||
+		strings.EqualFold(c.GetHeader("X-CI-Log-Mode"), "append")
+	var final string
+	if appendMode {
+		existing, _ := a.readCiFile(a.projectRepo(proj), rel)
+		final = existing + chunk
+		if len(final) > maxCiLogBytes {
+			final = final[len(final)-maxCiLogBytes:]
+		}
+		if err := a.writeCiFile(a.projectRepo(proj), rel, []byte(final)); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+			return
+		}
+	} else {
+		final = chunk
+		if err := a.writeCiFile(a.projectRepo(proj), rel, []byte(final)); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+			return
+		}
 	}
 	job.LogRel = rel
 	_ = a.Store.DB.Save(&job).Error
-	a.persistCiAnnotations(job, string(body))
-	c.JSON(http.StatusOK, gin.H{"ok": true})
+	a.persistCiAnnotations(job, final)
+	c.JSON(http.StatusOK, gin.H{"ok": true, "size": len(final), "append": appendMode})
 }
 
 func (a *App) handleCiFinish(c *gin.Context) {

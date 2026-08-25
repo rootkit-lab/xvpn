@@ -804,7 +804,7 @@ Um projeto = um par `<org>/<slug>` (Fase 58). Pode espelhar um `App.Slug` do mar
 
 **CI (Fase 42).** Push (receive-pack) e merge de MR enfileiram `CiJob`s. O agent `xvpn-runner` (binário separado, systemd no peer `role=runner`) reclama o job em `http://10.66.66.1:8080/api/ci/*` — só VPN (`RequireVPN`); Nginx público (127.0.0.1) cai. Token do runner gerado no detalhe do MeshServer, uma vez. Clone no agent com Basic `runner:<token>` (só fetch). O claim inclui `packages_token` só se o script menciona `XVPN_PACKAGES_TOKEN` e o actor existe: JWE `aud=packages` + `repo=<org>/<slug>`, TTL 2h, rejeitado fora desse registry. Sem fallback para owner. O runner exporta o env — o script nunca interpola o token (Fase 59). Log/artifact em `/opt/xvpn/data/projects/<org>/<slug>/ci/<n>/` (XDRIVER). Sem porta nova. Sem job no PID do `xvpn-server`.
 
-**Actions (Fase 42.1).** UI no XGIT no estilo GitHub Actions (sidebar de workflows, lista de runs, detalhe com grafo). Abrir MR como developer (sem `forge`) cria o run em `awaiting_approval`; maintainer+ **Approve and run** → `pending`. Runner não reclama run aguardando aprovação. Re-run cria um run novo. Sem caches/métricas.
+**Actions (Fase 42.1 + 69.7).** UI no XGIT no estilo GitHub Actions (sidebar de workflows, lista de runs, detalhe com grafo). Abrir MR como developer (sem `forge`) cria o run em `awaiting_approval`; maintainer+ **Approve and run** → `pending`. Runner não reclama run aguardando aprovação. Re-run cria um run novo. Sem caches/métricas. **69.7 `[x]`:** `GET /api/projects/:org/:slug/jobs` usa contrato paginado (`page`/`per_page`/`total`, default 25, máx. 100) + `exclude_in_progress` para histórico sem duplicar *Running now*; UI com `PaginationBar` e `?page=` na URL; filtros (workflow/status/branch/event) preservados.
 
 **New workflow (Fase 42.2 + 59).** `/:org/:slug/actions/new?category=deployment` é a galeria do GitHub Actions (categorias + cards). `GET /api/ci/workflow-templates` e `POST /api/projects/:org/:slug/workflows` gravam YAML em `.github/workflows/` (Fase 69) ou legado `.xvpn-ci.sh`. Categoria **Publish a package**: npm / PyPI / Maven / NuGet / RubyGems contra `xgit.corp` (JWE no runner, nunca no script).
 
@@ -1060,6 +1060,7 @@ Convenções de nomenclatura de pasta usadas de propósito, para ficar previsív
 | **42. CI** | Runners peers + artifacts XDRIVER | Job não roda no PID do xvpn-server |
 | **42.1 Actions GitHub-like** | lista/detalhe/aprovação no XGIT | MR de developer espera Approve and run |
 | **42.2 New workflow** | galeria `actions/new?category=` | Configure grava `.xvpn-ci.sh` |
+| **69.7 Actions paginação** | `GET …/jobs?page=` + `PaginationBar` na lista | `[x]` contrato paginado + Running now separado |
 | **69. Multi-workflow Actions** | `.github/workflows/*.yml` + `act` no peer runner | mesmo YAML do GitHub; sem `.sh` |
 | **43. Serviços orquestrados** | mongo/redis/rabbit/lb no local e na malha | Bind só wg0; control-plane Mongo intocado |
 | **44. Backups externos** | restic+rclone no Settings | Destino off-site configurável |

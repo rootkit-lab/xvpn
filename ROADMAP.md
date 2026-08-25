@@ -4,7 +4,7 @@ Checklist de execução do projeto, fase a fase. Baseado nas decisões arquitetu
 
 Convenção: `[ ]` pendente · `[x]` concluído · `[~]` em andamento/parcial.
 
-> **Status:** Ciclos **v0.2**–**v0.7** (Fases 0–34) em código. **Fases 35–67** na `main`. **Fase 68** = single-node `66.29.147.100` (cutover feito; cancelar `.72` / landpages pendente). **Fase 69** = Actions no XGIT — **69.4 GraphQL + smoke release-please `[x]`**. Próximo foco: Settings do repo (webhooks…). Auth: **só JWE**. Fases 0–21 são históricas (hostname era `vpn.officeempresa.com`).
+> **Status:** Ciclos **v0.2**–**v0.7** (Fases 0–34) em código. **Fases 35–67** na `main`. **Fase 68** = single-node `66.29.147.100` (cutover feito; cancelar `.72` / landpages pendente). **Fase 69** = Actions no XGIT — **69.4 GraphQL + smoke release-please `[x]`**; **69.7 paginação Actions `[x]`**. Settings do repo (webhooks…) **fechados**. Auth: **só JWE**. Fases 0–21 são históricas (hostname era `vpn.officeempresa.com`).
 >
 > **Único item parcial da Fase 15:** `[~]` E2E Windows real + helper como Windows Service (rota `/32` já corrigida no código — falta máquina/VM).
 >
@@ -1917,8 +1917,9 @@ O monorepo `xcorp/xvpn` deixa o GitHub-hosted como executor. A aba Actions do XG
 - [x] **69.5** `workflow_dispatch` na UI Actions
 - [x] Cliente `xg` com autenticação XAUTH e cobertura operacional de repositórios, PR/MR, tags e Actions
 - [x] **69.6** Push SSH enfileira CI igual ao HTTP (`gitssh` snapshot pós-`receive-pack` + `OpenWriter`); docs no runbook do runner; smoke: push em branch com PR → job na aba Actions
+- [x] **69.7** Paginação da lista de runs na aba Actions (`GET …/jobs?page=&per_page=` + `PaginationBar` na UI; `exclude_in_progress` para secção *Running now*)
 
-**Critério de saída:** push em `main` no xgit cria runs (`ci`, …) na aba Actions; o peer corre o YAML com `act`; log no detalhe — sem abrir `github.com/.../actions` e sem ficheiros `.sh` de workflow.
+**Critério de saída:** push em `main` no xgit cria runs (`ci`, …) na aba Actions; o peer corre o YAML com `act`; log no detalhe — sem abrir `github.com/.../actions` e sem ficheiros `.sh` de workflow. Lista de runs escala com paginação (contrato Fase 19.1).
 
 ---
 

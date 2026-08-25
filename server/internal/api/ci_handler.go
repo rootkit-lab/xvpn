@@ -727,8 +727,17 @@ func (a *App) handleListCiJobs(c *gin.Context) {
 			q = q.Where("status = ?", store.CiJobStatus(status))
 		}
 	}
+	if v := c.Query("exclude_in_progress"); v == "1" || strings.EqualFold(v, "true") {
+		q = q.Where("status NOT IN ?", []store.CiJobStatus{store.CiPending, store.CiRunning, store.CiAwaitingApproval})
+	}
+	pg := parsePage(c)
+	var total int64
+	if err := q.Model(&store.CiJob{}).Count(&total).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
 	var rows []store.CiJob
-	if err := q.Order("number desc").Limit(80).Find(&rows).Error; err != nil {
+	if err := pg.apply(q.Order("number desc")).Find(&rows).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
@@ -738,7 +747,10 @@ func (a *App) handleListCiJobs(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"items":     items,
-		"workflows": a.listWorkflowJSON(proj, rows),
+		"workflows": a.listWorkflowJSON(proj, nil),
+		"total":     total,
+		"page":      pg.Page,
+		"per_page":  pg.PerPage,
 	})
 }
 

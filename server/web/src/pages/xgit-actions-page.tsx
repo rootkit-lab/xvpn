@@ -9,9 +9,12 @@ import { isXgitAdminHost, xgitPath } from '@/lib/xgit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { PaginationBar } from '@/components/pagination'
 import { cn } from '@/lib/utils'
 import { CiRunStatusIcon, ciEventLabel } from '@/pages/ci-job-page'
 import { ProjectServicesCard } from '@/pages/project-detail-page'
+
+const RUNS_PER_PAGE = 25
 
 const STATUS_FILTERS = [
   { id: '', label: 'All' },
@@ -27,10 +30,6 @@ const EVENT_FILTERS = [
   { id: 'workflow_dispatch', label: 'workflow_dispatch' },
 ] as const
 
-function isRunningStatus(status: string) {
-  return status === 'pending' || status === 'running' || status === 'awaiting_approval'
-}
-
 export function XgitActionsPage() {
   const { org = '', slug = '' } = useParams()
   const [search, setSearch] = useSearchParams()
@@ -39,23 +38,55 @@ export function XgitActionsPage() {
   const status = search.get('status') || ''
   const branch = search.get('branch') || ''
   const event = search.get('event') || ''
+  const page = Math.max(1, Number(search.get('page') || '1') || 1)
+
+  const sharedFilter = useMemo(
+    () => ({
+      workflow: workflow || undefined,
+      branch: branch || undefined,
+      event: event || undefined,
+    }),
+    [workflow, branch, event],
+  )
+
+  const fetchRunning = useCallback(() => {
+    if (status === 'in_progress') {
+      return Promise.resolve({ items: [], total: 0, page: 1, per_page: RUNS_PER_PAGE, workflows: [] as CiWorkflow[] })
+    }
+    return api.listCiJobs(`${org}/${slug}`, {
+      ...sharedFilter,
+      status: 'in_progress',
+      per_page: 100,
+      page: 1,
+    })
+  }, [org, slug, sharedFilter, status])
 
   const fetchJobs = useCallback(
     () =>
       api.listCiJobs(`${org}/${slug}`, {
-        workflow: workflow || undefined,
+        ...sharedFilter,
         status: status || undefined,
-        branch: branch || undefined,
-        event: event || undefined,
+        page,
+        per_page: RUNS_PER_PAGE,
+        exclude_in_progress: status !== 'in_progress',
       }),
-    [org, slug, workflow, status, branch, event],
+    [org, slug, sharedFilter, status, page],
   )
+
+  const { data: runningData } = usePollingData(fetchRunning, 8_000)
   const { data, loading, error } = usePollingData(fetchJobs, 8_000)
-  const workflows = data?.workflows ?? [{ name: 'ci', path: '.xvpn-ci.sh' }]
+  const workflows = data?.workflows ?? runningData?.workflows ?? [{ name: 'ci', path: '.xvpn-ci.sh' }]
   const items = data?.items ?? []
+  const total = data?.total ?? 0
+  const running = status === 'in_progress' ? items : (runningData?.items ?? [])
+
+  const filterKeys = new Set(['workflow', 'status', 'branch', 'event', 'view'])
 
   function patchSearch(patch: Record<string, string | null>) {
     const next = new URLSearchParams(search)
+    if (Object.keys(patch).some((k) => filterKeys.has(k))) {
+      next.delete('page')
+    }
     for (const [k, v] of Object.entries(patch)) {
       if (v == null || v === '') next.delete(k)
       else next.set(k, v)
@@ -153,6 +184,10 @@ export function XgitActionsPage() {
             slug={slug}
             workflow={workflow}
             items={items}
+            running={running}
+            total={total}
+            page={page}
+            perPage={RUNS_PER_PAGE}
             status={status}
             branch={branch}
             event={event}
@@ -213,6 +248,10 @@ function RunsPanel({
   slug,
   workflow,
   items,
+  running,
+  total,
+  page,
+  perPage,
   status,
   branch,
   event,
@@ -222,23 +261,22 @@ function RunsPanel({
   slug: string
   workflow: string
   items: CiJob[]
+  running: CiJob[]
+  total: number
+  page: number
+  perPage: number
   status: string
   branch: string
   event: string
   onFilter: (patch: Record<string, string | null>) => void
 }) {
-  const running = useMemo(() => items.filter((j) => isRunningStatus(j.status)), [items])
-  const rest = useMemo(() => {
-    if (status === 'in_progress') return []
-    return items.filter((j) => !isRunningStatus(j.status))
-  }, [items, status])
-
   return (
     <div className="flex flex-col gap-4">
       <div>
         <h2 className="font-display text-lg">{workflow || 'All workflows'}</h2>
         <p className="text-sm text-muted-foreground">
-          {items.length} {items.length === 1 ? 'workflow run' : 'workflow runs'}
+          {total} {total === 1 ? 'workflow run' : 'workflow runs'}
+          {running.length > 0 && status !== 'in_progress' ? ` · ${running.length} em execução` : ''}
         </p>
       </div>
 
@@ -277,7 +315,7 @@ function RunsPanel({
         />
       </div>
 
-      {running.length > 0 ? (
+      {running.length > 0 && status !== 'in_progress' ? (
         <section className="flex flex-col gap-2">
           <h3 className="hud-label text-muted-foreground/70">Running now</h3>
           <ul className="watch-complication divide-y divide-border/50 overflow-hidden rounded-[18px]">
@@ -288,7 +326,7 @@ function RunsPanel({
         </section>
       ) : null}
 
-      {items.length === 0 ? (
+      {total === 0 && running.length === 0 ? (
         <div className="watch-complication rounded-[18px] p-8 text-center">
           <p className="font-medium">No workflow runs</p>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -296,12 +334,20 @@ function RunsPanel({
             <code className="font-mono text-xs">.xvpn-ci.sh</code>.
           </p>
         </div>
-      ) : rest.length > 0 ? (
-        <ul className="watch-complication divide-y divide-border/50 overflow-hidden rounded-[18px]">
-          {rest.map((job) => (
-            <RunRow key={job.number} org={org} slug={slug} job={job} compact />
-          ))}
-        </ul>
+      ) : items.length > 0 ? (
+        <>
+          <ul className="watch-complication divide-y divide-border/50 overflow-hidden rounded-[18px]">
+            {items.map((job) => (
+              <RunRow key={job.number} org={org} slug={slug} job={job} compact />
+            ))}
+          </ul>
+          <PaginationBar
+            page={page}
+            perPage={perPage}
+            total={total}
+            onPageChange={(nextPage) => onFilter({ page: String(nextPage) })}
+          />
+        </>
       ) : running.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhum run com estes filtros.</p>
       ) : null}

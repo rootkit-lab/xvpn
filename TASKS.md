@@ -1,24 +1,29 @@
-# TASKS — Fase Z: desbloquear CI (P0)
+# TASKS — Actions: paginação da lista de runs (69.7)
 
-> Branch: `fix/xgit-ci-unblock`
+> Branch: `feat/xgit-actions-pagination`
 > PR: _(abrir com ship-pr)_
-> Fase: P0 — CI verde antes de merge release #20
+> Fase: ROADMAP **69.7** · PLAN §6.15 Actions
 
 ## Objetivo
 
-Corrigir jobs `changes`, `marketplace-*`, `server` (go vet) e `release-please` no runner `act` para o pipeline voltar a verde.
+A aba `/:org/:slug/actions` deixa de truncar em 80 runs. API e UI usam o contrato paginado da Fase 19.1 (`page` / `per_page` / `total`).
+
+## Problema (produção `xcorp/xvpn`)
+
+- `handleListCiJobs` faz `Limit(80)` sem `total` nem offset.
+- `listCiJobs` no painel não passa `page`.
+- Com ~150+ runs no repo, runs antigos somem da lista; filtros ajudam mas não substituem paginação.
 
 ## Checklist
 
-- [x] `paths-filter`: `base: main` no `ci.yml`
-- [x] PyYAML via `apt` (PEP 668) em `ci.yml` e `marketplace-sync.yml`
-- [x] `go vet`: `noopRunner` implementa `SetUserShell` + `AddUserToGroup`
-- [x] `release-please`: `continue-on-error` + step informativo quando PR já existe
-- [ ] Deploy `main` atual (Webhooks/Environments UI em produção)
-- [ ] Smoke: re-run CI em `main` e PR #20 verde
-- [x] Docs `xgit-runner.md` atualizado
+- [x] API: `GET …/jobs` com `page`/`per_page` (default 25, máx. 100) + `total`; filtros atuais intactos
+- [x] UI: `PaginationBar` em `xgit-actions-page.tsx`; `?page=` na URL; secção *Running now* no topo (fora da página ou sempre visível)
+- [x] `api.listCiJobs` + tipos TypeScript
+- [x] Testes Go (`pagination` + filtros + MR)
+- [x] `docs/areas/xgit.md` gap atualizado
+- [x] ROADMAP 69.7 `[x]`
 
 ## Fora de escopo
 
-- Actions UX, Environments (já na main — só falta deploy)
-- Editar o plan file
+- Paginação no detalhe do job / logs
+- Cursor-based (`after=`) estilo GraphQL GitHub

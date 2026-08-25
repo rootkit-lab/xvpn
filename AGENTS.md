@@ -8,7 +8,7 @@ VPN privada própria com exit node via VPS + painel web de administração + cli
 
 ## Prioridade atual (pós-69.4)
 
-**Settings do repo (Webhooks → Environments → Danger → Deploy keys → Rulesets)** — ver plano Settings / `TASKS.md`. Fase 69.4 (GraphQL + smoke `release-please`) está **fechada**. Cancelar `.72` / 68.5 permanece secundário.
+**Prioridade atual (pós-69.7):** Cancelar `.72` / 68.5 permanece secundário. Settings do repo fechados; paginação Actions (69.7) fechada.
 
 ## Fatos que não mudam (não redescubra, não contradiga sem justificar)
 

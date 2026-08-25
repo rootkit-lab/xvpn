@@ -476,3 +476,80 @@ func TestCiLogAppendAndSince(t *testing.T) {
 		t.Fatalf("fail_fast: %+v", stepsResp.FailFast)
 	}
 }
+
+func TestCiJobsPagination(t *testing.T) {
+	app, router, adminTok := setupGitApp(t)
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{Org: "xcorp", Slug: "lab", Name: "Lab"}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	var row store.Project
+	if err := app.Store.DB.Where("slug = ?", "lab").First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	sha := strings.Repeat("b", 40)
+	for i := 0; i < 30; i++ {
+		if app.enqueueCiJobAs(row, ciTriggerPush, "refs/heads/main", sha, nil, "admin", store.CiSuccess) == nil {
+			t.Fatalf("enqueue %d", i)
+		}
+	}
+	app.enqueueCiJobAs(row, ciTriggerPush, "refs/heads/main", sha, nil, "admin", store.CiRunning)
+
+	type jobsPage struct {
+		Items   []ciJobJSON `json:"items"`
+		Total   int64       `json:"total"`
+		Page    int         `json:"page"`
+		PerPage int         `json:"per_page"`
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/jobs?page=1&per_page=10", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("page1: %d %s", rec.Code, rec.Body.String())
+	}
+	var p1 jobsPage
+	if err := json.Unmarshal(rec.Body.Bytes(), &p1); err != nil {
+		t.Fatal(err)
+	}
+	if len(p1.Items) != 10 || p1.Total != 31 || p1.Page != 1 || p1.PerPage != 10 {
+		t.Fatalf("page1: %+v", p1)
+	}
+	if p1.Items[0].Number != 31 {
+		t.Fatalf("expected newest first, got #%d", p1.Items[0].Number)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/jobs?page=4&per_page=10", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("page4: %d %s", rec.Code, rec.Body.String())
+	}
+	var p4 jobsPage
+	if err := json.Unmarshal(rec.Body.Bytes(), &p4); err != nil {
+		t.Fatal(err)
+	}
+	if len(p4.Items) != 1 || p4.Total != 31 {
+		t.Fatalf("page4: %+v", p4)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/jobs?exclude_in_progress=1&per_page=100", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("exclude: %d %s", rec.Code, rec.Body.String())
+	}
+	var ex jobsPage
+	if err := json.Unmarshal(rec.Body.Bytes(), &ex); err != nil {
+		t.Fatal(err)
+	}
+	if ex.Total != 30 || len(ex.Items) != 30 {
+		t.Fatalf("exclude_in_progress: %+v", ex)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/jobs?status=in_progress", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("in_progress: %d %s", rec.Code, rec.Body.String())
+	}
+	var run jobsPage
+	if err := json.Unmarshal(rec.Body.Bytes(), &run); err != nil {
+		t.Fatal(err)
+	}
+	if run.Total != 1 || len(run.Items) != 1 || run.Items[0].Status != store.CiRunning {
+		t.Fatalf("in_progress filter: %+v", run)
+	}
+}

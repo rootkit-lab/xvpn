@@ -822,7 +822,12 @@ export interface CiJobsFilter {
   status?: string
   branch?: string
   event?: string
+  page?: number
+  per_page?: number
+  exclude_in_progress?: boolean
 }
+
+export type CiJobsPage = PageEnvelope<CiJob> & { workflows: CiWorkflow[] }
 
 export interface WorkflowTemplateCategory {
   id: string
@@ -1992,10 +1997,11 @@ export const api = {
     if (filter.status) q.set('status', filter.status)
     if (filter.branch) q.set('branch', filter.branch)
     if (filter.event) q.set('event', filter.event)
+    if (filter.page != null) q.set('page', String(filter.page))
+    if (filter.per_page != null) q.set('per_page', String(filter.per_page))
+    if (filter.exclude_in_progress) q.set('exclude_in_progress', '1')
     const qs = q.toString()
-    return request<{ items: CiJob[]; workflows: CiWorkflow[] }>(
-      projectAPI(slug, `/jobs${qs ? `?${qs}` : ''}`),
-    )
+    return request<CiJobsPage>(projectAPI(slug, `/jobs${qs ? `?${qs}` : ''}`))
   },
   getCiJob: (slug: string, n: number) =>
     request<CiJob>(projectAPI(slug, `/jobs/${n}`)),

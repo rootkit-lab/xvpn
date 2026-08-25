@@ -1,24 +1,27 @@
-# TASKS — ROADMAP 69.4 [x]
+# TASKS — XGIT Webhooks (Settings)
 
-> Branch: `docs/roadmap-69-4-done`
+> Branch: `feat/xgit-webhooks`
 > PR: _(abrir com ship-pr)_
-> Fase: 69.4
+> Fase: Settings P1 — Webhooks
 
 ## Objetivo
 
-Marcar Fase 69.4 como concluída após smoke do release-please no runner.
+CRUD de webhooks por repo + entrega HTTP (HMAC) + UI Settings → Webhooks.
 
 ## Checklist
 
-- [x] Smoke job #89 success + PR #20 `autorelease: pending`
-- [x] ROADMAP 69.4 `[x]`
-- [x] docs/areas/xgit.md + runbook atualizados
+- [x] Model `ProjectWebhook` + `WebhookDelivery` + AutoMigrate
+- [x] API `/hooks` (maintainer+)
+- [x] Dispatch em push / PR / release
+- [x] UI Settings (lista, criar, deliveries)
+- [x] Testes Go (CRUD + HMAC; loopback só em teste)
+- [x] docs/api.md + docs/areas/xgit.md
 - [ ] Sem segredos no Git
 
 ## Critério de saída
 
-ROADMAP e docs refletem smoke validado.
+`go test` nos pacotes webhook/api; criar hook na UI e ver delivery após push/PR.
 
-## Notas
+## Fora de escopo
 
-Próximo: Fase B Webhooks (Settings).
+Environments, Danger zone, Deploy keys, Rulesets.

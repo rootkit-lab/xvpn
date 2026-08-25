@@ -10,6 +10,7 @@ import (
 	"github.com/rootkit-lab/xvpn/server/internal/ci"
 	"github.com/rootkit-lab/xvpn/server/internal/forge"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
+	"github.com/rootkit-lab/xvpn/server/internal/webhook"
 )
 
 // Service executa git-(upload|receive)-pack para sessões SSH do forge.
@@ -138,6 +139,27 @@ func (s *Service) enqueuePushJobs(proj store.Project, updates []forge.RefUpdate,
 			continue
 		}
 		s.enqueueMatchingWorkflows(proj, trigger, u.Ref, u.NewHex, nil, actor)
+	}
+	s.dispatchPushWebhooks(proj, updates, actor)
+}
+
+func (s *Service) dispatchPushWebhooks(proj store.Project, updates []forge.RefUpdate, actor string) {
+	if s.Access == nil || s.Access.DB == nil {
+		return
+	}
+	for _, u := range updates {
+		if forge.IsZeroOID(u.NewHex) && forge.IsZeroOID(u.OldHex) {
+			continue
+		}
+		if !strings.HasPrefix(u.Ref, "refs/heads/") && !strings.HasPrefix(u.Ref, "refs/tags/") {
+			continue
+		}
+		webhook.Dispatch(s.Access.DB, proj, store.WebhookEventPush, map[string]any{
+			"ref":    u.Ref,
+			"before": u.OldHex,
+			"after":  u.NewHex,
+			"pusher": strings.TrimSpace(actor),
+		})
 	}
 }
 

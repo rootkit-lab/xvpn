@@ -351,6 +351,24 @@ func (a *App) enqueuePushJobs(proj store.Project, updates []forge.RefUpdate, act
 		}
 		a.enqueueMatchingWorkflows(proj, trigger, u.Ref, u.NewHex, nil, actor, store.CiPending)
 	}
+	a.dispatchPushWebhooks(proj, updates, actor)
+}
+
+func (a *App) dispatchPushWebhooks(proj store.Project, updates []forge.RefUpdate, actor string) {
+	for _, u := range updates {
+		if forge.IsZeroOID(u.NewHex) && forge.IsZeroOID(u.OldHex) {
+			continue
+		}
+		if !strings.HasPrefix(u.Ref, "refs/heads/") && !strings.HasPrefix(u.Ref, "refs/tags/") {
+			continue
+		}
+		a.dispatchWebhooks(proj, store.WebhookEventPush, map[string]any{
+			"ref":    u.Ref,
+			"before": u.OldHex,
+			"after":  u.NewHex,
+			"pusher": strings.TrimSpace(actor),
+		})
+	}
 }
 
 func (a *App) enqueueCiJob(proj store.Project, trigger, ref, sha string, mrNumber *uint) {

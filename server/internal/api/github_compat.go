@@ -1166,6 +1166,18 @@ func (a *App) ghCreateRelease(c *gin.Context) {
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	_ = a.Store.LogAudit(callerUsername(c), "github.compat.release.create", a.ghFullName(proj)+" "+tag)
+	a.dispatchWebhooks(proj, store.WebhookEventRelease, map[string]any{
+		"action": "published",
+		"release": map[string]any{
+			"tag_name":         tag,
+			"name":             name,
+			"body":             req.Body,
+			"draft":            req.Draft,
+			"prerelease":       req.Prerelease,
+			"target_commitish": target,
+			"html_url":         a.ghHTMLURL(proj, "releases/tag/"+tag),
+		},
+	})
 	c.JSON(http.StatusCreated, gin.H{
 		"html_url":         a.ghHTMLURL(proj, "releases/tag/"+tag),
 		"id":               time.Now().UnixNano() % 1_000_000_000,

@@ -1011,6 +1011,30 @@ export interface ProjectCodespaceEnv {
   has_value: boolean
 }
 
+export type WebhookEvent = 'push' | 'pull_request' | 'release'
+
+export interface ProjectWebhook {
+  id: number
+  url: string
+  events: WebhookEvent[]
+  active: boolean
+  has_secret: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface WebhookDelivery {
+  id: number
+  delivery_id: string
+  event: string
+  status_code: number
+  success: boolean
+  request_snippet?: string
+  response_snippet?: string
+  error?: string
+  created_at: string
+}
+
 export interface ProjectGit {
   clone_url: string
   exists: boolean
@@ -1597,6 +1621,29 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ items }),
     }),
+  listProjectWebhooks: (slug: string) =>
+    request<{ items: ProjectWebhook[] }>(projectAPI(slug, `/hooks`)),
+  createProjectWebhook: (
+    slug: string,
+    body: { url: string; secret?: string; events: WebhookEvent[]; active?: boolean },
+  ) =>
+    request<ProjectWebhook>(projectAPI(slug, `/hooks`), {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  patchProjectWebhook: (
+    slug: string,
+    id: number,
+    body: { url?: string; secret?: string; events?: WebhookEvent[]; active?: boolean },
+  ) =>
+    request<ProjectWebhook>(projectAPI(slug, `/hooks/${id}`), {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  deleteProjectWebhook: (slug: string, id: number) =>
+    request<void>(projectAPI(slug, `/hooks/${id}`), { method: 'DELETE' }),
+  listWebhookDeliveries: (slug: string, id: number) =>
+    request<{ items: WebhookDelivery[] }>(projectAPI(slug, `/hooks/${id}/deliveries`)),
   getProjectGit: (slug: string) => request<ProjectGit>(projectAPI(slug, `/git`)),
   initProjectGit: (slug: string) =>
     request<ProjectGit>(projectAPI(slug, `/git`), { method: 'POST' }),

@@ -356,6 +356,18 @@ func (a *App) handleCreateMergeRequest(c *gin.Context) {
 	}
 	_ = a.Store.LogAudit(callerUsername(c), "project.pr.open", fmt.Sprintf("%s#%d", proj.Slug, mr.Number))
 	a.enqueueCIForOpenPR(proj, user, mr)
+	a.dispatchWebhooks(proj, store.WebhookEventPullRequest, map[string]any{
+		"action": "opened",
+		"number": mr.Number,
+		"pull_request": map[string]any{
+			"number":        mr.Number,
+			"title":         mr.Title,
+			"state":         "open",
+			"source_branch": mr.SourceBranch,
+			"target_branch": mr.TargetBranch,
+			"author":        user.Username,
+		},
+	})
 	c.JSON(http.StatusCreated, a.enrichMRJSON(proj, user, mr, a.mrJSON(mr)))
 }
 
@@ -468,6 +480,23 @@ func (a *App) handleMergeMergeRequest(c *gin.Context) {
 		// release-please e outros workflows on.push: branches: [main] precisam do push.
 		a.enqueueMatchingWorkflows(proj, ciTriggerMR, "refs/heads/"+mr.TargetBranch, sha, &n, user.Username, store.CiPending)
 		a.enqueueMatchingWorkflows(proj, ciTriggerPush, "refs/heads/"+mr.TargetBranch, sha, nil, user.Username, store.CiPending)
+		a.dispatchWebhooks(proj, store.WebhookEventPullRequest, map[string]any{
+			"action": "merged",
+			"number": mr.Number,
+			"pull_request": map[string]any{
+				"number":        mr.Number,
+				"title":         mr.Title,
+				"state":         "merged",
+				"source_branch": mr.SourceBranch,
+				"target_branch": mr.TargetBranch,
+				"merged_by":     user.Username,
+			},
+		})
+		a.dispatchWebhooks(proj, store.WebhookEventPush, map[string]any{
+			"ref":    "refs/heads/" + mr.TargetBranch,
+			"after":  sha,
+			"pusher": user.Username,
+		})
 	}
 	out := a.enrichMRJSON(proj, user, mr, a.mrJSON(mr))
 	out.MergeMethod = method
@@ -495,6 +524,18 @@ func (a *App) handleCloseMergeRequest(c *gin.Context) {
 	}
 	mr.Status = store.MRClosed
 	_ = a.Store.LogAudit(callerUsername(c), "project.pr.close", fmt.Sprintf("%s#%d", proj.Slug, mr.Number))
+	a.dispatchWebhooks(proj, store.WebhookEventPullRequest, map[string]any{
+		"action": "closed",
+		"number": mr.Number,
+		"pull_request": map[string]any{
+			"number":        mr.Number,
+			"title":         mr.Title,
+			"state":         "closed",
+			"source_branch": mr.SourceBranch,
+			"target_branch": mr.TargetBranch,
+			"closed_by":     user.Username,
+		},
+	})
 	c.JSON(http.StatusOK, a.mrJSON(mr))
 }
 

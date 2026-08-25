@@ -168,6 +168,9 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | POST | `/api/projects/:org/:slug/git` | admin + `forge` | cria o bare se faltar |
 | PUT | `/api/projects/:org/:slug/protected-branches` | admin + `forge` | substitui a lista (padrões por nome, ex. `main`, `release/*`) |
 | PATCH | `/api/projects/:org/:slug` | maintainer+ / `forge` | inclui `default_branch` (atualiza HEAD do bare + protege o padrão) |
+| GET/POST | `/api/projects/:org/:slug/hooks` | maintainer+ | webhooks HTTP (`url`, `secret`, `events`: `push`/`pull_request`/`release`, `active`) |
+| PATCH/DELETE | `/api/projects/:org/:slug/hooks/:id` | maintainer+ | atualiza ou remove; secret nunca volta no GET (`has_secret`) |
+| GET | `/api/projects/:org/:slug/hooks/:id/deliveries` | maintainer+ | últimas entregas (status, snippets) |
 | PATCH | `/api/v3/repos/:owner/:repo` | maintainer+ | compat GitHub: `default_branch`, `description`, `name` |
 | GET | `/api/projects/:org/:slug/branches` | sessão + ACL do projeto | heads do bare |
 | GET | `/api/projects/:org/:slug/issues` | sessão + ACL | `?status=&q=&author=&assignee=&label=&mentioned=&milestone=&sort=` (`me` em author/assignee/mentioned). Resposta: `items`, `open_count`, `closed_count` |

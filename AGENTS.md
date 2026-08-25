@@ -6,9 +6,9 @@ Este arquivo contém o contexto que qualquer agente (Cursor, ou outro compatíve
 
 VPN privada própria com exit node via VPS + painel web de administração + cliente desktop (Windows/Linux) em Go/Wails3/React. Arquitetura completa e decisões justificadas estão em [`PLAN.md`](./PLAN.md). Progresso e checklist estão em [`ROADMAP.md`](./ROADMAP.md) — **sempre atualize os checkboxes do `ROADMAP.md`** ao concluir uma tarefa nele listada. Trabalho da **branch/PR atual** vive em [`TASKS.md`](./TASKS.md) (skill `tasks`).
 
-## Prioridade máxima atual (Fase 69.4)
+## Prioridade atual (pós-69.4)
 
-**GraphQL GitHub no XGIT** — código do subset `release-please` / Octokit em `POST /api/graphql` (+ REST `/api/v3`). **Próximo:** deploy + smoke no runner (`GITHUB_GRAPHQL_URL`) antes de marcar ROADMAP 69.4 `[x]`. Ordem: [`TASKS.md`](./TASKS.md) · skill `xgit-github-graphql`. **Não** priorizar cancelar `.72` / 68.5 até fechar o smoke.
+**Settings do repo (Webhooks → Environments → Danger → Deploy keys → Rulesets)** — ver plano Settings / `TASKS.md`. Fase 69.4 (GraphQL + smoke `release-please`) está **fechada**. Cancelar `.72` / 68.5 permanece secundário.
 
 ## Fatos que não mudam (não redescubra, não contradiga sem justificar)
 

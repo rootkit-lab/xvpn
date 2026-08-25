@@ -1,37 +1,24 @@
-# TASKS — fix act GITHUB_REPOSITORY + GET /user
+# TASKS — ROADMAP 69.4 [x]
 
-> Branch: `fix/github-compat-user`
-> PR: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/19
-> Fase: 69.4 — smoke release-please
+> Branch: `docs/roadmap-69-4-done`
+> PR: _(abrir com ship-pr)_
+> Fase: 69.4
 
 ## Objetivo
 
-Corrigir o smoke do `release-please`: o `act` parseia o remote HTTPS como `owner=https:` e chama `GET /api/v3/repos/https:` → 404. Passar `GITHUB_REPOSITORY` (e instance) explicitamente; expor `GET /api/v3/user` para Octokit.
-
-## Contexto
-
-- Log do servidor: `GET /api/v3/repos/https:` (404 `não encontrado`).
-- Clone da action em github.com já funciona com `XGIT_TOKEN`.
-- GraphQL `repository.defaultBranchRef` OK.
+Marcar Fase 69.4 como concluída após smoke do release-please no runner.
 
 ## Checklist
 
-- [ ] Runner passa `--env GITHUB_REPOSITORY=<slug>` e `--github-instance` a partir do host do forge
-- [ ] `GET /api/v3/user` (e alias) devolve o caller autenticado
-- [ ] Testes Go do runner + compat
-- [ ] Docs do runbook atualizados
-- [ ] Deploy runner + smoke `xg actions run release-please` sem erro de API
+- [x] Smoke job #89 success + PR #20 `autorelease: pending`
+- [x] ROADMAP 69.4 `[x]`
+- [x] docs/areas/xgit.md + runbook atualizados
 - [ ] Sem segredos no Git
-
-## Fora de escopo
-
-- Expandir schema GraphQL; upload de assets; Settings Webhooks; cancelar `.72`
 
 ## Critério de saída
 
-- Job `release-please` success **ou** “no release created” sem `não encontrado` / 404 de API.
-- ROADMAP 69.4 `[x]` após smoke (commit separado de docs se necessário).
+ROADMAP e docs refletem smoke validado.
 
-## Notas para o agente
+## Notas
 
-- Skills: `ship-pr` → `land-pr` → deploy runner → re-smoke → marcar ROADMAP.
+Próximo: Fase B Webhooks (Settings).

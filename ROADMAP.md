@@ -4,7 +4,7 @@ Checklist de execução do projeto, fase a fase. Baseado nas decisões arquitetu
 
 Convenção: `[ ]` pendente · `[x]` concluído · `[~]` em andamento/parcial.
 
-> **Status:** Ciclos **v0.2**–**v0.7** (Fases 0–34) em código. **Fases 35–67** na `main`. **Fase 68** = single-node `66.29.147.100` (cutover feito; cancelar `.72` / landpages pendente). **Fase 69** = Actions no XGIT — **prioridade máxima: 69.4 GraphQL** (REST `/api/v3` ok; sem GraphQL o `release-please` não classifica commits). Auth: **só JWE**. Fases 0–21 são históricas (hostname era `vpn.officeempresa.com`).
+> **Status:** Ciclos **v0.2**–**v0.7** (Fases 0–34) em código. **Fases 35–67** na `main`. **Fase 68** = single-node `66.29.147.100` (cutover feito; cancelar `.72` / landpages pendente). **Fase 69** = Actions no XGIT — **69.4 GraphQL + smoke release-please `[x]`**. Próximo foco: Settings do repo (webhooks…). Auth: **só JWE**. Fases 0–21 são históricas (hostname era `vpn.officeempresa.com`).
 >
 > **Único item parcial da Fase 15:** `[~]` E2E Windows real + helper como Windows Service (rota `/32` já corrigida no código — falta máquina/VM).
 >
@@ -1913,7 +1913,7 @@ O monorepo `xcorp/xvpn` deixa o GitHub-hosted como executor. A aba Actions do XG
 - [x] **69.1** Discover + match `on:` + enqueue N jobs; lista `workflows` na API/UI
 - [x] **69.2** Runner operacional em `data` (single-node `.100`) — clone com `--branch` a partir de `job.Ref`; stderr do `git-http-backend` nos logs
 - [x] **69.3** Secrets e variáveis em Settings do repositório via `ProjectEnv`; claim autenticado entrega env/`act --secret` e `--env`
-- [~] **69.4** **PRIORIDADE MÁXIMA.** REST `/api/v3` **e** GraphQL `POST /api/graphql` (subset release-please: history + associatedPullRequests, pullRequests, releases/tags) **implementados**. Falta smoke no runner (`GITHUB_API_URL` + `GITHUB_GRAPHQL_URL` + `act`) antes de marcar `[x]`. Ordem/checklist: `TASKS.md` · skill `xgit-github-graphql` · `PLAN.md` §13.7.
+- [x] **69.4** REST `/api/v3` **e** GraphQL `POST /api/graphql` (subset release-please) + smoke no runner: `xg actions run release-please` abriu PR `autorelease: pending` (#20). Compat: `Authorization: token`, Git Data API, `GITHUB_REPOSITORY` no act. Ordem/checklist: skill `xgit-github-graphql` · `PLAN.md` §13.7 · `docs/runbooks/xgit-runner.md`.
 - [x] **69.5** `workflow_dispatch` na UI Actions
 - [x] Cliente `xg` com autenticação XAUTH e cobertura operacional de repositórios, PR/MR, tags e Actions
 - [x] **69.6** Push SSH enfileira CI igual ao HTTP (`gitssh` snapshot pós-`receive-pack` + `OpenWriter`); docs no runbook do runner; smoke: push em branch com PR → job na aba Actions

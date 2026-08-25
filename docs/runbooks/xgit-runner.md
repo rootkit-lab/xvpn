@@ -39,9 +39,10 @@ O runner faz `git clone --depth 50 --branch <branch>` quando `job.Ref` e `refs/h
 
 Smoke: `git push` numa branch com PR aberto → job `pending`/`running` em Actions; falha de CI **nao** fecha o PR.
 
-## release-please (Fase 69.4) — GraphQL implementado; smoke P0
+## release-please (Fase 69.4) — smoke OK
 
-REST (`/api/v3`) e GraphQL (`POST /api/graphql`, alias `/graphql`) no forge.
+REST (`/api/v3`, Git Data API) e GraphQL (`POST /api/graphql`, alias `/graphql`) no forge.
+Smoke validado: `xg actions run release-please` → job success + PR `autorelease: pending`.
 No runner, ProjectEnv (também via API, como secrets/vars do GitHub):
 
 ```bash

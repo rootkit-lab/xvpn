@@ -1140,13 +1140,13 @@ No Settings de cada repositório, Maintainer+ administra entradas `ProjectEnv` p
 
 ### 13.7 Releases e tags no XGIT (Fase 69.4) — **prioridade máxima**
 
-**Estado:** tags nativas + **REST** GitHub v3 em `/api/v3` (alias `/repos/...`) prontos. **GraphQL é o bloqueio restante** para o `release-please` no runner (`GITHUB_API_URL` + `GITHUB_GRAPHQL_URL`).
+**Estado:** tags nativas + **REST** GitHub v3 em `/api/v3` (alias `/repos/...`) + **GraphQL** + Git Data API. Smoke `release-please` no runner **OK** (PR `autorelease: pending`).
 
 | Camada | Path | Status |
 |---|---|---|
 | Tags leves | `POST /api/projects/:org/:slug/tags` | feito |
 | REST Octokit | `/api/v3/repos/...` | feito |
-| GraphQL Octokit | `POST /api/graphql` (e `/graphql`) | **código feito — smoke `release-please` pendente antes de `[x]`** |
+| GraphQL Octokit | `POST /api/graphql` (e `/graphql`) | **feito + smoke release-please OK** |
 
 **Subset GraphQL mínimo** (espelhar queries de `googleapis/release-please` `src/github-api.ts`):
 

@@ -27,7 +27,7 @@ xadmin, xgit (app), xcodespaces, marketplace, xgroup, xdriver são **produtos/ho
 - Bare em `/opt/xvpn/data/git/<org>/<slug>.git` no nó **data** (NFS montado no control para o `xvpn-server`).
 - Escopo produto no xadmin: `forge`.
 - **Actions (Fase 69):** workflows = `.github/workflows/*.yml`; execução com `act` no peer `runner` (não GitHub-hosted, não `.sh`). Origem canónica: `xcorp/xvpn` no forge.
-- **Releases (Fase 69.4) — P0:** tags + shim REST `/api/v3` + **GraphQL** (`POST /api/graphql`) implementados no código. Fechar ROADMAP só após smoke `release-please` no runner (`GITHUB_API_URL` + `GITHUB_GRAPHQL_URL`). Ver `TASKS.md` / skill `xgit-github-graphql`.
+- **Releases (Fase 69.4) — feito:** tags + REST `/api/v3` + GraphQL + Git Data API; smoke `release-please` no runner OK (PR `autorelease: pending`). ProjectEnv: `GITHUB_API_URL`, `GITHUB_GRAPHQL_URL`, `XGIT_TOKEN`. Ver `docs/runbooks/xgit-runner.md`.
 - **Dispatch (Fase 69.5):** workflows com `on.workflow_dispatch` podem ser executados pelo botão Play da sidebar Actions; a execução permanece no runner `act` da malha.
 - **Cliente oficial:** `xg` é o equivalente XGIT ao `gh`. Use-o para `auth status`, `repo view`, `pr list|create|merge`, `tag create` e `actions list|view|run|log|cancel|approve|rerun`; `git` fica para histórico e transporte. Token em `~/.config/xg/token` (`0600`); `XGIT_TOKEN` é override de automação. `xg pr create` sem `--base` usa `default_branch` do projeto.
 - **Default branch:** setting por repo (`PATCH` projeto ou `/api/v3/repos/...`); sincroniza `HEAD` do bare; UI em **Settings → Branches**. Proteções = padrões de nome (`main`, `master`, `release/*`), não literal global.

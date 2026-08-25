@@ -388,8 +388,9 @@ func prCommand(args []string) error {
 		fs := flag.NewFlagSet("xg pr view", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
 		repo := fs.String("repo", "", "org/slug")
-		rest := args[1:]
-		_ = fs.Parse(rest)
+		if fs.Parse(reorderFlagArgs(args[1:], "repo")) != nil {
+			return errUsage
+		}
 		pos := fs.Args()
 		if len(pos) != 1 {
 			return errUsage
@@ -412,7 +413,7 @@ func prCommand(args []string) error {
 		source := fs.String("head", "", "branch de origem (default: branch atual)")
 		target := fs.String("base", "main", "branch destino")
 		repo := fs.String("repo", "", "org/slug")
-		if fs.Parse(args[1:]) != nil {
+		if fs.Parse(reorderFlagArgs(args[1:], "title", "body", "body-file", "head", "base", "repo")) != nil {
 			return errUsage
 		}
 		org, slug, err = resolveRepo(*repo, org, slug)
@@ -451,7 +452,7 @@ func prCommand(args []string) error {
 		deleteBranch := fs.Bool("delete-branch", false, "apaga branch de origem após merge")
 		admin := fs.Bool("admin", false, "força merge mesmo com checks failed (auditável)")
 		repo := fs.String("repo", "", "org/slug")
-		if fs.Parse(args[1:]) != nil {
+		if fs.Parse(reorderFlagArgs(args[1:], "repo", "squash", "delete-branch", "admin")) != nil {
 			return errUsage
 		}
 		pos := fs.Args()
@@ -479,7 +480,7 @@ func prCommand(args []string) error {
 		fs := flag.NewFlagSet("xg pr close", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
 		repo := fs.String("repo", "", "org/slug")
-		if fs.Parse(args[1:]) != nil {
+		if fs.Parse(reorderFlagArgs(args[1:], "repo")) != nil {
 			return errUsage
 		}
 		pos := fs.Args()
@@ -718,6 +719,41 @@ func gitCommandArgs(args ...string) error {
 		return err
 	}
 	return nil
+}
+
+func reorderFlagArgs(args []string, known ...string) []string {
+	boolish := map[string]bool{
+		"squash": true, "delete-branch": true, "admin": true, "watch": true,
+		"h": true, "help": true,
+	}
+	for _, k := range known {
+		_ = k
+	}
+	var flags, pos []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			pos = append(pos, args[i+1:]...)
+			break
+		}
+		if !strings.HasPrefix(a, "-") {
+			pos = append(pos, a)
+			continue
+		}
+		flags = append(flags, a)
+		if strings.Contains(a, "=") {
+			continue
+		}
+		name := strings.TrimPrefix(strings.TrimPrefix(a, "--"), "-")
+		if boolish[name] {
+			continue
+		}
+		if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+			flags = append(flags, args[i+1])
+			i++
+		}
+	}
+	return append(flags, pos...)
 }
 
 func resolveRepo(flagRepo, org, slug string) (string, string, error) {

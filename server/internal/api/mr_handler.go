@@ -141,8 +141,8 @@ func (a *App) mrJSON(mr store.MergeRequest) mergeRequestJSON {
 	if out.Labels == nil {
 		out.Labels = []string{}
 	}
-	out.Assignees = a.usernamesByIDs(mr.AssigneeIDs)
-	out.Reviewers = a.usernamesByIDs(mr.ReviewerIDs)
+	out.Assignees = a.usernamesByIDs([]uint(mr.AssigneeIDs))
+	out.Reviewers = a.usernamesByIDs([]uint(mr.ReviewerIDs))
 	if mr.MilestoneID != nil {
 		var ms store.Milestone
 		if a.Store.DB.First(&ms, *mr.MilestoneID).Error == nil {
@@ -610,7 +610,7 @@ func (a *App) handlePatchMergeRequest(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		mr.AssigneeIDs = ids
+		mr.AssigneeIDs = store.FlexUintIDs(ids)
 		updates["assignee_ids"] = ids
 	}
 	if req.Reviewers != nil {
@@ -619,7 +619,7 @@ func (a *App) handlePatchMergeRequest(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		mr.ReviewerIDs = ids
+		mr.ReviewerIDs = store.FlexUintIDs(ids)
 		updates["reviewer_ids"] = ids
 	}
 	if req.Milestone != nil {
@@ -816,8 +816,8 @@ func (a *App) insertMergeRequest(proj store.Project, user store.User, title, des
 			AuthorID:     user.ID,
 			Status:       store.MROpen,
 			Labels:       []string{},
-			AssigneeIDs:  []uint{},
-			ReviewerIDs:  []uint{},
+			AssigneeIDs:  store.FlexUintIDs{},
+			ReviewerIDs:  store.FlexUintIDs{},
 			ThreadID:     thID,
 			SocialPostID: &postID,
 		}

@@ -503,10 +503,118 @@ func prCommand(args []string) error {
 			return err
 		}
 		return printJSON(out)
+	case "edit":
+		fs := flag.NewFlagSet("xg pr edit", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		title := fs.String("title", "", "novo título")
+		desc := fs.String("body", "", "nova descrição")
+		bodyFile := fs.String("body-file", "", "arquivo markdown da descrição")
+		repo := fs.String("repo", "", "org/slug")
+		if fs.Parse(reorderFlagArgs(args[1:], "title", "body", "body-file", "repo")) != nil {
+			return errUsage
+		}
+		pos := fs.Args()
+		if len(pos) != 1 {
+			return errUsage
+		}
+		org, slug, err = resolveRepo(*repo, org, slug)
+		if err != nil {
+			return err
+		}
+		payload := map[string]any{}
+		if t := strings.TrimSpace(*title); t != "" {
+			payload["title"] = t
+		}
+		body, bodySet, bodyErr := readBodyFlag(*desc, *bodyFile)
+		if bodyErr != nil {
+			return bodyErr
+		}
+		if bodySet {
+			payload["description"] = body
+		}
+		if len(payload) == 0 {
+			return errUsage
+		}
+		var out any
+		if err := c.request(http.MethodPatch, "/projects/"+org+"/"+slug+"/merge-requests/"+pos[0], payload, &out); err != nil {
+			return err
+		}
+		return printJSON(out)
+	case "comment", "reply":
+		fs := flag.NewFlagSet("xg pr "+action, flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		desc := fs.String("body", "", "texto do comentário")
+		bodyFile := fs.String("body-file", "", "arquivo markdown")
+		to := fs.Uint("to", 0, "id do review ao responder (só reply)")
+		repo := fs.String("repo", "", "org/slug")
+		if fs.Parse(reorderFlagArgs(args[1:], "body", "body-file", "to", "repo")) != nil {
+			return errUsage
+		}
+		pos := fs.Args()
+		if len(pos) != 1 {
+			return errUsage
+		}
+		org, slug, err = resolveRepo(*repo, org, slug)
+		if err != nil {
+			return err
+		}
+		body, bodySet, bodyErr := readBodyFlag(*desc, *bodyFile)
+		if bodyErr != nil {
+			return bodyErr
+		}
+		if !bodySet || body == "" {
+			return errUsage
+		}
+		if action == "reply" && *to > 0 {
+			body = fmt.Sprintf("Re #%d:\n\n%s", *to, body)
+		}
+		var out any
+		if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/merge-requests/"+pos[0]+"/reviews", map[string]string{
+			"state": "comment", "body": body,
+		}, &out); err != nil {
+			return err
+		}
+		return printJSON(out)
+	case "reviews":
+		fs := flag.NewFlagSet("xg pr reviews", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		repo := fs.String("repo", "", "org/slug")
+		if fs.Parse(reorderFlagArgs(args[1:], "repo")) != nil {
+			return errUsage
+		}
+		pos := fs.Args()
+		if len(pos) != 1 {
+			return errUsage
+		}
+		org, slug, err = resolveRepo(*repo, org, slug)
+		if err != nil {
+			return err
+		}
+		var out any
+		if err := c.request(http.MethodGet, "/projects/"+org+"/"+slug+"/merge-requests/"+pos[0]+"/reviews", nil, &out); err != nil {
+			return err
+		}
+		return printJSON(out)
 	default:
 		_ = fsRepo
 		return errUsage
 	}
+}
+
+func readBodyFlag(body, bodyFile string) (text string, set bool, err error) {
+	body = strings.TrimSpace(body)
+	bodyFile = strings.TrimSpace(bodyFile)
+	if bodyFile != "" {
+		raw, readErr := os.ReadFile(bodyFile)
+		if readErr != nil {
+			return "", false, readErr
+		}
+		return strings.TrimSpace(string(raw)), true, nil
+	}
+	if body != "" {
+		return body, true, nil
+	}
+	return "", false, nil
 }
 
 func tagCommand(args []string) error {
@@ -936,6 +1044,10 @@ pr:
   xg pr list [--state open|closed|merged|all] [--repo org/slug]
   xg pr view <n> [--repo org/slug]
   xg pr create --title T [--body B|--body-file F] [--head BRANCH] [--base BRANCH] [--repo org/slug]
+  xg pr edit <n> [--title T] [--body B|--body-file F] [--repo org/slug]
+  xg pr comment <n> --body B|--body-file F [--repo org/slug]
+  xg pr reply <n> --body B|--body-file F [--to REVIEW_ID] [--repo org/slug]
+  xg pr reviews <n> [--repo org/slug]
   xg pr merge <n> [--squash] [--delete-branch] [--admin] [--repo org/slug]
   xg pr close <n> [--repo org/slug]
 

@@ -1,20 +1,19 @@
-# TASKS — Corrigir migração SQLite default_branch
+# TASKS — xg pr comment / reply / edit + land-pr
 
-> Branch: `fix/sqlite-default-branch-migrate`
+> Branch: `feat/xg-pr-comment-reply-edit`
 > PR: _(abrir com ship-pr)_
 
 ## Objetivo
 
-Restaurar `finishOpen` (AutoMigrate + migrações de coluna) no path SQLite gravável — regressão que deixou `projects.default_branch` ausente em produção.
+Permitir responder e editar conversas de PR via CLI (`xg`), e fazer o `land-pr` exigir descrição + instruir revisão da conversation (UI ou CLI) — fluxo Autopilot/EvilSuite no XGIT.
 
 ## Checklist
 
-- [x] `openSQLite(writable)` → `finishOpen` (não `finishOpenReadOnly`)
-- [x] `HasColumn(..., "default_branch")` snake_case
-- [x] Teste legado `TestOpen_AddsDefaultBranchToLegacyProjects`
-- [ ] go test store; ship-pr → land → deploy
-- [ ] Verificar coluna em prod após restart
+- [x] `xg pr edit|comment|reply|reviews`
+- [x] `land-pr.sh` exige descrição; lista reviews; bloqueia `request_changes`
+- [x] Docs `docs/cli/xg.md` + skill land-pr
+- [ ] `go build` / install-xg; ship → land → (sem deploy de server se só CLI+skills)
 
 ## Critério de saída
 
-Boot sem `no such column: default_branch`; `PRAGMA table_info(projects)` inclui `default_branch`.
+`xg pr --help` lista os comandos; `land-pr` aborta sem descrição.

@@ -67,6 +67,11 @@ xg pr create --title "fix: ..." --body-file /tmp/body.md --head feat/x --base ma
 xg pr list --state open          # open|closed|merged|all
 xg pr view 12
 xg pr close 12
+xg pr edit 12 --title "feat(x): …" --body "## Summary"
+xg pr edit 12 --body-file /tmp/body.md
+xg pr comment 12 --body "LGTM após o fix do CI"
+xg pr reply 12 --to 34 --body "Corrigido no commit abc"
+xg pr reviews 12                 # conversation / reviews
 
 # squash + apagar branch (workflow padrão)
 xg pr merge 12 --squash --delete-branch

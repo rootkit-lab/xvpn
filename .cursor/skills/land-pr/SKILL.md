@@ -20,9 +20,20 @@ Sem número, detecta o PR da branch atual (`xg pr view` / equivalente).
 ## O que o script faz
 
 1. Estado compacto: mergeable + URL — sem payloads enormes de checks.
-2. Aguarda CI / checks da PR.
-3. Squash-merge e apaga a branch remota quando suportado.
-4. `git checkout main && git pull --ff-only` e apaga a branch local (`-D`).
+2. **Exige descrição** não vazia (`xg pr edit` / UI se faltar).
+3. Lista a **Conversation** (`xg pr reviews`) e instrui responder via `xg pr comment` / `xg pr reply` ou na UI do xgit antes do merge. Bloqueia se houver `request_changes` aberto.
+4. Aguarda CI / checks da PR.
+5. Squash-merge e apaga a branch remota quando suportado.
+6. `git checkout <default_branch> && git pull --ff-only` e apaga a branch local (`-D`).
+
+## Conversas (CLI)
+
+```bash
+xg pr reviews 12
+xg pr comment 12 --body "feito: …"
+xg pr reply 12 --to 34 --body "corrigido em …"
+xg pr edit 12 --body-file /tmp/body.md
+```
 
 ## Depois do merge (painel / servidor)
 

@@ -158,11 +158,12 @@ func migrateMergeRequestMetadataColumns(db *gorm.DB) error {
 }
 
 // migrateProjectDefaultBranchColumn adiciona default_branch (paridade GitHub).
+// Precisa rodar antes do AutoMigrate: SQLite recusa ADD COLUMN NOT NULL sem default.
 func migrateProjectDefaultBranchColumn(db *gorm.DB) error {
 	if db == nil || !db.Migrator().HasTable(&Project{}) {
 		return nil
 	}
-	if db.Migrator().HasColumn(&Project{}, "DefaultBranch") {
+	if db.Migrator().HasColumn(&Project{}, "default_branch") {
 		return nil
 	}
 	return db.Exec("ALTER TABLE projects ADD COLUMN default_branch text NOT NULL DEFAULT ''").Error

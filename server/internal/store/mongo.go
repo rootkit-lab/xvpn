@@ -100,12 +100,12 @@ func openSQLite(path string, readOnly bool) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("abrindo banco %q: %w", path, err)
 	}
-	st, err := finishOpenReadOnly(db)
+	if readOnly {
+		return finishOpenReadOnly(db)
+	}
+	st, err := finishOpen(db)
 	if err != nil {
 		return nil, err
-	}
-	if readOnly {
-		return st, nil
 	}
 	if err := SeedIntranetDNS(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando DNS da intranet: %w", err)

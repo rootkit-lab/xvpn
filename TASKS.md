@@ -1,19 +1,17 @@
-# TASKS — xg pr comment / reply / edit + land-pr
+# TASKS — Fix resolveRev OID + smoke 69.4
 
-> Branch: `feat/xg-pr-comment-reply-edit`
+> Branch: `fix/resolve-rev-full-sha`
 > PR: _(abrir com ship-pr)_
+> Fase: **69.4**
 
 ## Objetivo
 
-Permitir responder e editar conversas de PR via CLI (`xg`), e fazer o `land-pr` exigir descrição + instruir revisão da conversation (UI ou CLI) — fluxo Autopilot/EvilSuite no XGIT.
+Corrigir `resolveRev` para aceitar SHA completo (Discover/dispatch) e fechar smoke GraphQL + release-please (ROADMAP 69.4).
 
 ## Checklist
 
-- [x] `xg pr edit|comment|reply|reviews`
-- [x] `land-pr.sh` exige descrição; lista reviews; bloqueia `request_changes`
-- [x] Docs `docs/cli/xg.md` + skill land-pr
-- [ ] `go build` / install-xg; ship → land → (sem deploy de server se só CLI+skills)
-
-## Critério de saída
-
-`xg pr --help` lista os comandos; `land-pr` aborta sem descrição.
+- [x] resolveRev: hex OID antes de ValidBranchName
+- [ ] teste forge
+- [ ] ship → land → deploy
+- [ ] smoke GraphQL + `xg actions run release-please`
+- [ ] ROADMAP 69.4 `[x]`

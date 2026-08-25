@@ -52,6 +52,14 @@ func resolveRev(root, slug, ref string) (string, error) {
 	if ref == "HEAD" {
 		return RevParseHEAD(root, slug)
 	}
+	// OID completo/parcial antes de ValidBranchName: SHAs hex passam no
+	// padrão de branch e falhavam RevParse→ErrBranchMissing sem cair no raw
+	// (quebrava ci.Discover(sha) e dispatch de workflows).
+	if len(ref) >= 7 && len(ref) <= 40 && isHex(ref) {
+		if sha, err := RevParseRaw(root, slug, ref); err == nil {
+			return sha, nil
+		}
+	}
 	if ValidBranchName(ref) {
 		if sha, err := RevParse(root, slug, ref); err == nil {
 			return sha, nil
@@ -60,9 +68,6 @@ func resolveRev(root, slug, ref string) (string, error) {
 			return sha, nil
 		}
 		return "", ErrBranchMissing
-	}
-	if len(ref) >= 7 && len(ref) <= 40 && isHex(ref) {
-		return RevParseRaw(root, slug, ref)
 	}
 	return "", ErrInvalidBranch
 }

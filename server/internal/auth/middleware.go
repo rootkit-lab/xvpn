@@ -21,8 +21,9 @@ const (
 	ContextRepoKey     = "xvpn_repo"
 )
 
-// RequireAuth é o middleware Gin que valida Authorization: Bearer ou o
-// cookie de SSO (PLAN.md §6.13) antes de deixar a requisição prosseguir.
+// RequireAuth é o middleware Gin que valida Authorization: Bearer/`token`
+// (Octokit) ou o cookie de SSO (PLAN.md §6.13) antes de deixar a requisição
+// prosseguir.
 // Todo endpoint autenticado deve usar este middleware (ver go-backend.mdc).
 // Só confirma identidade — não decide o que o papel pode fazer (ver
 // RequireRole).

@@ -67,10 +67,20 @@ func TestRunJobExecutesWorkflowWithAct(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := string(args)
-	for _, expected := range []string{"pull_request", "-W", ".github/workflows/ci.yml", "--secret", "XVPN_PUBLISH_TOKEN=publish-secret", "--env", "XVPN_SYNC_URL=https://sync.example"} {
+	for _, expected := range []string{
+		"pull_request",
+		"-W", ".github/workflows/ci.yml",
+		"--secret", "XVPN_PUBLISH_TOKEN=publish-secret",
+		"--env", "XVPN_SYNC_URL=https://sync.example",
+		"--env", "GITHUB_REPOSITORY=xcorp/lab",
+		"--env", "GITHUB_REPOSITORY_OWNER=xcorp",
+	} {
 		if !strings.Contains(got, expected) {
 			t.Fatalf("act args missing %q: %s", expected, got)
 		}
+	}
+	if strings.Contains(got, "--github-instance") {
+		t.Fatalf("must not pass --github-instance (breaks github.com action clone): %s", got)
 	}
 }
 

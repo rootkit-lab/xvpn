@@ -21,6 +21,47 @@ func TestGitHubCompat_GetRepoAndPulls(t *testing.T) {
 	}
 	seedProjectBranches(t, app.Config.GitDir, "xcorp/lab")
 
+	rec = doJSON(t, router, http.MethodGet, "/api/v3/user", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get user: %d %s", rec.Code, rec.Body.String())
+	}
+	var me map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil {
+		t.Fatal(err)
+	}
+	if me["login"] == nil || me["login"] == "" {
+		t.Fatalf("login: %v", me["login"])
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/v3/repos/xcorp/lab/git/trees/main?recursive=1", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get tree: %d %s", rec.Code, rec.Body.String())
+	}
+	var treeResp map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &treeResp); err != nil {
+		t.Fatal(err)
+	}
+	tree, _ := treeResp["tree"].([]any)
+	if len(tree) == 0 {
+		t.Fatal("expected tree entries")
+	}
+
+	var firstBlobSHA string
+	for _, item := range tree {
+		m, _ := item.(map[string]any)
+		if m["type"] == "blob" {
+			firstBlobSHA, _ = m["sha"].(string)
+			break
+		}
+	}
+	if firstBlobSHA == "" {
+		t.Fatal("expected a blob in tree")
+	}
+	rec = doJSON(t, router, http.MethodGet, "/api/v3/repos/xcorp/lab/git/blobs/"+firstBlobSHA, nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get blob: %d %s", rec.Code, rec.Body.String())
+	}
+
 	rec = doJSON(t, router, http.MethodGet, "/api/v3/repos/xcorp/lab", nil, adminTok)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("get repo: %d %s", rec.Code, rec.Body.String())

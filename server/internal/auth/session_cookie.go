@@ -49,7 +49,12 @@ func bearerToken(c *gin.Context) string {
 		return ""
 	}
 	parts := strings.SplitN(header, " ", 2)
-	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+	if len(parts) != 2 {
+		return ""
+	}
+	// Bearer = painel/CLI; token = Octokit/GitHub REST (release-please).
+	scheme := parts[0]
+	if !strings.EqualFold(scheme, "Bearer") && !strings.EqualFold(scheme, "token") {
 		return ""
 	}
 	return strings.TrimSpace(parts[1])
@@ -63,8 +68,8 @@ func cookieToken(c *gin.Context) string {
 	return strings.TrimSpace(ck.Value)
 }
 
-// TokenFromRequest lê Bearer, senha Basic (JWE — pip/twine/npm) e, se
-// ausente, o cookie de SSO.
+// TokenFromRequest lê Bearer/`token` (Octokit), senha Basic (JWE — pip/twine/npm)
+// e, se ausente, o cookie de SSO.
 func TokenFromRequest(c *gin.Context) string {
 	if t := bearerToken(c); t != "" {
 		return t

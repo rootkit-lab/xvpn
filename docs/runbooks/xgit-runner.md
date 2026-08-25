@@ -67,6 +67,8 @@ XGIT_TOKEN=<JWE com forge>
 
 O workflow `release-please.yml` usa `secrets.XGIT_TOKEN` (não `GITHUB_TOKEN`): o `act` clona actions públicas de github.com; um JWE em `GITHUB_TOKEN` quebra o clone. O runner também remapeia JWE em `GITHUB_TOKEN` → env + `XGIT_TOKEN`.
 
+O runner força `--env GITHUB_REPOSITORY=<org/slug>` (e `GITHUB_REPOSITORY_OWNER`). Sem isso, o `act` interpreta o remote HTTPS (`https://xgit…/org/repo`) como `owner=https:` e o release-please chama `GET /api/v3/repos/https:` → 404. **Não** use `--github-instance` no forge: o act passa a clonar `uses:` no host do forge em vez de github.com.
+
 Secrets (`secret:true`) → `act --secret`; demais → `act --env`. Alias: `/api/projects/.../codespaces/envs`.
 
 Smoke: disparar `release-please.yml` via `workflow_dispatch` (`xg actions run release-please`) ou merge em `main` (agora enfileira `push` + `mr`). Só então marcar ROADMAP 69.4 `[x]`.
@@ -94,6 +96,7 @@ docker info
 | `502` / `unadvertised object` | clone sem `--branch` (binario runner antigo) |
 | Push SSH sem job CI | `xvpn-git-shell` antigo ou `xvpn.db` sem escrita para grupo `xvpn` |
 | Cert errado no clone HTTPS | `/etc/hosts` apontando xgit para IP publico |
+| `GET /api/v3/repos/https:` / `não encontrado` no release-please | runner sem `GITHUB_REPOSITORY=org/slug` (act + remote HTTPS) |
 
 Na API do projeto, `GET /api/projects/<org>/<slug>/runners` deve retornar o peer. Na aba Actions, jobs `pending` passam para `running` depois do claim.
 

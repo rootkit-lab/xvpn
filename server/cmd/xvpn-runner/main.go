@@ -173,6 +173,16 @@ func runJob(job *claimJob, token, gitHost string) (status, logText, artifact str
 		"-C", src,
 		"--actor", "xvpn-runner",
 	}
+	// act deriva GITHUB_REPOSITORY do remote HTTPS com split ingênuo
+	// ("https://host/org/repo" → owner=https:). Sempre forçar org/slug.
+	// Não passar --github-instance: isso faz o act clonar actions no forge
+	// (ex. googleapis/release-please-action) em vez de github.com.
+	if slug := strings.TrimSpace(job.Slug); slug != "" && strings.Contains(slug, "/") {
+		args = append(args, "--env", "GITHUB_REPOSITORY="+slug)
+		if owner, _, ok := strings.Cut(slug, "/"); ok && owner != "" {
+			args = append(args, "--env", "GITHUB_REPOSITORY_OWNER="+owner)
+		}
+	}
 	if job.PackagesToken != "" {
 		args = append(args, "--secret", "XVPN_PACKAGES_TOKEN="+job.PackagesToken)
 	}

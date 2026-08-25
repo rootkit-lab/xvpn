@@ -21,10 +21,19 @@ import (
 // GraphQL: ver github_graphql.go (GITHUB_GRAPHQL_URL). Upload de assets fica de fora.
 
 func (a *App) mountGitHubCompat(g *gin.RouterGroup) {
+	g.GET("/user", a.ghGetAuthenticatedUser)
 	g.GET("/repos/:owner/:repo", a.ghGetRepo)
 	g.PATCH("/repos/:owner/:repo", a.ghPatchRepo)
 	g.GET("/repos/:owner/:repo/git/ref/*ref", a.ghGetRef)
 	g.GET("/repos/:owner/:repo/git/refs/*ref", a.ghGetRef)
+	g.GET("/repos/:owner/:repo/git/trees/*tree_sha", a.ghGetTree)
+	g.GET("/repos/:owner/:repo/git/blobs/:file_sha", a.ghGetBlob)
+	g.POST("/repos/:owner/:repo/git/blobs", a.ghCreateBlob)
+	g.GET("/repos/:owner/:repo/git/commits/:commit_sha", a.ghGetGitCommit)
+	g.POST("/repos/:owner/:repo/git/commits", a.ghCreateGitCommitObject)
+	g.POST("/repos/:owner/:repo/git/trees", a.ghCreateTree)
+	g.GET("/repos/:owner/:repo/commits/:ref", a.ghGetCommit)
+	g.GET("/repos/:owner/:repo/branches/:branch", a.ghGetBranch)
 	g.POST("/repos/:owner/:repo/git/refs", a.ghCreateRef)
 	g.PATCH("/repos/:owner/:repo/git/refs/*ref", a.ghUpdateRef)
 	g.GET("/repos/:owner/:repo/pulls", a.ghListPulls)
@@ -146,6 +155,22 @@ func fullGitRef(ref string) string {
 	return "refs/heads/" + ref
 }
 
+func (a *App) ghGetAuthenticatedUser(c *gin.Context) {
+	var user store.User
+	if err := a.Store.DB.First(&user, callerUserID(c)).Error; err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"message": "Bad credentials"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"id":         user.ID,
+		"login":      user.Username,
+		"name":       user.Username,
+		"type":       "User",
+		"html_url":   gitCloneHost + "/" + user.Username,
+		"avatar_url": "",
+	})
+}
+
 func (a *App) ghGetRepo(c *gin.Context) {
 	proj, _, ok := a.loadGHRepo(c)
 	if !ok {
@@ -247,6 +272,309 @@ func (a *App) ghGetRef(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, ghRefJSON(ref, sha))
+}
+
+func (a *App) ghGetTree(c *gin.Context) {
+	proj, _, ok := a.loadGHRepo(c)
+	if !ok {
+		return
+	}
+	treeish := strings.Trim(strings.TrimSpace(c.Param("tree_sha")), "/")
+	if treeish == "" {
+		c.JSON(http.StatusNotFound, gin.H{"message": "Not Found"})
+		return
+	}
+	recursive := c.Query("recursive") != ""
+	sha, ents, err := forge.ListGitTree(a.gitDir(), a.projectRepo(proj), treeish, recursive)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"message": "Not Found"})
+		return
+	}
+	tree := make([]gin.H, 0, len(ents))
+	for _, e := range ents {
+		item := gin.H{
+			"path": e.Path,
+			"mode": e.Mode,
+			"type": e.Type,
+			"sha":  e.SHA,
+		}
+		if e.Type == "blob" {
+			item["size"] = e.Size
+		}
+		tree = append(tree, item)
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"sha":       sha,
+		"url":       fmt.Sprintf("%s/api/v3/repos/%s/git/trees/%s", gitCloneHost, a.ghFullName(proj), sha),
+		"tree":      tree,
+		"truncated": false,
+	})
+}
+
+func (a *App) ghGetBlob(c *gin.Context) {
+	proj, _, ok := a.loadGHRepo(c)
+	if !ok {
+		return
+	}
+	fileSHA := strings.TrimSpace(c.Param("file_sha"))
+	data, err := forge.ReadBlobBySHA(a.gitDir(), a.projectRepo(proj), fileSHA)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"message": "Not Found"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"sha":      fileSHA,
+		"size":     len(data),
+		"url":      fmt.Sprintf("%s/api/v3/repos/%s/git/blobs/%s", gitCloneHost, a.ghFullName(proj), fileSHA),
+		"content":  base64.StdEncoding.EncodeToString(data),
+		"encoding": "base64",
+	})
+}
+
+func (a *App) ghCreateBlob(c *gin.Context) {
+	proj, user, ok := a.loadGHRepo(c)
+	if !ok {
+		return
+	}
+	if !a.canGitPush(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"message": "Resource not accessible by integration"})
+		return
+	}
+	var req struct {
+		Content  string `json:"content"`
+		Encoding string `json:"encoding"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "Invalid request"})
+		return
+	}
+	enc := strings.ToLower(strings.TrimSpace(req.Encoding))
+	asB64 := enc == "base64"
+	sha, err := forge.WriteBlob(a.gitDir(), a.projectRepo(proj), req.Content, asB64)
+	if err != nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{
+		"sha": sha,
+		"url": fmt.Sprintf("%s/api/v3/repos/%s/git/blobs/%s", gitCloneHost, a.ghFullName(proj), sha),
+	})
+}
+
+func (a *App) ghCreateTree(c *gin.Context) {
+	proj, user, ok := a.loadGHRepo(c)
+	if !ok {
+		return
+	}
+	if !a.canGitPush(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"message": "Resource not accessible by integration"})
+		return
+	}
+	var req struct {
+		BaseTree string `json:"base_tree"`
+		Tree     []struct {
+			Path    string `json:"path"`
+			Mode    string `json:"mode"`
+			Type    string `json:"type"`
+			SHA     string `json:"sha"`
+			Content string `json:"content"`
+		} `json:"tree"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || len(req.Tree) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "Invalid request"})
+		return
+	}
+	entries := make([]forge.GitTreeWrite, 0, len(req.Tree))
+	for _, e := range req.Tree {
+		entries = append(entries, forge.GitTreeWrite{Path: e.Path, Mode: e.Mode, Type: e.Type, SHA: e.SHA, Content: e.Content})
+	}
+	sha, err := forge.CreateGitTree(a.gitDir(), a.projectRepo(proj), req.BaseTree, entries)
+	if err != nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{
+		"sha":       sha,
+		"url":       fmt.Sprintf("%s/api/v3/repos/%s/git/trees/%s", gitCloneHost, a.ghFullName(proj), sha),
+		"tree":      []gin.H{},
+		"truncated": false,
+	})
+}
+
+func (a *App) ghCreateGitCommitObject(c *gin.Context) {
+	proj, user, ok := a.loadGHRepo(c)
+	if !ok {
+		return
+	}
+	if !a.canGitPush(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"message": "Resource not accessible by integration"})
+		return
+	}
+	var req struct {
+		Message string   `json:"message"`
+		Tree    string   `json:"tree"`
+		Parents []string `json:"parents"`
+		Author  *struct {
+			Name  string `json:"name"`
+			Email string `json:"email"`
+			Date  string `json:"date"`
+		} `json:"author"`
+		Committer *struct {
+			Name  string `json:"name"`
+			Email string `json:"email"`
+			Date  string `json:"date"`
+		} `json:"committer"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "Invalid request"})
+		return
+	}
+	opts := forge.CreateGitCommitOpts{
+		Message: req.Message,
+		Tree:    req.Tree,
+		Parents: req.Parents,
+	}
+	if req.Author != nil {
+		opts.AuthorName, opts.AuthorEmail, opts.AuthorDate = req.Author.Name, req.Author.Email, req.Author.Date
+	}
+	if req.Committer != nil {
+		opts.CommitterName, opts.CommitterEmail, opts.CommitterDate = req.Committer.Name, req.Committer.Email, req.Committer.Date
+	}
+	sha, err := forge.CreateGitCommit(a.gitDir(), a.projectRepo(proj), opts)
+	if err != nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"message": err.Error()})
+		return
+	}
+	gc, err := forge.ReadGitCommit(a.gitDir(), a.projectRepo(proj), sha)
+	if err != nil {
+		c.JSON(http.StatusCreated, gin.H{"sha": sha})
+		return
+	}
+	parents := make([]gin.H, 0, len(gc.Parents))
+	for _, p := range gc.Parents {
+		parents = append(parents, gin.H{"sha": p})
+	}
+	c.JSON(http.StatusCreated, gin.H{
+		"sha":     sha,
+		"message": gc.Message,
+		"tree":    gin.H{"sha": gc.TreeSHA},
+		"parents": parents,
+	})
+}
+
+func (a *App) ghGetGitCommit(c *gin.Context) {
+	proj, _, ok := a.loadGHRepo(c)
+	if !ok {
+		return
+	}
+	sha := strings.TrimSpace(c.Param("commit_sha"))
+	gc, err := forge.ReadGitCommit(a.gitDir(), a.projectRepo(proj), sha)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"message": "Not Found"})
+		return
+	}
+	parents := make([]gin.H, 0, len(gc.Parents))
+	for _, p := range gc.Parents {
+		parents = append(parents, gin.H{
+			"sha": p,
+			"url": fmt.Sprintf("%s/api/v3/repos/%s/git/commits/%s", gitCloneHost, a.ghFullName(proj), p),
+		})
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"sha":      gc.SHA,
+		"url":      fmt.Sprintf("%s/api/v3/repos/%s/git/commits/%s", gitCloneHost, a.ghFullName(proj), gc.SHA),
+		"html_url": a.ghHTMLURL(proj, "commit/"+gc.SHA),
+		"message":  gc.Message,
+		"tree": gin.H{
+			"sha": gc.TreeSHA,
+			"url": fmt.Sprintf("%s/api/v3/repos/%s/git/trees/%s", gitCloneHost, a.ghFullName(proj), gc.TreeSHA),
+		},
+		"parents": parents,
+		"author": gin.H{
+			"name":  gc.Author,
+			"email": gc.Email,
+			"date":  gc.Authored,
+		},
+		"committer": gin.H{
+			"name":  gc.Committer,
+			"email": gc.CEmail,
+			"date":  gc.Committed,
+		},
+	})
+}
+
+func (a *App) ghGetCommit(c *gin.Context) {
+	proj, _, ok := a.loadGHRepo(c)
+	if !ok {
+		return
+	}
+	ref := strings.TrimSpace(c.Param("ref"))
+	if ref == "" {
+		c.JSON(http.StatusNotFound, gin.H{"message": "Not Found"})
+		return
+	}
+	root := a.gitDir()
+	repo := a.projectRepo(proj)
+	sha, err := forge.RevParseRaw(root, repo, ref)
+	if err != nil {
+		// branch/tag name
+		sha, err = forge.RevParse(root, repo, ref)
+		if err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"message": "Not Found"})
+			return
+		}
+	}
+	files, err := forge.CommitChangedFiles(root, repo, sha, 300)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"message": "Not Found"})
+		return
+	}
+	fileObjs := make([]gin.H, 0, len(files))
+	for _, f := range files {
+		fileObjs = append(fileObjs, gin.H{"filename": f, "status": "modified"})
+	}
+	msg := ""
+	author := gin.H{"name": "", "email": "", "date": ""}
+	if hist, _, err := forge.ListCommitHistory(root, repo, sha, "", 1); err == nil && len(hist) > 0 {
+		msg = hist[0].Message
+		author = gin.H{"name": hist[0].AuthorName, "email": hist[0].AuthorEmail, "date": ""}
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"sha":      sha,
+		"html_url": a.ghHTMLURL(proj, "commit/"+sha),
+		"commit": gin.H{
+			"message":   msg,
+			"author":    author,
+			"committer": author,
+		},
+		"files":   fileObjs,
+		"parents": []gin.H{},
+	})
+}
+
+func (a *App) ghGetBranch(c *gin.Context) {
+	proj, _, ok := a.loadGHRepo(c)
+	if !ok {
+		return
+	}
+	branch := strings.TrimSpace(c.Param("branch"))
+	if !forge.ValidBranchName(branch) {
+		c.JSON(http.StatusNotFound, gin.H{"message": "Branch not found"})
+		return
+	}
+	sha, err := forge.RevParse(a.gitDir(), a.projectRepo(proj), branch)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"message": "Branch not found"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"name": branch,
+		"commit": gin.H{
+			"sha": sha,
+			"url": fmt.Sprintf("%s/api/v3/repos/%s/commits/%s", gitCloneHost, a.ghFullName(proj), sha),
+		},
+		"protected": false,
+	})
 }
 
 func (a *App) ghCreateRef(c *gin.Context) {

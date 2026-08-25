@@ -339,6 +339,7 @@ type CiJob struct {
 	SHA                string `gorm:"not null"`
 	MergeRequestNumber *uint
 	Workflow           string `gorm:"not null;default:ci"`
+	Environment        string `gorm:"size:64"` // nome ProjectEnvironment; vazio no claim = só secrets de repo
 	Actor              string
 	Status             CiJobStatus `gorm:"not null;default:pending;index"`
 	RunnerID           *uint

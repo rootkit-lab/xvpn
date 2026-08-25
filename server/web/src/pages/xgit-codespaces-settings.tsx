@@ -81,10 +81,10 @@ export function CodespacesEnvCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Actions secrets e variáveis</CardTitle>
+        <CardTitle className="text-base">Repository secrets e variáveis</CardTitle>
         <CardDescription>
-          Como no GitHub Actions: secrets ficam mascarados e variáveis são expostas ao workflow. Os
-          valores são entregues somente ao runner autenticado e nunca entram no Git ou nos logs.
+          Nível do repositório (não por environment). Secrets mascarados; variáveis expostas ao
+          workflow. Valores só no claim do runner — nunca no Git nem nos logs.
         </CardDescription>
       </CardHeader>
       <CardContent>

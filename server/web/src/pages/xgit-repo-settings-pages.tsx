@@ -4,6 +4,8 @@ import { toast } from 'sonner'
 import {
   api,
   ApiError,
+  type ProjectCodespaceEnv,
+  type ProjectEnvironment,
   type WebhookDelivery,
   type WebhookEvent,
 } from '@/lib/api'
@@ -142,11 +144,18 @@ export function XgitRepoSettingsSecretsPage() {
   const { org, slug, user, data } = useProjectSettings()
   if (!data) return <Skeleton className="h-40 w-full" />
   return (
-    <div>
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Secrets and variables"
-        description="Secrets mascarados e variáveis de Actions (equivalente a Settings → Secrets and variables → Actions no GitHub)."
+        description="Secrets e variáveis no nível do repositório (Repository). Para staging/production, use Environments."
       />
+      <p className="text-sm text-muted-foreground">
+        Escopo: <strong>Repository</strong>. Secrets por ambiente ficam em{' '}
+        <Link className="underline underline-offset-4" to={xgitRepoPath(org, slug, 'settings/environments')}>
+          Environments
+        </Link>
+        .
+      </p>
       <CodespacesEnvCard
         org={org}
         slug={slug}
@@ -495,11 +504,262 @@ export function XgitRepoSettingsWebhooksPage() {
 }
 
 export function XgitRepoSettingsEnvironmentsPage() {
+  const { org, slug, user, canWrite, data } = useProjectSettings()
+  const members = data?.members ?? []
+  const myRole = members.find((m) => m.user_id === user?.id)?.role
+  const canManage = canWrite || myRole === 'owner' || myRole === 'maintainer'
+  const path = `${org}/${slug}`
+
+  const fetchEnvs = useCallback(() => api.listProjectEnvironments(path), [path])
+  const { data: envData, reload } = usePollingData(fetchEnvs, 15_000)
+
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [secretRows, setSecretRows] = useState<
+    { name: string; value: string; secret: boolean; has_value: boolean }[]
+  >([])
+  const [secretsBusy, setSecretsBusy] = useState(false)
+
+  const loadSecrets = useCallback(async (envName: string) => {
+    const res = await api.getProjectEnvironmentSecrets(path, envName)
+    setSecretRows(
+      res.items.map((it: ProjectCodespaceEnv) => ({
+        name: it.name,
+        value: it.value ?? '',
+        secret: it.secret,
+        has_value: it.has_value,
+      })),
+    )
+  }, [path])
+
+  async function createEnv(e: FormEvent) {
+    e.preventDefault()
+    const n = name.trim()
+    if (!n) {
+      toast.error('Nome obrigatório')
+      return
+    }
+    setBusy(true)
+    try {
+      await api.createProjectEnvironment(path, { name: n })
+      toast.success('Environment criado')
+      setName('')
+      await reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao criar environment')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removeEnv(envName: string) {
+    if (!confirm(`Remover environment "${envName}" e seus secrets?`)) return
+    try {
+      await api.deleteProjectEnvironment(path, envName)
+      if (selected === envName) {
+        setSelected(null)
+        setSecretRows([])
+      }
+      toast.success('Environment removido')
+      await reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao remover')
+    }
+  }
+
+  async function selectEnv(envName: string) {
+    setSelected(envName)
+    try {
+      await loadSecrets(envName)
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao carregar secrets')
+    }
+  }
+
+  async function saveSecrets(e: FormEvent) {
+    e.preventDefault()
+    if (!selected) return
+    setSecretsBusy(true)
+    try {
+      await api.putProjectEnvironmentSecrets(
+        path,
+        selected,
+        secretRows
+          .filter((r) => r.name.trim())
+          .map((r) => ({ name: r.name.trim(), value: r.value, secret: r.secret })),
+      )
+      toast.success('Secrets do environment salvos')
+      await loadSecrets(selected)
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao salvar secrets')
+    } finally {
+      setSecretsBusy(false)
+    }
+  }
+
+  if (!data) return <Skeleton className="h-40 w-full" />
+
   return (
-    <ComingSoon
-      title="Environments"
-      description="Ambientes de deploy com secrets e regras de proteção."
-      githubHint="Settings → Environments (staging/production + required reviewers)."
-    />
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Environments"
+        description="Ambientes de deploy (staging/production) com secrets próprios. Protection rules avançadas ficam para depois."
+      />
+
+      {canManage && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Novo environment</CardTitle>
+            <CardDescription>Nome único no repositório (letras, números, _ e -).</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form className="flex flex-wrap items-end gap-3" onSubmit={createEnv}>
+              <div className="grid min-w-[12rem] flex-1 gap-1">
+                <Label htmlFor="env-name">Nome</Label>
+                <Input
+                  id="env-name"
+                  value={name}
+                  onChange={(ev) => setName(ev.target.value)}
+                  placeholder="staging"
+                  spellCheck={false}
+                />
+              </div>
+              <Button type="submit" disabled={busy}>
+                {busy ? 'Criando…' : 'Criar'}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Environments</CardTitle>
+          <CardDescription>
+            Secrets de repositório ficam em{' '}
+            <Link className="underline underline-offset-4" to={xgitRepoPath(org, slug, 'settings/secrets')}>
+              Secrets and variables
+            </Link>
+            .
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {!envData ? (
+            <Skeleton className="h-16 w-full" />
+          ) : envData.items.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhum environment ainda.</p>
+          ) : (
+            envData.items.map((env: ProjectEnvironment) => (
+              <div
+                key={env.id}
+                className="flex flex-col gap-2 rounded-md border border-border/60 p-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <button
+                  type="button"
+                  className="truncate text-left text-sm font-medium hover:underline"
+                  onClick={() => void selectEnv(env.name)}
+                >
+                  {env.name}
+                </button>
+                {canManage && (
+                  <Button type="button" variant="destructive" size="sm" onClick={() => void removeEnv(env.name)}>
+                    Remover
+                  </Button>
+                )}
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      {selected && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Secrets — {selected}</CardTitle>
+            <CardDescription>
+              Entregues ao runner só se o job declarar este environment (o act atual ainda não envia o nome no claim).
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {canManage ? (
+              <form className="flex flex-col gap-4" onSubmit={saveSecrets}>
+                {secretRows.map((row, i) => (
+                  <div key={i} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
+                    <div className="grid gap-1">
+                      <Label htmlFor={`env-sec-name-${i}`}>Nome</Label>
+                      <Input
+                        id={`env-sec-name-${i}`}
+                        value={row.name}
+                        spellCheck={false}
+                        placeholder="DEPLOY_KEY"
+                        onChange={(ev) =>
+                          setSecretRows((cur) =>
+                            cur.map((r, j) => (j === i ? { ...r, name: ev.target.value } : r)),
+                          )
+                        }
+                      />
+                    </div>
+                    <div className="grid gap-1">
+                      <Label htmlFor={`env-sec-val-${i}`}>Valor</Label>
+                      <Input
+                        id={`env-sec-val-${i}`}
+                        type={row.secret ? 'password' : 'text'}
+                        value={row.value}
+                        spellCheck={false}
+                        placeholder={row.secret && row.has_value ? '•••• (vazio mantém)' : ''}
+                        onChange={(ev) =>
+                          setSecretRows((cur) =>
+                            cur.map((r, j) => (j === i ? { ...r, value: ev.target.value } : r)),
+                          )
+                        }
+                      />
+                    </div>
+                    <label className="flex items-center gap-2 pb-2 text-sm">
+                      <Checkbox
+                        checked={row.secret}
+                        onCheckedChange={(v) =>
+                          setSecretRows((cur) =>
+                            cur.map((r, j) => (j === i ? { ...r, secret: v === true } : r)),
+                          )
+                        }
+                      />
+                      Secret
+                    </label>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setSecretRows((cur) => cur.filter((_, j) => j !== i))}
+                    >
+                      Remover
+                    </Button>
+                  </div>
+                ))}
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      setSecretRows((cur) => [
+                        ...cur,
+                        { name: '', value: '', secret: false, has_value: false },
+                      ])
+                    }
+                    disabled={secretRows.length >= 32}
+                  >
+                    Adicionar
+                  </Button>
+                  <Button type="submit" disabled={secretsBusy}>
+                    {secretsBusy ? 'Salvando…' : 'Salvar'}
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <p className="text-sm text-muted-foreground">Somente maintainer+ edita secrets de environment.</p>
+            )}
+          </CardContent>
+        </Card>
+      )}
+    </div>
   )
 }

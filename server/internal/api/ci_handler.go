@@ -890,21 +890,42 @@ func (a *App) handleCiClaim(c *gin.Context) {
 			WorkflowPath:  wfPath,
 			ActEvent:      ci.ActEvent(job.Trigger),
 			PackagesToken: token,
-			Secrets:       a.projectCiEnvs(proj.ID, true),
-			Variables:     a.projectCiEnvs(proj.ID, false),
+			Secrets:       a.projectCiEnvs(proj.ID, job.Environment, true),
+			Variables:     a.projectCiEnvs(proj.ID, job.Environment, false),
 		})
 		return
 	}
 	c.JSON(http.StatusNoContent, nil)
 }
 
-func (a *App) projectCiEnvs(projectID uint, secret bool) map[string]string {
+// projectCiEnvs entrega secrets/vars de repositório (environment_id IS NULL).
+// Se environmentName for não-vazio e existir ProjectEnvironment homônimo, mescla
+// os ENVs desse ambiente (override). O runner/act ainda não preenche
+// CiJob.Environment — sem nome no job, secrets de environment são omitidos.
+func (a *App) projectCiEnvs(projectID uint, environmentName string, secret bool) map[string]string {
+	out := map[string]string{}
 	var rows []store.ProjectEnv
-	if err := a.Store.DB.Where("project_id = ? AND secret = ?", projectID, secret).Find(&rows).Error; err != nil {
+	if err := a.Store.DB.Where("project_id = ? AND secret = ? AND environment_id IS NULL", projectID, secret).Find(&rows).Error; err != nil {
 		return nil
 	}
-	out := map[string]string{}
 	for _, e := range rows {
+		if store.ValidProjectEnvName(e.Name) && !store.BlockedProjectEnvName(e.Name) && store.ValidProjectEnvValue(e.Value) {
+			out[e.Name] = e.Value
+		}
+	}
+	name := store.NormalizeEnvironmentName(environmentName)
+	if name == "" || !store.ValidEnvironmentName(name) {
+		return out
+	}
+	var env store.ProjectEnvironment
+	if err := a.Store.DB.Where("project_id = ? AND name = ?", projectID, name).First(&env).Error; err != nil {
+		return out
+	}
+	var envRows []store.ProjectEnv
+	if err := a.Store.DB.Where("project_id = ? AND secret = ? AND environment_id = ?", projectID, secret, env.ID).Find(&envRows).Error; err != nil {
+		return out
+	}
+	for _, e := range envRows {
 		if store.ValidProjectEnvName(e.Name) && !store.BlockedProjectEnvName(e.Name) && store.ValidProjectEnvValue(e.Value) {
 			out[e.Name] = e.Value
 		}

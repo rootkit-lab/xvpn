@@ -1013,6 +1013,14 @@ export interface ProjectCodespaceEnv {
 
 export type WebhookEvent = 'push' | 'pull_request' | 'release'
 
+export interface ProjectEnvironment {
+  id: number
+  name: string
+  required_reviewers: string[]
+  created_at: string
+  updated_at: string
+}
+
 export interface ProjectWebhook {
   id: number
   url: string
@@ -1621,6 +1629,39 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ items }),
     }),
+  listProjectEnvironments: (slug: string) =>
+    request<{ items: ProjectEnvironment[] }>(projectAPI(slug, `/environments`)),
+  createProjectEnvironment: (slug: string, body: { name: string; required_reviewers?: string[] }) =>
+    request<ProjectEnvironment>(projectAPI(slug, `/environments`), {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  getProjectEnvironment: (slug: string, name: string) =>
+    request<ProjectEnvironment>(projectAPI(slug, `/environments/${encodeURIComponent(name)}`)),
+  patchProjectEnvironment: (
+    slug: string,
+    name: string,
+    body: { name?: string; required_reviewers?: string[] },
+  ) =>
+    request<ProjectEnvironment>(projectAPI(slug, `/environments/${encodeURIComponent(name)}`), {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  deleteProjectEnvironment: (slug: string, name: string) =>
+    request<void>(projectAPI(slug, `/environments/${encodeURIComponent(name)}`), { method: 'DELETE' }),
+  getProjectEnvironmentSecrets: (slug: string, name: string) =>
+    request<{ items: ProjectCodespaceEnv[] }>(
+      projectAPI(slug, `/environments/${encodeURIComponent(name)}/secrets`),
+    ),
+  putProjectEnvironmentSecrets: (
+    slug: string,
+    name: string,
+    items: { name: string; value: string; secret: boolean }[],
+  ) =>
+    request<{ items: ProjectCodespaceEnv[] }>(
+      projectAPI(slug, `/environments/${encodeURIComponent(name)}/secrets`),
+      { method: 'PUT', body: JSON.stringify({ items }) },
+    ),
   listProjectWebhooks: (slug: string) =>
     request<{ items: ProjectWebhook[] }>(projectAPI(slug, `/hooks`)),
   createProjectWebhook: (

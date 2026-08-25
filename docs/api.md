@@ -168,6 +168,12 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | POST | `/api/projects/:org/:slug/git` | admin + `forge` | cria o bare se faltar |
 | PUT | `/api/projects/:org/:slug/protected-branches` | admin + `forge` | substitui a lista (padrões por nome, ex. `main`, `release/*`) |
 | PATCH | `/api/projects/:org/:slug` | maintainer+ / `forge` | inclui `default_branch` (atualiza HEAD do bare + protege o padrão) |
+| GET/POST | `/api/projects/:org/:slug/environments` | maintainer+ | lista/cria environments (`name`, `required_reviewers` opcional) |
+| GET/PATCH/DELETE | `/api/projects/:org/:slug/environments/:name` | maintainer+ | detalhe / renomeia / remove (cascade nos secrets do env) |
+| GET/PUT | `/api/projects/:org/:slug/environments/:name/secrets` | maintainer+ | secrets/vars do environment (mesmo shape de `/actions/envs`) |
+| GET/PUT | `/api/projects/:org/:slug/actions/envs` | maintainer+ (PUT) | secrets/vars de **repositório**; `?environment=NAME` escopo do env |
+| GET/PUT | `/api/projects/:org/:slug/codespaces/envs` | maintainer+ (PUT) | alias repo-level (sem misturar environment) |
+
 | GET/POST | `/api/projects/:org/:slug/hooks` | maintainer+ | webhooks HTTP (`url`, `secret`, `events`: `push`/`pull_request`/`release`, `active`) |
 | PATCH/DELETE | `/api/projects/:org/:slug/hooks/:id` | maintainer+ | atualiza ou remove; secret nunca volta no GET (`has_secret`) |
 | GET | `/api/projects/:org/:slug/hooks/:id/deliveries` | maintainer+ | últimas entregas (status, snippets) |

@@ -55,6 +55,29 @@ func TestListAndMergeBranches(t *testing.T) {
 	}
 }
 
+func TestSquashMergeAndDeleteBranch(t *testing.T) {
+	if _, err := LookGit(); err != nil {
+		t.Skip("git não está no PATH")
+	}
+	root := t.TempDir()
+	if err := InitBare(root, "xcorp/lab"); err != nil {
+		t.Fatal(err)
+	}
+	seedTwoBranches(t, root, "xcorp/lab")
+	if err := SquashMergeBranches(root, "xcorp/lab", "feat", "main", "squash feat"); err != nil {
+		t.Fatalf("squash: %v", err)
+	}
+	if err := DeleteBranch(root, "xcorp/lab", "feat"); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if BranchExists(root, "xcorp/lab", "feat") {
+		t.Fatal("feat deveria ter sido apagada")
+	}
+	if err := DeleteBranch(root, "xcorp/lab", "main"); err == nil {
+		t.Fatal("não deveria apagar main")
+	}
+}
+
 func TestCreateTagIsIdempotentAndDoesNotOverwrite(t *testing.T) {
 	if _, err := LookGit(); err != nil {
 		t.Skip("git não está no PATH")

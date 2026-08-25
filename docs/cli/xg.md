@@ -1,0 +1,181 @@
+# CLI `xg` — referência oficial
+
+Cliente oficial do forge **XGIT** (`xgit.corp.ihuull.com`). Substitui `gh` para autenticação, repositório, pull requests, merge e Actions. Não usa GraphQL do GitHub.com.
+
+Binário: `server/cmd/xg` · instalar: `server/deploy/install-xg.sh` → `~/.local/bin/xg`.
+
+## Autenticação
+
+```bash
+xg auth login    # XAUTH no browser → JWE em ~/.config/xg/token (0600)
+xg auth logout
+xg auth status   # não imprime token
+```
+
+| Exit | Significado |
+|------|-------------|
+| `0` | autenticado e provider acessível |
+| `3` | sem token, sessão inválida ou provider indisponível |
+
+Override de automação: `XGIT_TOKEN` (nunca commitado). Base URL: `XGIT_URL` (default `https://xgit.corp.ihuull.com`).
+
+## Remote Git único (política)
+
+```text
+origin  git@xgit.corp.ihuull.com:<org>/<slug>.git
+```
+
+Remova remotes `github` / `github.com`. O CLI resolve o repo assim:
+
+1. `origin` se apontar para `xgit.corp*`
+2. senão, qualquer remote `xgit.corp*`
+3. senão, erro (não usa GitHub)
+
+Override explícito: `--repo org/slug` em `pr` / `actions`.
+
+## Repositório
+
+```bash
+xg repo list
+xg repo view
+xg repo clone org/slug
+```
+
+`repo view` (JSON) inclui, quando a API estiver atualizada:
+
+| Campo | Conteúdo |
+|-------|----------|
+| `org` / `slug` / `full_name` | namespace e nome |
+| `default_branch` | branch default |
+| `html_url` | URL web |
+| `api_url` | URL da API do projeto |
+| `clone_url` | HTTPS |
+| `git_remote` | SSH canônico |
+| `resolved_remote` | remote local usado pelo CLI |
+
+## Pull requests
+
+O CLI usa o repositório do diretório atual (remote XGIT). Flags Go aceitam `-title` e `--title`.
+
+```bash
+# criar ( --head default = branch atual )
+xg pr create --title "feat(x): mensagem" --body "## Summary" --base main
+xg pr create --title "fix: ..." --body-file /tmp/body.md --head feat/x --base main
+
+xg pr list --state open          # open|closed|merged|all
+xg pr view 12
+xg pr close 12
+
+# squash + apagar branch (workflow padrão)
+xg pr merge 12 --squash --delete-branch
+
+# admin: força merge apesar de checks failed (maintainer/forge; auditado)
+xg pr merge 12 --squash --admin --delete-branch
+```
+
+Campos úteis no JSON:
+
+| Campo | Uso |
+|-------|-----|
+| `number` | número do PR |
+| `html_url` / `url` | web / API |
+| `headRefName` / `source_branch` | branch de origem |
+| `baseRefName` / `target_branch` | branch destino |
+| `status` | `open` \| `closed` \| `merged` |
+| `can_merge` / `checks_block` | permissão e bloqueio de CI |
+| `merge_method` | `merge` \| `squash` (após merge) |
+| `admin_override` | `true` se checks foram ignorados |
+| `deleted_branch` | branch apagada, se pedida |
+
+Exemplo para scripts:
+
+```bash
+num=$(xg pr create --title "$TITLE" --body "$BODY" --base main | jq -r .number)
+url=$(xg pr view "$num" | jq -r .html_url)
+```
+
+### Exit codes (PR / merge)
+
+| Exit | Caso |
+|------|------|
+| `0` | ok |
+| `2` | uso inválido / flags faltando |
+| `3` | auth |
+| `4` | PR inexistente |
+| `5` | merge bloqueado (checks failed, conflito, PR fechado) — use `--admin` só com autorização humana |
+
+## Actions / checks
+
+Estados de job: `awaiting_approval`, `pending`, `running`, `success`, `failed`, `canceled`.
+
+Checks de um PR são **obrigatórios para merge** quando o último job do workflow no SHA da head está `failed` (bloqueia com HTTP 409). Jobs só informativos não existem como classe separada hoje — todos os workflows do SHA entram no gate.
+
+```bash
+xg actions list
+xg actions list --mr 12
+xg actions list --mr 12 --watch                 # poll até terminal
+xg actions list --mr 12 --watch --interval 5s --timeout 30m
+
+xg actions view 42       # inclui html_url / log_url
+xg actions log 42
+xg actions run release-please
+xg actions cancel|approve|rerun 42
+```
+
+`approve` / `rerun` / `cancel` exigem permissão de maintainer (ou produto `forge`) conforme a API do projeto.
+
+| Exit (`--watch`) | Significado |
+|------------------|-------------|
+| `0` | todos terminaram sem `failed` |
+| `6` | algum job `failed` |
+| `7` | timeout |
+
+## Merge admin / forçado
+
+```bash
+xg pr merge <n> --squash --admin --delete-branch
+```
+
+- Flag: `--admin` (body API `{"admin":true}`).
+- Quem pode: produto `forge` ou role `maintainer+` no projeto.
+- Efeito: ignora `Checks failed — merge is blocked`.
+- Auditoria: `project.pr.merge.admin`; resposta JSON `admin_override: true`; stderr do CLI avisa.
+- Use **somente** com autorização humana explícita.
+
+## Compatibilidade com Git
+
+Recomendado:
+
+```bash
+git push -u origin <branch>
+git pull --ff-only
+```
+
+Equivalentes (delegam ao `git`, preservam exit code, sem prompt extra do `xg`):
+
+```bash
+xg push -u origin <branch>
+xg pull --ff-only
+```
+
+## Workflow completo (sem `gh`)
+
+```bash
+git checkout -b feat/exemplo
+# ... commits ...
+git push -u origin HEAD
+
+xg pr create --title "feat(x): exemplo" --body "## Summary\n- ..." --base main
+# anote .number
+
+xg actions list --mr <n> --watch
+xg pr merge <n> --squash --delete-branch
+
+git checkout main && git pull --ff-only
+git branch -D feat/exemplo   # se ainda existir localmente
+```
+
+## Skills do monorepo
+
+- `ship-pr` → `xg pr create`
+- `land-pr` → `xg actions list --mr … --watch` + `xg pr merge --squash --delete-branch`

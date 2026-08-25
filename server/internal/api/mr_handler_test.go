@@ -299,6 +299,23 @@ func TestMergeRequestReviewDiffAndCIBlock(t *testing.T) {
 		t.Fatalf("CI failed deveria bloquear merge: %d %s", rec.Code, rec.Body.String())
 	}
 
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/merge-requests/1/merge", map[string]any{
+		"admin": true, "squash": true, "delete_branch": true,
+	}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("admin squash merge: %d %s", rec.Code, rec.Body.String())
+	}
+	var merged mergeRequestJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &merged); err != nil {
+		t.Fatal(err)
+	}
+	if !merged.AdminOverride || merged.MergeMethod != "squash" || merged.DeletedBranch != "feat" {
+		t.Fatalf("admin squash fields: %+v", merged)
+	}
+	if forge.BranchExists(app.Config.GitDir, "xcorp/lab", "feat") {
+		t.Fatal("source branch deveria ter sido apagada")
+	}
+
 	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/jobs?mr=1", nil, adminTok)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("jobs?mr=: %d", rec.Code)

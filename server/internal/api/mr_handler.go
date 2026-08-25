@@ -33,6 +33,8 @@ type mergeRequestJSON struct {
 	Description    string                   `json:"description"`
 	SourceBranch   string                   `json:"source_branch"`
 	TargetBranch   string                   `json:"target_branch"`
+	HeadRefName    string                   `json:"headRefName,omitempty"`
+	BaseRefName    string                   `json:"baseRefName,omitempty"`
 	AuthorID       uint                     `json:"author_id"`
 	Author         string                   `json:"author"`
 	Status         store.MergeRequestStatus `json:"status"`
@@ -49,10 +51,21 @@ type mergeRequestJSON struct {
 	MergedBy       string                   `json:"merged_by,omitempty"`
 	CreatedAt      time.Time                `json:"created_at"`
 	UpdatedAt      time.Time                `json:"updated_at"`
+	HTMLURL        string                   `json:"html_url,omitempty"`
+	URL            string                   `json:"url,omitempty"`
 	CanMerge       bool                     `json:"can_merge,omitempty"`
 	CanEdit        bool                     `json:"can_edit,omitempty"`
 	CanClose       bool                     `json:"can_close,omitempty"`
 	ChecksBlock    string                   `json:"checks_block,omitempty"`
+	MergeMethod    string                   `json:"merge_method,omitempty"`
+	AdminOverride  bool                     `json:"admin_override,omitempty"`
+	DeletedBranch  string                   `json:"deleted_branch,omitempty"`
+}
+
+type mergeMRRequest struct {
+	Squash       bool `json:"squash"`
+	DeleteBranch bool `json:"delete_branch"`
+	Admin        bool `json:"admin"`
 }
 
 type prProjectLinkJSON struct {
@@ -114,6 +127,8 @@ func (a *App) mrJSON(mr store.MergeRequest) mergeRequestJSON {
 		Description:  mr.Description,
 		SourceBranch: mr.SourceBranch,
 		TargetBranch: mr.TargetBranch,
+		HeadRefName:  mr.SourceBranch,
+		BaseRefName:  mr.TargetBranch,
 		AuthorID:     mr.AuthorID,
 		Status:       mr.Status,
 		Labels:       mr.Labels,
@@ -149,6 +164,8 @@ func (a *App) mrJSON(mr store.MergeRequest) mergeRequestJSON {
 }
 
 func (a *App) enrichMRJSON(proj store.Project, user store.User, mr store.MergeRequest, out mergeRequestJSON) mergeRequestJSON {
+	out.HTMLURL = a.ghHTMLURL(proj, fmt.Sprintf("pulls/%d", mr.Number))
+	out.URL = gitCloneHost + "/api/projects/" + a.projectRepo(proj) + "/merge-requests/" + fmt.Sprintf("%d", mr.Number)
 	participants := map[uint]struct{}{mr.AuthorID: {}}
 	for _, id := range mr.AssigneeIDs {
 		participants[id] = struct{}{}
@@ -339,7 +356,15 @@ func (a *App) handleCreateMergeRequest(c *gin.Context) {
 	}
 	_ = a.Store.LogAudit(callerUsername(c), "project.pr.open", fmt.Sprintf("%s#%d", proj.Slug, mr.Number))
 	a.enqueueCIForOpenPR(proj, user, mr)
-	c.JSON(http.StatusCreated, a.mrJSON(mr))
+	c.JSON(http.StatusCreated, a.enrichMRJSON(proj, user, mr, a.mrJSON(mr)))
+}
+
+func (a *App) canAdminMerge(user store.User, proj store.Project) bool {
+	if store.HasProduct(user.Role, user.Products, store.ProductForge) {
+		return true
+	}
+	role, ok := a.projectMemberRole(user, proj)
+	return ok && role.Rank() >= store.ProjectRoleMaintainer.Rank()
 }
 
 func (a *App) handleMergeMergeRequest(c *gin.Context) {
@@ -355,24 +380,58 @@ func (a *App) handleMergeMergeRequest(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão para merge nesta branch"})
 		return
 	}
+	var req mergeMRRequest
+	_ = c.ShouldBindJSON(&req)
+	adminOverride := false
 	if reason := a.mrChecksBlock(proj, mr); reason != "" {
-		c.JSON(http.StatusConflict, gin.H{"error": reason})
+		if !req.Admin {
+			c.JSON(http.StatusConflict, gin.H{"error": reason})
+			return
+		}
+		if !a.canAdminMerge(user, proj) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "merge admin requer maintainer ou produto forge"})
+			return
+		}
+		adminOverride = true
+	} else if req.Admin && !a.canAdminMerge(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "merge admin requer maintainer ou produto forge"})
 		return
 	}
+
+	method := "merge"
 	msg := fmt.Sprintf("Merge pull request #%d from %s into %s", mr.Number, mr.SourceBranch, mr.TargetBranch)
-	if err := forge.MergeBranches(a.gitDir(), a.projectRepo(proj), mr.SourceBranch, mr.TargetBranch, msg); err != nil {
+	var mergeErr error
+	if req.Squash {
+		method = "squash"
+		msg = strings.TrimSpace(mr.Title)
+		if msg == "" {
+			msg = fmt.Sprintf("Squash pull request #%d from %s into %s", mr.Number, mr.SourceBranch, mr.TargetBranch)
+		}
+		mergeErr = forge.SquashMergeBranches(a.gitDir(), a.projectRepo(proj), mr.SourceBranch, mr.TargetBranch, msg)
+	} else {
+		mergeErr = forge.MergeBranches(a.gitDir(), a.projectRepo(proj), mr.SourceBranch, mr.TargetBranch, msg)
+	}
+	if mergeErr != nil {
 		switch {
-		case errors.Is(err, forge.ErrMergeConflict):
+		case errors.Is(mergeErr, forge.ErrMergeConflict):
 			c.JSON(http.StatusConflict, gin.H{"error": "conflito de merge"})
-		case errors.Is(err, forge.ErrBranchMissing), errors.Is(err, forge.ErrEmptyRepo):
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		case errors.Is(err, forge.ErrGitMissing):
+		case errors.Is(mergeErr, forge.ErrBranchMissing), errors.Is(mergeErr, forge.ErrEmptyRepo):
+			c.JSON(http.StatusBadRequest, gin.H{"error": mergeErr.Error()})
+		case errors.Is(mergeErr, forge.ErrGitMissing):
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "git indisponível"})
 		default:
 			c.JSON(http.StatusBadGateway, gin.H{"error": "merge falhou"})
 		}
 		return
 	}
+
+	deleted := ""
+	if req.DeleteBranch {
+		if err := forge.DeleteBranch(a.gitDir(), a.projectRepo(proj), mr.SourceBranch); err == nil {
+			deleted = mr.SourceBranch
+		}
+	}
+
 	now := time.Now()
 	uid := user.ID
 	if err := a.Store.DB.Model(&mr).Updates(map[string]any{
@@ -386,15 +445,23 @@ func (a *App) handleMergeMergeRequest(c *gin.Context) {
 	mr.Status = store.MRMerged
 	mr.MergedAt = &now
 	mr.MergedByID = &uid
+	noteBody := fmt.Sprintf("Pull request #%d merged into %s (%s)", mr.Number, mr.TargetBranch, method)
+	if adminOverride {
+		noteBody += " [admin override — checks ignored]"
+	}
 	note := store.Message{
 		ThreadKind: store.ThreadKindDM,
 		ThreadID:   mr.ThreadID,
 		AuthorID:   user.ID,
 		Kind:       "text",
-		Body:       fmt.Sprintf("Pull request #%d merged into %s", mr.Number, mr.TargetBranch),
+		Body:       noteBody,
 	}
 	_ = a.Store.DB.Create(&note).Error
-	_ = a.Store.LogAudit(callerUsername(c), "project.pr.merge", fmt.Sprintf("%s#%d", proj.Slug, mr.Number))
+	auditAction := "project.pr.merge"
+	if adminOverride {
+		auditAction = "project.pr.merge.admin"
+	}
+	_ = a.Store.LogAudit(callerUsername(c), auditAction, fmt.Sprintf("%s#%d method=%s", proj.Slug, mr.Number, method))
 	if sha, err := forge.RevParse(a.gitDir(), a.projectRepo(proj), mr.TargetBranch); err == nil {
 		n := mr.Number
 		// GitHub dispara pull_request (closed) + push no base após o merge.
@@ -402,7 +469,11 @@ func (a *App) handleMergeMergeRequest(c *gin.Context) {
 		a.enqueueMatchingWorkflows(proj, ciTriggerMR, "refs/heads/"+mr.TargetBranch, sha, &n, user.Username, store.CiPending)
 		a.enqueueMatchingWorkflows(proj, ciTriggerPush, "refs/heads/"+mr.TargetBranch, sha, nil, user.Username, store.CiPending)
 	}
-	c.JSON(http.StatusOK, a.mrJSON(mr))
+	out := a.enrichMRJSON(proj, user, mr, a.mrJSON(mr))
+	out.MergeMethod = method
+	out.AdminOverride = adminOverride
+	out.DeletedBranch = deleted
+	c.JSON(http.StatusOK, out)
 }
 
 func (a *App) handleCloseMergeRequest(c *gin.Context) {

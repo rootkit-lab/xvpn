@@ -293,8 +293,10 @@ func (a *App) protectedBranchRules(projectID uint) []store.ProtectedBranch {
 }
 
 type protectedBranchJSON struct {
-	Pattern     string            `json:"pattern"`
-	MinPushRole store.ProjectRole `json:"min_push_role"`
+	Pattern              string            `json:"pattern"`
+	MinPushRole          store.ProjectRole `json:"min_push_role"`
+	RequiredApprovals    int               `json:"required_approvals"`
+	RequiredStatusChecks []string          `json:"required_status_checks"`
 }
 
 type projectGitResponse struct {
@@ -312,7 +314,16 @@ func (a *App) projectGitJSON(proj store.Project) projectGitResponse {
 	rules := a.protectedBranchRules(proj.ID)
 	out := make([]protectedBranchJSON, 0, len(rules))
 	for _, r := range rules {
-		out = append(out, protectedBranchJSON{Pattern: r.Pattern, MinPushRole: r.MinPushRole})
+		checks := r.RequiredStatusChecks
+		if checks == nil {
+			checks = []string{}
+		}
+		out = append(out, protectedBranchJSON{
+			Pattern:              r.Pattern,
+			MinPushRole:          r.MinPushRole,
+			RequiredApprovals:    r.RequiredApprovals,
+			RequiredStatusChecks: checks,
+		})
 	}
 	return projectGitResponse{
 		CloneURL:          a.projectCloneURL(proj),
@@ -375,7 +386,22 @@ func (a *App) handleSetProtectedBranches(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "min_push_role inválido"})
 			return
 		}
-		rows = append(rows, store.ProtectedBranch{ProjectID: proj.ID, Pattern: pattern, MinPushRole: role})
+		approvals := b.RequiredApprovals
+		if approvals < 0 {
+			approvals = 0
+		}
+		if approvals > 20 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "required_approvals inválido"})
+			return
+		}
+		checks := normalizeStatusChecks(b.RequiredStatusChecks)
+		rows = append(rows, store.ProtectedBranch{
+			ProjectID:            proj.ID,
+			Pattern:              pattern,
+			MinPushRole:          role,
+			RequiredApprovals:    approvals,
+			RequiredStatusChecks: checks,
+		})
 	}
 	if err := a.Store.DB.Where("project_id = ?", proj.ID).Delete(&store.ProtectedBranch{}).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
@@ -414,4 +440,24 @@ func (a *App) ensureDefaultProtectedFor(projectID uint, defaultBranch string) {
 		row := store.ProtectedBranch{ProjectID: projectID, Pattern: def.Pattern, MinPushRole: def.MinPushRole}
 		_ = a.Store.DB.Create(&row).Error
 	}
+}
+
+func normalizeStatusChecks(in []string) []string {
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(in))
+	for _, raw := range in {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			continue
+		}
+		if len(name) > 120 {
+			continue
+		}
+		if _, ok := seen[name]; ok {
+			continue
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
+	}
+	return out
 }

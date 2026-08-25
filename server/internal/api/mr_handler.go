@@ -555,20 +555,47 @@ func (a *App) ensureMRThreadMember(proj store.Project, user store.User, threadID
 	_ = a.Store.DB.Create(&store.DirectThreadMember{ThreadID: threadID, UserID: user.ID}).Error
 }
 
+func (a *App) protectionForTarget(proj store.Project, target string) *store.ProtectedBranch {
+	ref := "refs/heads/" + strings.TrimSpace(target)
+	for _, rule := range a.protectedBranchRules(proj.ID) {
+		if forge.MatchProtected([]string{rule.Pattern}, ref) {
+			r := rule
+			return &r
+		}
+	}
+	return nil
+}
+
 func (a *App) mrChecksBlock(proj store.Project, mr store.MergeRequest) string {
+	rule := a.protectionForTarget(proj, mr.TargetBranch)
 	sha, err := forge.RevParse(a.gitDir(), a.projectRepo(proj), mr.SourceBranch)
 	if err != nil {
-		return ""
+		sha = ""
 	}
+
+	if rule != nil && rule.RequiredApprovals > 0 {
+		var reviews []store.MergeRequestReview
+		_ = a.Store.DB.Where("merge_request_id = ? AND state = ?", mr.ID, store.MRReviewApprove).
+			Order("id desc").Find(&reviews).Error
+		approvers := map[uint]struct{}{}
+		for _, r := range reviews {
+			if r.AuthorID == mr.AuthorID {
+				continue
+			}
+			approvers[r.AuthorID] = struct{}{}
+		}
+		if len(approvers) < rule.RequiredApprovals {
+			return fmt.Sprintf("Needs %d approval(s) — merge is blocked", rule.RequiredApprovals)
+		}
+	}
+
 	var jobs []store.CiJob
-	if err := a.Store.DB.Where(
-		"project_id = ? AND merge_request_number = ? AND sha = ?",
-		proj.ID, mr.Number, sha,
-	).Order("number desc").Find(&jobs).Error; err != nil {
-		return ""
-	}
-	if len(jobs) == 0 {
-		return ""
+	if sha != "" {
+		q := a.Store.DB.Where("project_id = ? AND sha = ?", proj.ID, sha)
+		if mr.Number > 0 {
+			q = q.Where("merge_request_number = ? OR merge_request_number IS NULL", mr.Number)
+		}
+		_ = q.Order("number desc").Find(&jobs).Error
 	}
 	latest := map[string]store.CiJob{}
 	for _, j := range jobs {
@@ -580,6 +607,31 @@ func (a *App) mrChecksBlock(proj store.Project, mr store.MergeRequest) string {
 			latest[wf] = j
 		}
 	}
+
+	required := []string{}
+	if rule != nil {
+		required = rule.RequiredStatusChecks
+	}
+	if len(required) > 0 {
+		for _, name := range required {
+			j, ok := latest[name]
+			if !ok {
+				return fmt.Sprintf("Required check %q missing — merge is blocked", name)
+			}
+			if j.Status == store.CiFailed || j.Status == store.CiCanceled {
+				return fmt.Sprintf("Required check %q failed — merge is blocked", name)
+			}
+			if !j.Status.Terminal() {
+				return fmt.Sprintf("Required check %q pending — merge is blocked", name)
+			}
+			if j.Status != store.CiSuccess {
+				return fmt.Sprintf("Required check %q not successful — merge is blocked", name)
+			}
+		}
+		return ""
+	}
+
+	// Legacy: any failed CI on this SHA/MR blocks (sem ruleset explícito).
 	for _, j := range latest {
 		if j.Status == store.CiFailed {
 			return "Checks failed — merge is blocked"

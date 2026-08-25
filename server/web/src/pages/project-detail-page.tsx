@@ -403,6 +403,31 @@ export function GitCard({ org, slug, username, canWrite }: { org: string; slug: 
     }
   }
 
+  async function saveRules(patternName: string, approvals: number, checks: string[]) {
+    if (!data) return
+    setBusy(true)
+    try {
+      await api.setProtectedBranches(
+        `${org}/${slug}`,
+        data.protected_branches.map((b) =>
+          b.pattern === patternName
+            ? {
+                ...b,
+                required_approvals: approvals,
+                required_status_checks: checks,
+              }
+            : b,
+        ),
+      )
+      toast.success('Rules atualizadas')
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao salvar rules')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (loading || !data) {
     return error ? <p className="text-sm text-destructive">{error}</p> : <Skeleton className="h-32 w-full" />
   }
@@ -458,20 +483,67 @@ export function GitCard({ org, slug, username, canWrite }: { org: string; slug: 
             push direto exige o papel mínimo; merge via PR.
           </p>
           {(data.protected_branches ?? []).map((b) => (
-            <div key={b.pattern} className="flex items-center justify-between gap-2 text-sm">
-              <span className="font-mono text-xs">
-                {b.pattern}{' '}
-                <span className="text-muted-foreground">({b.min_push_role}+)</span>
-                {b.pattern === data.default_branch ? (
-                  <Badge variant="secondary" className="ml-2">
-                    default
-                  </Badge>
+            <div key={b.pattern} className="flex flex-col gap-2 border-b border-border/40 pb-3 last:border-0">
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span className="font-mono text-xs">
+                  {b.pattern}{' '}
+                  <span className="text-muted-foreground">({b.min_push_role}+)</span>
+                  {b.pattern === data.default_branch ? (
+                    <Badge variant="secondary" className="ml-2">
+                      default
+                    </Badge>
+                  ) : null}
+                </span>
+                {canWrite ? (
+                  <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void removeProtected(b.pattern)}>
+                    Remover
+                  </Button>
                 ) : null}
-              </span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Rules: {b.required_approvals ?? 0} approval(s)
+                {(b.required_status_checks?.length ?? 0) > 0
+                  ? ` · checks: ${b.required_status_checks!.join(', ')}`
+                  : ' · sem status checks obrigatórios'}
+              </p>
               {canWrite ? (
-                <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void removeProtected(b.pattern)}>
-                  Remover
-                </Button>
+                <form
+                  className="flex flex-wrap items-end gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    const fd = new FormData(e.currentTarget)
+                    const approvals = Number(fd.get('approvals') || 0)
+                    const checksRaw = String(fd.get('checks') || '')
+                    const checks = checksRaw
+                      .split(',')
+                      .map((s) => s.trim())
+                      .filter(Boolean)
+                    void saveRules(b.pattern, approvals, checks)
+                  }}
+                >
+                  <div className="space-y-1">
+                    <Label>Approvals</Label>
+                    <Input
+                      name="approvals"
+                      type="number"
+                      min={0}
+                      max={20}
+                      defaultValue={b.required_approvals ?? 0}
+                      className="w-20"
+                    />
+                  </div>
+                  <div className="min-w-[12rem] flex-1 space-y-1">
+                    <Label>Status checks (workflows)</Label>
+                    <Input
+                      name="checks"
+                      defaultValue={(b.required_status_checks ?? []).join(', ')}
+                      placeholder="ci, release-please"
+                    />
+                  </div>
+                  <Button type="submit" size="sm" disabled={busy}>
+                    Save rules
+                  </Button>
+                </form>
               ) : null}
             </div>
           ))}

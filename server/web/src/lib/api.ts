@@ -1039,6 +1039,8 @@ export interface XgitActivityItem {
 export interface ProtectedBranch {
   pattern: string
   min_push_role: ProjectRole
+  required_approvals?: number
+  required_status_checks?: string[]
 }
 
 export interface ProjectCodespaceEnv {

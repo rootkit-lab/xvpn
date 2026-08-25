@@ -94,12 +94,15 @@ type ProjectStar struct {
 }
 
 // ProtectedBranch impede push direto (Fase 40). Merge via MR é Fase 41.
+// RequiredApprovals / RequiredStatusChecks = Rulesets MVP (Settings → Branches).
 type ProtectedBranch struct {
-	ID          uint        `gorm:"primaryKey"`
-	ProjectID   uint        `gorm:"uniqueIndex:idx_project_protected;not null"`
-	Pattern     string      `gorm:"uniqueIndex:idx_project_protected;not null"`
-	MinPushRole ProjectRole `gorm:"not null;default:maintainer"`
-	CreatedAt   time.Time
+	ID                   uint        `gorm:"primaryKey"`
+	ProjectID            uint        `gorm:"uniqueIndex:idx_project_protected;not null"`
+	Pattern              string      `gorm:"uniqueIndex:idx_project_protected;not null"`
+	MinPushRole          ProjectRole `gorm:"not null;default:maintainer"`
+	RequiredApprovals    int         `gorm:"not null;default:0"`
+	RequiredStatusChecks []string    `gorm:"serializer:json"`
+	CreatedAt            time.Time
 }
 
 // DefaultProtectedBranches são as regras criadas com o projeto quando

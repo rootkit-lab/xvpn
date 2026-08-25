@@ -425,7 +425,7 @@ export function XgitRepoSettingsBranchesPage() {
     <div>
       <PageHeader
         title="Branches"
-        description="Default branch, clone URL e padrões de branch protegida."
+        description="Default branch, proteções e Rules (approvals + status checks) do repositório."
       />
       <GitCard org={org} slug={slug} username={user?.username ?? ''} canWrite={canWrite} />
     </div>

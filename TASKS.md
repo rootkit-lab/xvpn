@@ -1,31 +1,24 @@
-# TASKS — XGIT Deploy keys (Settings E)
+# TASKS — XGIT Rulesets MVP (Settings F)
 
-> Branch: `feat/xgit-deploy-keys`
+> Branch: `feat/xgit-rulesets`
 > PR: _(abrir com ship-pr)_
-> Fase: Settings — Fase E (Deploy keys)
+> Fase: Settings — Fase F (Rulesets MVP)
 
 ## Objetivo
 
-Chaves de deploy por repositório (distintas de ForgeSSHKey), com ACL só naquele bare e bloqueio de receive-pack se read_only.
+`required_approvals` + `required_status_checks` em `ProtectedBranch`, enforçados no merge/`checks_block`, UI em Settings → Branches.
 
 ## Checklist
 
-- [x] Model `ProjectDeployKey` + AutoMigrate
-- [x] API CRUD Settings → Deploy keys (maintainer+)
-- [x] authorized_keys inclui deploy keys; git-shell ACL só aquele bare; read_only bloqueia receive-pack
-- [x] UI sidebar Access → Deploy keys
-- [x] Delete de projeto remove deploy keys
-- [x] `docs/areas/xgit.md` gap
+- [x] Campos em ProtectedBranch
+- [x] PUT protected-branches aceita os campos
+- [x] mrChecksBlock enforça approvals + status checks
+- [x] UI Rules na GitCard / Settings → Branches
+- [x] docs/areas/xgit.md
 - [x] Testes
-- [x] Sem segredos no Git
+- [x] Sem segredos
 
 ## Fora de escopo
 
-- Rulesets, Actions permissions, Codespaces machine types
+- Actions permissions, Codespaces machine types, bypass actors, CODEOWNERS
 - Editar o plan file
-
-## Critério de saída
-
-- Adicionar chave read-only; clone OK, push negado
-- Chave read/write permite push só naquele repo
-- PR Conventional Commits

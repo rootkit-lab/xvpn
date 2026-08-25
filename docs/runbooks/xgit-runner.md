@@ -42,7 +42,22 @@ Smoke: `git push` numa branch com PR aberto → job `pending`/`running` em Actio
 ## release-please (Fase 69.4) — GraphQL implementado; smoke P0
 
 REST (`/api/v3`) e GraphQL (`POST /api/graphql`, alias `/graphql`) no forge.
-No runner, ProjectEnv:
+No runner, ProjectEnv (também via API, como secrets/vars do GitHub):
+
+```bash
+# GET/PUT — maintainer+
+curl -H "Authorization: Bearer $JWE" \
+  https://xgit.corp.ihuull.com/api/projects/xcorp/xvpn/actions/envs
+curl -X PUT -H "Authorization: Bearer $JWE" -H "Content-Type: application/json" \
+  https://xgit.corp.ihuull.com/api/projects/xcorp/xvpn/actions/envs \
+  -d '{"items":[
+    {"name":"GITHUB_API_URL","value":"https://xgit.corp.ihuull.com/api/v3","secret":false},
+    {"name":"GITHUB_GRAPHQL_URL","value":"https://xgit.corp.ihuull.com/api/graphql","secret":false},
+    {"name":"GITHUB_TOKEN","value":"<JWE forge>","secret":true}
+  ]}'
+```
+
+Valores tipicos:
 
 ```text
 GITHUB_API_URL=https://xgit.corp.ihuull.com/api/v3
@@ -50,8 +65,9 @@ GITHUB_GRAPHQL_URL=https://xgit.corp.ihuull.com/api/graphql
 GITHUB_TOKEN=<JWE com forge>
 ```
 
-Smoke: disparar `release-please.yml` via `act` e confirmar PR
-`autorelease: pending`. Só então marcar ROADMAP 69.4 `[x]`.
+Secrets (`secret:true`) → `act --secret`; demais → `act --env`. Alias: `/api/projects/.../codespaces/envs`.
+
+Smoke: disparar `release-please.yml` via `workflow_dispatch` (`xg actions run release-please`) ou merge em `main` (agora enfileira `push` + `mr`). Só então marcar ROADMAP 69.4 `[x]`.
 
 Diagnóstico rápido:
 

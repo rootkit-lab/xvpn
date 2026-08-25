@@ -397,7 +397,10 @@ func (a *App) handleMergeMergeRequest(c *gin.Context) {
 	_ = a.Store.LogAudit(callerUsername(c), "project.pr.merge", fmt.Sprintf("%s#%d", proj.Slug, mr.Number))
 	if sha, err := forge.RevParse(a.gitDir(), a.projectRepo(proj), mr.TargetBranch); err == nil {
 		n := mr.Number
+		// GitHub dispara pull_request (closed) + push no base após o merge.
+		// release-please e outros workflows on.push: branches: [main] precisam do push.
 		a.enqueueMatchingWorkflows(proj, ciTriggerMR, "refs/heads/"+mr.TargetBranch, sha, &n, user.Username, store.CiPending)
+		a.enqueueMatchingWorkflows(proj, ciTriggerPush, "refs/heads/"+mr.TargetBranch, sha, nil, user.Username, store.CiPending)
 	}
 	c.JSON(http.StatusOK, a.mrJSON(mr))
 }

@@ -514,6 +514,13 @@ func (a *App) handlePatchMergeRequest(c *gin.Context) {
 		}
 		mr.Description = desc
 	}
+	updates := map[string]any{}
+	if req.Title != nil {
+		updates["title"] = mr.Title
+	}
+	if req.Description != nil {
+		updates["description"] = mr.Description
+	}
 	if req.Labels != nil {
 		labels, err := sanitizeLabels(req.Labels)
 		if err != nil {
@@ -521,6 +528,7 @@ func (a *App) handlePatchMergeRequest(c *gin.Context) {
 			return
 		}
 		mr.Labels = labels
+		updates["labels"] = labels
 	}
 	if req.Assignees != nil {
 		ids, err := a.resolveAssigneeIDs(proj, req.Assignees)
@@ -529,6 +537,7 @@ func (a *App) handlePatchMergeRequest(c *gin.Context) {
 			return
 		}
 		mr.AssigneeIDs = ids
+		updates["assignee_ids"] = ids
 	}
 	if req.Reviewers != nil {
 		ids, err := a.resolveAssigneeIDs(proj, req.Reviewers)
@@ -537,10 +546,12 @@ func (a *App) handlePatchMergeRequest(c *gin.Context) {
 			return
 		}
 		mr.ReviewerIDs = ids
+		updates["reviewer_ids"] = ids
 	}
 	if req.Milestone != nil {
 		if *req.Milestone == 0 {
 			mr.MilestoneID = nil
+			updates["milestone_id"] = nil
 		} else {
 			var ms store.Milestone
 			if err := a.Store.DB.Where("project_id = ? AND number = ?", proj.ID, *req.Milestone).First(&ms).Error; err != nil {
@@ -548,13 +559,18 @@ func (a *App) handlePatchMergeRequest(c *gin.Context) {
 				return
 			}
 			mr.MilestoneID = &ms.ID
+			updates["milestone_id"] = ms.ID
 		}
 	}
-	if err := a.Store.DB.Save(&mr).Error; err != nil {
+	if len(updates) == 0 {
+		c.JSON(http.StatusOK, a.enrichMRJSON(proj, user, mr, a.mrJSON(mr)))
+		return
+	}
+	if err := a.Store.DB.Model(&mr).Updates(updates).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
-	c.JSON(http.StatusOK, a.mrJSON(mr))
+	c.JSON(http.StatusOK, a.enrichMRJSON(proj, user, mr, a.mrJSON(mr)))
 }
 
 func (a *App) handleListMRCommits(c *gin.Context) {

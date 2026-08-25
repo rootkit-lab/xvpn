@@ -146,7 +146,7 @@ Smart HTTP (não é `/api`). Fora da VPN o Nginx recusa. Sem `git://`.
 | GET | `/api/projects/:org/:slug/merge-requests` | sessão + ACL | `?status=open\|merged\|closed` |
 | POST | `/api/projects/:org/:slug/merge-requests` | developer+ ou `forge` | abre MR + thread XCHAT + post XGROUP |
 | GET | `/api/projects/:org/:slug/merge-requests/:iid` | sessão + ACL | `can_merge`, `checks_block` |
-| PATCH | `/api/projects/:org/:slug/merge-requests/:iid` | autor ou maintainer+ | título/descrição se aberto |
+| PATCH | `/api/projects/:org/:slug/merge-requests/:iid` | autor ou maintainer+ | título, descrição, `labels`, `assignees`, `reviewers`, `milestone_number` (0 = limpar); só se aberto |
 | POST | `/api/projects/:org/:slug/merge-requests/:iid/merge` | maintainer+ se target protegida | bloqueia se CI do PR falhou |
 | POST | `/api/projects/:org/:slug/merge-requests/:iid/close` | autor, maintainer+ ou `forge` | |
 | GET | `/api/projects/:org/:slug/merge-requests/:iid/commits` | sessão + ACL | `base..head` |

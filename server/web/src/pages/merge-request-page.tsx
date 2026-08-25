@@ -1,10 +1,11 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { openChat } from '@chat/messenger/open-chat'
-import { api, ApiError, type CiJob, type MergeRequestStatus, type MRReviewState } from '@/lib/api'
+import { api, ApiError, type CiJob, type MergeRequestStatus, type MRReviewState, type ProjectMember } from '@/lib/api'
 import { formatRelativeTime } from '@/lib/format'
 import { usePollingData } from '@/hooks/use-polling-data'
+import { useAuth } from '@/lib/auth-context'
 import { xgitPath, xgitReposPath } from '@/lib/xgit'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -24,6 +25,7 @@ type Tab = 'conversation' | 'commits' | 'checks' | 'files'
 
 export function MergeRequestPage() {
   const { org = '', slug = '', iid = '' } = useParams()
+  const { user } = useAuth()
   const number = Number(iid)
   const [tab, setTab] = useState<Tab>('conversation')
   const [busy, setBusy] = useState(false)
@@ -31,16 +33,36 @@ export function MergeRequestPage() {
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
+  const [sideAssignees, setSideAssignees] = useState<string[]>([])
+  const [sideReviewers, setSideReviewers] = useState<string[]>([])
+  const [sideLabels, setSideLabels] = useState<string[]>([])
+  const [labelDraft, setLabelDraft] = useState('')
+  const [sideMilestone, setSideMilestone] = useState(0)
+  const [metaDirty, setMetaDirty] = useState(false)
   const fetchMR = useCallback(() => api.getMergeRequest(`${org}/${slug}`, number), [org, slug, number])
   const fetchCommits = useCallback(() => api.listMRCommits(`${org}/${slug}`, number), [org, slug, number])
   const fetchDiff = useCallback(() => api.getMRDiff(`${org}/${slug}`, number), [org, slug, number])
   const fetchReviews = useCallback(() => api.listMRReviews(`${org}/${slug}`, number), [org, slug, number])
   const fetchJobs = useCallback(() => api.listCiJobs(`${org}/${slug}`, undefined, number), [org, slug, number])
+  const fetchProject = useCallback(() => api.getProject(`${org}/${slug}`), [org, slug])
+  const fetchLabels = useCallback(() => api.listIssueLabels(`${org}/${slug}`), [org, slug])
+  const fetchMilestones = useCallback(() => api.listMilestones(`${org}/${slug}`, 'open'), [org, slug])
   const { data, loading, error, reload } = usePollingData(fetchMR, 15_000)
   const { data: commits } = usePollingData(fetchCommits, 20_000)
   const { data: diff } = usePollingData(fetchDiff, 20_000)
   const { data: reviews, reload: reloadReviews } = usePollingData(fetchReviews, 15_000)
   const { data: jobs } = usePollingData(fetchJobs, 8_000)
+  const { data: project } = usePollingData(fetchProject, 30_000)
+  const { data: labelData } = usePollingData(fetchLabels, 30_000)
+  const { data: msData } = usePollingData(fetchMilestones, 30_000)
+
+  useEffect(() => {
+    if (!data || metaDirty) return
+    setSideAssignees(data.assignees ?? [])
+    setSideReviewers(data.reviewers ?? [])
+    setSideLabels(data.labels ?? [])
+    setSideMilestone(data.milestone_number ?? 0)
+  }, [data, metaDirty])
 
   if (!Number.isFinite(number) || number < 1) {
     return <p className="text-sm text-destructive">Pull request inválido.</p>
@@ -77,6 +99,38 @@ export function MergeRequestPage() {
     }
   }
 
+  async function saveSidebar() {
+    setBusy(true)
+    try {
+      await api.patchMergeRequest(`${org}/${slug}`, number, {
+        assignees: sideAssignees,
+        reviewers: sideReviewers,
+        labels: sideLabels,
+        milestone_number: sideMilestone,
+      })
+      toast.success('Sidebar updated')
+      setMetaDirty(false)
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao salvar sidebar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function toggleName(list: string[], name: string, set: (v: string[]) => void) {
+    setMetaDirty(true)
+    set(list.includes(name) ? list.filter((x) => x !== name) : [...list, name])
+  }
+
+  function addLabel(raw: string) {
+    const s = raw.trim()
+    if (!s || sideLabels.includes(s)) return
+    setMetaDirty(true)
+    setSideLabels((cur) => [...cur, s])
+    setLabelDraft('')
+  }
+
   async function review(state: MRReviewState) {
     setBusy(true)
     try {
@@ -94,6 +148,8 @@ export function MergeRequestPage() {
   const jobItems = jobs?.items ?? []
   const checksSummary = summarizeChecks(jobItems)
   const mergeBlocked = Boolean(data.checks_block)
+  const canEditSidebar = Boolean(data.can_edit && data.status === 'open')
+  const members = project?.members ?? []
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_240px]">
@@ -337,7 +393,14 @@ export function MergeRequestPage() {
 
       <aside className="flex flex-col gap-4 text-sm">
         <SidebarSection title="Reviewers">
-          {data.reviewers?.length ? (
+          {canEditSidebar ? (
+            <MemberChecklist
+              members={members}
+              selected={sideReviewers}
+              onToggle={(name) => toggleName(sideReviewers, name, setSideReviewers)}
+              empty="No reviewers"
+            />
+          ) : data.reviewers?.length ? (
             <ul className="space-y-1">
               {data.reviewers.map((r) => (
                 <li key={r}>{r}</li>
@@ -348,7 +411,25 @@ export function MergeRequestPage() {
           )}
         </SidebarSection>
         <SidebarSection title="Assignees">
-          {data.assignees?.length ? (
+          {canEditSidebar ? (
+            <>
+              <MemberChecklist
+                members={members}
+                selected={sideAssignees}
+                onToggle={(name) => toggleName(sideAssignees, name, setSideAssignees)}
+                empty="No one assigned"
+              />
+              {user?.username && !sideAssignees.includes(user.username) ? (
+                <button
+                  type="button"
+                  className="mt-1 text-xs text-primary hover:underline"
+                  onClick={() => toggleName(sideAssignees, user.username, setSideAssignees)}
+                >
+                  Assign yourself
+                </button>
+              ) : null}
+            </>
+          ) : data.assignees?.length ? (
             <ul className="space-y-1">
               {data.assignees.map((a) => (
                 <li key={a}>{a}</li>
@@ -359,7 +440,55 @@ export function MergeRequestPage() {
           )}
         </SidebarSection>
         <SidebarSection title="Labels">
-          {data.labels?.length ? (
+          {canEditSidebar ? (
+            <>
+              {sideLabels.length === 0 ? (
+                <p className="mb-2 text-muted-foreground">None yet</p>
+              ) : (
+                <div className="mb-2 flex flex-wrap gap-1">
+                  {sideLabels.map((lb) => (
+                    <Badge
+                      key={lb}
+                      variant="outline"
+                      className="cursor-pointer"
+                      onClick={() => {
+                        setMetaDirty(true)
+                        setSideLabels((cur) => cur.filter((x) => x !== lb))
+                      }}
+                    >
+                      {lb} ×
+                    </Badge>
+                  ))}
+                </div>
+              )}
+              <Input
+                className="h-8"
+                value={labelDraft}
+                onChange={(e) => setLabelDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    addLabel(labelDraft)
+                  }
+                }}
+                placeholder="Add label"
+              />
+              {(labelData?.items ?? []).length > 0 ? (
+                <div className="mt-2 flex flex-wrap gap-1">
+                  {labelData?.items.map((lb) => (
+                    <button
+                      key={lb}
+                      type="button"
+                      className="text-xs text-muted-foreground hover:text-foreground"
+                      onClick={() => addLabel(lb)}
+                    >
+                      {lb}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </>
+          ) : data.labels?.length ? (
             <div className="flex flex-wrap gap-1">
               {data.labels.map((lb) => (
                 <Badge key={lb} variant="outline">
@@ -387,7 +516,23 @@ export function MergeRequestPage() {
           )}
         </SidebarSection>
         <SidebarSection title="Milestone">
-          {data.milestone_title ? (
+          {canEditSidebar ? (
+            <select
+              className="field-glass h-9 w-full rounded-md px-2 text-sm"
+              value={sideMilestone}
+              onChange={(e) => {
+                setMetaDirty(true)
+                setSideMilestone(Number(e.target.value))
+              }}
+            >
+              <option value={0}>No milestone</option>
+              {(msData?.items ?? []).map((m) => (
+                <option key={m.number} value={m.number}>
+                  {m.title}
+                </option>
+              ))}
+            </select>
+          ) : data.milestone_title ? (
             <p>{data.milestone_title}</p>
           ) : (
             <p className="text-muted-foreground">No milestone</p>
@@ -404,8 +549,41 @@ export function MergeRequestPage() {
             <p className="text-muted-foreground">{data.author}</p>
           )}
         </SidebarSection>
+        {canEditSidebar && metaDirty ? (
+          <Button type="button" size="sm" disabled={busy} onClick={() => void saveSidebar()}>
+            {busy ? 'Saving…' : 'Update sidebar'}
+          </Button>
+        ) : null}
       </aside>
     </div>
+  )
+}
+
+function MemberChecklist({
+  members,
+  selected,
+  onToggle,
+  empty,
+}: {
+  members: ProjectMember[]
+  selected: string[]
+  onToggle: (name: string) => void
+  empty: string
+}) {
+  if (members.length === 0) {
+    return <p className="text-muted-foreground">{empty}</p>
+  }
+  return (
+    <ul className="flex flex-col gap-1">
+      {members.map((m) => (
+        <li key={m.user_id}>
+          <label className="inline-flex items-center gap-2">
+            <input type="checkbox" checked={selected.includes(m.username)} onChange={() => onToggle(m.username)} />
+            {m.username}
+          </label>
+        </li>
+      ))}
+    </ul>
   )
 }
 

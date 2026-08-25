@@ -46,8 +46,32 @@ func redactCiSecrets(s string) string {
 }
 
 type ciJobStepJSON struct {
-	Name   string            `json:"name"`
-	Status store.CiJobStatus `json:"status"`
+	Name   string   `json:"name"`
+	Status string   `json:"status"`
+	Needs  []string `json:"needs,omitempty"`
+}
+
+type ciAnnotationJSON struct {
+	Level       string `json:"level"`
+	Message     string `json:"message"`
+	Title       string `json:"title,omitempty"`
+	Path        string `json:"path,omitempty"`
+	StartLine   *int   `json:"start_line,omitempty"`
+	EndLine     *int   `json:"end_line,omitempty"`
+	StartColumn *int   `json:"start_column,omitempty"`
+	EndColumn   *int   `json:"end_column,omitempty"`
+	JobName     string `json:"job_name,omitempty"`
+	StepName    string `json:"step_name,omitempty"`
+}
+
+type ciConcurrencyJSON struct {
+	Group            string `json:"group,omitempty"`
+	CancelInProgress bool   `json:"cancel_in_progress,omitempty"`
+}
+
+type ciGraphJSON struct {
+	Jobs        []ciJobStepJSON    `json:"jobs"`
+	Concurrency *ciConcurrencyJSON `json:"concurrency,omitempty"`
 }
 
 type ciWorkflowJSON struct {
@@ -56,29 +80,31 @@ type ciWorkflowJSON struct {
 }
 
 type ciJobJSON struct {
-	Number             uint              `json:"number"`
-	Workflow           string            `json:"workflow"`
-	Title              string            `json:"title"`
-	Event              string            `json:"event"`
-	Trigger            string            `json:"trigger"`
-	Ref                string            `json:"ref"`
-	Branch             string            `json:"branch"`
-	SHA                string            `json:"sha"`
-	Actor              string            `json:"actor,omitempty"`
-	MergeRequestNumber *uint             `json:"merge_request_number,omitempty"`
-	Status             store.CiJobStatus `json:"status"`
-	Runner             string            `json:"runner,omitempty"`
-	HasLog             bool              `json:"has_log"`
-	HasArtifact        bool              `json:"has_artifact"`
-	Error              string            `json:"error,omitempty"`
-	Jobs               []ciJobStepJSON   `json:"jobs"`
-	DurationMs         *int64            `json:"duration_ms,omitempty"`
-	CanApprove         bool              `json:"can_approve,omitempty"`
-	CanRerun           bool              `json:"can_rerun,omitempty"`
-	CanCancel          bool              `json:"can_cancel,omitempty"`
-	StartedAt          *time.Time        `json:"started_at,omitempty"`
-	FinishedAt         *time.Time        `json:"finished_at,omitempty"`
-	CreatedAt          time.Time         `json:"created_at"`
+	Number             uint               `json:"number"`
+	Workflow           string             `json:"workflow"`
+	Title              string             `json:"title"`
+	Event              string             `json:"event"`
+	Trigger            string             `json:"trigger"`
+	Ref                string             `json:"ref"`
+	Branch             string             `json:"branch"`
+	SHA                string             `json:"sha"`
+	Actor              string             `json:"actor,omitempty"`
+	MergeRequestNumber *uint              `json:"merge_request_number,omitempty"`
+	Status             store.CiJobStatus  `json:"status"`
+	Runner             string             `json:"runner,omitempty"`
+	HasLog             bool               `json:"has_log"`
+	HasArtifact        bool               `json:"has_artifact"`
+	Error              string             `json:"error,omitempty"`
+	Jobs               []ciJobStepJSON    `json:"jobs"`
+	Graph              *ciGraphJSON       `json:"graph,omitempty"`
+	Annotations        []ciAnnotationJSON `json:"annotations,omitempty"`
+	DurationMs         *int64             `json:"duration_ms,omitempty"`
+	CanApprove         bool               `json:"can_approve,omitempty"`
+	CanRerun           bool               `json:"can_rerun,omitempty"`
+	CanCancel          bool               `json:"can_cancel,omitempty"`
+	StartedAt          *time.Time         `json:"started_at,omitempty"`
+	FinishedAt         *time.Time         `json:"finished_at,omitempty"`
+	CreatedAt          time.Time          `json:"created_at"`
 }
 
 type ciRunnerJSON struct {
@@ -194,7 +220,7 @@ func (a *App) ciJobJSONFor(proj store.Project, user store.User, job store.CiJob)
 		HasLog:             job.LogRel != "",
 		HasArtifact:        job.ArtifactRel != "",
 		Error:              job.Error,
-		Jobs:               []ciJobStepJSON{{Name: workflow, Status: job.Status}},
+		Jobs:               []ciJobStepJSON{{Name: workflow, Status: string(job.Status)}},
 		DurationMs:         a.ciJobDurationMs(job),
 		StartedAt:          job.StartedAt,
 		FinishedAt:         job.FinishedAt,
@@ -202,6 +228,12 @@ func (a *App) ciJobJSONFor(proj store.Project, user store.User, job store.CiJob)
 	}
 	if proj.ID != 0 {
 		out.Title = a.ciJobTitle(proj, job)
+		graph, steps := a.ciBuildGraph(proj, job)
+		if graph != nil {
+			out.Graph = graph
+			out.Jobs = steps
+		}
+		out.Annotations = a.ciAnnotationsJSON(job.ID)
 	} else {
 		out.Title = fmt.Sprintf("ci #%d", job.Number)
 	}
@@ -218,6 +250,83 @@ func (a *App) ciJobJSONFor(proj store.Project, user store.User, job store.CiJob)
 		}
 	}
 	return out
+}
+
+func (a *App) ciBuildGraph(proj store.Project, job store.CiJob) (*ciGraphJSON, []ciJobStepJSON) {
+	wf := strings.TrimSpace(job.Workflow)
+	if wf == "" {
+		wf = ciWorkflow
+	}
+	path := ci.ResolveWorkflowPath(a.gitDir(), a.projectRepo(proj), job.SHA, wf)
+	if path == "" || strings.HasSuffix(path, ".sh") {
+		return nil, nil
+	}
+	body, _, err := forge.ReadBlob(a.gitDir(), a.projectRepo(proj), job.SHA, path)
+	if err != nil || strings.TrimSpace(body) == "" {
+		return nil, nil
+	}
+	g := ci.ParseWorkflowGraph(body)
+	if len(g.Jobs) == 0 {
+		return nil, nil
+	}
+	logBody := ""
+	if job.LogRel != "" {
+		if b, err := a.readCiFile(a.projectRepo(proj), job.LogRel); err == nil {
+			logBody = string(b)
+		}
+	}
+	g = ci.ApplyRunStatus(g, string(job.Status))
+	g = ci.InferJobStatusesFromLog(g, logBody)
+	steps := make([]ciJobStepJSON, 0, len(g.Jobs))
+	for _, j := range g.Jobs {
+		st := j.Status
+		if st == "" {
+			st = "pending"
+		}
+		steps = append(steps, ciJobStepJSON{Name: j.Name, Status: st, Needs: j.Needs})
+	}
+	out := &ciGraphJSON{Jobs: steps}
+	if g.Concurrency != nil {
+		out.Concurrency = &ciConcurrencyJSON{
+			Group:            g.Concurrency.Group,
+			CancelInProgress: g.Concurrency.CancelInProgress,
+		}
+	}
+	return out, steps
+}
+
+func (a *App) ciAnnotationsJSON(jobID uint) []ciAnnotationJSON {
+	var rows []store.CiAnnotation
+	if err := a.Store.DB.Where("ci_job_id = ?", jobID).Order("id asc").Limit(ci.MaxAnnotations).Find(&rows).Error; err != nil {
+		return nil
+	}
+	out := make([]ciAnnotationJSON, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, ciAnnotationJSON{
+			Level: r.Level, Message: r.Message, Title: r.Title, Path: r.Path,
+			StartLine: r.StartLine, EndLine: r.EndLine, StartColumn: r.StartColumn, EndColumn: r.EndColumn,
+			JobName: r.JobName, StepName: r.StepName,
+		})
+	}
+	return out
+}
+
+func (a *App) persistCiAnnotations(job store.CiJob, log string) {
+	parsed := ci.ParseLogAnnotations(log)
+	_ = a.Store.DB.Where("ci_job_id = ?", job.ID).Delete(&store.CiAnnotation{}).Error
+	if len(parsed) == 0 {
+		return
+	}
+	rows := make([]store.CiAnnotation, 0, len(parsed))
+	for _, p := range parsed {
+		rows = append(rows, store.CiAnnotation{
+			CiJobID: job.ID, Level: string(p.Level), Message: p.Message, Title: p.Title,
+			Path: p.Path, StartLine: p.StartLine, EndLine: p.EndLine,
+			StartColumn: p.StartColumn, EndColumn: p.EndColumn,
+			JobName: p.JobName, StepName: p.StepName, Raw: p.Raw,
+		})
+	}
+	_ = a.Store.DB.Create(&rows).Error
 }
 
 func (a *App) enqueuePushJobs(proj store.Project, updates []forge.RefUpdate, actor string) {
@@ -512,7 +621,11 @@ func (a *App) listWorkflowJSON(proj store.Project, jobs []store.CiJob) []ciWorkf
 			name = ciWorkflow
 		}
 		if _, ok := seen[name]; !ok {
-			seen[name] = ciWorkflowJSON{Name: name, Path: ciWorkflowPath}
+			path := ci.ResolveWorkflowPath(a.gitDir(), a.projectRepo(proj), sha, name)
+			if path == "" {
+				path = ".github/workflows/" + name + ".yml"
+			}
+			seen[name] = ciWorkflowJSON{Name: name, Path: path}
 		}
 	}
 	if sha == "" {
@@ -562,6 +675,38 @@ func (a *App) handleGetCiJob(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, a.ciJobJSONFor(proj, user, job))
+}
+
+func (a *App) handleGetCiJobAnnotations(c *gin.Context) {
+	_, _, job, ok := a.loadCiJob(c)
+	if !ok {
+		return
+	}
+	items := a.ciAnnotationsJSON(job.ID)
+	if len(items) == 0 && job.LogRel != "" {
+		// Fallback: parse log for jobs antigos sem persistência.
+		var proj store.Project
+		_ = a.Store.DB.First(&proj, job.ProjectID)
+		if body, err := a.readCiFile(a.projectRepo(proj), job.LogRel); err == nil {
+			for _, p := range ci.ParseLogAnnotations(string(body)) {
+				items = append(items, ciAnnotationJSON{
+					Level: string(p.Level), Message: p.Message, Title: p.Title, Path: p.Path,
+					StartLine: p.StartLine, EndLine: p.EndLine, StartColumn: p.StartColumn, EndColumn: p.EndColumn,
+					JobName: p.JobName, StepName: p.StepName,
+				})
+			}
+		}
+	}
+	errors, warnings := 0, 0
+	for _, it := range items {
+		switch it.Level {
+		case "error":
+			errors++
+		case "warning":
+			warnings++
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "error_count": errors, "warning_count": warnings})
 }
 
 func (a *App) handleGetCiJobLog(c *gin.Context) {
@@ -834,6 +979,7 @@ func (a *App) handleCiLog(c *gin.Context) {
 	}
 	job.LogRel = rel
 	_ = a.Store.DB.Save(&job).Error
+	a.persistCiAnnotations(job, string(body))
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -871,9 +1017,10 @@ func (a *App) handleCiFinish(c *gin.Context) {
 		return
 	}
 	if req.Log != "" {
+		a.persistCiAnnotations(job, redactCiSecrets(req.Log))
 		a.recordSecAlerts(proj, &job, req.Log)
 	}
-	c.JSON(http.StatusOK, a.ciJobJSON(job))
+	c.JSON(http.StatusOK, a.ciJobJSONFor(proj, store.User{}, job))
 }
 
 func (a *App) handleCiArtifact(c *gin.Context) {

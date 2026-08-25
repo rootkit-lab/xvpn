@@ -65,12 +65,15 @@ func Discover(root, repo, sha string) ([]Workflow, error) {
 		out = append(out, wf)
 	}
 	if len(out) == 0 {
-		out = append(out, Workflow{
-			Name:   "ci",
-			Path:   LegacyScript,
-			OnPush: true,
-			OnPR:   true,
-		})
+		// Legacy só quando não há nenhum YAML Actions.
+		if _, _, err := forge.ReadBlob(root, repo, sha, LegacyScript); err == nil {
+			out = append(out, Workflow{
+				Name:   "ci",
+				Path:   LegacyScript,
+				OnPush: true,
+				OnPR:   true,
+			})
+		}
 	}
 	return out, nil
 }
@@ -120,6 +123,11 @@ func ResolveWorkflowPath(root, repo, sha, workflowName string) string {
 	all, err := Discover(root, repo, sha)
 	if err == nil {
 		for _, wf := range all {
+			if wf.Name == name && !strings.HasSuffix(wf.Path, ".sh") {
+				return wf.Path
+			}
+		}
+		for _, wf := range all {
 			if wf.Name == name {
 				return wf.Path
 			}
@@ -131,6 +139,7 @@ func ResolveWorkflowPath(root, repo, sha, workflowName string) string {
 			return p
 		}
 	}
+	// Só cai no legado se não houver YAML Actions no tree.
 	if name == "ci" {
 		if _, _, err := forge.ReadBlob(root, repo, sha, LegacyScript); err == nil {
 			return LegacyScript

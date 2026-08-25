@@ -581,7 +581,7 @@ func (a *App) handleListMRCommits(c *gin.Context) {
 	if !ok {
 		return
 	}
-	items, err := forge.CompareCommits(a.gitDir(), a.projectRepo(proj), mr.TargetBranch, mr.SourceBranch, 80)
+	items, err := a.mrCommits(proj, mr)
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{"items": []forge.CommitInfo{}})
 		return
@@ -594,12 +594,39 @@ func (a *App) handleGetMRDiff(c *gin.Context) {
 	if !ok {
 		return
 	}
-	diff, err := forge.DiffUnified(a.gitDir(), a.projectRepo(proj), mr.TargetBranch, mr.SourceBranch)
+	diff, err := a.mrDiff(proj, mr)
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{"diff": ""})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"diff": diff})
+}
+
+// mrCommits / mrDiff: após merge --no-ff usam merge^1..merge^2 (histórico estável).
+func (a *App) mrCommits(proj store.Project, mr store.MergeRequest) ([]forge.CommitInfo, error) {
+	root, repo := a.gitDir(), a.projectRepo(proj)
+	if mr.Status == store.MRMerged {
+		if oid, err := forge.FindMergeCommitByPRNumber(root, repo, mr.TargetBranch, mr.Number); err == nil {
+			p1, p2, err := forge.MergeParentSHAs(root, repo, oid)
+			if err == nil {
+				return forge.CompareCommitsSHA(root, repo, p1, p2, 80)
+			}
+		}
+	}
+	return forge.CompareCommits(root, repo, mr.TargetBranch, mr.SourceBranch, 80)
+}
+
+func (a *App) mrDiff(proj store.Project, mr store.MergeRequest) (string, error) {
+	root, repo := a.gitDir(), a.projectRepo(proj)
+	if mr.Status == store.MRMerged {
+		if oid, err := forge.FindMergeCommitByPRNumber(root, repo, mr.TargetBranch, mr.Number); err == nil {
+			p1, p2, err := forge.MergeParentSHAs(root, repo, oid)
+			if err == nil {
+				return forge.DiffUnifiedSHA(root, repo, p1, p2)
+			}
+		}
+	}
+	return forge.DiffUnified(root, repo, mr.TargetBranch, mr.SourceBranch)
 }
 
 func (a *App) handleListMRReviews(c *gin.Context) {

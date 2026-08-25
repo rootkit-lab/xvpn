@@ -325,6 +325,24 @@ type CiJob struct {
 	UpdatedAt          time.Time
 }
 
+// CiAnnotation é um finding estruturado de um CiJob (paridade GitHub Annotations).
+type CiAnnotation struct {
+	ID          uint   `gorm:"primaryKey"`
+	CiJobID     uint   `gorm:"index;not null"`
+	Level       string `gorm:"not null;size:16"` // error|warning|notice
+	Message     string `gorm:"type:text;not null"`
+	Title       string `gorm:"size:200"`
+	Path        string `gorm:"size:500"`
+	StartLine   *int
+	EndLine     *int
+	StartColumn *int
+	EndColumn   *int
+	JobName     string `gorm:"size:120"`
+	StepName    string `gorm:"size:200"`
+	Raw         string `gorm:"type:text"`
+	CreatedAt   time.Time
+}
+
 // ValidProjectSlug aceita [a-z0-9][a-z0-9-]{0,18}[a-z0-9] (2–20), sem
 // hífen nas pontas — a mesma chave de App.Slug no catálogo.
 func ValidProjectSlug(s string) bool {

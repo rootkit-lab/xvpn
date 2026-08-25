@@ -167,7 +167,9 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | GET | `/api/projects/:org/:slug/git` | sessão | `clone_url`, `exists`, `default_branch`, `protected_branches` |
 | POST | `/api/projects/:org/:slug/git` | admin + `forge` | cria o bare se faltar |
 | PUT | `/api/projects/:org/:slug/protected-branches` | admin + `forge` | substitui a lista (padrões por nome, ex. `main`, `release/*`) |
-| PATCH | `/api/projects/:org/:slug` | maintainer+ / `forge` | inclui `default_branch` (atualiza HEAD do bare + protege o padrão) |
+| PATCH | `/api/projects/:org/:slug` | maintainer+ / `forge` | inclui `default_branch` (atualiza HEAD do bare + protege o padrão); `archived` bool → `archived_at` |
+| DELETE | `/api/projects/:org/:slug` | admin + `forge` | body `{confirm: slug}`; remove bare + members/envs/hooks; audit `project.delete` |
+| POST | `/api/projects/:org/:slug/transfer` | maintainer+ origem e destino (ou `forge`) | body `{org}`; muda `organization_id` e move bare; 409 se slug conflita |
 | GET/POST | `/api/projects/:org/:slug/environments` | maintainer+ | lista/cria environments (`name`, `required_reviewers` opcional) |
 | GET/PATCH/DELETE | `/api/projects/:org/:slug/environments/:name` | maintainer+ | detalhe / renomeia / remove (cascade nos secrets do env) |
 | GET/PUT | `/api/projects/:org/:slug/environments/:name/secrets` | maintainer+ | secrets/vars do environment (mesmo shape de `/actions/envs`) |

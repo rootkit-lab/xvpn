@@ -963,6 +963,7 @@ export interface Project {
   spark?: number[]
   team?: string
   default_branch?: string
+  archived_at?: string
   html_url?: string
   api_url?: string
   clone_url?: string
@@ -1644,8 +1645,19 @@ export const api = {
       network?: MarketplaceNetwork
       runners?: string[]
       default_branch?: string
+      archived?: boolean
     },
   ) => request<Project>(projectAPI(slug, ``), { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteProject: (slug: string, confirm: string) =>
+    request<void>(projectAPI(slug, ``), {
+      method: 'DELETE',
+      body: JSON.stringify({ confirm }),
+    }),
+  transferProject: (slug: string, org: string) =>
+    request<Project>(projectAPI(slug, `/transfer`), {
+      method: 'POST',
+      body: JSON.stringify({ org }),
+    }),
   setProjectMembers: (slug: string, members: { user_id: number; role: ProjectRole }[]) =>
     request<Project>(projectAPI(slug, `/members`), {
       method: 'PUT',

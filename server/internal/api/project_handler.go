@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,6 +38,15 @@ type updateProjectRequest struct {
 	Network       *store.AppNetwork    `json:"network"`
 	Runners       *[]string            `json:"runners"`
 	DefaultBranch *string              `json:"default_branch"`
+	Archived      *bool                `json:"archived"`
+}
+
+type deleteProjectRequest struct {
+	Confirm string `json:"confirm"`
+}
+
+type transferProjectRequest struct {
+	Org string `json:"org"`
 }
 
 type projectMemberIn struct {
@@ -77,6 +87,7 @@ type projectResponse struct {
 	Spark         []int                   `json:"spark,omitempty"`
 	Team          string                  `json:"team,omitempty"`
 	DefaultBranch string                  `json:"default_branch,omitempty"`
+	ArchivedAt    *time.Time              `json:"archived_at,omitempty"`
 	HTMLURL       string                  `json:"html_url,omitempty"`
 	APIURL        string                  `json:"api_url,omitempty"`
 	CloneURL      string                  `json:"clone_url,omitempty"`
@@ -181,6 +192,7 @@ func (a *App) projectResponse(proj store.Project, withMembers bool) projectRespo
 		UpdatedAt:     proj.UpdatedAt,
 		Team:          a.teamSlug(proj.TeamID),
 		DefaultBranch: a.ghDefaultBranch(proj),
+		ArchivedAt:    proj.ArchivedAt,
 		HTMLURL:       a.ghHTMLURL(proj, ""),
 		APIURL:        gitCloneHost + "/api/projects/" + forge.RepoName(org, proj.Slug),
 		CloneURL:      a.projectCloneURL(proj),
@@ -431,6 +443,16 @@ func (a *App) handleUpdateProject(c *gin.Context) {
 			return
 		}
 	}
+	if req.Archived != nil {
+		if *req.Archived {
+			if proj.ArchivedAt == nil {
+				now := time.Now().UTC()
+				proj.ArchivedAt = &now
+			}
+		} else {
+			proj.ArchivedAt = nil
+		}
+	}
 	if err := a.Store.DB.Save(&proj).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
@@ -438,7 +460,144 @@ func (a *App) handleUpdateProject(c *gin.Context) {
 	if enableFiles {
 		_ = a.ensureProjectFilesDir(a.projectRepo(proj))
 	}
-	_ = a.Store.LogAudit(callerUsername(c), "project.update", proj.Slug)
+	action := "project.update"
+	if req.Archived != nil {
+		if *req.Archived {
+			action = "project.archive"
+		} else {
+			action = "project.unarchive"
+		}
+	}
+	_ = a.Store.LogAudit(callerUsername(c), action, a.projectRepo(proj))
+	c.JSON(http.StatusOK, a.projectResponse(proj, true))
+}
+
+func (a *App) handleDeleteProject(c *gin.Context) {
+	proj, _, ok := a.loadProjectBySlug(c)
+	if !ok {
+		return
+	}
+	var req deleteProjectRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "corpo inválido"})
+		return
+	}
+	if strings.TrimSpace(req.Confirm) != proj.Slug {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "confirmação de slug inválida"})
+		return
+	}
+	repo := a.projectRepo(proj)
+	var hookIDs []uint
+	_ = a.Store.DB.Model(&store.ProjectWebhook{}).Where("project_id = ?", proj.ID).Pluck("id", &hookIDs).Error
+
+	err := a.Store.DB.Transaction(func(tx *gorm.DB) error {
+		if len(hookIDs) > 0 {
+			if err := tx.Where("webhook_id IN ?", hookIDs).Delete(&store.WebhookDelivery{}).Error; err != nil {
+				return err
+			}
+		}
+		for _, model := range []any{
+			&store.ProjectWebhook{},
+			&store.ProjectEnv{},
+			&store.ProjectEnvironment{},
+			&store.ProjectMember{},
+			&store.ProjectStar{},
+			&store.ProtectedBranch{},
+		} {
+			if err := tx.Where("project_id = ?", proj.ID).Delete(model).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Delete(&proj).Error
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	if root := a.gitDir(); root != "" && repo != "" {
+		_ = forge.RemoveBare(root, repo)
+	}
+	a.removeProjectFilesDir(repo)
+	_ = a.Store.LogAudit(callerUsername(c), "project.delete", repo)
+	c.Status(http.StatusNoContent)
+}
+
+func (a *App) handleTransferProject(c *gin.Context) {
+	proj, user, ok := a.loadProjectBySlug(c)
+	if !ok {
+		return
+	}
+	var req transferProjectRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "corpo inválido"})
+		return
+	}
+	destSlug := forge.NormalizeSlug(req.Org)
+	if !store.ValidOrgSlug(destSlug) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "org inválida"})
+		return
+	}
+	dest, ok := a.loadOrganization(destSlug)
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "organização não encontrada"})
+		return
+	}
+	if dest.ID == proj.OrganizationID {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "destino igual à origem"})
+		return
+	}
+	if !a.canMaintainerWrite(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão na origem"})
+		return
+	}
+	if !a.canManageOrg(user, dest.ID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão no destino"})
+		return
+	}
+	var clash store.Project
+	if err := a.Store.DB.Where("organization_id = ? AND slug = ?", dest.ID, proj.Slug).First(&clash).Error; err == nil {
+		c.JSON(http.StatusConflict, gin.H{"error": "já existe um projeto com este slug na org destino"})
+		return
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+
+	fromRepo := a.projectRepo(proj)
+	srcOrgID := proj.OrganizationID
+	proj.OrganizationID = dest.ID
+	proj.Organization = dest
+	if proj.TeamID != nil {
+		var team store.OrgTeam
+		if err := a.Store.DB.First(&team, *proj.TeamID).Error; err != nil || team.OrganizationID != dest.ID {
+			proj.TeamID = nil
+		}
+	}
+	toRepo := a.projectRepo(proj)
+
+	if root := a.gitDir(); root != "" && fromRepo != "" && toRepo != "" {
+		if err := forge.MoveBare(root, fromRepo, toRepo); err != nil {
+			if errors.Is(err, os.ErrExist) {
+				c.JSON(http.StatusConflict, gin.H{"error": "bare já existe no destino"})
+				return
+			}
+			c.JSON(http.StatusBadGateway, gin.H{"error": "não foi possível mover o repositório git"})
+			return
+		}
+	}
+	a.moveProjectFilesDir(fromRepo, toRepo)
+
+	if err := a.Store.DB.Save(&proj).Error; err != nil {
+		if root := a.gitDir(); root != "" && fromRepo != toRepo {
+			_ = forge.MoveBare(root, toRepo, fromRepo)
+		}
+		a.moveProjectFilesDir(toRepo, fromRepo)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	a.ensureOrgMember(dest.ID, user.ID, store.OrgRoleMember)
+	_ = a.Store.LogAudit(callerUsername(c), "project.transfer",
+		fromRepo+" → "+toRepo+" (from_org="+strconv.FormatUint(uint64(srcOrgID), 10)+")")
 	c.JSON(http.StatusOK, a.projectResponse(proj, true))
 }
 
@@ -649,4 +808,41 @@ func (a *App) ensureProjectFilesDir(repo string) error {
 		return nil
 	}
 	return os.MkdirAll(filepath.Join(roots.ProjectsDir, org, slug), 0o750)
+}
+
+func (a *App) removeProjectFilesDir(repo string) {
+	org, slug, err := forge.SplitRepo(repo)
+	if err != nil {
+		return
+	}
+	roots := a.driverRoots()
+	if roots.ProjectsDir == "" {
+		return
+	}
+	_ = os.RemoveAll(filepath.Join(roots.ProjectsDir, org, slug))
+}
+
+func (a *App) moveProjectFilesDir(fromRepo, toRepo string) {
+	if fromRepo == "" || toRepo == "" || fromRepo == toRepo {
+		return
+	}
+	fromOrg, fromSlug, err := forge.SplitRepo(fromRepo)
+	if err != nil {
+		return
+	}
+	toOrg, toSlug, err := forge.SplitRepo(toRepo)
+	if err != nil {
+		return
+	}
+	roots := a.driverRoots()
+	if roots.ProjectsDir == "" {
+		return
+	}
+	from := filepath.Join(roots.ProjectsDir, fromOrg, fromSlug)
+	to := filepath.Join(roots.ProjectsDir, toOrg, toSlug)
+	if _, err := os.Stat(from); err != nil {
+		return
+	}
+	_ = os.MkdirAll(filepath.Dir(to), 0o750)
+	_ = os.Rename(from, to)
 }

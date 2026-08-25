@@ -1,48 +1,44 @@
-# TASKS — XGIT Actions job viewer (C2)
+# TASKS — XGIT Danger zone (Settings D)
 
-> Branch: `feat/xgit-actions-job-viewer`
-> PR: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/24
-> Fase: Settings / Actions UX — Phase C2
+> Branch: `feat/xgit-danger-zone`
+> PR: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/25
+> Fase: Settings — Fase D (Danger zone)
 
 ## Objetivo
 
-Lista de Actions filtrável + job viewer estilo GitHub (steps, logs live, fail-fast) para substituir a parede de runs e a página de job pouco útil.
+Archive, delete (com confirmação de slug) e transfer de repositório no XGIT, com UI Danger zone em Settings → General (só owner/admin forge).
 
 ## Contexto
 
-- Runs/jobs CI já existem (`ci_handler`, páginas `xgit-actions-page` / `ci-job-page`).
-- Logs act (`##[group]`, `⭐ Run`) precisam de parser em `server/internal/ci/`.
-- Runner hoje sobrescreve o log inteiro; precisa append + `?since=` / SSE compatível com runners antigos.
-- Fora deste PR: Danger zone, Deploy keys, Rulesets.
+- `Project.ArchivedAt` já existe; listas filtram `archived_at IS NULL`.
+- Bare em `/opt/xvpn/data/git/<org>/<slug>.git`; path canónico `<org>/<slug>`.
+- Sem rename de slug neste PR.
 
 ## Checklist
 
-- [x] C2.1 — Lista: filtros (status / workflow / branch / event), "Running now", rows compactas, `?job=`, skeleton
-- [x] C2.2 — Parser act → steps + API + UI sidebar/steps/log slice/`?job=` + graph deprioritized + link workflow blob
-- [x] C2.3 — Append log no runner + GET log `?since=` e/ou SSE + UI live com fallback poll
-- [x] C2.4 — Fail-fast panel (último step falho + ~30 linhas + Open in editor)
-- [x] `docs/areas/xgit.md` — gap Actions UX
-- [x] `go test` parser + API since/append
-- [x] Sem Danger / Deploy keys / Rulesets
+- [x] PATCH archive/unarchive (`archived` bool → `ArchivedAt`)
+- [x] `DELETE /api/projects/:org/:slug` com `{confirm: slug}`; bare + members/envs/hooks em transação; audit
+- [x] `POST …/transfer` `{org}` — organization_id + move bare; maintainer+ origem e destino
+- [x] UI Settings → General: card vermelho Danger (archive / transfer / delete)
+- [x] `docs/areas/xgit.md` — gap Danger zone
+- [x] Testes Go (archive, delete, transfer)
+- [x] Sem rename de slug; sem Deploy keys / Rulesets / Actions permissions
 - [x] Sem segredos no Git
 
 ## Fora de escopo
 
-- Danger zone, Deploy keys, Rulesets
+- Rename de slug
+- Deploy keys, Rulesets, Actions fork PRs, Codespaces machine types
 - Editar o plan file
-- Wait timer / protection rules de environments
-- Reescrever o runner act completo
-- Matrix UI rica / re-run failed jobs only / artifacts browser
 
 ## Critério de saída
 
-- Lista filtra e separa runs em andamento; deep link `?job=` abre o job certo
-- Detalhe mostra steps colapsáveis com fatia de log; annotations saltam para linha
-- Runner pode append; UI atualiza log ao vivo (SSE ou poll)
-- Job falho mostra painel fail-fast no topo
+- Admin forge arquiva/desarquiva; listagens ocultam arquivados
+- Delete exige slug e remove bare + metadados; audit `project.delete`
+- Transfer muda org e path bare; conflito de slug → 409
 - PR aberta com título Conventional Commits
 
 ## Notas para o agente
 
-- Skills: trabalho → `ship-pr` (`xg pr create`)
+- Skills: `ship-pr` → merge admin → `start-task` Fase E
 - Nunca commit em `main`. Não editar plan file.

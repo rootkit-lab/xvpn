@@ -185,6 +185,8 @@ var rbacRouteCases = []rbacRouteCase{
 	{"get-project-blob", http.MethodGet, "/api/projects/xcorp/missing/blob?path=README", nil, "any"},
 	{"list-project-commits", http.MethodGet, "/api/projects/xcorp/missing/commits", nil, "any"},
 	{"update-project", http.MethodPatch, "/api/projects/xcorp/missing", updateProjectRequest{}, "adminOnly"},
+	{"delete-project", http.MethodDelete, "/api/projects/xcorp/missing", deleteProjectRequest{Confirm: "missing"}, "adminOnly"},
+	{"transfer-project", http.MethodPost, "/api/projects/xcorp/missing/transfer", transferProjectRequest{Org: "other"}, "adminOnly"},
 	{"set-project-members", http.MethodPut, "/api/projects/xcorp/missing/members", setProjectMembersRequest{Members: []projectMemberIn{{UserID: 1, Role: store.ProjectRoleOwner}}}, "adminOnly"},
 	{"get-project-git", http.MethodGet, "/api/projects/xcorp/missing/git", nil, "any"},
 	{"get-project-codespace-envs", http.MethodGet, "/api/projects/xcorp/missing/codespaces/envs", nil, "any"},

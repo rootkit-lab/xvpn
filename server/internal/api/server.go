@@ -625,6 +625,8 @@ func NewRouter(app *App) *gin.Engine {
 			{
 				forgeWrite.POST("/projects", app.handleCreateProject)
 				forgeWrite.PATCH("/projects/:org/:slug", app.handleUpdateProject)
+				forgeWrite.DELETE("/projects/:org/:slug", app.handleDeleteProject)
+				forgeWrite.POST("/projects/:org/:slug/transfer", app.handleTransferProject)
 				forgeWrite.PATCH("/xgit/settings", app.handleUpdateForgeSettings)
 				forgeWrite.PUT("/projects/:org/:slug/members", app.handleSetProjectMembers)
 				forgeWrite.POST("/projects/:org/:slug/git", app.handleInitProjectGit)

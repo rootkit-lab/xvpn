@@ -1,9 +1,10 @@
 import { type FormEvent, useCallback, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import {
   api,
   ApiError,
+  type Project,
   type ProjectCodespaceEnv,
   type ProjectEnvironment,
   type WebhookDelivery,
@@ -19,6 +20,17 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
 import {
   GitCard,
   MembersForm,
@@ -74,16 +86,191 @@ function ComingSoon({
 }
 
 export function XgitRepoSettingsGeneralPage() {
-  const { canWrite, data, reload } = useProjectSettings()
+  const { org, slug, canWrite, data, reload } = useProjectSettings()
   if (!data) return <Skeleton className="h-40 w-full" />
   return (
-    <div>
+    <div className="flex flex-col gap-6">
       <PageHeader
         title="General"
         description="Nome, visibilidade, network, arquivos XDRIVER e runners do projeto."
       />
       {canWrite ? <RulesForm project={data} onSaved={reload} /> : <RulesRead project={data} />}
+      {canWrite ? (
+        <DangerZoneCard project={data} org={org} slug={slug} onChanged={reload} />
+      ) : null}
     </div>
+  )
+}
+
+function DangerZoneCard({
+  project,
+  org,
+  slug,
+  onChanged,
+}: {
+  project: Project
+  org: string
+  slug: string
+  onChanged: () => void
+}) {
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const [destOrg, setDestOrg] = useState('')
+  const [confirmSlug, setConfirmSlug] = useState('')
+  const archived = Boolean(project.archived_at)
+  const full = `${org}/${slug}`
+
+  async function toggleArchive() {
+    setBusy(true)
+    try {
+      await api.updateProject(full, { archived: !archived })
+      toast.success(archived ? 'Repositório desarquivado' : 'Repositório arquivado')
+      onChanged()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao arquivar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function transfer() {
+    const target = destOrg.trim().toLowerCase()
+    if (!target || target === org) {
+      toast.error('Informe a org de destino')
+      return
+    }
+    setBusy(true)
+    try {
+      const next = await api.transferProject(full, target)
+      toast.success(`Transferido para ${next.org}/${next.slug}`)
+      navigate(xgitRepoPath(next.org, next.slug, 'settings/general'))
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao transferir')
+      setBusy(false)
+    }
+  }
+
+  async function destroy() {
+    if (confirmSlug !== slug) {
+      toast.error(`Digite ${slug} para confirmar`)
+      return
+    }
+    setBusy(true)
+    try {
+      await api.deleteProject(full, confirmSlug)
+      toast.success('Repositório apagado')
+      navigate('/xgit')
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao apagar')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card className="border-destructive/50">
+      <CardHeader>
+        <CardTitle className="text-base text-destructive">Danger zone</CardTitle>
+        <CardDescription>
+          Ações irreversíveis. Só admin com produto forge. Sem rename de slug.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-6">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-medium">{archived ? 'Unarchive repository' : 'Archive repository'}</p>
+            <p className="text-xs text-muted-foreground">
+              Arquivados saem das listagens; o bare e os metadados permanecem.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            className="border-destructive/40 text-destructive hover:bg-destructive/10"
+            disabled={busy}
+            onClick={toggleArchive}
+          >
+            {archived ? 'Unarchive' : 'Archive'}
+          </Button>
+        </div>
+
+        <div className="border-t border-border/60 pt-4">
+          <p className="text-sm font-medium">Transfer ownership</p>
+          <p className="mb-2 text-xs text-muted-foreground">
+            Muda a organização e move o bare se o path mudar. Maintainer+ na origem e no destino.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              placeholder="org destino"
+              value={destOrg}
+              onChange={(e) => setDestOrg(e.target.value)}
+              disabled={busy}
+              className="sm:max-w-xs"
+            />
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="border-destructive/40 text-destructive hover:bg-destructive/10"
+                  disabled={busy || !destOrg.trim()}
+                >
+                  Transfer
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Transferir {full}?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    O repositório passará a {destOrg.trim().toLowerCase()}/{slug}. Remotes e URLs
+                    mudam.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                  <AlertDialogAction onClick={transfer}>Transferir</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
+        </div>
+
+        <div className="border-t border-border/60 pt-4">
+          <p className="text-sm font-medium">Delete this repository</p>
+          <p className="mb-2 text-xs text-muted-foreground">
+            Apaga bare, membros, secrets/envs e webhooks. Digite o slug para confirmar.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              placeholder={slug}
+              value={confirmSlug}
+              onChange={(e) => setConfirmSlug(e.target.value)}
+              disabled={busy}
+              className="sm:max-w-xs"
+              autoComplete="off"
+            />
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button type="button" variant="destructive" disabled={busy || confirmSlug !== slug}>
+                  Delete
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Apagar {full}?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Irreversível. Confirme que digitou o slug corretamente.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                  <AlertDialogAction onClick={destroy}>Apagar</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 

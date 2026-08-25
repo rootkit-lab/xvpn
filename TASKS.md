@@ -61,4 +61,4 @@ Alinhar o XGIT ao fluxo e terminologia do GitHub: **Pull Request (PR)**, não MR
 
 - Rotas REST permanecem `/merge-requests` (compat); UI e CLI usam `pulls` / `pr`.
 - Template de body: `## Summary` + `## Test plan` (mesmo padrão do `ship-pr`).
-- **502 no clone do runner (Fase 69.2):** causa raiz confirmada em produção — `xvpn-runner` clonava `main` (shallow) e tentava `checkout` de SHA só na branch do PR → `git-upload-pack` 502 / `unadvertised object`. Fix: `--branch` a partir de `job.Ref`. Observabilidade: `forge.Serve` propaga `stderr` do `git-http-backend` (commit `d845b01`).
+- **502 no clone do runner (Fase 69.2):** causa raiz confirmada — `xvpn-runner` clonava `main` (shallow) e tentava `checkout` de SHA só na branch do PR. Fix: `--branch` a partir de `job.Ref`. Push via **SSH** não enfileirava CI (só HTTP); corrigido em `gitssh` com snapshot de refs pós-`receive-pack`.

@@ -129,8 +129,8 @@ type MergeRequest struct {
 	AuthorID     uint               `gorm:"not null;index"`
 	Status       MergeRequestStatus `gorm:"not null;default:open;index"`
 	Labels       []string           `gorm:"serializer:json"`
-	AssigneeIDs  []uint             `gorm:"serializer:json"`
-	ReviewerIDs  []uint             `gorm:"serializer:json"`
+	AssigneeIDs  FlexUintIDs        `gorm:"serializer:json"`
+	ReviewerIDs  FlexUintIDs        `gorm:"serializer:json"`
 	MilestoneID  *uint              `gorm:"index"`
 	ThreadID     uint               `gorm:"not null;index"`
 	SocialPostID *uint
@@ -164,7 +164,7 @@ type Issue struct {
 	Body         string      `gorm:"type:text"`
 	Status       IssueStatus `gorm:"not null;default:open;index"`
 	Labels       []string    `gorm:"serializer:json"`
-	AssigneeIDs  []uint      `gorm:"serializer:json"`
+	AssigneeIDs  FlexUintIDs `gorm:"serializer:json"`
 	MilestoneID  *uint       `gorm:"index"`
 	AuthorID     uint        `gorm:"not null;index"`
 	ThreadID     uint        `gorm:"not null;index"`

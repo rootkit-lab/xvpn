@@ -89,7 +89,7 @@ func (a *App) issueJSON(proj store.Project, user store.User, issue store.Issue) 
 	if a.Store.DB.First(&author, issue.AuthorID).Error == nil {
 		out.Author = author.Username
 	}
-	out.Assignees = a.usernamesByIDs(issue.AssigneeIDs)
+	out.Assignees = a.usernamesByIDs([]uint(issue.AssigneeIDs))
 	if n, title := a.milestoneRef(issue.MilestoneID); n > 0 {
 		out.Milestone = &n
 		out.MilestoneTitle = title
@@ -274,7 +274,7 @@ func (a *App) handleListIssues(c *gin.Context) {
 		if !a.canSeeRestrictedIssue(user, proj, it) {
 			continue
 		}
-		if assignee != nil && !containsUint(it.AssigneeIDs, assignee.ID) {
+		if assignee != nil && !containsUint([]uint(it.AssigneeIDs), assignee.ID) {
 			continue
 		}
 		if label != "" && !hasLabel(it.Labels, label) {
@@ -377,7 +377,7 @@ func (a *App) insertIssue(proj store.Project, user store.User, title, body strin
 			Body:         body,
 			Status:       store.IssueOpen,
 			Labels:       labels,
-			AssigneeIDs:  assignees,
+			AssigneeIDs:  store.FlexUintIDs(assignees),
 			MilestoneID:  milestoneID,
 			AuthorID:     user.ID,
 			ThreadID:     thID,
@@ -485,7 +485,7 @@ func (a *App) handlePatchIssue(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		issue.AssigneeIDs = ids
+		issue.AssigneeIDs = store.FlexUintIDs(ids)
 	}
 	if req.Milestone != nil {
 		mid, err := a.resolveMilestoneID(proj, *req.Milestone)

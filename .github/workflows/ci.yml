@@ -18,19 +18,34 @@ jobs:
       client: ${{ steps.filter.outputs.client }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
-        id: filter
         with:
-          filters: |
-            client:
-              - 'apps/xvpn-client/**'
+          fetch-depth: 0
+      - name: Filtro de paths (compatível com act / XGIT)
+        id: filter
+        run: |
+          set -euo pipefail
+          # Sem git fetch (502 no smart HTTP dentro do container act). Usa refs já no clone.
+          if git rev-parse --verify origin/main >/dev/null 2>&1; then
+            BASE="$(git merge-base HEAD origin/main)"
+          elif git rev-parse --verify main >/dev/null 2>&1; then
+            BASE="$(git merge-base HEAD main)"
+          else
+            BASE="$(git rev-parse HEAD)"
+          fi
+          if git diff --name-only "$BASE" HEAD | grep -q '^apps/xvpn-client/'; then
+            echo "client=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "client=false" >> "$GITHUB_OUTPUT"
+          fi
 
   marketplace-manifests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Instala PyYAML
-        run: pip install --user pyyaml
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-yaml
       - name: Valida apps/*/marketplace.yaml
         run: python3 .github/scripts/validate-marketplace-manifests.py
 

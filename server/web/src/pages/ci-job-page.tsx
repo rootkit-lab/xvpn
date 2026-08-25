@@ -118,7 +118,6 @@ export function CiJobPage() {
   const { data, loading, error, reload } = usePollingData(fetchJob, 8_000)
   const [busy, setBusy] = useState(false)
   const [log, setLog] = useState('')
-  const [logOffset, setLogOffset] = useState(0)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [showGraph, setShowGraph] = useState(false)
   const [highlightLine, setHighlightLine] = useState<number | null>(null)
@@ -140,12 +139,8 @@ export function CiJobPage() {
           if (cancelled) return
           if (chunk.content) {
             setLog((prev) => (since === 0 ? chunk.content : prev + chunk.content))
-            setLogOffset(chunk.next)
           } else if (since === 0 && !chunk.content) {
             setLog('')
-            setLogOffset(0)
-          } else {
-            setLogOffset(chunk.next)
           }
           if (!chunk.complete) {
             timer = setTimeout(() => void tick(chunk.next), 1500)
@@ -155,7 +150,6 @@ export function CiJobPage() {
         const full = await api.getCiJobLog(`${org}/${slug}`, number).catch(() => '')
         if (!cancelled) {
           setLog(full)
-          setLogOffset(full.length)
         }
       } catch {
         if (!cancelled && running) {
@@ -186,7 +180,6 @@ export function CiJobPage() {
         const reader = res.body.getReader()
         const dec = new TextDecoder()
         let buf = ''
-        let next = 0
         setLog('')
         for (;;) {
           const { done, value } = await reader.read()
@@ -203,8 +196,6 @@ export function CiJobPage() {
               const payload = JSON.parse(dataLine) as { content?: string; next?: number; complete?: boolean }
               if (event === 'log' && payload.content) {
                 setLog((prev) => prev + payload.content)
-                if (payload.next != null) next = payload.next
-                setLogOffset(next)
               }
               if (event === 'done') return
             } catch {

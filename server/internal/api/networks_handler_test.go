@@ -28,7 +28,7 @@ func TestNetworksSeedAndCreateCustom(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
 		t.Fatal(err)
 	}
-	if listed.Pool != store.UsersPoolCIDR || len(listed.Items) != 2 || len(listed.Rules) != 3 {
+	if listed.Pool != store.UsersPoolCIDR || len(listed.Items) != 2 || len(listed.Rules) != 4 {
 		t.Fatalf("seed: %+v", listed)
 	}
 

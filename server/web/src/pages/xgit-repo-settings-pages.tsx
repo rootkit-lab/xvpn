@@ -58,33 +58,6 @@ function PageHeader({ title, description }: { title: string; description: string
   )
 }
 
-function ComingSoon({
-  title,
-  description,
-  githubHint,
-}: {
-  title: string
-  description: string
-  githubHint: string
-}) {
-  return (
-    <div>
-      <PageHeader title={title} description={description} />
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Em breve</CardTitle>
-          <CardDescription>
-            Ainda não há API/UI no XGIT. No GitHub: {githubHint}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="text-sm text-muted-foreground">
-          Quando existir backend, esta página deixa de ser placeholder.
-        </CardContent>
-      </Card>
-    </div>
-  )
-}
-
 export function XgitRepoSettingsGeneralPage() {
   const { org, slug, canWrite, data, reload } = useProjectSettings()
   if (!data) return <Skeleton className="h-40 w-full" />

@@ -42,6 +42,7 @@ func (n *noopRunner) LookupUIDGID(string) (int, int, error) { return 1000, 1000,
 func (n *noopRunner) LookupUser(username string) (string, string, error) {
 	return "/home/" + username, "/usr/sbin/nologin", nil
 }
+func (n *noopRunner) SetUserShell(string, string) error  { return nil }
 func (n *noopRunner) MkdirAll(string, os.FileMode) error { return nil }
 func (n *noopRunner) Chown(string, int, int) error       { return nil }
 func (n *noopRunner) Chmod(string, os.FileMode) error    { return nil }
@@ -69,13 +70,14 @@ func (n *noopRunner) ReadDir(dir string) ([]string, error) {
 	}
 	return names, nil
 }
-func (n *noopRunner) RemoveFile(path string) error      { delete(n.writes, path); return nil }
-func (n *noopRunner) ReloadSSH() error                  { return nil }
-func (n *noopRunner) ReloadSamba() error                { return nil }
-func (n *noopRunner) ReloadDnsmasq() error              { return nil }
-func (n *noopRunner) NftFile(string) error              { return nil }
-func (n *noopRunner) SetUserQuota(string, uint64) error { return nil }
-func (n *noopRunner) GrantXvpnACL(string, string) error { return nil }
+func (n *noopRunner) RemoveFile(path string) error        { delete(n.writes, path); return nil }
+func (n *noopRunner) ReloadSSH() error                    { return nil }
+func (n *noopRunner) ReloadSamba() error                  { return nil }
+func (n *noopRunner) ReloadDnsmasq() error                { return nil }
+func (n *noopRunner) NftFile(string) error                { return nil }
+func (n *noopRunner) SetUserQuota(string, uint64) error   { return nil }
+func (n *noopRunner) GrantXvpnACL(string, string) error   { return nil }
+func (n *noopRunner) AddUserToGroup(string, string) error { return nil }
 
 func TestRun_InvalidArgCount(t *testing.T) {
 	for _, args := range [][]string{{}, {"create"}, {"create", "alice", "extra"}} {

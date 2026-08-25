@@ -51,11 +51,13 @@ func (s *Service) Run(panelUser, originalCmd string, stdin io.Reader, stdout, st
 		if !s.Access.CanGitPush(user, proj) {
 			return ErrAccessDenied
 		}
-		// SSH is interactive (server advertises refs first). Buffering stdin
-		// deadlocks — unlike HTTP smart protocol, which POSTs the full body.
-		// Protected-branch / secret scan / CI enqueue for SSH: post-receive hook
-		// (Fase seguinte); HTTP path still uses ParseReceivePack.
-		return runGit(bin, gitDir, "receive-pack", stdin, stdout, stderr)
+		before, _ := listHeads(gitDir)
+		if err := runGit(bin, gitDir, "receive-pack", stdin, stdout, stderr); err != nil {
+			return err
+		}
+		after, _ := listHeads(gitDir)
+		s.enqueuePushJobs(proj, diffHeads(before, after), user.Username)
+		return nil
 	default:
 		return fmt.Errorf("serviço não suportado")
 	}
@@ -125,26 +127,37 @@ func (s *Service) enqueuePushJobs(proj store.Project, updates []forge.RefUpdate,
 		if forge.IsZeroOID(u.NewHex) {
 			continue
 		}
+		trigger := ci.TriggerPush
 		if !strings.HasPrefix(u.Ref, "refs/heads/") && !strings.HasPrefix(u.Ref, "refs/tags/") {
 			continue
 		}
-		repo := forge.RepoName(proj.Organization.Slug, proj.Slug)
-		all, err := ci.Discover(s.Access.GitDir, repo, u.NewHex)
-		if err != nil || len(all) == 0 {
-			s.createCiJob(proj, u.Ref, u.NewHex, actor, "ci")
+		branch := strings.TrimPrefix(u.Ref, "refs/heads/")
+		mrNumber := s.Access.openMRNumberForBranch(proj, branch)
+		if mrNumber != nil {
+			s.enqueueMatchingWorkflows(proj, ci.TriggerMR, u.Ref, u.NewHex, mrNumber, actor)
 			continue
 		}
-		matched := ci.Matching(all, ci.TriggerPush, u.Ref)
-		if len(matched) == 0 {
-			continue
-		}
-		for _, wf := range matched {
-			s.createCiJob(proj, u.Ref, u.NewHex, actor, wf.Name)
-		}
+		s.enqueueMatchingWorkflows(proj, trigger, u.Ref, u.NewHex, nil, actor)
 	}
 }
 
-func (s *Service) createCiJob(proj store.Project, ref, sha, actor, workflow string) {
+func (s *Service) enqueueMatchingWorkflows(proj store.Project, trigger, ref, sha string, mrNumber *uint, actor string) {
+	repo := s.Access.ProjectRepo(proj)
+	all, err := ci.Discover(s.Access.GitDir, repo, sha)
+	if err != nil || len(all) == 0 {
+		s.createCiJob(proj, trigger, ref, sha, mrNumber, actor, "ci")
+		return
+	}
+	matched := ci.Matching(all, trigger, ref)
+	if len(matched) == 0 {
+		return
+	}
+	for _, wf := range matched {
+		s.createCiJob(proj, trigger, ref, sha, mrNumber, actor, wf.Name)
+	}
+}
+
+func (s *Service) createCiJob(proj store.Project, trigger, ref, sha string, mrNumber *uint, actor, workflow string) {
 	var last store.CiJob
 	number := uint(1)
 	if err := s.Access.DB.Where("project_id = ?", proj.ID).Order("number desc").First(&last).Error; err == nil {
@@ -154,13 +167,14 @@ func (s *Service) createCiJob(proj store.Project, ref, sha, actor, workflow stri
 		workflow = "ci"
 	}
 	_ = s.Access.DB.Create(&store.CiJob{
-		ProjectID: proj.ID,
-		Number:    number,
-		Trigger:   "push",
-		Ref:       ref,
-		SHA:       sha,
-		Workflow:  workflow,
-		Actor:     strings.TrimSpace(actor),
-		Status:    store.CiPending,
+		ProjectID:          proj.ID,
+		Number:             number,
+		Trigger:            trigger,
+		Ref:                ref,
+		SHA:                sha,
+		MergeRequestNumber: mrNumber,
+		Workflow:           workflow,
+		Actor:              strings.TrimSpace(actor),
+		Status:             store.CiPending,
 	}).Error
 }

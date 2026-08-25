@@ -109,13 +109,21 @@ func runJob(job *claimJob, token, gitHost string) (status, logText, artifact str
 		clone = "https://runner:" + token + "@" + u
 	}
 	var buf bytes.Buffer
-	if err := runCmd(&buf, work, nil, "git", "clone", "--depth", "50", clone, src); err != nil {
+	cloneArgs := []string{"clone", "--depth", "50"}
+	if branch := branchFromRef(job.Ref); branch != "" && strings.HasPrefix(clone, "https://") {
+		cloneArgs = append(cloneArgs, "--branch", branch)
+	}
+	cloneArgs = append(cloneArgs, clone, src)
+	if err := runCmd(&buf, work, nil, "git", cloneArgs...); err != nil {
 		return "failed", buf.String() + "\n" + err.Error(), ""
 	}
 	if job.SHA != "" {
-		_ = runCmd(&buf, src, nil, "git", "fetch", "--depth", "50", "origin", job.SHA)
 		if err := runCmd(&buf, src, nil, "git", "checkout", job.SHA); err != nil {
-			return "failed", buf.String() + "\n" + err.Error(), ""
+			// Fallback: shallow fetch do objeto (só funciona se o ref do job estiver correto).
+			_ = runCmd(&buf, src, nil, "git", "fetch", "--depth", "50", "origin", job.SHA)
+			if err := runCmd(&buf, src, nil, "git", "checkout", job.SHA); err != nil {
+				return "failed", buf.String() + "\n" + err.Error(), ""
+			}
 		}
 	}
 
@@ -181,6 +189,15 @@ func runJob(job *claimJob, token, gitHost string) (status, logText, artifact str
 		return "failed", buf.String(), packArtifacts(src)
 	}
 	return "success", buf.String(), packArtifacts(src)
+}
+
+func branchFromRef(ref string) string {
+	ref = strings.TrimSpace(ref)
+	const heads = "refs/heads/"
+	if strings.HasPrefix(ref, heads) {
+		return strings.TrimSpace(ref[len(heads):])
+	}
+	return ""
 }
 
 func sortedEnvKeys(values map[string]string) []string {

@@ -2,6 +2,8 @@ package forge
 
 import (
 	"bufio"
+	"bytes"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -55,7 +57,8 @@ func Serve(w http.ResponseWriter, r *http.Request, root, slug, username, pathInf
 	if err != nil {
 		return err
 	}
-	cmd.Stderr = io.Discard
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -63,7 +66,10 @@ func Serve(w http.ResponseWriter, r *http.Request, root, slug, username, pathInf
 		_ = cmd.Wait()
 		return err
 	}
-	return cmd.Wait()
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("git http-backend: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return nil
 }
 
 func writeCGI(w http.ResponseWriter, r io.Reader) error {

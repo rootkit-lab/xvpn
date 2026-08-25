@@ -28,23 +28,36 @@ type createMRRequest struct {
 }
 
 type mergeRequestJSON struct {
-	Number       uint                     `json:"number"`
-	Title        string                   `json:"title"`
-	Description  string                   `json:"description"`
-	SourceBranch string                   `json:"source_branch"`
-	TargetBranch string                   `json:"target_branch"`
-	AuthorID     uint                     `json:"author_id"`
-	Author       string                   `json:"author"`
-	Status       store.MergeRequestStatus `json:"status"`
-	ThreadID     uint                     `json:"thread_id"`
-	SocialPostID *uint                    `json:"social_post_id,omitempty"`
-	MergedAt     *time.Time               `json:"merged_at,omitempty"`
-	MergedBy     string                   `json:"merged_by,omitempty"`
-	CreatedAt    time.Time                `json:"created_at"`
-	UpdatedAt    time.Time                `json:"updated_at"`
-	CanMerge     bool                     `json:"can_merge,omitempty"`
-	CanEdit      bool                     `json:"can_edit,omitempty"`
-	ChecksBlock  string                   `json:"checks_block,omitempty"`
+	Number         uint                     `json:"number"`
+	Title          string                   `json:"title"`
+	Description    string                   `json:"description"`
+	SourceBranch   string                   `json:"source_branch"`
+	TargetBranch   string                   `json:"target_branch"`
+	AuthorID       uint                     `json:"author_id"`
+	Author         string                   `json:"author"`
+	Status         store.MergeRequestStatus `json:"status"`
+	Labels         []string                 `json:"labels"`
+	Assignees      []string                 `json:"assignees"`
+	Reviewers      []string                 `json:"reviewers"`
+	Milestone      *uint                    `json:"milestone_number,omitempty"`
+	MilestoneTitle string                   `json:"milestone_title,omitempty"`
+	Projects       []prProjectLinkJSON      `json:"projects,omitempty"`
+	Participants   []string                 `json:"participants,omitempty"`
+	ThreadID       uint                     `json:"thread_id"`
+	SocialPostID   *uint                    `json:"social_post_id,omitempty"`
+	MergedAt       *time.Time               `json:"merged_at,omitempty"`
+	MergedBy       string                   `json:"merged_by,omitempty"`
+	CreatedAt      time.Time                `json:"created_at"`
+	UpdatedAt      time.Time                `json:"updated_at"`
+	CanMerge       bool                     `json:"can_merge,omitempty"`
+	CanEdit        bool                     `json:"can_edit,omitempty"`
+	CanClose       bool                     `json:"can_close,omitempty"`
+	ChecksBlock    string                   `json:"checks_block,omitempty"`
+}
+
+type prProjectLinkJSON struct {
+	Number uint   `json:"number"`
+	Title  string `json:"title"`
 }
 
 func (a *App) canCreateMR(user store.User, proj store.Project) bool {
@@ -88,7 +101,7 @@ func (a *App) loadMR(c *gin.Context) (store.Project, store.User, store.MergeRequ
 	}
 	var mr store.MergeRequest
 	if err := a.Store.DB.Where("project_id = ? AND number = ?", proj.ID, iid).First(&mr).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "merge request não encontrado"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "pull request não encontrado"})
 		return proj, user, store.MergeRequest{}, false
 	}
 	return proj, user, mr, true
@@ -103,11 +116,24 @@ func (a *App) mrJSON(mr store.MergeRequest) mergeRequestJSON {
 		TargetBranch: mr.TargetBranch,
 		AuthorID:     mr.AuthorID,
 		Status:       mr.Status,
+		Labels:       mr.Labels,
 		ThreadID:     mr.ThreadID,
 		SocialPostID: mr.SocialPostID,
 		MergedAt:     mr.MergedAt,
 		CreatedAt:    mr.CreatedAt,
 		UpdatedAt:    mr.UpdatedAt,
+	}
+	if out.Labels == nil {
+		out.Labels = []string{}
+	}
+	out.Assignees = a.usernamesByIDs(mr.AssigneeIDs)
+	out.Reviewers = a.usernamesByIDs(mr.ReviewerIDs)
+	if mr.MilestoneID != nil {
+		var ms store.Milestone
+		if a.Store.DB.First(&ms, *mr.MilestoneID).Error == nil {
+			out.Milestone = &ms.Number
+			out.MilestoneTitle = ms.Title
+		}
 	}
 	var author store.User
 	if a.Store.DB.First(&author, mr.AuthorID).Error == nil {
@@ -120,6 +146,83 @@ func (a *App) mrJSON(mr store.MergeRequest) mergeRequestJSON {
 		}
 	}
 	return out
+}
+
+func (a *App) enrichMRJSON(proj store.Project, user store.User, mr store.MergeRequest, out mergeRequestJSON) mergeRequestJSON {
+	participants := map[uint]struct{}{mr.AuthorID: {}}
+	for _, id := range mr.AssigneeIDs {
+		participants[id] = struct{}{}
+	}
+	for _, id := range mr.ReviewerIDs {
+		participants[id] = struct{}{}
+	}
+	var members []store.DirectThreadMember
+	_ = a.Store.DB.Where("thread_id = ?", mr.ThreadID).Find(&members).Error
+	for _, m := range members {
+		participants[m.UserID] = struct{}{}
+	}
+	ids := make([]uint, 0, len(participants))
+	for id := range participants {
+		ids = append(ids, id)
+	}
+	out.Participants = a.usernamesByIDs(ids)
+
+	var items []store.WorkItem
+	_ = a.Store.DB.Table("work_items").
+		Joins("JOIN work_projects ON work_projects.id = work_items.work_project_id").
+		Where("work_projects.project_id = ? AND work_items.mr_number = ?", proj.ID, mr.Number).
+		Find(&items).Error
+	if len(items) > 0 {
+		out.Projects = make([]prProjectLinkJSON, 0, len(items))
+		for _, it := range items {
+			var wp store.WorkProject
+			if a.Store.DB.First(&wp, it.WorkProjectID).Error == nil {
+				out.Projects = append(out.Projects, prProjectLinkJSON{Number: wp.Number, Title: wp.Title})
+			}
+		}
+	}
+
+	out.CanEdit = mr.Status == store.MROpen && (user.ID == mr.AuthorID || a.canMaintainerWrite(user, proj))
+	out.CanClose = mr.Status == store.MROpen && a.canCloseMR(user, proj, mr)
+	if mr.Status == store.MROpen {
+		out.CanMerge = a.canMergeOnto(user, proj, mr.TargetBranch)
+		out.ChecksBlock = a.mrChecksBlock(proj, mr)
+	}
+	return out
+}
+
+func (a *App) findOpenMR(proj store.Project, source, target string) (store.MergeRequest, bool) {
+	var mr store.MergeRequest
+	err := a.Store.DB.Where(
+		"project_id = ? AND source_branch = ? AND target_branch = ? AND status = ?",
+		proj.ID, source, target, store.MROpen,
+	).First(&mr).Error
+	return mr, err == nil
+}
+
+func (a *App) openMRNumberForBranch(proj store.Project, branch string) *uint {
+	var mr store.MergeRequest
+	if err := a.Store.DB.Where(
+		"project_id = ? AND source_branch = ? AND status = ?",
+		proj.ID, branch, store.MROpen,
+	).Order("number desc").First(&mr).Error; err != nil {
+		return nil
+	}
+	n := mr.Number
+	return &n
+}
+
+func (a *App) enqueueCIForOpenPR(proj store.Project, user store.User, mr store.MergeRequest) {
+	sha, err := forge.RevParse(a.gitDir(), a.projectRepo(proj), mr.SourceBranch)
+	if err != nil {
+		return
+	}
+	n := mr.Number
+	st := store.CiAwaitingApproval
+	if a.canApproveCi(user, proj) {
+		st = store.CiPending
+	}
+	a.enqueueMatchingWorkflows(proj, ciTriggerMR, "refs/heads/"+mr.SourceBranch, sha, &n, user.Username, st)
 }
 
 func (a *App) handleListProjectBranches(c *gin.Context) {
@@ -173,12 +276,7 @@ func (a *App) handleGetMergeRequest(c *gin.Context) {
 		return
 	}
 	a.ensureMRThreadMember(proj, user, mr.ThreadID)
-	out := a.mrJSON(mr)
-	out.CanEdit = mr.Status == store.MROpen && (user.ID == mr.AuthorID || a.canMaintainerWrite(user, proj))
-	if mr.Status == store.MROpen {
-		out.CanMerge = a.canMergeOnto(user, proj, mr.TargetBranch)
-		out.ChecksBlock = a.mrChecksBlock(proj, mr)
-	}
+	out := a.enrichMRJSON(proj, user, mr, a.mrJSON(mr))
 	c.JSON(http.StatusOK, out)
 }
 
@@ -188,7 +286,7 @@ func (a *App) handleCreateMergeRequest(c *gin.Context) {
 		return
 	}
 	if !a.canCreateMR(user, proj) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão para abrir MR"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão para abrir pull request"})
 		return
 	}
 	var req createMRRequest
@@ -226,20 +324,21 @@ func (a *App) handleCreateMergeRequest(c *gin.Context) {
 		return
 	}
 
+	if existing, ok := a.findOpenMR(proj, source, target); ok {
+		c.JSON(http.StatusConflict, gin.H{
+			"error":  "já existe um pull request aberto para este par de branches",
+			"number": existing.Number,
+		})
+		return
+	}
+
 	mr, err := a.insertMergeRequest(proj, user, title, desc, source, target)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
-	_ = a.Store.LogAudit(callerUsername(c), "project.mr.open", fmt.Sprintf("%s!%d", proj.Slug, mr.Number))
-	if sha, err := forge.RevParse(a.gitDir(), a.projectRepo(proj), source); err == nil {
-		n := mr.Number
-		st := store.CiAwaitingApproval
-		if a.canApproveCi(user, proj) {
-			st = store.CiPending
-		}
-		a.enqueueMatchingWorkflows(proj, ciTriggerMR, "refs/heads/"+source, sha, &n, user.Username, st)
-	}
+	_ = a.Store.LogAudit(callerUsername(c), "project.pr.open", fmt.Sprintf("%s#%d", proj.Slug, mr.Number))
+	a.enqueueCIForOpenPR(proj, user, mr)
 	c.JSON(http.StatusCreated, a.mrJSON(mr))
 }
 
@@ -249,7 +348,7 @@ func (a *App) handleMergeMergeRequest(c *gin.Context) {
 		return
 	}
 	if mr.Status != store.MROpen {
-		c.JSON(http.StatusConflict, gin.H{"error": "MR não está aberto"})
+		c.JSON(http.StatusConflict, gin.H{"error": "pull request não está aberto"})
 		return
 	}
 	if !a.canMergeOnto(user, proj, mr.TargetBranch) {
@@ -260,7 +359,7 @@ func (a *App) handleMergeMergeRequest(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": reason})
 		return
 	}
-	msg := fmt.Sprintf("Merge !%d: %s into %s", mr.Number, mr.SourceBranch, mr.TargetBranch)
+	msg := fmt.Sprintf("Merge pull request #%d from %s into %s", mr.Number, mr.SourceBranch, mr.TargetBranch)
 	if err := forge.MergeBranches(a.gitDir(), a.projectRepo(proj), mr.SourceBranch, mr.TargetBranch, msg); err != nil {
 		switch {
 		case errors.Is(err, forge.ErrMergeConflict):
@@ -288,10 +387,10 @@ func (a *App) handleMergeMergeRequest(c *gin.Context) {
 		ThreadID:   mr.ThreadID,
 		AuthorID:   user.ID,
 		Kind:       "text",
-		Body:       fmt.Sprintf("MR !%d mergeado em %s", mr.Number, mr.TargetBranch),
+		Body:       fmt.Sprintf("Pull request #%d merged into %s", mr.Number, mr.TargetBranch),
 	}
 	_ = a.Store.DB.Create(&note).Error
-	_ = a.Store.LogAudit(callerUsername(c), "project.mr.merge", fmt.Sprintf("%s!%d", proj.Slug, mr.Number))
+	_ = a.Store.LogAudit(callerUsername(c), "project.pr.merge", fmt.Sprintf("%s#%d", proj.Slug, mr.Number))
 	if sha, err := forge.RevParse(a.gitDir(), a.projectRepo(proj), mr.TargetBranch); err == nil {
 		n := mr.Number
 		a.enqueueMatchingWorkflows(proj, ciTriggerMR, "refs/heads/"+mr.TargetBranch, sha, &n, user.Username, store.CiPending)
@@ -305,7 +404,7 @@ func (a *App) handleCloseMergeRequest(c *gin.Context) {
 		return
 	}
 	if mr.Status != store.MROpen {
-		c.JSON(http.StatusConflict, gin.H{"error": "MR não está aberto"})
+		c.JSON(http.StatusConflict, gin.H{"error": "pull request não está aberto"})
 		return
 	}
 	if !a.canCloseMR(user, proj, mr) {
@@ -317,7 +416,7 @@ func (a *App) handleCloseMergeRequest(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
-	_ = a.Store.LogAudit(callerUsername(c), "project.mr.close", fmt.Sprintf("%s!%d", proj.Slug, mr.Number))
+	_ = a.Store.LogAudit(callerUsername(c), "project.pr.close", fmt.Sprintf("%s#%d", proj.Slug, mr.Number))
 	c.JSON(http.StatusOK, a.mrJSON(mr))
 }
 
@@ -338,16 +437,33 @@ func (a *App) ensureMRThreadMember(proj store.Project, user store.User, threadID
 }
 
 func (a *App) mrChecksBlock(proj store.Project, mr store.MergeRequest) string {
+	sha, err := forge.RevParse(a.gitDir(), a.projectRepo(proj), mr.SourceBranch)
+	if err != nil {
+		return ""
+	}
 	var jobs []store.CiJob
-	if err := a.Store.DB.Where("project_id = ? AND merge_request_number = ?", proj.ID, mr.Number).Order("number desc").Find(&jobs).Error; err != nil {
+	if err := a.Store.DB.Where(
+		"project_id = ? AND merge_request_number = ? AND sha = ?",
+		proj.ID, mr.Number, sha,
+	).Order("number desc").Find(&jobs).Error; err != nil {
 		return ""
 	}
 	if len(jobs) == 0 {
 		return ""
 	}
+	latest := map[string]store.CiJob{}
 	for _, j := range jobs {
+		wf := strings.TrimSpace(j.Workflow)
+		if wf == "" {
+			wf = "ci"
+		}
+		if _, seen := latest[wf]; !seen {
+			latest[wf] = j
+		}
+	}
+	for _, j := range latest {
 		if j.Status == store.CiFailed {
-			return "CI falhou — o merge fica bloqueado"
+			return "Checks failed — merge is blocked"
 		}
 	}
 	return ""
@@ -359,7 +475,7 @@ func (a *App) handlePatchMergeRequest(c *gin.Context) {
 		return
 	}
 	if mr.Status != store.MROpen {
-		c.JSON(http.StatusConflict, gin.H{"error": "MR não está aberto"})
+		c.JSON(http.StatusConflict, gin.H{"error": "pull request não está aberto"})
 		return
 	}
 	if user.ID != mr.AuthorID && !a.canMaintainerWrite(user, proj) {
@@ -367,8 +483,12 @@ func (a *App) handlePatchMergeRequest(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Title       *string `json:"title"`
-		Description *string `json:"description"`
+		Title       *string  `json:"title"`
+		Description *string  `json:"description"`
+		Labels      []string `json:"labels"`
+		Assignees   []string `json:"assignees"`
+		Reviewers   []string `json:"reviewers"`
+		Milestone   *uint    `json:"milestone_number"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "corpo inválido"})
@@ -389,6 +509,42 @@ func (a *App) handlePatchMergeRequest(c *gin.Context) {
 			return
 		}
 		mr.Description = desc
+	}
+	if req.Labels != nil {
+		labels, err := sanitizeLabels(req.Labels)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		mr.Labels = labels
+	}
+	if req.Assignees != nil {
+		ids, err := a.resolveAssigneeIDs(proj, req.Assignees)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		mr.AssigneeIDs = ids
+	}
+	if req.Reviewers != nil {
+		ids, err := a.resolveAssigneeIDs(proj, req.Reviewers)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		mr.ReviewerIDs = ids
+	}
+	if req.Milestone != nil {
+		if *req.Milestone == 0 {
+			mr.MilestoneID = nil
+		} else {
+			var ms store.Milestone
+			if err := a.Store.DB.Where("project_id = ? AND number = ?", proj.ID, *req.Milestone).First(&ms).Error; err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "milestone inválido"})
+				return
+			}
+			mr.MilestoneID = &ms.ID
+		}
 	}
 	if err := a.Store.DB.Save(&mr).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
@@ -523,9 +679,9 @@ func (a *App) insertMergeRequest(proj store.Project, user store.User, title, des
 			return err
 		}
 		thID, postID, err := a.createProjectThread(tx, proj, user, store.ThreadKindMR,
-			fmt.Sprintf("!%d %s", number, title),
-			fmt.Sprintf("MR !%d aberto: %s → %s", number, source, target),
-			fmt.Sprintf("MR !%d: %s (%s → %s)", number, title, source, target))
+			fmt.Sprintf("#%d %s", number, title),
+			fmt.Sprintf("Pull request #%d opened: %s → %s", number, source, target),
+			fmt.Sprintf("Pull request #%d: %s (%s → %s)", number, title, source, target))
 		if err != nil {
 			return err
 		}
@@ -538,6 +694,9 @@ func (a *App) insertMergeRequest(proj store.Project, user store.User, title, des
 			TargetBranch: target,
 			AuthorID:     user.ID,
 			Status:       store.MROpen,
+			Labels:       []string{},
+			AssigneeIDs:  []uint{},
+			ReviewerIDs:  []uint{},
 			ThreadID:     thID,
 			SocialPostID: &postID,
 		}

@@ -66,13 +66,27 @@ func Open(path string) (*Store, error) {
 	return openSQLite(path, false)
 }
 
-// OpenReadOnly abre o banco sem semear nem escrever — usado por
-// xvpn-git-shell (usuário git só precisa ler ACL/repos).
+// OpenReadOnly abre o banco sem semear nem escrever — ferramentas read-only.
 func OpenReadOnly(path string) (*Store, error) {
 	if uri := os.Getenv("XVPN_MONGO_URI"); uri != "" {
 		return OpenMongo(uri, path)
 	}
 	return openSQLite(path, true)
+}
+
+// OpenWriter abre SQLite para escrita pontual (ex.: xvpn-git-shell enfileira CI).
+// Não executa seeds — o xvpn-server é responsável por migrar/semear.
+func OpenWriter(path string) (*Store, error) {
+	if uri := os.Getenv("XVPN_MONGO_URI"); uri != "" {
+		return OpenMongo(uri, path)
+	}
+	db, err := gorm.Open(sqlite.Open(path), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Warn),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("abrindo banco %q: %w", path, err)
+	}
+	return finishOpenReadOnly(db)
 }
 
 func openSQLite(path string, readOnly bool) (*Store, error) {

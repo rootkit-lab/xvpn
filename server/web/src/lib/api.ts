@@ -1024,6 +1024,13 @@ export interface MergeRequest {
   author_id: number
   author: string
   status: MergeRequestStatus
+  labels: string[]
+  assignees: string[]
+  reviewers: string[]
+  milestone_number?: number
+  milestone_title?: string
+  projects?: { number: number; title: string }[]
+  participants?: string[]
   thread_id: number
   social_post_id?: number
   merged_at?: string
@@ -1032,6 +1039,7 @@ export interface MergeRequest {
   updated_at: string
   can_merge?: boolean
   can_edit?: boolean
+  can_close?: boolean
   checks_block?: string
 }
 
@@ -1584,7 +1592,18 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  patchMergeRequest: (slug: string, iid: number, body: { title?: string; description?: string }) =>
+  patchMergeRequest: (
+    slug: string,
+    iid: number,
+    body: {
+      title?: string
+      description?: string
+      labels?: string[]
+      assignees?: string[]
+      reviewers?: string[]
+      milestone_number?: number | null
+    },
+  ) =>
     request<MergeRequest>(projectAPI(slug, `/merge-requests/${iid}`), {
       method: 'PATCH',
       body: JSON.stringify(body),

@@ -3,6 +3,7 @@ package api
 import (
 	"crypto/subtle"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -208,6 +209,7 @@ func (a *App) handleGitSmartHTTP(c *gin.Context) {
 		return
 	}
 	if err := forge.Serve(c.Writer, c.Request, root, slug, user.Username, pathInfo); err != nil {
+		slog.Error("git smart http falhou", "repo", slug, "path_info", pathInfo, "err", err)
 		if !c.Writer.Written() {
 			c.JSON(http.StatusBadGateway, gin.H{"error": "git indisponível"})
 		}
@@ -252,6 +254,7 @@ func (a *App) serveGitForRunner(c *gin.Context, runner store.MeshServer) {
 		return
 	}
 	if err := forge.Serve(c.Writer, c.Request, root, repo, "runner", pathInfo); err != nil {
+		slog.Error("git smart http (runner) falhou", "repo", repo, "path_info", pathInfo, "err", err)
 		if !c.Writer.Written() {
 			c.JSON(http.StatusBadGateway, gin.H{"error": "git indisponível"})
 		}

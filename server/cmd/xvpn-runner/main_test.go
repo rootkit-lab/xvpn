@@ -8,6 +8,20 @@ import (
 	"testing"
 )
 
+func TestBranchFromRef(t *testing.T) {
+	tests := map[string]string{
+		"refs/heads/main":                       "main",
+		"refs/heads/feat/xgit-pr-github-parity": "feat/xgit-pr-github-parity",
+		"refs/tags/v1":                          "",
+		"":                                      "",
+	}
+	for ref, want := range tests {
+		if got := branchFromRef(ref); got != want {
+			t.Fatalf("branchFromRef(%q) = %q, want %q", ref, got, want)
+		}
+	}
+}
+
 func TestRunJobExecutesWorkflowWithAct(t *testing.T) {
 	git, err := exec.LookPath("git")
 	if err != nil {

@@ -502,12 +502,12 @@ export function MergeRequestsCard({
         source_branch: source,
         target_branch: target,
       })
-      toast.success(`MR !${mr.number} aberto`)
+      toast.success(`PR #${mr.number} aberto`)
       setTitle('')
       setDescription('')
       reload()
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Falha ao abrir MR')
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao abrir pull request')
     } finally {
       setBusy(false)
     }

@@ -410,7 +410,7 @@ function ProjectToXgit() {
   const { org = '', slug = '', iid, n } = useParams()
   const { pathname } = useLocation()
   const base = `/admin/xgit/${org}/${slug}`
-  if (iid) return <Navigate to={`${base}/mrs/${iid}`} replace />
+  if (iid) return <Navigate to={`${base}/pulls/${iid}`} replace />
   if (n && pathname.includes('/jobs/')) return <Navigate to={`${base}/actions/${n}`} replace />
   return <Navigate to={base} replace />
 }

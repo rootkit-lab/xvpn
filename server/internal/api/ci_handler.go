@@ -143,7 +143,7 @@ func (a *App) ciJobTitle(proj store.Project, job store.CiJob) string {
 		return items[0].Subject
 	}
 	if job.Trigger == ciTriggerMR && job.MergeRequestNumber != nil {
-		return fmt.Sprintf("Merge request !%d", *job.MergeRequestNumber)
+		return fmt.Sprintf("Pull request #%d", *job.MergeRequestNumber)
 	}
 	return fmt.Sprintf("ci #%d", job.Number)
 }
@@ -232,6 +232,12 @@ func (a *App) enqueuePushJobs(proj store.Project, updates []forge.RefUpdate, act
 		case strings.HasPrefix(u.Ref, "refs/tags/"):
 			trigger = ciTriggerPush // Matches trata tag via OnTag
 		default:
+			continue
+		}
+		branch := strings.TrimPrefix(u.Ref, "refs/heads/")
+		mrNumber := a.openMRNumberForBranch(proj, branch)
+		if mrNumber != nil {
+			a.enqueueMatchingWorkflows(proj, ciTriggerMR, u.Ref, u.NewHex, mrNumber, actor, store.CiPending)
 			continue
 		}
 		a.enqueueMatchingWorkflows(proj, trigger, u.Ref, u.NewHex, nil, actor, store.CiPending)

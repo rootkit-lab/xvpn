@@ -1918,6 +1918,7 @@ O monorepo `xcorp/xvpn` deixa o GitHub-hosted como executor. A aba Actions do XG
 - [x] Cliente `xg` com autenticação XAUTH e cobertura operacional de repositórios, PR/MR, tags e Actions
 - [x] **69.6** Push SSH enfileira CI igual ao HTTP (`gitssh` snapshot pós-`receive-pack` + `OpenWriter`); docs no runbook do runner; smoke: push em branch com PR → job na aba Actions
 - [x] **69.7** Paginação da lista de runs na aba Actions (`GET …/jobs?page=&per_page=` + `PaginationBar` na UI; `exclude_in_progress` para secção *Running now*)
+- [x] **69.8** Deploy seletivo: `deploy.sh --mode remote --only` + skip por hash (local); runbook [`docs/runbooks/deploy-xvpn-server.md`](docs/runbooks/deploy-xvpn-server.md)
 
 **Critério de saída:** push em `main` no xgit cria runs (`ci`, …) na aba Actions; o peer corre o YAML com `act`; log no detalhe — sem abrir `github.com/.../actions` e sem ficheiros `.sh` de workflow. Lista de runs escala com paginação (contrato Fase 19.1).
 

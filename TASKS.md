@@ -1,29 +1,28 @@
-# TASKS — Actions: paginação da lista de runs (69.7)
+# TASKS — Deploy seletivo + remote build (69.8)
 
-> Branch: `feat/xgit-actions-pagination`
-> PR: _(abrir com ship-pr)_
-> Fase: ROADMAP **69.7** · PLAN §6.15 Actions
+> Branch: `chore/deploy-selective-remote`
+> PR: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/31
+> Fase: ROADMAP **69.8**
 
 ## Objetivo
 
-A aba `/:org/:slug/actions` deixa de truncar em 80 runs. API e UI usam o contrato paginado da Fase 19.1 (`page` / `per_page` / `total`).
-
-## Problema (produção `xcorp/xvpn`)
-
-- `handleListCiJobs` faz `Limit(80)` sem `total` nem offset.
-- `listCiJobs` no painel não passa `page`.
-- Com ~150+ runs no repo, runs antigos somem da lista; filtros ajudam mas não substituem paginação.
+O script `deploy-xvpn-server` deixa de enviar sempre ~170 MB: build remoto no VPS (default), deploy seletivo por componente e skip por hash no modo local.
 
 ## Checklist
 
-- [x] API: `GET …/jobs` com `page`/`per_page` (default 25, máx. 100) + `total`; filtros atuais intactos
-- [x] UI: `PaginationBar` em `xgit-actions-page.tsx`; `?page=` na URL; secção *Running now* no topo (fora da página ou sempre visível)
-- [x] `api.listCiJobs` + tipos TypeScript
-- [x] Testes Go (`pagination` + filtros + MR)
-- [x] `docs/areas/xgit.md` gap atualizado
-- [x] ROADMAP 69.7 `[x]`
+- [x] `deploy.sh`: `--mode remote|local`, `--only auto|server|…`, `--force`, `--base`
+- [x] Modo remote: `git pull` em `/opt/xvpn/src/xvpn`, build no VPS, restart seletivo
+- [x] Modo local: `scp -C`, skip SHA-256, só componentes alterados
+- [x] `ssh-keyscan` antes do clone remoto; runbook documenta deploy key no VPS
+- [x] Skill + `docs/runbooks/deploy-xvpn-server.md` + `server/README.md`
+- [x] ROADMAP 69.8 `[x]`
+- [ ] PR mergeada
 
 ## Fora de escopo
 
-- Paginação no detalhe do job / logs
-- Cursor-based (`after=`) estilo GraphQL GitHub
+- Workflow `workflow_dispatch` de deploy no CI
+- Renomear `xvpn-runner` → `xgit-runner`
+
+## Critério de saída
+
+`deploy.sh --mode remote --only server` documentado e testado; modo local validado em produção (paginação 69.7 deployada).

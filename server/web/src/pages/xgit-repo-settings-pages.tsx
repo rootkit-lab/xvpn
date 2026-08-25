@@ -288,6 +288,137 @@ export function XgitRepoSettingsCollaboratorsPage() {
   )
 }
 
+export function XgitRepoSettingsDeployKeysPage() {
+  const { org, slug, canWrite } = useProjectSettings()
+  const full = `${org}/${slug}`
+  const fetchKeys = useCallback(() => api.listProjectDeployKeys(full), [full])
+  const { data, reload } = usePollingData(fetchKeys, 20_000)
+  const [title, setTitle] = useState('')
+  const [publicKey, setPublicKey] = useState('')
+  const [readOnly, setReadOnly] = useState(true)
+  const [busy, setBusy] = useState(false)
+
+  async function onAdd(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      await api.createProjectDeployKey(full, {
+        title: title.trim(),
+        public_key: publicKey.trim(),
+        read_only: readOnly,
+      })
+      setTitle('')
+      setPublicKey('')
+      setReadOnly(true)
+      toast.success('Deploy key adicionada')
+      await reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao adicionar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onDelete(id: number) {
+    setBusy(true)
+    try {
+      await api.deleteProjectDeployKey(full, id)
+      toast.success('Deploy key removida')
+      await reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao remover')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Deploy keys"
+        description="Chaves SSH só deste repositório (não são as chaves pessoais do usuário)."
+      />
+      {canWrite ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Add deploy key</CardTitle>
+            <CardDescription>Read-only bloqueia git push (receive-pack).</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form className="flex flex-col gap-3" onSubmit={onAdd}>
+              <div className="space-y-1">
+                <Label htmlFor="dk-title">Title</Label>
+                <Input
+                  id="dk-title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                  disabled={busy}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="dk-key">Key</Label>
+                <Input
+                  id="dk-key"
+                  value={publicKey}
+                  onChange={(e) => setPublicKey(e.target.value)}
+                  placeholder="ssh-ed25519 AAAA…"
+                  required
+                  disabled={busy}
+                  className="font-mono text-xs"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={readOnly} onCheckedChange={(v) => setReadOnly(v === true)} />
+                Allow read-only access (no push)
+              </label>
+              <Button type="submit" disabled={busy || !title.trim() || !publicKey.trim()}>
+                Add key
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      ) : null}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Keys</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {!data ? <Skeleton className="h-16 w-full" /> : null}
+          {data?.items.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhuma deploy key.</p>
+          ) : null}
+          {data?.items.map((k) => (
+            <div
+              key={k.id}
+              className="flex flex-col gap-1 border-b border-border/50 pb-3 last:border-0 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div>
+                <p className="text-sm font-medium">{k.title}</p>
+                <p className="font-mono text-xs text-muted-foreground">{k.fingerprint}</p>
+                <p className="text-xs text-muted-foreground">
+                  {k.read_only ? 'read-only' : 'read/write'}
+                </p>
+              </div>
+              {canWrite ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => onDelete(k.id)}
+                >
+                  Delete
+                </Button>
+              ) : null}
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
 export function XgitRepoSettingsBranchesPage() {
   const { org, slug, user, canWrite } = useProjectSettings()
   return (

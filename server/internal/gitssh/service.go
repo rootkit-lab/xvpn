@@ -5,7 +5,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rootkit-lab/xvpn/server/internal/ci"
 	"github.com/rootkit-lab/xvpn/server/internal/forge"
@@ -23,6 +25,9 @@ func (s *Service) Run(panelUser, originalCmd string, stdin io.Reader, stdout, st
 	cmd, err := ParseOriginalCommand(originalCmd)
 	if err != nil {
 		return err
+	}
+	if id, ok := ParseDeployIdentity(panelUser); ok {
+		return s.runDeployKey(id, cmd, stdin, stdout, stderr)
 	}
 	user, err := s.Access.LoadUser(panelUser)
 	if err != nil {
@@ -58,6 +63,68 @@ func (s *Service) Run(panelUser, originalCmd string, stdin io.Reader, stdout, st
 		}
 		after, _ := listHeads(gitDir)
 		s.enqueuePushJobs(proj, diffHeads(before, after), user.Username)
+		return nil
+	default:
+		return fmt.Errorf("serviço não suportado")
+	}
+}
+
+// ParseDeployIdentity reconhece identities `deploy-<id>` do authorized_keys.
+func ParseDeployIdentity(raw string) (uint, bool) {
+	raw = strings.TrimSpace(raw)
+	if !strings.HasPrefix(raw, "deploy-") {
+		return 0, false
+	}
+	n, err := strconv.ParseUint(strings.TrimPrefix(raw, "deploy-"), 10, 64)
+	if err != nil || n == 0 {
+		return 0, false
+	}
+	return uint(n), true
+}
+
+// IsDeployIdentity reporta se o argumento do git-shell é uma deploy key.
+func IsDeployIdentity(raw string) bool {
+	_, ok := ParseDeployIdentity(raw)
+	return ok
+}
+
+func (s *Service) runDeployKey(keyID uint, cmd ParsedCommand, stdin io.Reader, stdout, stderr io.Writer) error {
+	var key store.ProjectDeployKey
+	if err := s.Access.DB.First(&key, keyID).Error; err != nil {
+		return ErrNotFound
+	}
+	var proj store.Project
+	if err := s.Access.DB.Preload("Organization").First(&proj, key.ProjectID).Error; err != nil {
+		return ErrNotFound
+	}
+	repo := s.Access.ProjectRepo(proj)
+	if repo == "" || repo != cmd.Repo {
+		return ErrAccessDenied
+	}
+	gitDir, err := forge.RepoPath(s.Access.GitDir, cmd.Repo)
+	if err != nil || !forge.Exists(s.Access.GitDir, cmd.Repo) {
+		return ErrNotFound
+	}
+	bin, err := forge.LookGit()
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	_ = s.Access.DB.Model(&key).Update("last_used_at", now).Error
+
+	switch cmd.Service {
+	case "upload-pack":
+		return runGit(bin, gitDir, "upload-pack", stdin, stdout, stderr)
+	case "receive-pack":
+		if key.ReadOnly {
+			return ErrAccessDenied
+		}
+		before, _ := listHeads(gitDir)
+		if err := runGit(bin, gitDir, "receive-pack", stdin, stdout, stderr); err != nil {
+			return err
+		}
+		after, _ := listHeads(gitDir)
+		s.enqueuePushJobs(proj, diffHeads(before, after), fmt.Sprintf("deploy-%d", key.ID))
 		return nil
 	default:
 		return fmt.Errorf("serviço não suportado")

@@ -179,6 +179,8 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | GET/POST | `/api/projects/:org/:slug/hooks` | maintainer+ | webhooks HTTP (`url`, `secret`, `events`: `push`/`pull_request`/`release`, `active`) |
 | PATCH/DELETE | `/api/projects/:org/:slug/hooks/:id` | maintainer+ | atualiza ou remove; secret nunca volta no GET (`has_secret`) |
 | GET | `/api/projects/:org/:slug/hooks/:id/deliveries` | maintainer+ | últimas entregas (status, snippets) |
+| GET/POST | `/api/projects/:org/:slug/deploy-keys` | maintainer+ | deploy keys do repo (`title`, `public_key`, `read_only` default true) |
+| DELETE | `/api/projects/:org/:slug/deploy-keys/:id` | maintainer+ | remove e reescreve authorized_keys |
 | PATCH | `/api/v3/repos/:owner/:repo` | maintainer+ | compat GitHub: `default_branch`, `description`, `name` |
 | GET | `/api/projects/:org/:slug/branches` | sessão + ACL do projeto | heads do bare |
 | GET | `/api/projects/:org/:slug/issues` | sessão + ACL | `?status=&q=&author=&assignee=&label=&mentioned=&milestone=&sort=` (`me` em author/assignee/mentioned). Resposta: `items`, `open_count`, `closed_count` |

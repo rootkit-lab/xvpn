@@ -33,7 +33,10 @@ function settingsNav(org: string, slug: string): NavGroup[] {
     },
     {
       title: 'Access',
-      items: [{ to: `${base}/collaborators`, label: 'Collaborators' }],
+      items: [
+        { to: `${base}/collaborators`, label: 'Collaborators' },
+        { to: `${base}/deploy-keys`, label: 'Deploy keys' },
+      ],
     },
     {
       title: 'Code and automation',
@@ -58,6 +61,7 @@ function settingsNav(org: string, slug: string): NavGroup[] {
 const ICONS: Record<string, typeof Settings2> = {
   General: Settings2,
   Collaborators: Users,
+  'Deploy keys': KeyRound,
   Branches: GitBranch,
   Actions: Workflow,
   Pages: BookOpen,

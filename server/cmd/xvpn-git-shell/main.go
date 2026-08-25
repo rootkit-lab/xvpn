@@ -33,7 +33,9 @@ func run() error {
 		return fmt.Errorf("uso: xvpn-git-shell <username>")
 	}
 	panelUser := os.Args[1]
-	if !provision.ValidUsername(panelUser) {
+	if gitssh.IsDeployIdentity(panelUser) {
+		// deploy-<id> — validado no Service, não é username Unix do painel.
+	} else if !provision.ValidUsername(panelUser) {
 		return fmt.Errorf("usuário inválido")
 	}
 	original := os.Getenv("SSH_ORIGINAL_COMMAND")

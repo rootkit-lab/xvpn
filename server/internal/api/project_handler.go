@@ -500,6 +500,7 @@ func (a *App) handleDeleteProject(c *gin.Context) {
 			&store.ProjectWebhook{},
 			&store.ProjectEnv{},
 			&store.ProjectEnvironment{},
+			&store.ProjectDeployKey{},
 			&store.ProjectMember{},
 			&store.ProjectStar{},
 			&store.ProtectedBranch{},
@@ -518,6 +519,7 @@ func (a *App) handleDeleteProject(c *gin.Context) {
 		_ = forge.RemoveBare(root, repo)
 	}
 	a.removeProjectFilesDir(repo)
+	_ = a.applyForgeAuthorizedKeys(c.Request.Context())
 	_ = a.Store.LogAudit(callerUsername(c), "project.delete", repo)
 	c.Status(http.StatusNoContent)
 }

@@ -105,6 +105,9 @@ const XgitRepoSettingsGeneralPage = lazy(() =>
 const XgitRepoSettingsCollaboratorsPage = lazy(() =>
   import('@/pages/xgit-repo-settings-pages').then((m) => ({ default: m.XgitRepoSettingsCollaboratorsPage })),
 )
+const XgitRepoSettingsDeployKeysPage = lazy(() =>
+  import('@/pages/xgit-repo-settings-pages').then((m) => ({ default: m.XgitRepoSettingsDeployKeysPage })),
+)
 const XgitRepoSettingsBranchesPage = lazy(() =>
   import('@/pages/xgit-repo-settings-pages').then((m) => ({ default: m.XgitRepoSettingsBranchesPage })),
 )
@@ -369,6 +372,7 @@ function XGitCorpApp() {
                 <Route index element={<XgitRepoSettingsIndex />} />
                 <Route path="general" element={<XgitRepoSettingsGeneralPage />} />
                 <Route path="collaborators" element={<XgitRepoSettingsCollaboratorsPage />} />
+                <Route path="deploy-keys" element={<XgitRepoSettingsDeployKeysPage />} />
                 <Route path="branches" element={<XgitRepoSettingsBranchesPage />} />
                 <Route path="actions" element={<XgitRepoSettingsActionsPage />} />
                 <Route path="pages" element={<XgitRepoSettingsPagesPage />} />
@@ -539,6 +543,7 @@ function XAdminCorpApp() {
                 <Route index element={<XgitRepoSettingsIndex />} />
                 <Route path="general" element={<XgitRepoSettingsGeneralPage />} />
                 <Route path="collaborators" element={<XgitRepoSettingsCollaboratorsPage />} />
+                <Route path="deploy-keys" element={<XgitRepoSettingsDeployKeysPage />} />
                 <Route path="branches" element={<XgitRepoSettingsBranchesPage />} />
                 <Route path="actions" element={<XgitRepoSettingsActionsPage />} />
                 <Route path="pages" element={<XgitRepoSettingsPagesPage />} />

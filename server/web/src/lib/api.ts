@@ -1068,6 +1068,15 @@ export interface ProjectWebhook {
   updated_at: string
 }
 
+export interface ProjectDeployKey {
+  id: number
+  title: string
+  fingerprint: string
+  read_only: boolean
+  last_used_at?: string
+  created_at: string
+}
+
 export interface WebhookDelivery {
   id: number
   delivery_id: string
@@ -1733,6 +1742,18 @@ export const api = {
     request<void>(projectAPI(slug, `/hooks/${id}`), { method: 'DELETE' }),
   listWebhookDeliveries: (slug: string, id: number) =>
     request<{ items: WebhookDelivery[] }>(projectAPI(slug, `/hooks/${id}/deliveries`)),
+  listProjectDeployKeys: (slug: string) =>
+    request<{ items: ProjectDeployKey[] }>(projectAPI(slug, `/deploy-keys`)),
+  createProjectDeployKey: (
+    slug: string,
+    body: { title: string; public_key: string; read_only?: boolean },
+  ) =>
+    request<ProjectDeployKey>(projectAPI(slug, `/deploy-keys`), {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  deleteProjectDeployKey: (slug: string, id: number) =>
+    request<void>(projectAPI(slug, `/deploy-keys/${id}`), { method: 'DELETE' }),
   getProjectGit: (slug: string) => request<ProjectGit>(projectAPI(slug, `/git`)),
   initProjectGit: (slug: string) =>
     request<ProjectGit>(projectAPI(slug, `/git`), { method: 'POST' }),

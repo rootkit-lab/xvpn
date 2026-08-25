@@ -61,4 +61,4 @@ Alinhar o XGIT ao fluxo e terminologia do GitHub: **Pull Request (PR)**, não MR
 
 - Rotas REST permanecem `/merge-requests` (compat); UI e CLI usam `pulls` / `pr`.
 - Template de body: `## Summary` + `## Test plan` (mesmo padrão do `ship-pr`).
-- **Observabilidade do 502 no clone do runner (Fase 69.2, fora do escopo da paridade PR):** `forge.Serve` ([http.go](../server/internal/forge/http.go)) capturava e descartava o `stderr` do `git-http-backend`, então todo 502 chegava sem causa. Agora o `stderr` é propagado no erro e `git_handler.go` loga via `slog.Error` (repo, `path_info`, erro) antes de responder 502 ao cliente. Causa raiz em produção ainda não confirmada — próximo passo é reproduzir o clone do runner e ler `journalctl -u xvpn-server`.
+- **502 no clone do runner (Fase 69.2):** causa raiz confirmada em produção — `xvpn-runner` clonava `main` (shallow) e tentava `checkout` de SHA só na branch do PR → `git-upload-pack` 502 / `unadvertised object`. Fix: `--branch` a partir de `job.Ref`. Observabilidade: `forge.Serve` propaga `stderr` do `git-http-backend` (commit `d845b01`).

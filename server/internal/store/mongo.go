@@ -66,8 +66,7 @@ func Open(path string) (*Store, error) {
 	return openSQLite(path, false)
 }
 
-// OpenReadOnly abre o banco sem semear nem escrever — usado por
-// xvpn-git-shell (usuário git só precisa ler ACL/repos).
+// OpenReadOnly abre o banco sem semear nem escrever — ferramentas read-only.
 func OpenReadOnly(path string) (*Store, error) {
 	if uri := os.Getenv("XVPN_MONGO_URI"); uri != "" {
 		return OpenMongo(uri, path)

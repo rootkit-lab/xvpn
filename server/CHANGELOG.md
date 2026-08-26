@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/xcorp/xvpn/compare/xvpn-server-0.1.1...xvpn-server-v0.1.2) (2026-08-26)
+
+
+### Features
+
+* **xgit:** paginação da lista Actions (69.7) ([ca1c1af](https://github.com/xcorp/xvpn/commit/ca1c1af6ac24c08870911811b19cf494e3c88901))
+
 ## [0.1.1](https://github.com/xcorp/xvpn/compare/xvpn-server-v0.1.0...xvpn-server-v0.1.1) (2026-08-25)
 
 

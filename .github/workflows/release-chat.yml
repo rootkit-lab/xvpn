@@ -31,6 +31,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # act no XGIT: github.token vazio se GITHUB_TOKEN é JWE (só --env);
+          # XGIT_TOKEN vai como --secret (ver xvpn-runner).
+          token: ${{ secrets.XGIT_TOKEN }}
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
       - uses: actions/setup-go@v5
         with:
@@ -93,6 +96,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # act no XGIT: github.token vazio se GITHUB_TOKEN é JWE (só --env);
+          # XGIT_TOKEN vai como --secret (ver xvpn-runner).
+          token: ${{ secrets.XGIT_TOKEN }}
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
       - uses: actions/setup-go@v5
         with:
@@ -141,6 +147,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # act no XGIT: github.token vazio se GITHUB_TOKEN é JWE (só --env);
+          # XGIT_TOKEN vai como --secret (ver xvpn-runner).
+          token: ${{ secrets.XGIT_TOKEN }}
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
       - uses: actions/download-artifact@v4
         with:
@@ -148,7 +157,7 @@ jobs:
       - name: Publica na release do XGIT (forge)
         env:
           # GITHUB_API_URL no runner aponta para xgit.corp — gh fala com o forge.
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.XGIT_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           TAG="${RELEASE_TAG}"
           VERSION="${TAG#xvpn-chat-v}"

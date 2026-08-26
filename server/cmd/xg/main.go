@@ -41,6 +41,31 @@ func exitWrap(code int, err error) error {
 	return &exitError{code: code, err: err}
 }
 
+// reorderFlagsFirst move flags (--x / -x) antes dos posicionais para o
+// flag.Parse do Go (que para no primeiro arg sem hífen).
+func reorderFlagsFirst(args []string) []string {
+	var flags, pos []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			pos = append(pos, args[i+1:]...)
+			break
+		}
+		if strings.HasPrefix(a, "-") {
+			flags = append(flags, a)
+			// --input KEY=VALUE (valor separado) ou --input=KEY=VALUE
+			if !strings.Contains(a, "=") && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				// flags booleanas conhecidas não existem neste set; valor segue
+				i++
+				flags = append(flags, args[i])
+			}
+			continue
+		}
+		pos = append(pos, a)
+	}
+	return append(flags, pos...)
+}
+
 // inputFlags coleta --input KEY=VALUE repetível para workflow_dispatch.
 type inputFlags map[string]string
 
@@ -785,7 +810,8 @@ func actionsCommand(args []string) error {
 		refFlag := fs.String("ref", "", "branch (default: default_branch do repo)")
 		var inputs inputFlags
 		fs.Var(&inputs, "input", "workflow_dispatch input KEY=VALUE (repetível)")
-		if fs.Parse(args[1:]) != nil {
+		// flag.Parse para no 1º posicional — aceitar `run WF --input k=v`.
+		if fs.Parse(reorderFlagsFirst(args[1:])) != nil {
 			return errUsage
 		}
 		pos := fs.Args()

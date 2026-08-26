@@ -1,44 +1,20 @@
-# TASKS — Release assets XGIT + marketplace
+# TASKS — Fix checkout token em release-* no XGIT
 
-> Branch: `feat/xgit-release-assets-marketplace`
-> PR: [#41](https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/41)
+> Branch: `fix/release-workflows-xgit-token`
+> PR: _(abrir com ship-pr)_
 > Fase: marketplace / XGIT releases
 
 ## Objetivo
 
-Publicar binários como assets de release no XGIT (não GitHub.com) e apontar `marketplace.yaml` / sync para essas URLs, com `workflow_dispatch` inputs propagados até o `act`.
-
-## Contexto
-
-- release-please cria tag + notes sem upload de binários.
-- `gh release upload` no runner precisa de `POST /api/v3/.../releases/:id/assets` no forge.
-- Sync hasheia URLs autenticadas (`GITHUB_TOKEN` / `XGIT_TOKEN`).
+Job `#227` (`release-client` dispatch) falhou com `Input required and not supplied: token` no `actions/checkout@v4` porque o act no forge não popula `github.token` quando `GITHUB_TOKEN` é JWE (só `--env`); `XGIT_TOKEN` é o secret disponível.
 
 ## Checklist
 
-- [x] `ProjectReleaseAsset` + AutoMigrate + índice único release_id+name
-- [x] Upload/download GH-compat + path nativo de download
-- [x] `marketplace.yaml` client/chat → `xgit.corp` (não github.com)
-- [x] `marketplace-sync-payload.py` Bearer no `sha256_url`
-- [x] `release-client.yml` / `release-chat.yml` comentários forge + token no sync
-- [x] Dispatch `inputs` → `CiJob.InputsJSON` → claim → `act --input`
-- [x] `xg actions run … --input k=v [--ref]`
-- [x] Docs skill `marketplace-publish` + `docs/marketplace.md`
-- [x] Testes Go relevantes passam
-- [x] Sem segredos no Git
-
-## Fora de escopo
-
-- Deploy do binário no VPS
-- Mudança do anti-SSRF genérico (só short-circuit local para URLs XGIT)
+- [x] `token: ${{ secrets.XGIT_TOKEN }}` em checkouts de `release-client.yml` / `release-chat.yml`
+- [x] `GH_TOKEN` no publish usa `XGIT_TOKEN || GITHUB_TOKEN`
+- [x] `xg actions run WF --input` aceita flags depois do workflow
+- [ ] Land + redispatch `release-client` com tag `xvpn-client-v0.1.7`
 
 ## Critério de saída
 
-- `gh release upload` / GET download no forge devolve bytes
-- `xg actions run release-client --input tag=…` enfileira com inputs no claim
-- Manifestos sem `github.com` nas URLs de asset
-
-## Notas para o agente
-
-- Não commit — parent faz ship
-- Skills: `ship-pr` → `land-pr` → `deploy-xvpn-server` se server/
+- Dispatch no XGIT passa do checkout; assets na release do forge; sync marketplace vê o client.

@@ -18,7 +18,8 @@ Não invente linha no banco. Não espere o feat na `main` sozinho popular o Apps
 
    ```bash
    xg actions run release-client --input tag=xvpn-client-v0.1.7
-   xg actions run release-chat --input tag=xvpn-chat-v0.1.1
+   xg actions run release-chat --input tag=xvpn-chat-v0.1.5
+   # (também válido: xg actions run --input tag=… release-client)
    ```
 
    Sem `.deb`/`.exe` na release do XGIT o sync **pula** o app — foi o caso da `xvpn-client-v0.1.7` (só notes, sem assets).

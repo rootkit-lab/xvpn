@@ -183,6 +183,7 @@ var rbacRouteCases = []rbacRouteCase{
 	{"patch-xgit-settings", http.MethodPatch, "/api/xgit/settings", updateForgeSettingsRequest{}, "adminOnly"},
 	{"list-project-tree", http.MethodGet, "/api/projects/xcorp/missing/tree", nil, "any"},
 	{"get-project-blob", http.MethodGet, "/api/projects/xcorp/missing/blob?path=README", nil, "any"},
+	{"get-project-raw", http.MethodGet, "/api/projects/xcorp/missing/raw?path=logo.png", nil, "any"},
 	{"list-project-commits", http.MethodGet, "/api/projects/xcorp/missing/commits", nil, "any"},
 	{"update-project", http.MethodPatch, "/api/projects/xcorp/missing", updateProjectRequest{}, "adminOnly"},
 	{"delete-project", http.MethodDelete, "/api/projects/xcorp/missing", deleteProjectRequest{Confirm: "missing"}, "adminOnly"},

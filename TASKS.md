@@ -1,26 +1,22 @@
-# TASKS — marketplace proteger xvpn-client
+# TASKS — melhorar markdown XGIT
 
-> Branch: `fix/marketplace-protect-xvpn-client`
-> PR: _(abrir com ship-pr)_
-> Fase: 70 / marketplace
+> Branch: `feat/xgit-markdown-improve`
+> PR: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/38
+> Fase: XGIT UX
 
 ## Objetivo
 
-Impedir que o sync arquive o `xvpn-client` (porta de entrada) e permitir sync parcial quando só uma plataforma de release falha.
+Markdown no forge próximo do GitHub: imagens do repo, tipografia/tabelas, TOC, bodies de issue/PR.
 
 ## Checklist
 
-- [x] `archiveMissingMarketplaceApps` nunca arquiva `xvpn-client`
-- [x] `marketplace-sync-payload.py` omite asset ausente sem pular o app
-- [x] Testes Go atualizados
-- [ ] Testes Go passam
-- [ ] Sem segredos no Git
-
-## Fora de escopo
-
-- Upload de assets no forge
-- Markdown / Actions / Releases UI
+- [x] GET `/raw` para bytes + Content-Type
+- [x] `resolveUrl` + AuthImage no MarkdownPreview
+- [x] TOC / rehype-slug
+- [x] Issues, MR, wiki, README, Play Store changelog
+- [x] Testes
+- [x] Conflito com main (#37) resolvido
 
 ## Critério de saída
 
-Membro em `marketplace.ihuull.com` sem VPN pode ver/baixar `xvpn-client` após sync com assets disponíveis.
+README com logo relativo renderiza; issues mostram MD.

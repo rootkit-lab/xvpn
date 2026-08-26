@@ -113,7 +113,12 @@ export function XgitWikiPage() {
             Página vazia. {canWrite ? 'Clique em Editar para criar a Home (#1).' : ''}
           </p>
         ) : (
-          <MarkdownDoc text={text || '_vazia_'} label={page} />
+          <MarkdownDoc
+            text={text || '_vazia_'}
+            label={page}
+            resolve={{ projectSlug: repo, ref: 'HEAD', baseDir: 'wiki' }}
+            showToc
+          />
         )}
       </section>
     </div>

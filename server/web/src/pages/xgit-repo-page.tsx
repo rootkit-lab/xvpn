@@ -434,6 +434,8 @@ export function XgitCodePage() {
             ) : isMarkdownFile(filePath) ? (
               <MarkdownDoc
                 text={blob.content}
+                resolve={{ projectSlug: `${org}/${slug}`, ref: blobRef, baseDir: parentPath(filePath) }}
+                showToc
                 trailing={
                   <Button
                     type="button"
@@ -522,7 +524,12 @@ export function XgitCodePage() {
 
         {readmeBlob && !filePath && !readmeBlob.binary ? (
           <div className="watch-complication overflow-hidden rounded-[18px]">
-            <MarkdownDoc text={readmeBlob.content} label="README" />
+            <MarkdownDoc
+              text={readmeBlob.content}
+              label="README"
+              resolve={{ projectSlug: `${org}/${slug}`, ref: blobRef, baseDir: '' }}
+              showToc
+            />
           </div>
         ) : null}
 

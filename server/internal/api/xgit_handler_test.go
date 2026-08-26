@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/rootkit-lab/xvpn/server/internal/store"
@@ -108,6 +109,14 @@ func TestProjectTreeAPI(t *testing.T) {
 	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/blob?path=README&ref=main", nil, tok)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("blob: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/raw?path=README&ref=main", nil, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("raw: %d %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "lab") && rec.Body.Len() == 0 {
+		t.Fatalf("raw vazio: %q", rec.Body.String())
 	}
 
 	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/commits?ref=main", nil, tok)

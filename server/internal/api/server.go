@@ -388,6 +388,7 @@ func NewRouter(app *App) *gin.Engine {
 			authed.DELETE("/projects/:org/:slug/deploy-keys/:id", app.handleDeleteProjectDeployKey)
 			authed.GET("/projects/:org/:slug/tree", app.handleListTree)
 			authed.GET("/projects/:org/:slug/blob", app.handleGetBlob)
+			authed.GET("/projects/:org/:slug/raw", app.handleGetRaw)
 			authed.GET("/projects/:org/:slug/commits", app.handleListCommits)
 			authed.GET("/xgit/settings", app.handleGetForgeSettings)
 			authed.GET("/xgit/overview", app.handleXgitOverview)

@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { XgitTrackerNav, type TrackerView } from '@/pages/xgit-tracker-nav'
+import { MarkdownPreview } from '@/components/markdown-doc'
 
 const ROLE_RANK: Record<ProjectRole, number> = {
   guest: 0,
@@ -291,7 +292,7 @@ export function XgitIssuePage() {
         </p>
         <div className="watch-complication rounded-[18px] p-5">
           {data.body ? (
-            <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">{data.body}</pre>
+            <MarkdownPreview text={data.body} />
           ) : (
             <p className="text-sm text-muted-foreground">Sem descrição.</p>
           )}

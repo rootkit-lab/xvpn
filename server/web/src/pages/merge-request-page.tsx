@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { CiRunStatusIcon } from '@/pages/ci-job-page'
+import { MarkdownPreview } from '@/components/markdown-doc'
 
 const STATUS_LABEL: Record<MergeRequestStatus, string> = {
   open: 'Open',
@@ -269,7 +270,7 @@ export function MergeRequestPage() {
           <div className="flex flex-col gap-4">
             {data.description ? (
               <div className="watch-complication rounded-[18px] p-5">
-                <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">{data.description}</pre>
+                <MarkdownPreview text={data.description} />
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">No description provided.</p>
@@ -285,7 +286,11 @@ export function MergeRequestPage() {
                       {formatRelativeTime(r.created_at)}
                     </span>
                   </p>
-                  {r.body ? <p className="mt-1 text-muted-foreground">{r.body}</p> : null}
+                  {r.body ? (
+                    <div className="mt-2">
+                      <MarkdownPreview text={r.body} />
+                    </div>
+                  ) : null}
                 </li>
               ))}
             </ul>

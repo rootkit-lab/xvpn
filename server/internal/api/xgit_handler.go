@@ -2,7 +2,9 @@ package api
 
 import (
 	"errors"
+	"mime"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -133,6 +135,26 @@ func (a *App) handleGetBlob(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"path": path, "ref": ref, "binary": binary, "content": body})
+}
+
+func (a *App) handleGetRaw(c *gin.Context) {
+	proj, _, ok := a.loadProjectBySlug(c)
+	if !ok {
+		return
+	}
+	ref := strings.TrimSpace(c.DefaultQuery("ref", "HEAD"))
+	path := strings.TrimSpace(c.Query("path"))
+	data, err := forge.ReadBlobBytes(a.gitDir(), a.projectRepo(proj), ref, path)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "arquivo não encontrado"})
+		return
+	}
+	ct := mime.TypeByExtension(filepath.Ext(path))
+	if ct == "" {
+		ct = http.DetectContentType(data)
+	}
+	c.Header("Cache-Control", "private, max-age=60")
+	c.Data(http.StatusOK, ct, data)
 }
 
 func (a *App) handleListCommits(c *gin.Context) {

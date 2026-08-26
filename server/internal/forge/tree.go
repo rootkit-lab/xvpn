@@ -459,6 +459,39 @@ func ReadBlob(root, slug, ref, path string) (content string, binary bool, err er
 	return string(raw), false, nil
 }
 
+// ReadBlobBytes devolve bytes brutos (texto ou binário) para raw/media.
+func ReadBlobBytes(root, slug, ref, path string) ([]byte, error) {
+	if !validTreePath(path) || strings.Trim(path, "/") == "" {
+		return nil, ErrInvalidSlug
+	}
+	sha, err := resolveRev(root, slug, ref)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := RepoPath(root, slug)
+	if err != nil {
+		return nil, err
+	}
+	bin, err := LookGit()
+	if err != nil {
+		return nil, err
+	}
+	rel := strings.Trim(path, "/")
+	szOut, err := gitCmd(bin, "--git-dir="+dir, "cat-file", "-s", sha+":"+rel).Output()
+	if err != nil {
+		return nil, fmt.Errorf("arquivo não encontrado")
+	}
+	sz, _ := strconv.ParseInt(strings.TrimSpace(string(szOut)), 10, 64)
+	if sz > maxBlobBytes {
+		return nil, fmt.Errorf("blob too large")
+	}
+	raw, err := gitCmd(bin, "--git-dir="+dir, "show", sha+":"+rel).Output()
+	if err != nil {
+		return nil, fmt.Errorf("arquivo não encontrado")
+	}
+	return raw, nil
+}
+
 // ListCommits lista até n commits de ref (opcionalmente num path).
 func ListCommits(root, slug, ref, path string, n int) ([]CommitInfo, error) {
 	if n <= 0 || n > 50 {

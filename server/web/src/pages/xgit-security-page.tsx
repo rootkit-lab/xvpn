@@ -90,7 +90,11 @@ export function XgitSecurityPage() {
         <div className="border-t border-border/60 pt-4">
           <h2 className="mb-2 text-sm font-semibold">Security policy</h2>
           {data?.policy ? (
-            <MarkdownDoc text={data.policy} label="SECURITY.md" />
+            <MarkdownDoc
+              text={data.policy}
+              label="SECURITY.md"
+              resolve={{ projectSlug: `${org}/${slug}`, ref: 'HEAD', baseDir: '' }}
+            />
           ) : (
             <p className="text-sm text-muted-foreground">Sem SECURITY.md no default branch.</p>
           )}

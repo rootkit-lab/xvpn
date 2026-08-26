@@ -39,7 +39,29 @@ func TestRunJobExecutesWorkflowWithAct(t *testing.T) {
 	runTestCommand(t, repo, git, "add", ".")
 	runTestCommand(t, repo, git, "commit", "-m", "test")
 	sha := strings.TrimSpace(string(runTestCommand(t, repo, git, "rev-parse", "HEAD")))
+	appDir := filepath.Join(repo, "apps", "xvpn-client")
+	if err := os.MkdirAll(appDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appDir, "marketplace.yaml"), []byte("slug: xvpn-client\nurl: main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appDir, "app.txt"), []byte("main-src\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runTestCommand(t, repo, git, "add", ".")
+	runTestCommand(t, repo, git, "commit", "-m", "main app")
+	sha = strings.TrimSpace(string(runTestCommand(t, repo, git, "rev-parse", "HEAD")))
+	if err := os.WriteFile(filepath.Join(appDir, "app.txt"), []byte("tag-src\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appDir, "marketplace.yaml"), []byte("slug: xvpn-client\nurl: tag-github\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runTestCommand(t, repo, git, "add", ".")
+	runTestCommand(t, repo, git, "commit", "-m", "tag app")
 	runTestCommand(t, repo, git, "tag", "xvpn-client-v0.1.7")
+	runTestCommand(t, repo, git, "checkout", "-B", "main", sha)
 
 	argsFile := filepath.Join(work, "act-args")
 	act := filepath.Join(work, "act")
@@ -67,8 +89,12 @@ func TestRunJobExecutesWorkflowWithAct(t *testing.T) {
 	if status != "success" || artifact != "" {
 		t.Fatalf("runJob: status=%s artifact=%q log=%s", status, artifact, logText)
 	}
-	if !strings.Contains(logText, "+ clone at dispatch tag xvpn-client-v0.1.7") {
-		t.Fatalf("expected tag clone log, got: %s", logText)
+	if !strings.Contains(logText, "+ overlay app from dispatch tag xvpn-client-v0.1.7") {
+		t.Fatalf("expected tag overlay log, got: %s", logText)
+	}
+	// Workspace after runJob is deleted; trust log line for keep marketplace.
+	if !strings.Contains(logText, "+ keep apps/xvpn-client/marketplace.yaml from main") {
+		t.Fatalf("expected marketplace keep log, got: %s", logText)
 	}
 	args, err := os.ReadFile(argsFile)
 	if err != nil {

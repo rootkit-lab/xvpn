@@ -115,13 +115,7 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 		clone = "https://runner:" + token + "@" + u
 	}
 	cloneArgs := []string{"clone", "--depth", "50"}
-	tag := dispatchTag(job.Inputs)
-	// Preferir --branch <tag> no clone: um git fetch HTTPS da tag no forge
-	// costuma 502 (clone autenticado ok; fetch da tag não).
-	if tag != "" {
-		fmt.Fprintf(out, "+ clone at dispatch tag %s\n", tag)
-		cloneArgs = append(cloneArgs, "--branch", tag)
-	} else if branch := branchFromRef(job.Ref); branch != "" {
+	if branch := branchFromRef(job.Ref); branch != "" {
 		cloneArgs = append(cloneArgs, "--branch", branch)
 	}
 	cloneArgs = append(cloneArgs, clone, src)
@@ -131,20 +125,26 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 	}
 	ref := job.Ref
 	sha := job.SHA
-	if tag != "" {
-		ref = "refs/tags/" + tag
-		if outSHA, err := gitRevParse(src, "HEAD"); err == nil {
-			sha = outSHA
-		}
-	} else if job.SHA != "" {
+	if job.SHA != "" {
 		if err := runCmd(out, src, nil, "git", "checkout", job.SHA); err != nil {
-			// Fallback: shallow fetch do objeto (só funciona se o ref do job estiver correto).
 			_ = runCmd(out, src, nil, "git", "fetch", "--depth", "50", "origin", job.SHA)
 			if err := runCmd(out, src, nil, "git", "checkout", job.SHA); err != nil {
 				fmt.Fprintln(out, err.Error())
 				return "failed", ""
 			}
 		}
+	}
+	// workflow_dispatch + tag: manter .github (e marketplace.yaml) da main —
+	// a tag antiga traz workflow/manifesto GitHub. Overlay só o código do app.
+	tag := dispatchTag(job.Inputs)
+	if tag != "" {
+		fmt.Fprintf(out, "+ overlay app from dispatch tag %s\n", tag)
+		if err := overlayAppFromTag(work, src, clone, tag, out); err != nil {
+			fmt.Fprintln(out, err.Error())
+			return "failed", ""
+		}
+		ref = "refs/tags/" + tag
+		// SHA do job permanece o da main (workflow); VERSION vem do input.
 	}
 
 	wfPath := strings.TrimSpace(job.WorkflowPath)
@@ -267,6 +267,56 @@ func dispatchTag(inputs map[string]string) string {
 		return ""
 	}
 	return tag
+}
+
+func tagOverlayPaths(tag string) []string {
+	switch {
+	case strings.HasPrefix(tag, "xvpn-client-v"):
+		return []string{"apps/xvpn-client"}
+	case strings.HasPrefix(tag, "xvpn-chat-v"):
+		return []string{"apps/xvpn-chat"}
+	default:
+		return nil
+	}
+}
+
+// overlayAppFromTag clona a tag à parte e substitui só os paths do app,
+// preservando marketplace.yaml da main (URLs XGIT) e .github atual.
+func overlayAppFromTag(work, src, cloneURL, tag string, out io.Writer) error {
+	paths := tagOverlayPaths(tag)
+	if len(paths) == 0 {
+		return fmt.Errorf("tag %q sem path de overlay conhecido", tag)
+	}
+	tagSrc := filepath.Join(work, "tag-src")
+	args := []string{"clone", "--depth", "50", "--branch", tag, cloneURL, tagSrc}
+	if err := runCmd(out, work, nil, "git", args...); err != nil {
+		return err
+	}
+	for _, rel := range paths {
+		dst := filepath.Join(src, rel)
+		from := filepath.Join(tagSrc, rel)
+		if st, err := os.Stat(from); err != nil || !st.IsDir() {
+			return fmt.Errorf("path %s ausente na tag %s", rel, tag)
+		}
+		manifest := filepath.Join(dst, "marketplace.yaml")
+		var keep []byte
+		if b, err := os.ReadFile(manifest); err == nil {
+			keep = b
+		}
+		if err := os.RemoveAll(dst); err != nil {
+			return err
+		}
+		if err := runCmd(out, work, nil, "cp", "-a", from, dst); err != nil {
+			return err
+		}
+		if keep != nil {
+			if err := os.WriteFile(manifest, keep, 0o644); err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "+ keep %s/marketplace.yaml from main\n", rel)
+		}
+	}
+	return nil
 }
 
 func gitRevParse(dir, rev string) (string, error) {

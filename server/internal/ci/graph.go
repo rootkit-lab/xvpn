@@ -2,6 +2,7 @@ package ci
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -259,21 +260,44 @@ func InferJobStatusesFromLog(g WorkflowGraph, log string) WorkflowGraph {
 		return g
 	}
 	statusBy := map[string]string{}
+	reJobLine := regexp.MustCompile(`^\[([^\]]+)\]\s*(.*)$`)
 	for _, line := range strings.Split(log, "\n") {
-		low := strings.ToLower(line)
+		m := reJobLine.FindStringSubmatch(line)
+		jobKey := ""
+		rest := line
+		if len(m) == 3 {
+			jobKey = strings.TrimSpace(m[1])
+			rest = m[2]
+		}
+		low := strings.ToLower(rest)
+		st := ""
+		switch {
+		case strings.Contains(low, "job succeeded") || (strings.Contains(low, "✅") && strings.Contains(low, "success")):
+			st = "success"
+		case strings.Contains(low, "job failed") || strings.Contains(low, "failure") || strings.Contains(low, "❌"):
+			st = "failed"
+		case strings.Contains(low, "skipped"):
+			st = "skipped"
+		case strings.Contains(low, "⭐") || strings.Contains(low, "##[group]"):
+			if jobKey != "" {
+				if _, ok := statusBy[jobKey]; !ok {
+					statusBy[jobKey] = "running"
+				}
+			}
+			continue
+		}
+		if st == "" {
+			continue
+		}
+		if jobKey != "" {
+			statusBy[jobKey] = st
+			continue
+		}
 		for i := range g.Jobs {
 			id := g.Jobs[i].ID
 			name := g.Jobs[i].Name
-			if !strings.Contains(line, id) && !strings.Contains(line, name) {
-				continue
-			}
-			switch {
-			case strings.Contains(low, "job succeeded") || strings.Contains(low, "✅") && strings.Contains(low, "success"):
-				statusBy[id] = "success"
-			case strings.Contains(low, "job failed") || strings.Contains(low, "failure"):
-				statusBy[id] = "failed"
-			case strings.Contains(low, "skipped"):
-				statusBy[id] = "skipped"
+			if strings.Contains(line, id) || strings.Contains(line, name) {
+				statusBy[id] = st
 			}
 		}
 	}
@@ -283,6 +307,8 @@ func InferJobStatusesFromLog(g WorkflowGraph, log string) WorkflowGraph {
 	jobs := append([]GraphJob{}, g.Jobs...)
 	for i := range jobs {
 		if st, ok := statusBy[jobs[i].ID]; ok {
+			jobs[i].Status = st
+		} else if st, ok := statusBy[jobs[i].Name]; ok {
 			jobs[i].Status = st
 		}
 	}

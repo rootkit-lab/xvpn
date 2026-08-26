@@ -952,6 +952,15 @@ func (a *App) streamCiJobLog(c *gin.Context, proj store.Project, job store.CiJob
 				writeEvent("log", gin.H{"content": chunk, "offset": next, "next": len(body)})
 				next = len(body)
 			}
+			logBody := body
+			if err != nil {
+				logBody = ""
+			}
+			writeEvent("meta", gin.H{
+				"status":      string(fresh.Status),
+				"steps":       a.ciLogStepsJSON(logBody),
+				"annotations": a.ciAnnotationsJSON(fresh.ID),
+			})
 			if fresh.Status.Terminal() {
 				writeEvent("done", gin.H{"complete": true, "next": next, "status": string(fresh.Status)})
 				return

@@ -33,11 +33,14 @@ type Annotation struct {
 const MaxAnnotations = 200
 
 var (
-	reWorkflowCmd = regexp.MustCompile(`(?m)^::(error|warning|notice)(?:\s+([^:]*))?::(.*)$`)
-	reGoError     = regexp.MustCompile(`(?m)^([^:\s][^:\n]*\.(?:go|ts|tsx|js|jsx|py|rs)):(\d+)(?::(\d+))?:\s*(?:error:\s*)?(.+)$`)
-	reExitCode    = regexp.MustCompile(`(?i)Process completed with exit code ([1-9]\d*)`)
-	reActJob      = regexp.MustCompile(`(?m)^\[([^\]]+)\]\s`)
-	reStepName    = regexp.MustCompile(`(?i)(?:⭐\s*Run|##\[group\]|Run )\s*(.+)$`)
+	// ::error file=…::msg — com ou sem prefixo [job] do act.
+	reWorkflowCmd = regexp.MustCompile(`::(error|warning|notice)(?:\s+([^:]*))?::(.*)$`)
+	// ##[warning]Node.js 20… (formato runner / act)
+	reHashCmd  = regexp.MustCompile(`##\[(error|warning|notice)\](.*)$`)
+	reGoError  = regexp.MustCompile(`^([^:\s][^:\n]*\.(?:go|ts|tsx|js|jsx|py|rs)):(\d+)(?::(\d+))?:\s*(?:error:\s*)?(.+)$`)
+	reExitCode = regexp.MustCompile(`(?i)Process completed with exit code ([1-9]\d*)`)
+	reActJob   = regexp.MustCompile(`^\[([^\]]+)\]\s*`)
+	reStepName = regexp.MustCompile(`(?i)(?:⭐\s*Run|##\[group\]|Run )\s*(.+)$`)
 )
 
 // ParseLogAnnotations extrai annotations reais do log do act / GitHub Actions.
@@ -64,9 +67,11 @@ func ParseLogAnnotations(log string) []Annotation {
 
 	currentJob := ""
 	currentStep := ""
-	for _, line := range strings.Split(strings.ReplaceAll(log, "\r\n", "\n"), "\n") {
+	for _, rawLine := range strings.Split(strings.ReplaceAll(log, "\r\n", "\n"), "\n") {
+		line := rawLine
 		if m := reActJob.FindStringSubmatch(line); len(m) == 2 {
 			currentJob = strings.TrimSpace(m[1])
+			line = reActJob.ReplaceAllString(line, "")
 		}
 		if m := reStepName.FindStringSubmatch(line); len(m) == 2 {
 			currentStep = strings.TrimSpace(m[1])
@@ -76,26 +81,20 @@ func ParseLogAnnotations(log string) []Annotation {
 			props := parseWorkflowProps(m[2])
 			msg := strings.TrimSpace(m[3])
 			a := Annotation{
-				Level: level, Message: msg, JobName: currentJob, StepName: currentStep, Raw: line,
+				Level: level, Message: msg, JobName: currentJob, StepName: currentStep, Raw: rawLine,
 				Path: props["file"], Title: props["title"],
 			}
-			if v := props["line"]; v != "" {
-				if n, err := strconv.Atoi(v); err == nil {
-					a.StartLine = &n
-					a.EndLine = &n
-				}
-			}
-			if v := props["endLine"]; v != "" {
-				if n, err := strconv.Atoi(v); err == nil {
-					a.EndLine = &n
-				}
-			}
-			if v := props["col"]; v != "" {
-				if n, err := strconv.Atoi(v); err == nil {
-					a.StartColumn = &n
-				}
-			}
+			applyLineProps(&a, props)
 			add(a)
+			continue
+		}
+		if m := reHashCmd.FindStringSubmatch(line); len(m) == 3 {
+			level := AnnotationLevel(m[1])
+			msg := strings.TrimSpace(m[2])
+			add(Annotation{
+				Level: level, Message: msg, JobName: currentJob, StepName: currentStep, Raw: rawLine,
+				Title: currentStep,
+			})
 			continue
 		}
 		if m := reExitCode.FindStringSubmatch(line); len(m) == 2 {
@@ -105,7 +104,7 @@ func ParseLogAnnotations(log string) []Annotation {
 				Title:    currentStep,
 				JobName:  currentJob,
 				StepName: currentStep,
-				Raw:      line,
+				Raw:      rawLine,
 			})
 			continue
 		}
@@ -114,7 +113,6 @@ func ParseLogAnnotations(log string) []Annotation {
 			low := strings.ToLower(msg)
 			if !strings.Contains(low, "error") && !strings.Contains(low, "cannot") &&
 				!strings.Contains(low, "undefined") && !strings.Contains(low, "expected") {
-				// linhas de warning tipográficas — só se parecer erro
 				if !strings.HasPrefix(low, "fatal") {
 					continue
 				}
@@ -122,7 +120,7 @@ func ParseLogAnnotations(log string) []Annotation {
 			lineN, _ := strconv.Atoi(m[2])
 			a := Annotation{
 				Level: AnnotationError, Message: msg, Path: m[1],
-				JobName: currentJob, StepName: currentStep, Raw: line,
+				JobName: currentJob, StepName: currentStep, Raw: rawLine,
 			}
 			if lineN > 0 {
 				a.StartLine = &lineN
@@ -140,6 +138,25 @@ func ParseLogAnnotations(log string) []Annotation {
 		}
 	}
 	return out
+}
+
+func applyLineProps(a *Annotation, props map[string]string) {
+	if v := props["line"]; v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			a.StartLine = &n
+			a.EndLine = &n
+		}
+	}
+	if v := props["endLine"]; v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			a.EndLine = &n
+		}
+	}
+	if v := props["col"]; v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			a.StartColumn = &n
+		}
+	}
 }
 
 func parseWorkflowProps(s string) map[string]string {

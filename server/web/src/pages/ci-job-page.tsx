@@ -10,6 +10,7 @@ import {
   CircleSlash,
   ExternalLink,
   FileCode2,
+  GitBranch,
   LoaderCircle,
   MinusCircle,
   RotateCw,
@@ -30,6 +31,7 @@ import { usePollingData } from '@/hooks/use-polling-data'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
+import { WorkflowGraph } from '@/components/ci/workflow-graph'
 import { xgitPath, xgitReposPath } from '@/lib/xgit'
 import { cn } from '@/lib/utils'
 
@@ -84,10 +86,14 @@ export function CiJobStatusBadge({ status }: { status: CiJobStatus | string }) {
 function parseLogAnnotationsFallback(log: string): CiAnnotation[] {
   if (!log.trim()) return []
   const out: CiAnnotation[] = []
-  const cmd = /^::(error|warning|notice)(?:\s+([^:]*))?::(.*)$/gm
+  const cmd = /::(error|warning|notice)(?:\s+([^:]*))?::(.*)$/gm
   let m: RegExpExecArray | null
   while ((m = cmd.exec(log))) {
     out.push({ level: m[1], message: m[3].trim(), path: /file=([^,\s]+)/.exec(m[2] || '')?.[1] })
+  }
+  const hash = /##\[(error|warning|notice)\](.*)$/gm
+  while ((m = hash.exec(log))) {
+    out.push({ level: m[1], message: m[2].trim() })
   }
   if (/Process completed with exit code [1-9]/i.test(log)) {
     out.push({ level: 'error', message: 'Process completed with a non-zero exit code' })
@@ -115,11 +121,17 @@ export function CiJobPage() {
   const number = Number(n)
   const selectedJob = search.get('job') || ''
   const fetchJob = useCallback(() => api.getCiJob(`${org}/${slug}`, number), [org, slug, number])
-  const { data, loading, error, reload } = usePollingData(fetchJob, 8_000)
+
+  // Poll fast while live; slow down once terminal (interval change restarts the hook).
+  const [live, setLive] = useState(true)
+  const { data, loading, error, reload } = usePollingData(fetchJob, live ? 2_000 : 8_000)
+  useEffect(() => {
+    if (data) setLive(isLiveStatus(data.status))
+  }, [data?.status])
+
   const [busy, setBusy] = useState(false)
   const [log, setLog] = useState('')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
-  const [showGraph, setShowGraph] = useState(false)
   const [highlightLine, setHighlightLine] = useState<number | null>(null)
   const logEndRef = useRef<HTMLDivElement>(null)
   const autoScroll = useRef(true)
@@ -193,11 +205,23 @@ export function CiJobPage() {
             const dataLine = lines.find((l) => l.startsWith('data:'))?.slice(5).trim()
             if (!dataLine) continue
             try {
-              const payload = JSON.parse(dataLine) as { content?: string; next?: number; complete?: boolean }
+              const payload = JSON.parse(dataLine) as {
+                content?: string
+                next?: number
+                complete?: boolean
+                status?: string
+              }
               if (event === 'log' && payload.content) {
                 setLog((prev) => prev + payload.content)
               }
-              if (event === 'done') return
+              if (event === 'meta') {
+                reload()
+              }
+              if (event === 'done') {
+                if (payload.status) setLive(isLiveStatus(payload.status))
+                reload()
+                return
+              }
             } catch {
               /* ignore */
             }
@@ -248,13 +272,19 @@ export function CiJobPage() {
     if (!steps.length) return
     setExpanded((prev) => {
       const next = { ...prev }
-      for (const s of steps) {
+      const last = steps.length - 1
+      for (let i = 0; i < steps.length; i++) {
+        const s = steps[i]
         const key = stepKey(s)
-        if (next[key] === undefined) next[key] = s.status === 'failed'
+        if (s.status === 'failed' || s.status === 'running' || (running && i === last)) {
+          next[key] = true
+        } else if (next[key] === undefined) {
+          next[key] = false
+        }
       }
       return next
     })
-  }, [steps])
+  }, [steps, running])
 
   function selectJob(name: string) {
     const next = new URLSearchParams(search)
@@ -335,23 +365,12 @@ export function CiJobPage() {
               {data.title || `ci #${data.number}`}{' '}
               <span className="text-muted-foreground">#{data.number}</span>
             </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Triggered via {ciEventLabel(data).toLowerCase()}
-              {data.created_at ? ` ${formatRelativeTime(data.created_at)}` : ''}
-              {data.actor ? ` · ${data.actor}` : ''}
-              {data.branch ? (
-                <>
-                  {' · '}
-                  <code className="font-mono text-xs">{data.branch}</code>
-                </>
-              ) : null}
-            </p>
             <p className="mt-1 text-xs text-muted-foreground">
               <Link to={blobPath(org, slug, data.sha, workflowFile)} className="inline-flex items-center gap-1 text-primary hover:underline">
                 <FileCode2 className="size-3" />
                 {workflowFile}
               </Link>
-              {data.sha ? <span className="ml-2 font-mono">@{data.sha.slice(0, 7)}</span> : null}
+              {data.created_at ? <span className="ml-2">{formatRelativeTime(data.created_at)}</span> : null}
             </p>
           </div>
         </div>
@@ -367,6 +386,69 @@ export function CiJobPage() {
               Cancel
             </Button>
           ) : null}
+        </div>
+      </div>
+
+      <div className="watch-complication flex flex-wrap items-center justify-between gap-4 rounded-[18px] px-4 py-3">
+        <div className="min-w-0 text-sm text-muted-foreground">
+          Triggered via {ciEventLabel(data).toLowerCase()}
+          {data.actor ? (
+            <>
+              {' by '}
+              <span className="text-foreground">{data.actor}</span>
+            </>
+          ) : null}
+          {data.sha ? (
+            <>
+              {' · '}
+              <Link
+                to={xgitPath(`${org}/${slug}/tree/${data.sha}`)}
+                className="font-mono text-xs text-primary hover:underline"
+              >
+                {data.sha.slice(0, 7)}
+              </Link>
+            </>
+          ) : null}
+          {data.branch ? (
+            <>
+              {' '}
+              <Badge variant="outline" className="ml-1 inline-flex items-center gap-1 font-mono text-[10px]">
+                <GitBranch className="size-2.5" />
+                {data.branch}
+              </Badge>
+            </>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap gap-6 text-xs">
+          <div>
+            <p className="hud-label text-muted-foreground/70">Status</p>
+            <p className="mt-0.5 flex items-center gap-1.5 font-medium text-foreground">
+              <CiRunStatusIcon status={data.status} className="size-3.5" />
+              {STATUS_LABEL[data.status] || data.status}
+            </p>
+          </div>
+          <div>
+            <p className="hud-label text-muted-foreground/70">Total duration</p>
+            <p className="mt-0.5 font-medium text-foreground">
+              {data.duration_ms != null ? formatCompactDuration(data.duration_ms) : '—'}
+            </p>
+          </div>
+          <div>
+            <p className="hud-label text-muted-foreground/70">Artifacts</p>
+            <p className="mt-0.5 font-medium text-foreground">
+              {data.has_artifact ? (
+                <button
+                  type="button"
+                  className="text-primary hover:underline"
+                  onClick={() => void api.downloadCiArtifact(`${org}/${slug}`, number)}
+                >
+                  1
+                </button>
+              ) : (
+                '-'
+              )}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -473,45 +555,8 @@ export function CiJobPage() {
 
           {data.error ? <p className="text-sm text-destructive">{data.error}</p> : null}
 
-          <button
-            type="button"
-            className="flex items-center gap-2 text-left text-xs text-muted-foreground hover:text-foreground"
-            onClick={() => setShowGraph((v) => !v)}
-          >
-            {showGraph ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-            Workflow graph
-            {graphJobs.some((j) => j.needs?.length) ? (
-              <span className="text-muted-foreground/70">({graphJobs.filter((j) => j.needs?.length).length} needs)</span>
-            ) : null}
-          </button>
-          {showGraph ? (
-            <div className="watch-complication overflow-x-auto rounded-[18px] p-4">
-              <div className="flex min-w-min flex-wrap items-start gap-3">
-                {layoutGraphColumns(graphJobs).map((col, colIdx) => (
-                  <div key={colIdx} className="flex flex-col gap-2">
-                    {col.map((step) => (
-                      <button
-                        key={step.name}
-                        type="button"
-                        onClick={() => selectJob(step.name)}
-                        className={cn(
-                          'flex min-w-[10rem] items-center gap-2 rounded-lg border border-border/70 bg-background/60 px-3 py-2 text-left text-sm',
-                          selectedJob === step.name && 'border-primary/50',
-                        )}
-                      >
-                        <CiRunStatusIcon status={step.status} />
-                        <div className="min-w-0">
-                          <p className="truncate font-medium">{step.name}</p>
-                          {step.needs?.length ? (
-                            <p className="truncate text-[10px] text-muted-foreground">needs: {step.needs.join(', ')}</p>
-                          ) : null}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            </div>
+          {graphJobs.length > 0 ? (
+            <WorkflowGraph jobs={graphJobs} selectedJob={selectedJob} onSelectJob={selectJob} />
           ) : null}
 
           <div className="watch-complication rounded-[18px] p-4">
@@ -586,10 +631,14 @@ export function CiJobPage() {
               </pre>
             ) : steps.length ? (
               <div className="divide-y divide-border/40">
-                {steps.map((step) => {
+                {steps.map((step, idx) => {
                   const key = stepKey(step)
-                  const open = expanded[key] ?? step.status === 'failed'
-                  const slice = logLines.slice(step.log_start, step.log_end)
+                  const open = expanded[key] ?? (step.status === 'failed' || step.status === 'running')
+                  const isLast = idx === steps.length - 1
+                  const logEnd =
+                    isLast && step.status === 'running' ? logLines.length : step.log_end
+                  const slice = logLines.slice(step.log_start, logEnd)
+                  const stepRunning = step.status === 'running'
                   return (
                     <div key={key}>
                       <button
@@ -609,6 +658,7 @@ export function CiJobPage() {
                           lines={slice}
                           startLine={step.log_start}
                           highlightLine={highlightLine}
+                          running={stepRunning}
                         />
                       ) : null}
                     </div>
@@ -616,7 +666,7 @@ export function CiJobPage() {
                 })}
               </div>
             ) : (
-              <LogLines lines={logLines} startLine={0} highlightLine={highlightLine} />
+              <LogLines lines={logLines} startLine={0} highlightLine={highlightLine} running={running} />
             )}
             <div ref={logEndRef} />
           </div>
@@ -677,21 +727,32 @@ function LogLines({
   lines,
   startLine,
   highlightLine,
+  running,
 }: {
   lines: string[]
   startLine: number
   highlightLine: number | null
+  running?: boolean
 }) {
   return (
     <pre className="overflow-x-auto p-0 font-mono text-[11px] leading-relaxed">
       {lines.map((line, i) => {
         const n = startLine + i
         const hl = highlightLine === n
+        const isError = /##\[error\]|::error\b/.test(line)
+        const isWarning = /##\[warning\]|::warning\b/.test(line)
+        const isLiveTail = Boolean(running && i === lines.length - 1)
         return (
           <div
             key={n}
             id={`log-line-${n}`}
-            className={cn('flex gap-3 px-3 hover:bg-muted/20', hl && 'bg-primary/15')}
+            className={cn(
+              'flex gap-3 px-3 hover:bg-muted/20',
+              hl && 'bg-primary/15',
+              isError && 'bg-destructive/20',
+              isWarning && 'bg-[var(--warning,#f59e0b)]/20',
+              isLiveTail && !isError && !isWarning && 'bg-primary/10',
+            )}
           >
             <span className="w-10 shrink-0 select-none text-right text-muted-foreground/60">{n + 1}</span>
             <span className="min-w-0 flex-1 whitespace-pre-wrap break-all">{line || ' '}</span>
@@ -710,29 +771,4 @@ function findAnnotationLine(lines: string[], a: CiAnnotation): number | null {
   }
   const idx = lines.findIndex((l) => a.message && l.includes(a.message.slice(0, 40)))
   return idx >= 0 ? idx : null
-}
-
-/** Colunas do workflow graph: roots → dependents (needs). */
-function layoutGraphColumns(jobs: { name: string; status: string; needs?: string[] }[]) {
-  if (!jobs.length) return [] as (typeof jobs)[]
-  const byName = new Map(jobs.map((j) => [j.name, j]))
-  const depth = new Map<string, number>()
-  function depthOf(name: string, stack: Set<string>): number {
-    if (depth.has(name)) return depth.get(name)!
-    if (stack.has(name)) return 0
-    stack.add(name)
-    const j = byName.get(name)
-    const needs = j?.needs || []
-    const d = needs.length ? 1 + Math.max(0, ...needs.map((n) => depthOf(n, stack))) : 0
-    stack.delete(name)
-    depth.set(name, d)
-    return d
-  }
-  for (const j of jobs) depthOf(j.name, new Set())
-  const max = Math.max(0, ...[...depth.values()])
-  const cols: (typeof jobs)[] = Array.from({ length: max + 1 }, () => [])
-  for (const j of jobs) {
-    cols[depth.get(j.name) || 0].push(j)
-  }
-  return cols.filter((c) => c.length > 0)
 }

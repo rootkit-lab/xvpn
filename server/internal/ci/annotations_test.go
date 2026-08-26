@@ -1,6 +1,7 @@
 package ci
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -26,6 +27,37 @@ Process completed with exit code 1
 	}
 	if errN < 1 || warnN < 1 {
 		t.Fatalf("expected error+warning: %+v", got)
+	}
+}
+
+func TestParseLogAnnotations_HashAndPrefixed(t *testing.T) {
+	log := `
+[changes] ##[warning]Node.js 20 actions are deprecated. Please update.
+[web] ::error file=a.ts,line=2::boom
+[web] ##[error]Something failed
+`
+	got := ParseLogAnnotations(log)
+	var warnN, errN int
+	var hasNode, hasPrefixed bool
+	for _, a := range got {
+		if a.Level == AnnotationWarning {
+			warnN++
+			if strings.Contains(a.Message, "Node.js") {
+				hasNode = true
+			}
+		}
+		if a.Level == AnnotationError {
+			errN++
+			if a.Path == "a.ts" && a.JobName == "web" {
+				hasPrefixed = true
+			}
+		}
+	}
+	if !hasNode || warnN < 1 {
+		t.Fatalf("expected ##[warning]: %+v", got)
+	}
+	if !hasPrefixed || errN < 1 {
+		t.Fatalf("expected prefixed ::error: %+v", got)
 	}
 }
 

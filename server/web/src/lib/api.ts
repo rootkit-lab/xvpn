@@ -2005,6 +2005,10 @@ export const api = {
   },
   getCiJob: (slug: string, n: number) =>
     request<CiJob>(projectAPI(slug, `/jobs/${n}`)),
+  getCiJobAnnotations: (slug: string, n: number) =>
+    request<{ items: CiAnnotation[]; error_count: number; warning_count: number }>(
+      projectAPI(slug, `/jobs/${n}/annotations`),
+    ),
   getCiJobLog: (slug: string, n: number) => requestText(projectAPI(slug, `/jobs/${n}/log`)),
   getCiJobLogSince: (slug: string, n: number, since: number) =>
     request<CiLogChunk>(projectAPI(slug, `/jobs/${n}/log?since=${since}`)),

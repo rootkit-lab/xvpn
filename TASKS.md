@@ -1,22 +1,23 @@
-# TASKS — melhorar markdown XGIT
+# TASKS — Actions UI (graph + annotations + live logs)
 
-> Branch: `feat/xgit-markdown-improve`
-> PR: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/38
-> Fase: XGIT UX
+> Branch: `feat/xgit-actions-ui`
+> PR: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/39
+> Fase: XGIT Actions
 
 ## Objetivo
 
-Markdown no forge próximo do GitHub: imagens do repo, tipografia/tabelas, TOC, bodies de issue/PR.
+Workflow graph ReactFlow, annotations `##[…]`, logs realtime estilo GitHub.
 
 ## Checklist
 
-- [x] GET `/raw` para bytes + Content-Type
-- [x] `resolveUrl` + AuthImage no MarkdownPreview
-- [x] TOC / rehype-slug
-- [x] Issues, MR, wiki, README, Play Store changelog
-- [x] Testes
-- [x] Conflito com main (#37) resolvido
+- [x] annotations.go: ##[] + prefixo [job]
+- [x] InferJobStatusesFromLog melhorado
+- [x] WorkflowGraph (@xyflow + dagre)
+- [x] Poll 2s + header + step live + highlights
+- [x] SSE meta events
+- [x] Testes ci + tsc
+- [x] Merge main (#37/#38)
 
 ## Critério de saída
 
-README com logo relativo renderiza; issues mostram MD.
+Run page shows DAG with edges; annotations list warnings; running step expands with live log.

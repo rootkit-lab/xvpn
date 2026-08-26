@@ -1130,7 +1130,7 @@ pr:
 release:
   xg release view <tag> [--repo org/slug]
   xg release create --tag T [--title T] [--notes B|--notes-file F] [--target REF] [--repo org/slug]
-  xg release upload <tag> [--repo org/slug] [--clobber] <arquivo…>
+  xg release upload [--repo org/slug] [--clobber] <tag> <arquivo…>
 
 actions:
   xg actions list [--mr N] [--watch] [--interval 5s] [--timeout 30m] [--repo org/slug]

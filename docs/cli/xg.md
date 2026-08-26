@@ -169,7 +169,7 @@ Publicar assets de `release-client` / `release-chat` usa **`xg release`**, não 
 xg release view xvpn-client-v0.1.7 [--repo xcorp/xvpn]
 xg release create --tag xvpn-client-v0.1.7 --title "xvpn-client-v0.1.7" \
   --notes "Release notes" [--target main] [--repo xcorp/xvpn]
-xg release upload xvpn-client-v0.1.7 [--repo xcorp/xvpn] [--clobber] dist/*.deb
+xg release upload [--repo xcorp/xvpn] [--clobber] xvpn-client-v0.1.7 dist/*.deb
 ```
 
 Autenticação: `XGIT_TOKEN` ou `~/.config/xg/token`. Upload usa `POST /api/v3/repos/:org/:slug/releases/:id/assets` por baixo (upsert por nome).

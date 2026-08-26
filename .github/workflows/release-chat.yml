@@ -166,7 +166,7 @@ jobs:
           xg release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || \
             xg release create --tag "$TAG" --title "$TAG" --notes "Release automática do XVPN Chat ${VERSION}" --repo "$REPO"
           find artifacts -type f \( -name '*.deb' -o -name '*.exe' \) -print0 | \
-            xargs -0 -r -I{} xg release upload "$TAG" --clobber --repo "$REPO" {}
+            xargs -0 -r -I{} xg release upload --repo "$REPO" --clobber "$TAG" {}
       - name: Dispara sync do marketplace
         env:
           XVPN_PUBLISH_TOKEN: ${{ secrets.XVPN_PUBLISH_TOKEN }}

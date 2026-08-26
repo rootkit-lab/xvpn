@@ -1959,7 +1959,7 @@ Infra single-node e forge Actions fechados (Fases 68–69). Este ciclo entrega *
 
 ### Checklist
 
-- [ ] **70.1** Primeira release `release-please` (`server` / `client` / `chat` saem de `0.0.0`) — artefatos `.deb` / AppImage / NSIS na release do forge; marketplace-sync enxerga o chat/client
+- [ ] **70.1** Primeira release `release-please` (`server` / `client` / `chat` saem de `0.0.0`) — artefatos `.deb` / AppImage / NSIS na release do forge; marketplace-sync enxerga o chat/client. **CI publish:** `xg release view|create|upload` (não `gh`); subset REST `/api/v3` só para `release-please`
 - [ ] **70.2** Windows real — enrollment + conexão E2E; kill switch / reconexão / split-tunnel; instalador NSIS limpo em VM; helper como Windows Service
 - [ ] **70.3** Operação — cancelar VPS `206.189.224.72` no provedor; `vps-security-audit` periódico documentado; waitlist/usuários no painel em uso
 - [ ] **70.4** (Opcional) Assinatura de código Windows (SmartScreen); Vitest no painel (`use-polling-data`)

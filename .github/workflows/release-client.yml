@@ -157,22 +157,25 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-      - name: Instala gh CLI (act não inclui gh)
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+      - name: Instala xg CLI
         run: |
-          if command -v gh >/dev/null 2>&1; then exit 0; fi
-          GH_VER=2.63.2
-          curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VER}/gh_${GH_VER}_linux_amd64.tar.gz" -o /tmp/gh.tgz
-          tar -xzf /tmp/gh.tgz -C /tmp
-          sudo mv "/tmp/gh_${GH_VER}_linux_amd64/bin/gh" /usr/local/bin/gh
+          cd server && go install ./cmd/xg
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - name: Publica na release do XGIT (forge)
         env:
-          # GITHUB_API_URL no runner aponta para xgit.corp — gh fala com o forge.
-          GH_TOKEN: ${{ secrets.XGIT_TOKEN || secrets.GITHUB_TOKEN }}
+          XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}
+          XGIT_URL: https://xgit.corp.ihuull.com
         run: |
           TAG="${RELEASE_TAG}"
           VERSION="${TAG#xvpn-client-v}"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "Release automática do cliente XVPN ${VERSION}"
-          find artifacts -type f \( -name '*.deb' -o -name '*.exe' \) -print0 | xargs -0 -r gh release upload "$TAG" --clobber
+          REPO="${GITHUB_REPOSITORY:-xcorp/xvpn}"
+          xg release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || \
+            xg release create --tag "$TAG" --title "$TAG" --notes "Release automática do cliente XVPN ${VERSION}" --repo "$REPO"
+          find artifacts -type f \( -name '*.deb' -o -name '*.exe' \) -print0 | \
+            xargs -0 -r -I{} xg release upload "$TAG" --clobber --repo "$REPO" {}
       - name: Dispara sync do marketplace
         env:
           XVPN_PUBLISH_TOKEN: ${{ secrets.XVPN_PUBLISH_TOKEN }}

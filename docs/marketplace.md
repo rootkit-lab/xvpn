@@ -64,7 +64,7 @@ URLs de asset (client/chat) usam o forge:
 
 `https://xgit.corp.ihuull.com/api/v3/repos/xcorp/xvpn/releases/download/<tag>/<arquivo>`
 
-Não `github.com`. O upload dos binários é via `gh release upload` com `GITHUB_API_URL` no runner (= XGIT). Dispare publish com:
+Não `github.com`. O upload dos binários é via **`xg release upload`** nos workflows (ou API nativa); o subset REST `/api/v3` fica para `release-please`/Octokit. Dispare publish com:
 
 `xg actions run release-client --input tag=xvpn-client-vX.Y.Z`
 

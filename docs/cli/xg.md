@@ -161,6 +161,19 @@ xg actions cancel|approve|rerun 42
 | `6` | algum job `failed` |
 | `7` | timeout |
 
+## Releases (forge)
+
+Publicar assets de `release-client` / `release-chat` usa **`xg release`**, não `gh`. O subset REST `/api/v3` (`gh release upload`) permanece para compat Octokit/release-please; humanos e CI de publish usam o CLI nativo.
+
+```bash
+xg release view xvpn-client-v0.1.7 [--repo xcorp/xvpn]
+xg release create --tag xvpn-client-v0.1.7 --title "xvpn-client-v0.1.7" \
+  --notes "Release notes" [--target main] [--repo xcorp/xvpn]
+xg release upload xvpn-client-v0.1.7 [--repo xcorp/xvpn] [--clobber] dist/*.deb
+```
+
+Autenticação: `XGIT_TOKEN` ou `~/.config/xg/token`. Upload usa `POST /api/v3/repos/:org/:slug/releases/:id/assets` por baixo (upsert por nome).
+
 ## Merge admin / forçado
 
 ```bash

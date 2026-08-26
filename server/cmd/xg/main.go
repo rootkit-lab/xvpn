@@ -151,6 +151,8 @@ func run(args []string) error {
 		return prCommand(args[1:])
 	case "tag":
 		return tagCommand(args[1:])
+	case "release":
+		return releaseCommand(args[1:])
 	case "actions":
 		return actionsCommand(args[1:])
 	case "help", "-h", "--help":
@@ -1124,6 +1126,11 @@ pr:
   xg pr reviews <n> [--repo org/slug]
   xg pr merge <n> [--squash] [--delete-branch] [--admin] [--repo org/slug]
   xg pr close <n> [--repo org/slug]
+
+release:
+  xg release view <tag> [--repo org/slug]
+  xg release create --tag T [--title T] [--notes B|--notes-file F] [--target REF] [--repo org/slug]
+  xg release upload <tag> [--repo org/slug] [--clobber] <arquivo…>
 
 actions:
   xg actions list [--mr N] [--watch] [--interval 5s] [--timeout 30m] [--repo org/slug]

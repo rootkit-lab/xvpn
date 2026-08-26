@@ -13,7 +13,7 @@ Não invente linha no banco. Não espere o feat na `main` sozinho popular o Apps
 
 1. `release-status` — PR `chore(main): release xvpn-chat|xvpn-client X.Y.Z` com label `autorelease: pending`.
 2. Land essa PR (`land-pr`) **depois** dos feats que devem entrar na versão (a primeira release acumula tudo desde `0.0.0`).
-3. A tag dispara `release-chat.yml` / `release-client.yml` → release no **XGIT** + `POST /api/marketplace/sync`.
+3. A tag dispara `release-chat.yml` / `release-client.yml` → release no **XGIT** (`xg release upload` no job publish) + `POST /api/marketplace/sync`.
    Se a tag veio do release-please (`GITHUB_TOKEN` / forge), o `on: push: tags` **não roda**. Dispare via forge:
 
    ```bash

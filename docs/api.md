@@ -201,12 +201,13 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | POST | `/api/projects/:org/:slug/work-projects/:n/items` | reporter+ | draft (`title`) ou `issue`/`mr` |
 | PATCH | `/api/projects/:org/:slug/work-projects/:n/items/:id` | reporter+ | `column`, `position`, `title` |
 | DELETE | `/api/projects/:org/:slug/work-projects/:n/items/:id` | autor do item ou maintainer+ | |
-| GET | `/api/projects/:org/:slug/merge-requests` | sessão + ACL | `?status=open\|merged\|closed` |
-| POST | `/api/projects/:org/:slug/merge-requests` | developer+ ou `forge` | abre MR + thread XCHAT + post XGROUP; body opcional `labels`/`assignees`/`reviewers` |
-| GET | `/api/projects/:org/:slug/merge-requests/:iid` | sessão + ACL | `can_merge`, `checks_block`, `mergeable` (`clean`/`conflict`/`unknown`) |
-| PATCH | `/api/projects/:org/:slug/merge-requests/:iid` | autor ou maintainer+ | título, descrição, `labels`, `assignees`, `reviewers`, `milestone_number` (0 = limpar); só se aberto |
+| GET | `/api/projects/:org/:slug/merge-requests` | sessão + ACL | `?status=open\|merged\|closed`, `q`, `author`, `assignee`, `reviewer`, `label`, `draft=true`, `sort=newest\|oldest\|updated`; retorna `open_count`, `closed_count`, `merged_count` |
+| POST | `/api/projects/:org/:slug/merge-requests` | developer+ ou `forge` | abre MR + thread XCHAT + post XGROUP; body opcional `labels`/`assignees`/`reviewers`/`draft` |
+| GET | `/api/projects/:org/:slug/merge-requests/:iid` | sessão + ACL | `can_merge`, `checks_block`, `mergeable`, `draft`, `subscribed`, `linked_issues` |
+| PATCH | `/api/projects/:org/:slug/merge-requests/:iid` | autor ou maintainer+ | título, descrição, `labels`, `assignees`, `reviewers`, `milestone_number` (0 = limpar), `draft`; só se aberto |
 | POST | `/api/projects/:org/:slug/merge-requests/:iid/merge` | maintainer+ se target protegida | body opcional `{squash,delete_branch,admin}`; bloqueia se CI falhou salvo `admin` (audit `project.pr.merge.admin`) |
 | POST | `/api/projects/:org/:slug/merge-requests/:iid/close` | autor, maintainer+ ou `forge` | |
+| POST | `/api/projects/:org/:slug/merge-requests/:iid/watch` | sessão + ACL | body `{watch: true\|false}` — subscribe/unsubscribe |
 | GET | `/api/projects/:org/:slug/merge-requests/:iid/commits` | sessão + ACL | `base..head` |
 | GET | `/api/projects/:org/:slug/merge-requests/:iid/diff` | sessão + ACL | `{diff, files[], additions, deletions}`; unified teto 1 MiB |
 | GET | `/api/projects/:org/:slug/merge-requests/:iid/reviews` | sessão + ACL | |

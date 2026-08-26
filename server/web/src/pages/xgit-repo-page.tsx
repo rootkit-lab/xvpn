@@ -46,7 +46,7 @@ export function XgitRepoLayout() {
   const { org = '', slug = '' } = useParams()
   const location = useLocation()
   const fetchProject = useCallback(() => api.getProject(`${org}/${slug}`), [org, slug])
-  const fetchMRs = useCallback(() => api.listMergeRequests(`${org}/${slug}`, 'open'), [org, slug])
+  const fetchMRs = useCallback(() => api.listMergeRequests(`${org}/${slug}`, { status: 'open' }), [org, slug])
   const fetchIssues = useCallback(() => api.listIssues(`${org}/${slug}`, { status: 'open' }), [org, slug])
   const fetchWork = useCallback(() => api.listWorkProjects(`${org}/${slug}`, { status: 'open' }), [org, slug])
   const { data, loading, error } = usePollingData(fetchProject, 20_000)

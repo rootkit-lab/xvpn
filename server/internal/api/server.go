@@ -469,6 +469,7 @@ func NewRouter(app *App) *gin.Engine {
 			authed.PATCH("/projects/:org/:slug/merge-requests/:iid", app.handlePatchMergeRequest)
 			authed.POST("/projects/:org/:slug/merge-requests/:iid/merge", app.handleMergeMergeRequest)
 			authed.POST("/projects/:org/:slug/merge-requests/:iid/close", app.handleCloseMergeRequest)
+			authed.POST("/projects/:org/:slug/merge-requests/:iid/watch", app.handleWatchMergeRequest)
 			authed.GET("/projects/:org/:slug/merge-requests/:iid/commits", app.handleListMRCommits)
 			authed.GET("/projects/:org/:slug/merge-requests/:iid/diff", app.handleGetMRDiff)
 			authed.GET("/projects/:org/:slug/merge-requests/:iid/reviews", app.handleListMRReviews)

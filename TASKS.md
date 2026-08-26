@@ -1,42 +1,24 @@
-# TASKS — PR UX P1 (diff por arquivo + merge box)
+# TASKS — PR UX P2 (lista + draft + subscribe)
 
-> Branch: `feat/xgit-pr-ux-471-p1`
+> Branch: `feat/xgit-pr-ux-471-p2`
 > PR: _(abrir após ship-pr)_
-> Fase: 47.1 P1
+> Fase: 47.1 P2
 
 ## Objetivo
 
-Paridade GitHub residual no PR: stats de diff, Files por arquivo, merge box, timeline na Conversation, Write/Preview no review.
-
-## Contexto
-
-- P0 mergeado (#48): Compare, commit page, Markdown autolinks.
-- Backend: `forge.DiffDetailed` + `mergeable` no GET MR.
+Fechar gaps P2 da Fase 47.1: filtros na lista de PRs, draft, subscribe, `closes #n`.
 
 ## Checklist
 
-- [x] `GET …/merge-requests/:iid/diff` → `{diff, files[], additions, deletions}`
-- [x] `mergeable` no GET MR (`clean` / `conflict` / `unknown`)
-- [x] UI: Files tab por arquivo; stats no header/sidebar
-- [x] UI: merge box (checks + conflitos + squash)
-- [x] UI: timeline commits + reviews na Conversation
-- [x] UI: Write/Preview no comentário de review
-- [x] Testes `forge/diff_detail_test.go`; docs `api.md`; ROADMAP 47.1 P1
+- [x] Lista MR: filtros author/assignee/reviewer/label/sort + contagens + checks icon
+- [x] Draft PR (create + ready for review + merge blocked)
+- [x] Subscribe (`POST …/watch`)
+- [x] Linked issues (`closes #n`) + auto-close no merge
+- [x] docs/api.md + ROADMAP 47.1 P2
 - [ ] ship-pr → land-pr → deploy
-
-## Fora de escopo
-
-- Comentário inline no diff (XCHAT)
-- Force-push events na timeline
-- Draft PR, filtros avançados (P2)
 
 ## Critério de saída
 
-- Aba Files lista arquivos com `+N −M` por path e patch individual
-- Header/sidebar mostram totais; merge box reflete checks e conflitos
-- Review com abas Write/Preview
-
-## Notas para o agente
-
-- Skills: `ship-pr` → `land-pr` → `deploy-xvpn-server`
-- Nunca commit em `main`.
+- `/pulls` com filtros GitHub-style e ícone de CI
+- Draft na compare e no PR; subscribe na página do PR
+- Merge fecha issues referenciadas com closes/fixes/resolves #n

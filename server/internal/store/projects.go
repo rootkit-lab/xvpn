@@ -168,6 +168,8 @@ type MergeRequest struct {
 	SocialPostID *uint
 	MergedAt     *time.Time
 	MergedByID   *uint
+	Draft        bool        `gorm:"not null;default:false;index"`
+	WatcherIDs   FlexUintIDs `gorm:"serializer:json"`
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 

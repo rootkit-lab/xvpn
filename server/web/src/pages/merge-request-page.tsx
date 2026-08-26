@@ -118,6 +118,34 @@ export function MergeRequestPage() {
     }
   }
 
+  async function toggleWatch() {
+    if (!data) return
+    const subscribed = Boolean(data.subscribed)
+    setBusy(true)
+    try {
+      await api.watchMergeRequest(`${org}/${slug}`, number, !subscribed)
+      toast.success(subscribed ? 'Unsubscribed' : 'Subscribed')
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao atualizar subscription')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function markReady() {
+    setBusy(true)
+    try {
+      await api.patchMergeRequest(`${org}/${slug}`, number, { draft: false })
+      toast.success('Pull request ready for review')
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao publicar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function saveMeta() {
     setBusy(true)
     try {
@@ -222,6 +250,7 @@ export function MergeRequestPage() {
                     {data.title} <span className="text-muted-foreground">#{data.number}</span>
                   </h2>
                   <StatusBadge status={data.status} />
+                  {data.draft ? <Badge variant="outline">Draft</Badge> : null}
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
                   <code className="font-mono text-xs">{data.source_branch}</code>
@@ -258,6 +287,22 @@ export function MergeRequestPage() {
               </Button>
             ) : null}
             {data.status === 'open' ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => void toggleWatch()}
+              >
+                {data.subscribed ? 'Unsubscribe' : 'Subscribe'}
+              </Button>
+            ) : null}
+            {data.can_edit && data.status === 'open' && data.draft ? (
+              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void markReady()}>
+                Ready for review
+              </Button>
+            ) : null}
+            {data.status === 'open' ? (
               <>
                 <Button type="button" disabled={busy || mergeBlocked} onClick={() => void act('merge')}>
                   {mergeBlocked ? 'Merge blocked' : busy ? '…' : 'Squash and merge'}
@@ -283,6 +328,7 @@ export function MergeRequestPage() {
         {data.status === 'open' ? (
           <MergeBox
             mergeable={data.mergeable}
+            draft={Boolean(data.draft)}
             checksBlock={data.checks_block}
             checksSummary={checksSummary}
             canMerge={Boolean(data.can_merge)}
@@ -570,6 +616,22 @@ export function MergeRequestPage() {
             <p className="text-muted-foreground">Loading…</p>
           )}
         </SidebarSection>
+        <SidebarSection title="Development">
+          {data.linked_issues?.length ? (
+            <ul className="space-y-1">
+              {data.linked_issues.map((issue) => (
+                <li key={issue.number}>
+                  <Link to={xgitPath(`${org}/${slug}/issues/${issue.number}`)} className="text-primary hover:underline">
+                    #{issue.number} {issue.title}
+                  </Link>
+                  <span className="text-muted-foreground"> · {issue.status}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">None yet — use closes #n in the description</p>
+          )}
+        </SidebarSection>
         <SidebarSection title="Reviewers">
           {canEditSidebar ? (
             <MemberChecklist
@@ -739,6 +801,7 @@ export function MergeRequestPage() {
 
 function MergeBox({
   mergeable,
+  draft,
   checksBlock,
   checksSummary,
   canMerge,
@@ -747,6 +810,7 @@ function MergeBox({
   onMerge,
 }: {
   mergeable?: string
+  draft?: boolean
   checksBlock?: string
   checksSummary: { worst: CiJob['status']; label: string } | null
   canMerge: boolean
@@ -756,13 +820,16 @@ function MergeBox({
 }) {
   const conflict = mergeable === 'conflict'
   const clean = mergeable === 'clean'
-  const tone = conflict || checksBlock ? 'border-destructive/40 bg-destructive/5' : clean ? 'border-safe/40 bg-safe/5' : 'border-border/60'
+  const tone =
+    draft || conflict || checksBlock ? 'border-destructive/40 bg-destructive/5' : clean ? 'border-safe/40 bg-safe/5' : 'border-border/60'
 
   return (
     <div className={cn('watch-complication flex flex-col gap-3 rounded-[18px] border px-4 py-4', tone)}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 text-sm">
-          {conflict ? (
+          {draft ? (
+            <p className="font-medium text-muted-foreground">This pull request is still a work in progress</p>
+          ) : conflict ? (
             <p className="font-medium text-destructive">This branch has conflicts that must be resolved</p>
           ) : checksBlock ? (
             <p className="font-medium text-destructive">{checksBlock}</p>
@@ -780,8 +847,8 @@ function MergeBox({
             <p className="mt-1 text-muted-foreground">Merging will squash all commits into one on the target branch.</p>
           ) : null}
         </div>
-        <Button type="button" disabled={busy || mergeBlocked || !canMerge} onClick={onMerge}>
-          {mergeBlocked ? 'Merge blocked' : busy ? '…' : 'Squash and merge'}
+        <Button type="button" disabled={busy || mergeBlocked || !canMerge || draft} onClick={onMerge}>
+          {draft ? 'Draft' : mergeBlocked ? 'Merge blocked' : busy ? '…' : 'Squash and merge'}
         </Button>
       </div>
     </div>

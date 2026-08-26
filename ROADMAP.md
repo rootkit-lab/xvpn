@@ -1447,8 +1447,8 @@ Backend parcial já existe: `forge.CompareCommits` / `DiffUnified` em `server/in
 
 ### P2
 
-- [ ] Lista: search `is:pr is:open`, filtros Author/Label/Assignee/Reviews/Sort; ícone de checks; contagem Open/Closed estilo GitHub
-- [ ] Draft, subscribe, Development (`closes #n`)
+- [x] Lista: search `is:pr is:open`, filtros Author/Label/Assignee/Reviews/Sort; ícone de checks; contagem Open/Closed/Merged estilo GitHub
+- [x] Draft, subscribe, Development (`closes #n` — auto-close issues no merge)
 
 **Critério de saída:** New pull request abre Compare com preview; SHA/mensagem levam à página do commit; descrição renderiza Markdown com autolinks. Sem reabrir o esqueleto da 47.
 

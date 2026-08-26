@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MarkdownPreview } from '@/components/markdown-doc'
 import { autolinkForgeMarkdown } from '@/lib/forge-autolink'
@@ -36,6 +37,7 @@ export function XgitComparePage() {
   const [assignees, setAssignees] = useState<string[]>([])
   const [labels, setLabels] = useState<string[]>([])
   const [labelDraft, setLabelDraft] = useState('')
+  const [draft, setDraft] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const fetchBranches = useCallback(() => api.listProjectBranches(`${org}/${slug}`), [org, slug])
@@ -128,8 +130,9 @@ export function XgitComparePage() {
         target_branch: base,
         labels: labels.length ? labels : undefined,
         assignees: assignees.length ? assignees : undefined,
+        draft: draft || undefined,
       })
-      toast.success(`PR #${mr.number} aberto`)
+      toast.success(draft ? `Draft PR #${mr.number} criado` : `PR #${mr.number} aberto`)
       navigate(xgitPath(`${org}/${slug}/pulls/${mr.number}`))
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Falha ao abrir PR')
@@ -310,8 +313,12 @@ export function XgitComparePage() {
                   )}
                 </div>
               </div>
+              <label className="inline-flex items-center gap-2 text-sm">
+                <Checkbox checked={draft} onCheckedChange={(v) => setDraft(v === true)} />
+                Create as draft
+              </label>
               <Button type="submit" disabled={busy || !title.trim() || !head || head === base}>
-                {busy ? 'Creating…' : 'Create pull request'}
+                {busy ? 'Creating…' : draft ? 'Create draft pull request' : 'Create pull request'}
               </Button>
             </div>
             <aside className="flex flex-col gap-5 text-sm">

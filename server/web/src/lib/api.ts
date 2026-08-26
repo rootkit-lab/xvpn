@@ -1184,6 +1184,10 @@ export interface MergeRequest {
   can_close?: boolean
   checks_block?: string
   mergeable?: 'clean' | 'conflict' | 'unknown' | string
+  checks_status?: 'success' | 'failed' | 'pending' | 'none' | string
+  draft?: boolean
+  subscribed?: boolean
+  linked_issues?: { number: number; title: string; status: IssueStatus | string }[]
 }
 
 export interface MRDiffFile {
@@ -1853,9 +1857,32 @@ export const api = {
     if (n) q.set('n', String(n))
     return request<{ items: BranchRecent[] }>(projectAPI(slug, `/branches?${q}`))
   },
-  listMergeRequests: (slug: string, status?: MergeRequestStatus) => {
-    const q = status ? `?status=${encodeURIComponent(status)}` : ''
-    return request<{ items: MergeRequest[] }>(projectAPI(slug, `/merge-requests${q}`))
+  listMergeRequests: (
+    slug: string,
+    opts?: {
+      status?: MergeRequestStatus
+      q?: string
+      author?: string
+      assignee?: string
+      reviewer?: string
+      label?: string
+      draft?: boolean
+      sort?: 'newest' | 'oldest' | 'updated'
+    },
+  ) => {
+    const q = new URLSearchParams()
+    if (opts?.status) q.set('status', opts.status)
+    if (opts?.q) q.set('q', opts.q)
+    if (opts?.author) q.set('author', opts.author)
+    if (opts?.assignee) q.set('assignee', opts.assignee)
+    if (opts?.reviewer) q.set('reviewer', opts.reviewer)
+    if (opts?.label) q.set('label', opts.label)
+    if (opts?.draft) q.set('draft', 'true')
+    if (opts?.sort) q.set('sort', opts.sort)
+    const qs = q.toString()
+    return request<{ items: MergeRequest[]; open_count: number; closed_count: number; merged_count: number }>(
+      projectAPI(slug, `/merge-requests${qs ? `?${qs}` : ''}`),
+    )
   },
   getMergeRequest: (slug: string, iid: number) =>
     request<MergeRequest>(projectAPI(slug, `/merge-requests/${iid}`)),
@@ -1869,6 +1896,7 @@ export const api = {
       labels?: string[]
       assignees?: string[]
       reviewers?: string[]
+      draft?: boolean
     },
   ) =>
     request<MergeRequest>(projectAPI(slug, `/merge-requests`), {
@@ -1885,6 +1913,7 @@ export const api = {
       assignees?: string[]
       reviewers?: string[]
       milestone_number?: number | null
+      draft?: boolean
     },
   ) =>
     request<MergeRequest>(projectAPI(slug, `/merge-requests/${iid}`), {
@@ -1895,6 +1924,11 @@ export const api = {
     request<MergeRequest>(projectAPI(slug, `/merge-requests/${iid}/merge`), { method: 'POST' }),
   closeMergeRequest: (slug: string, iid: number) =>
     request<MergeRequest>(projectAPI(slug, `/merge-requests/${iid}/close`), { method: 'POST' }),
+  watchMergeRequest: (slug: string, iid: number, watch: boolean) =>
+    request<MergeRequest>(projectAPI(slug, `/merge-requests/${iid}/watch`), {
+      method: 'POST',
+      body: JSON.stringify({ watch }),
+    }),
   listMRCommits: (slug: string, iid: number) =>
     request<{ items: GitCommit[] }>(projectAPI(slug, `/merge-requests/${iid}/commits`)),
   getMRDiff: (slug: string, iid: number) =>

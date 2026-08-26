@@ -145,6 +145,8 @@ func migrateMergeRequestMetadataColumns(db *gorm.DB) error {
 		{"AssigneeIDs", "assignee_ids", "ALTER TABLE merge_requests ADD COLUMN assignee_ids text"},
 		{"ReviewerIDs", "reviewer_ids", "ALTER TABLE merge_requests ADD COLUMN reviewer_ids text"},
 		{"MilestoneID", "milestone_id", "ALTER TABLE merge_requests ADD COLUMN milestone_id integer"},
+		{"Draft", "draft", "ALTER TABLE merge_requests ADD COLUMN draft integer NOT NULL DEFAULT 0"},
+		{"WatcherIDs", "watcher_ids", "ALTER TABLE merge_requests ADD COLUMN watcher_ids text"},
 	}
 	for _, a := range adds {
 		if db.Migrator().HasColumn(&MergeRequest{}, a.field) {

@@ -7,10 +7,11 @@ network: vpn
 kind: desktop
 source: build
 channel: stable
+# Assets vêm da release no XGIT (não GitHub.com).
 assets:
   - platform: linux
     arch: amd64
-    url: https://github.com/rootkit-lab/xvpn/releases/download/xvpn-chat-v${VERSION}/xvpn-chat_${VERSION}_amd64.deb
+    url: https://xgit.corp.ihuull.com/api/v3/repos/xcorp/xvpn/releases/download/xvpn-chat-v${VERSION}/xvpn-chat_${VERSION}_amd64.deb
   - platform: windows
     arch: amd64
-    url: https://github.com/rootkit-lab/xvpn/releases/download/xvpn-chat-v${VERSION}/xvpn-chat_${VERSION}_amd64-setup.exe
+    url: https://xgit.corp.ihuull.com/api/v3/repos/xcorp/xvpn/releases/download/xvpn-chat-v${VERSION}/xvpn-chat_${VERSION}_amd64-setup.exe

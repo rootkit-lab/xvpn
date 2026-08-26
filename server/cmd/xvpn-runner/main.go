@@ -68,6 +68,7 @@ type claimJob struct {
 	PackagesToken string            `json:"packages_token"`
 	Secrets       map[string]string `json:"secrets"`
 	Variables     map[string]string `json:"variables"`
+	Inputs        map[string]string `json:"inputs"`
 }
 
 func claim(c *http.Client, base, token string) (*claimJob, error) {
@@ -208,6 +209,9 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 	for _, key := range sortedEnvKeys(job.Variables) {
 		value := job.Variables[key]
 		args = append(args, "--env", key+"="+value)
+	}
+	for _, key := range sortedEnvKeys(job.Inputs) {
+		args = append(args, "--input", key+"="+job.Inputs[key])
 	}
 	fmt.Fprintf(out, "+ act %s -W %s\n", event, wfPath)
 	if err := runCmd(out, src, extra, actBin, args...); err != nil {

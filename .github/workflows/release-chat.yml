@@ -1,9 +1,10 @@
 name: release-chat
 
-# Build + GitHub Release na tag xvpn-chat-v*, depois sync do marketplace.
-# O release-please cria a tag com GITHUB_TOKEN — isso NÃO dispara este
-# workflow. Por isso existe workflow_dispatch: depois de land da PR de
-# release, rode com a tag (ex. xvpn-chat-v0.1.1).
+# Build + release no XGIT (forge) na tag xvpn-chat-v*, depois sync do
+# marketplace. O release-please cria a tag com token do forge — isso NÃO
+# dispara este workflow. Por isso existe workflow_dispatch: depois de land
+# da PR de release, rode com a tag:
+#   xg actions run release-chat --input tag=xvpn-chat-v0.1.1
 on:
   push:
     tags:
@@ -144,8 +145,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-      - name: Publica na GitHub Release
+      - name: Publica na release do XGIT (forge)
         env:
+          # GITHUB_API_URL no runner aponta para xgit.corp — gh fala com o forge.
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${RELEASE_TAG}"
@@ -156,6 +158,9 @@ jobs:
         env:
           XVPN_PUBLISH_TOKEN: ${{ secrets.XVPN_PUBLISH_TOKEN }}
           XVPN_SYNC_URL: ${{ secrets.XVPN_SYNC_URL }}
+          # sha256_url autentica downloads xgit.corp (Bearer).
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}
         run: |
           if [ -z "${XVPN_PUBLISH_TOKEN}" ] || [ -z "${XVPN_SYNC_URL}" ]; then
             echo "XVPN_PUBLISH_TOKEN / XVPN_SYNC_URL não configurados — sync ignorado"

@@ -258,6 +258,19 @@ type ProjectRelease struct {
 	Author User `gorm:"foreignKey:AuthorID"`
 }
 
+// ProjectReleaseAsset é um binário anexado a uma ProjectRelease (blobs no
+// marketplace.Store; URLs no estilo GitHub Releases apontam para o XGIT).
+type ProjectReleaseAsset struct {
+	ID          uint   `gorm:"primaryKey"`
+	ReleaseID   uint   `gorm:"uniqueIndex:idx_release_asset_name;not null;index"`
+	Name        string `gorm:"uniqueIndex:idx_release_asset_name;not null;size:255"` // filename
+	ContentType string
+	SizeBytes   int64
+	SHA256      string `gorm:"size:64"`
+	StoragePath string // relative path in marketplace.Store
+	CreatedAt   time.Time
+}
+
 // WorkProjectStatus é o ciclo de um board (Fase 46.1).
 type WorkProjectStatus string
 
@@ -366,6 +379,7 @@ type CiJob struct {
 	Workflow           string `gorm:"not null;default:ci"`
 	Environment        string `gorm:"size:64"` // nome ProjectEnvironment; vazio no claim = só secrets de repo
 	Actor              string
+	InputsJSON         string      `gorm:"type:text"` // workflow_dispatch inputs (JSON object)
 	Status             CiJobStatus `gorm:"not null;default:pending;index"`
 	RunnerID           *uint
 	LogRel             string

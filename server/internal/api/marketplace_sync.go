@@ -426,7 +426,12 @@ func (a *App) assetFetcher() func(context.Context, *marketplace.Store, string, s
 	if a.fetchAsset != nil {
 		return a.fetchAsset
 	}
-	return marketplace.FetchAndPut
+	return func(ctx context.Context, store *marketplace.Store, rawURL, expectedSHA256 string) (marketplace.PutResult, string, error) {
+		if result, name, err := a.tryLocalForgeReleaseAsset(ctx, store, rawURL, expectedSHA256); err == nil {
+			return result, name, nil
+		}
+		return marketplace.FetchAndPut(ctx, store, rawURL, expectedSHA256)
+	}
 }
 
 func sha256Hex(b []byte) string {

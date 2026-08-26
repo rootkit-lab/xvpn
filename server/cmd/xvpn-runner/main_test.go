@@ -60,6 +60,7 @@ func TestRunJobExecutesWorkflowWithAct(t *testing.T) {
 		ActEvent:     "pull_request",
 		Secrets:      map[string]string{"XVPN_PUBLISH_TOKEN": "publish-secret"},
 		Variables:    map[string]string{"XVPN_SYNC_URL": "https://sync.example"},
+		Inputs:       map[string]string{"tag": "xvpn-client-v0.1.7"},
 	}, "runner-token", "https://xgit.example", &buf)
 	logText := buf.String()
 	if status != "success" || artifact != "" {
@@ -77,6 +78,7 @@ func TestRunJobExecutesWorkflowWithAct(t *testing.T) {
 		"--env", "XVPN_SYNC_URL=https://sync.example",
 		"--env", "GITHUB_REPOSITORY=xcorp/lab",
 		"--env", "GITHUB_REPOSITORY_OWNER=xcorp",
+		"--input", "tag=xvpn-client-v0.1.7",
 	} {
 		if !strings.Contains(got, expected) {
 			t.Fatalf("act args missing %q: %s", expected, got)

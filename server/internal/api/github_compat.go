@@ -18,7 +18,8 @@ import (
 
 // Compatibilidade mínima com a GitHub REST API v3 (Fase 69.4) para o
 // release-please via GITHUB_API_URL apuntando a este host (/api/v3).
-// GraphQL: ver github_graphql.go (GITHUB_GRAPHQL_URL). Upload de assets fica de fora.
+// GraphQL: ver github_graphql.go (GITHUB_GRAPHQL_URL).
+// Assets de release: ver release_assets.go (gh release upload → XGIT).
 
 func (a *App) mountGitHubCompat(g *gin.RouterGroup) {
 	g.GET("/user", a.ghGetAuthenticatedUser)
@@ -45,6 +46,7 @@ func (a *App) mountGitHubCompat(g *gin.RouterGroup) {
 	g.GET("/repos/:owner/:repo/tags", a.ghListTags)
 	g.POST("/repos/:owner/:repo/git/tags", a.ghCreateGitTag)
 	g.POST("/repos/:owner/:repo/releases", a.ghCreateRelease)
+	a.mountGitHubCompatReleaseAssets(g)
 	g.POST("/repos/:owner/:repo/issues/:number/labels", a.ghAddIssueLabels)
 	g.DELETE("/repos/:owner/:repo/issues/:number/labels/:name", a.ghDeleteIssueLabel)
 }
@@ -1172,15 +1174,6 @@ func (a *App) ghCreateRelease(c *gin.Context) {
 			rel = existing
 		}
 	}
-	now := time.Now().UTC().Format(time.RFC3339)
-	publishedAt := now
-	if rel.Draft || rel.PublishedAt == nil {
-		if rel.Draft {
-			publishedAt = ""
-		}
-	} else {
-		publishedAt = rel.PublishedAt.UTC().Format(time.RFC3339)
-	}
 	_ = a.Store.LogAudit(callerUsername(c), "github.compat.release.create", a.ghFullName(proj)+" "+tag)
 	a.dispatchWebhooks(proj, store.WebhookEventRelease, map[string]any{
 		"action": "published",
@@ -1194,24 +1187,26 @@ func (a *App) ghCreateRelease(c *gin.Context) {
 			"html_url":         a.ghHTMLURL(proj, "releases/tag/"+tag),
 		},
 	})
-	id := int64(rel.ID)
-	if id == 0 {
-		id = time.Now().UnixNano() % 1_000_000_000
+	if rel.ID == 0 {
+		// Sem linha no DB: resposta mínima compatível (release-please só precisa do id).
+		now := time.Now().UTC().Format(time.RFC3339)
+		c.JSON(http.StatusCreated, gin.H{
+			"html_url":         a.ghHTMLURL(proj, "releases/tag/"+tag),
+			"id":               time.Now().UnixNano() % 1_000_000_000,
+			"tag_name":         tag,
+			"target_commitish": target,
+			"name":             name,
+			"body":             req.Body,
+			"draft":            req.Draft,
+			"prerelease":       req.Prerelease,
+			"created_at":       now,
+			"published_at":     now,
+			"author":           gin.H{"login": user.Username},
+			"assets":           []gin.H{},
+		})
+		return
 	}
-	c.JSON(http.StatusCreated, gin.H{
-		"html_url":         a.ghHTMLURL(proj, "releases/tag/"+tag),
-		"id":               id,
-		"tag_name":         tag,
-		"target_commitish": target,
-		"name":             name,
-		"body":             req.Body,
-		"draft":            req.Draft,
-		"prerelease":       req.Prerelease,
-		"created_at":       now,
-		"published_at":     publishedAt,
-		"author":           gin.H{"login": user.Username},
-		"assets":           []gin.H{},
-	})
+	c.JSON(http.StatusCreated, a.ghReleaseJSON(proj, user, rel))
 }
 
 func (a *App) ghAddIssueLabels(c *gin.Context) {

@@ -41,6 +41,37 @@ func exitWrap(code int, err error) error {
 	return &exitError{code: code, err: err}
 }
 
+// inputFlags coleta --input KEY=VALUE repetível para workflow_dispatch.
+type inputFlags map[string]string
+
+func (f *inputFlags) String() string {
+	if f == nil || len(*f) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(*f))
+	for k, v := range *f {
+		parts = append(parts, k+"="+v)
+	}
+	return strings.Join(parts, ",")
+}
+
+func (f *inputFlags) Set(value string) error {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return errors.New("input vazio")
+	}
+	k, v, ok := strings.Cut(value, "=")
+	k = strings.TrimSpace(k)
+	if !ok || k == "" {
+		return fmt.Errorf("input inválido %q (use KEY=VALUE)", value)
+	}
+	if *f == nil {
+		*f = inputFlags{}
+	}
+	(*f)[k] = v
+	return nil
+}
+
 type client struct {
 	base  string
 	token string
@@ -748,23 +779,40 @@ func actionsCommand(args []string) error {
 		}
 		return printJSON(out)
 	case "run":
-		if len(args) != 2 {
+		fs := flag.NewFlagSet("xg actions run", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		repo := fs.String("repo", "", "org/slug")
+		refFlag := fs.String("ref", "", "branch (default: default_branch do repo)")
+		var inputs inputFlags
+		fs.Var(&inputs, "input", "workflow_dispatch input KEY=VALUE (repetível)")
+		if fs.Parse(args[1:]) != nil {
 			return errUsage
 		}
-		base, err := pathBase("")
+		pos := fs.Args()
+		if len(pos) != 1 {
+			return errUsage
+		}
+		base, err := pathBase(*repo)
 		if err != nil {
 			return err
 		}
-		o, s, err := resolveRepo("", org, slug)
+		o, s, err := resolveRepo(*repo, org, slug)
 		if err != nil {
 			return err
 		}
-		ref, err := repoDefaultBranch(c, o, s)
-		if err != nil {
-			ref = "main"
+		ref := strings.TrimSpace(*refFlag)
+		if ref == "" {
+			ref, err = repoDefaultBranch(c, o, s)
+			if err != nil {
+				ref = "main"
+			}
+		}
+		body := map[string]any{"ref": ref}
+		if len(inputs) > 0 {
+			body["inputs"] = map[string]string(inputs)
 		}
 		var out any
-		if err := c.request(http.MethodPost, base+"/actions/"+url.PathEscape(args[1])+"/dispatch", map[string]string{"ref": ref}, &out); err != nil {
+		if err := c.request(http.MethodPost, base+"/actions/"+url.PathEscape(pos[0])+"/dispatch", body, &out); err != nil {
 			return err
 		}
 		return printJSON(out)
@@ -1054,7 +1102,7 @@ pr:
 actions:
   xg actions list [--mr N] [--watch] [--interval 5s] [--timeout 30m] [--repo org/slug]
   xg actions view|log|cancel|approve|rerun <id>
-  xg actions run <workflow>
+  xg actions run <workflow> [--input k=v ...] [--ref branch] [--repo org/slug]
 
 git:
   xg push|pull [args...]   # delega ao git; preserva exit code

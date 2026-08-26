@@ -146,10 +146,14 @@ xg actions list --mr 12 --watch --interval 5s --timeout 30m
 xg actions view 42       # inclui html_url / log_url
 xg actions log 42
 xg actions run release-please
+xg actions run release-client --input tag=xvpn-client-v0.1.7
+xg actions run release-chat --input tag=xvpn-chat-v0.1.1 --ref main
 xg actions cancel|approve|rerun 42
 ```
 
 `approve` / `rerun` / `cancel` exigem permissão de maintainer (ou produto `forge`) conforme a API do projeto.
+
+`xg actions run <workflow> [--input k=v ...] [--ref branch]` dispara `workflow_dispatch` no forge; os `inputs` chegam ao runner como `act --input`.
 
 | Exit (`--watch`) | Significado |
 |------------------|-------------|

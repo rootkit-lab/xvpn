@@ -441,6 +441,7 @@ func NewRouter(app *App) *gin.Engine {
 			authed.GET("/projects/:org/:slug/tags", app.handleListProjectTags)
 			authed.GET("/projects/:org/:slug/releases", app.handleListReleases)
 			authed.POST("/projects/:org/:slug/releases", app.handleCreateRelease)
+			authed.GET("/projects/:org/:slug/releases/:tag/assets/:name/download", app.handleDownloadReleaseAsset)
 			authed.GET("/projects/:org/:slug/releases/:tag", app.handleGetRelease)
 			authed.PATCH("/projects/:org/:slug/releases/:tag", app.handlePatchRelease)
 			authed.DELETE("/projects/:org/:slug/releases/:tag", app.handleDeleteRelease)

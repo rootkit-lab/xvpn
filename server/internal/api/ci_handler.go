@@ -147,6 +147,7 @@ type ciClaimJSON struct {
 	PackagesToken string            `json:"packages_token,omitempty"`
 	Secrets       map[string]string `json:"secrets,omitempty"`
 	Variables     map[string]string `json:"variables,omitempty"`
+	Inputs        map[string]string `json:"inputs,omitempty"`
 }
 
 type ciFinishRequest struct {
@@ -466,7 +467,8 @@ func (a *App) enqueueCiJob(proj store.Project, trigger, ref, sha string, mrNumbe
 }
 
 type dispatchWorkflowRequest struct {
-	Ref string `json:"ref"`
+	Ref    string            `json:"ref"`
+	Inputs map[string]string `json:"inputs"`
 }
 
 func (a *App) handleDispatchWorkflow(c *gin.Context) {
@@ -523,6 +525,23 @@ func (a *App) handleDispatchWorkflow(c *gin.Context) {
 	if job == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "falha ao enfileirar workflow"})
 		return
+	}
+	if len(req.Inputs) > 0 {
+		cleaned := make(map[string]string, len(req.Inputs))
+		for k, v := range req.Inputs {
+			k = strings.TrimSpace(k)
+			if k == "" {
+				continue
+			}
+			cleaned[k] = v
+		}
+		if len(cleaned) > 0 {
+			raw, err := json.Marshal(cleaned)
+			if err == nil {
+				job.InputsJSON = string(raw)
+				_ = a.Store.DB.Model(job).Update("inputs_json", job.InputsJSON).Error
+			}
+		}
 	}
 	c.JSON(http.StatusCreated, a.ciJobJSONFor(proj, user, *job))
 }
@@ -1155,10 +1174,23 @@ func (a *App) handleCiClaim(c *gin.Context) {
 			PackagesToken: token,
 			Secrets:       a.projectCiEnvs(proj.ID, job.Environment, true),
 			Variables:     a.projectCiEnvs(proj.ID, job.Environment, false),
+			Inputs:        ciJobDispatchInputs(job),
 		})
 		return
 	}
 	c.JSON(http.StatusNoContent, nil)
+}
+
+func ciJobDispatchInputs(job store.CiJob) map[string]string {
+	raw := strings.TrimSpace(job.InputsJSON)
+	if raw == "" {
+		return nil
+	}
+	var m map[string]string
+	if err := json.Unmarshal([]byte(raw), &m); err != nil || len(m) == 0 {
+		return nil
+	}
+	return m
 }
 
 // projectCiEnvs entrega secrets/vars de repositório (environment_id IS NULL).

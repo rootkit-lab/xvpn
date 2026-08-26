@@ -55,10 +55,18 @@ Projeto **sem** `marketplace.yaml` (só metadado) não entra no sync da loja. `a
 
 | `source` | Versão / SHA | Uso |
 |---|---|---|
-| `build` | CI, a partir da GitHub Release (`${VERSION}`) | Este monorepo |
+| `build` | CI, a partir da release no XGIT (`${VERSION}`) | Este monorepo |
 | `external` | `url` + `sha256` no YAML | Binário de terceiro, sem commitar o arquivo |
 
 `source: build` sem release ainda: o sync **pula** o app com aviso, não falha o job.
+
+URLs de asset (client/chat) usam o forge:
+
+`https://xgit.corp.ihuull.com/api/v3/repos/xcorp/xvpn/releases/download/<tag>/<arquivo>`
+
+Não `github.com`. O upload dos binários é via `gh release upload` com `GITHUB_API_URL` no runner (= XGIT). Dispare publish com:
+
+`xg actions run release-client --input tag=xvpn-client-vX.Y.Z`
 
 ## Sync
 
@@ -66,10 +74,10 @@ Projeto **sem** `marketplace.yaml` (só metadado) não entra no sync da loja. `a
 
 - Upsert por `slug`. Segunda execução sem mudança = noop.
 - Slug que sumiu → `ArchivedAt`, nunca hard-delete.
-- Fetch de asset: só `https`; anti-SSRF no IP resolvido (sem loopback/privado).
+- Fetch de asset: só `https`; anti-SSRF no IP resolvido (sem loopback/privado). URLs do próprio XGIT resolvem o blob local (release assets) sem HTTP.
 - Storage content-addressed em `/opt/xvpn/data/marketplace/blobs/<sha256>`. Máx. 2 GiB/arquivo.
 
-Workflows: `marketplace-sync.yml`, `release-client.yml`, `release-chat.yml`. Tag do release-please **não** dispara `on.push.tags` — use `workflow_dispatch`. Skill: `marketplace-publish`.
+Workflows: `marketplace-sync.yml`, `release-client.yml`, `release-chat.yml`. Tag do release-please **não** dispara `on.push.tags` — use `workflow_dispatch` / `xg actions run … --input tag=…`. Skill: `marketplace-publish`.
 
 ## Auth da loja
 

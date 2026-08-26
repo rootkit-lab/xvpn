@@ -28,8 +28,16 @@ def load_versions() -> dict:
 
 
 def sha256_url(url: str) -> str | None:
+    token = ""
+    for key in ("GITHUB_TOKEN", "XGIT_TOKEN", "XVPN_PUBLISH_TOKEN"):
+        token = (os.environ.get(key) or "").strip()
+        if token:
+            break
+    req = urllib.request.Request(url)
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
     try:
-        with urllib.request.urlopen(url, timeout=60) as resp:
+        with urllib.request.urlopen(req, timeout=60) as resp:
             h = hashlib.sha256()
             while True:
                 chunk = resp.read(1024 * 1024)

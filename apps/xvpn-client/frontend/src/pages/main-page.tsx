@@ -20,6 +20,7 @@ import type { StatusView } from '../../bindings/github.com/rootkit-lab/xvpn/clie
 import { VPNService } from '../../bindings/github.com/rootkit-lab/xvpn/client'
 import { ConnectionRings } from '@/components/connection-rings'
 import { CredentialPrompt, saveLastUsername } from '@/components/credential-prompt'
+import { useWindowVisible } from '@/hooks/use-window-visible'
 import { WatchIconButton, WatchShell } from '@/components/watch-chrome'
 import { formatBytes, formatElapsedSince, formatRelativeTime } from '@/lib/format'
 
@@ -51,13 +52,8 @@ export function MainPage({
   const [authOpen, setAuthOpen] = useState(false)
   const [authSubmitting, setAuthSubmitting] = useState(false)
   const [authError, setAuthError] = useState<string | null>(null)
-  const [, setTick] = useState(0)
 
-  useEffect(() => {
-    if (!status.connected) return
-    const id = setInterval(() => setTick((t) => t + 1), 1000)
-    return () => clearInterval(id)
-  }, [status.connected])
+  const steadyConnected = status.connected && !status.reconnecting && !busy
 
   // Túnel já up → sheet nunca pode ficar por cima da face conectada.
   useEffect(() => {
@@ -170,8 +166,6 @@ export function MainPage({
       ? 'text-amber-400'
       : 'text-muted-foreground'
 
-  const elapsed = status.connectedSince ? formatElapsedSince(status.connectedSince) : '00:00'
-
   return (
     <WatchShell>
       <CredentialPrompt
@@ -188,7 +182,6 @@ export function MainPage({
         animate={{
           opacity: authOpen ? 0.35 : 1,
           scale: authOpen ? 0.985 : 1,
-          filter: authOpen ? 'blur(2px)' : 'blur(0px)',
         }}
         transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
         style={{ pointerEvents: authOpen ? 'none' : 'auto' }}
@@ -220,26 +213,24 @@ export function MainPage({
           {status.connected ? (
             <motion.div
               key="on"
-              initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               className="mb-1 flex flex-col items-center"
             >
-              <p className="font-display text-[52px] font-semibold leading-none tracking-tight tabular-nums text-foreground">
-                {elapsed}
-              </p>
+              <ConnectedElapsed connectedSince={status.connectedSince ?? ''} />
               <p className={`mt-2 flex items-center gap-1.5 font-display text-[13px] font-medium ${statusTone}`}>
-                <span className="status-safe-dot size-1.5 rounded-full" />
+                <span className={`status-safe-dot size-1.5 rounded-full ${steadyConnected ? 'status-safe-dot--steady' : ''}`} />
                 {statusLabel}
               </p>
             </motion.div>
           ) : (
             <motion.div
               key="off"
-              initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               className="mb-1 flex flex-col items-center"
             >
@@ -274,7 +265,7 @@ export function MainPage({
             transition={{ type: 'spring', stiffness: 420, damping: 28 }}
             className={`relative z-10 flex size-[88px] cursor-pointer items-center justify-center rounded-full transition-colors duration-300 disabled:cursor-wait ${
               status.connected
-                ? 'power-safe'
+                ? `power-safe${steadyConnected ? ' power-safe--steady' : ''}`
                 : status.reconnecting
                   ? 'bg-amber-500/90 text-black shadow-[0_8px_28px_-6px_var(--glow-amber)]'
                   : 'bg-white/10 text-foreground backdrop-blur-md hover:bg-white/16'
@@ -402,6 +393,23 @@ export function MainPage({
   )
 }
 
+function ConnectedElapsed({ connectedSince }: { connectedSince: string }) {
+  const visible = useWindowVisible()
+  const [, setTick] = useState(0)
+
+  useEffect(() => {
+    if (!visible) return
+    const id = setInterval(() => setTick((t) => t + 1), 1000)
+    return () => clearInterval(id)
+  }, [visible])
+
+  return (
+    <p className="font-display text-[52px] font-semibold leading-none tracking-tight tabular-nums text-foreground">
+      {formatElapsedSince(connectedSince)}
+    </p>
+  )
+}
+
 function Complication({
   label,
   value,
@@ -416,7 +424,7 @@ function Complication({
   secondaryIcon?: ReactNode
 }) {
   return (
-    <div className="watch-complication rounded-[18px] px-3.5 py-2.5">
+    <div className="watch-complication watch-complication--flat rounded-[18px] px-3.5 py-2.5">
       <p className="hud-label text-muted-foreground/75">{label}</p>
       <p className="mt-0.5 flex items-center gap-1 font-display text-[13px] font-semibold tabular-nums tracking-tight">
         {icon}

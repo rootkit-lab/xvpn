@@ -19,3 +19,37 @@
     user-select: none;
   }
 }
+
+/* Variantes estáticas — VPN conectada estável não precisa de animação infinita no WebKit. */
+@layer utilities {
+  .power-safe.power-safe--steady {
+    animation: none;
+  }
+
+  .status-safe-dot.status-safe-dot--steady {
+    animation: none;
+    transform: none;
+    opacity: 1;
+  }
+
+  /* Sem backdrop-filter — WebKitGTK queima ~50% CPU com blur em 4 cards. */
+  [data-product='xvpn'] .watch-complication--flat {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* Janela oculta na bandeja — pausa animações e reduz trabalho do compositor. */
+html.xvpn-ui-hidden [data-product='xvpn'] .power-safe,
+html.xvpn-ui-hidden [data-product='xvpn'] .status-safe-dot,
+html.xvpn-ui-hidden [data-product='xvpn'] [style*='watch-ring-spin'] {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .power-safe,
+  .status-safe-dot,
+  [style*='watch-ring-spin'] {
+    animation: none !important;
+  }
+}

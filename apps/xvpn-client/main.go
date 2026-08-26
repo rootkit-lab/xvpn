@@ -16,6 +16,10 @@ import (
 	"github.com/rootkit-lab/xvpn/client/internal/trayicons"
 )
 
+// Evento Wails → frontend: visibilidade real da janela (GTK não dispara
+// document.visibilitychange ao esconder na bandeja).
+const uiVisibilityEvent = "xvpn:ui-visibility"
+
 // Wails usa o pacote `embed` do Go para embutir os arquivos do frontend
 // (server/web/dist depois de `npm run build`) no binário.
 //
@@ -90,6 +94,28 @@ func runHelper() {
 	}
 }
 
+// watchUIVisibility emite xvpn:ui-visibility quando a janela GTK muda de
+// visível/oculta — cobre bandeja, botão fechar e clique no ícone da tray.
+func watchUIVisibility(app *application.App, window application.Window) {
+	const interval = 500 * time.Millisecond
+	var lastVisible bool
+	var hasLast bool
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	emit := func(visible bool) {
+		app.Event.Emit(uiVisibilityEvent, map[string]bool{"visible": visible})
+	}
+	for range ticker.C {
+		visible := window.IsVisible()
+		if hasLast && visible == lastVisible {
+			continue
+		}
+		hasLast = true
+		lastVisible = visible
+		emit(visible)
+	}
+}
+
 func runGUI(managedByRootsec bool) {
 	applog.Setup("xvpn-client-gui")
 	var mainWindow application.Window
@@ -142,6 +168,8 @@ func runGUI(managedByRootsec bool) {
 		e.Cancel()
 		window.Hide()
 	})
+
+	go watchUIVisibility(app, window)
 
 	tray := setupTray(app, window)
 	go monitorTray(tray)

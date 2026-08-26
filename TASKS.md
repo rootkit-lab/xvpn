@@ -1,35 +1,38 @@
-# TASKS — Fase 70 (distribuição MVP)
+# TASKS — WebKit CPU xvpn-client
 
-> Branch: `chore/phase-70-docs-tag-fix`
-> PR: _(abrir após ship-pr)_
-> Fase: 70 — Distribuição e fechamento MVP
+> Branch: `fix/xvpn-client-webkit-cpu`
+> PR: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/59
+> Fase: chore (client desktop)
 
 ## Objetivo
 
-Fechar **70.1** e seguir para **70.2** (Windows E2E).
+Reduzir consumo de CPU do processo WebKitGTK no xvpn-client (Linux), que ficava em ~90% com a janela aberta ou na bandeja.
 
 ## Contexto
 
-- PRs **#52–#57** mergeadas: `xg release`, workflows sem `gh`.
-- Releases: #335 client, #337 chat — assets no XGIT.
-- ProjectEnv no forge: `XVPN_PUBLISH_TOKEN` + `XVPN_SYNC_URL`.
-- Sync manual → `updated: [xchat, xvpn-client]`.
-- Fix CI: `env.XVPN_SYNC_URL`, `XGIT_TOKEN` no payload, runner `--env` para publish token.
+WebKitGTK no Linux não dispara `document.visibilitychange` ao esconder a janela na bandeja. Animações CSS/SVG infinitas + `backdrop-filter` nos complications mantinham o compositor ativo 24/7.
 
-## Checklist 70.1
+## Checklist
 
-- [x] Tags server/client/chat no forge
-- [x] Assets `.deb`/`.exe` publicados (#335, #337)
-- [x] ProjectEnv marketplace no xcorp/xvpn
-- [x] POST `/api/marketplace/sync` — catálogo atualizado
-- [x] ROADMAP 70.1 `[x]`
-- [ ] ship-pr (docs + tag fix + CI sync fix) → land-pr
-- [ ] deploy runner (fix `--env` publish token) + smoke `marketplace-sync`
+- [x] Anéis SVG só giram em reconexão; sem `feGaussianBlur`
+- [x] `power-safe--steady` / cronômetro isolado / polling pausado quando oculto
+- [x] Evento Wails `xvpn:ui-visibility` (watcher Go `IsVisible`)
+- [x] `watch-complication--flat` sem backdrop-filter na main page
+- [x] Validado: ~5% CPU janela aberta, ~2% bandeja (antes ~91%)
+- [x] `go test ./...` em `apps/xvpn-client`
+- [ ] CI verde no XGIT
 
-## Próximo: 70.2
+## Fora de escopo
 
-Windows E2E real — enrollment, kill switch, NSIS, helper como Service.
+- Mudanças no helper WireGuard ou no RootSec
+- Otimização do painel web / xvpn-chat
 
-## Critério de saída desta branch
+## Critério de saída
 
-- PR mergeada; runner redeployado; `marketplace-sync` no CI com payload > 0 apps
+- WebKit do xvpn-client &lt;10% com VPN conectada e janela aberta
+- WebKit &lt;5% com janela oculta na bandeja por 5+ minutos
+
+## Notas para o agente
+
+- Build local: `cd apps/xvpn-client && task build`
+- Binário de dev: `builds/linux/xvpn-client/xvpn-client` (RootSec)

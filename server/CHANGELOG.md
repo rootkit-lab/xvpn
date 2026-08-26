@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/xcorp/xvpn/compare/xvpn-server-v0.1.2...xvpn-server-v0.1.3) (2026-08-26)
+
+
+### Bug Fixes
+
+* **xgit:** expose merged state on GraphQL pull request nodes ([8511047](https://github.com/xcorp/xvpn/commit/8511047c0edd3d6edc84372d827bcebb47028091))
+
 ## [0.1.2](https://github.com/xcorp/xvpn/compare/xvpn-server-0.1.1...xvpn-server-v0.1.2) (2026-08-26)
 
 

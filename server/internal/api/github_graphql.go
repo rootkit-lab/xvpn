@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -286,6 +287,17 @@ func (a *App) ghGQLAssociatedPRs(proj store.Project, commit forge.CommitDetail, 
 	return out
 }
 
+func ghGQLPullState(st store.MergeRequestStatus) string {
+	switch st {
+	case store.MROpen:
+		return "OPEN"
+	case store.MRMerged:
+		return "MERGED"
+	default:
+		return "CLOSED"
+	}
+}
+
 func (a *App) ghGQLPullNode(proj store.Project, mr store.MergeRequest, maxFiles int) gin.H {
 	labels := make([]gin.H, 0, len(mr.Labels))
 	for _, n := range mr.Labels {
@@ -302,12 +314,14 @@ func (a *App) ghGQLPullNode(proj store.Project, mr store.MergeRequest, maxFiles 
 	for _, p := range files {
 		fileNodes = append(fileNodes, gin.H{"path": p})
 	}
-	return gin.H{
+	node := gin.H{
 		"number":      mr.Number,
 		"title":       mr.Title,
 		"body":        mr.Description,
 		"baseRefName": mr.TargetBranch,
 		"headRefName": mr.SourceBranch,
+		"state":       ghGQLPullState(mr.Status),
+		"merged":      mr.Status == store.MRMerged,
 		"labels":      gin.H{"nodes": labels},
 		"mergeCommit": mergeOID,
 		"files": gin.H{
@@ -318,6 +332,10 @@ func (a *App) ghGQLPullNode(proj store.Project, mr store.MergeRequest, maxFiles 
 			},
 		},
 	}
+	if mr.Status == store.MRMerged && mr.MergedAt != nil {
+		node["mergedAt"] = mr.MergedAt.UTC().Format(time.RFC3339)
+	}
+	return node
 }
 
 func (a *App) ghGQLPRFiles(proj store.Project, mr store.MergeRequest, limit int) ([]string, bool) {

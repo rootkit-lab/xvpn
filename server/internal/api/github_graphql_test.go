@@ -25,6 +25,8 @@ const gqlPullRequestsSince = `query pullRequestsSince($owner: String!, $repo: St
                   headRefName
                   labels(first: 10) { nodes { name } }
                   body
+                  state
+                  merged
                   mergeCommit { oid }
                   files(first: $maxFilesChanged) {
                     nodes { path }
@@ -54,6 +56,8 @@ const gqlMergedPullRequests = `query mergedPullRequests($owner: String!, $repo: 
         headRefName
         labels(first: 10) { nodes { name } }
         body
+        state
+        merged
         mergeCommit { oid }
         files(first: $maxFilesChanged) {
           nodes { path }
@@ -174,6 +178,12 @@ func TestGitHubGraphQL_ReleasePleaseSubset(t *testing.T) {
 			if mc["oid"] == nil || mc["oid"] == "" {
 				t.Fatalf("mergeCommit missing: %+v msg=%q", pr, msg)
 			}
+			if pr["merged"] != true {
+				t.Fatalf("expected merged=true on assoc PR: %+v", pr)
+			}
+			if pr["state"] != "MERGED" {
+				t.Fatalf("expected state=MERGED on assoc PR: %+v", pr)
+			}
 			break
 		}
 	}
@@ -202,6 +212,12 @@ func TestGitHubGraphQL_ReleasePleaseSubset(t *testing.T) {
 	}
 	if prNodes[0]["number"] != float64(1) {
 		t.Fatalf("pr node: %+v", prNodes[0])
+	}
+	if prNodes[0]["merged"] != true {
+		t.Fatalf("expected merged=true: %+v", prNodes[0])
+	}
+	if prNodes[0]["state"] != "MERGED" {
+		t.Fatalf("expected state=MERGED: %+v", prNodes[0])
 	}
 	files := digSlice(digMap(prNodes[0], "files"), "nodes")
 	if len(files) == 0 {

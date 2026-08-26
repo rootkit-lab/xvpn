@@ -252,6 +252,7 @@ remote_build_script() {
   local comps_csv="$1"
   cat <<EOF
 set -euo pipefail
+export PATH=/usr/local/go/bin:/usr/bin:/bin:\$PATH
 DEPLOY_SRC='$DEPLOY_SRC'
 GIT_REMOTE='$GIT_REMOTE'
 COMPS='$comps_csv'

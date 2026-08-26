@@ -12,6 +12,8 @@ Produção: VPS `66.29.147.100` (hub `10.66.66.1`). Skill: `.cursor/skills/deplo
 | Git + SSH | Chave de `root` (ou usuário de deploy) com acesso a `git@xgit.corp.ihuull.com:xcorp/xvpn.git` |
 | VPN | Para operar via hostname `xgit.corp` se o clone usar SSH interno |
 
+**Bootstrap toolchain (uma vez no VPS):** Node 22 (`nodesource`), Go 1.25 em `/usr/local/go`, `gcc` + `libsqlite3-dev`. O script remoto usa `PATH=/usr/local/go/bin:…`.
+
 Chaves **`.ppk` (PuTTY)** não funcionam com `ssh`/`scp` nativos — converta para OpenSSH:
 
 ```bash

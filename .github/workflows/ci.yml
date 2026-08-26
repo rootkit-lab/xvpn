@@ -1,10 +1,9 @@
 name: ci
 
-# CI mínima da Fase 9 (ver ROADMAP.md): build + vet + gofmt + test para os
-# dois módulos Go independentes (server, client) e lint + build para o
-# painel React. client-windows-crosscompile só valida que compila — não há
-# runner Windows real neste projeto, a validação de runtime em Windows
-# continua manual (ver PLAN.md).
+# CI mínima (Fase 9 + path filters): build/vet/gofmt/test por módulo só quando
+# o diff toca aquele caminho. client-windows-crosscompile só no push da main
+# (PR de client valida Linux). Sem dorny/paths-filter — job `changes` com
+# git diff (compatível com act/XGIT). Required check do forge = workflow `ci`.
 on:
   pull_request:
   push:
@@ -16,6 +15,10 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       client: ${{ steps.filter.outputs.client }}
+      chat: ${{ steps.filter.outputs.chat }}
+      server: ${{ steps.filter.outputs.server }}
+      web: ${{ steps.filter.outputs.web }}
+      marketplace: ${{ steps.filter.outputs.marketplace }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,13 +35,61 @@ jobs:
           else
             BASE="$(git rev-parse HEAD)"
           fi
-          if git diff --name-only "$BASE" HEAD | grep -q '^apps/xvpn-client/'; then
-            echo "client=true" >> "$GITHUB_OUTPUT"
+          CHANGED="$(git diff --name-only "$BASE" HEAD || true)"
+          # Push na main: merge-base com origin/main pode ser HEAD (diff vazio).
+          if [ -z "$CHANGED" ] && git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            CHANGED="$(git diff --name-only HEAD~1 HEAD || true)"
+          fi
+
+          set_out() {
+            local key="$1" val="$2"
+            echo "${key}=${val}" >> "$GITHUB_OUTPUT"
+          }
+
+          if printf '%s\n' "$CHANGED" | grep -qE '^\.github/workflows/ci\.yml$'; then
+            set_out client true
+            set_out chat true
+            set_out server true
+            set_out web true
+            set_out marketplace true
+            exit 0
+          fi
+
+          if printf '%s\n' "$CHANGED" | grep -q '^apps/xvpn-client/'; then
+            set_out client true
           else
-            echo "client=false" >> "$GITHUB_OUTPUT"
+            set_out client false
+          fi
+
+          if printf '%s\n' "$CHANGED" | grep -q '^apps/xvpn-chat/'; then
+            set_out chat true
+          else
+            set_out chat false
+          fi
+
+          # server Go: paths sob server/ que não sejam server/web/
+          SERVER_HIT="$(printf '%s\n' "$CHANGED" | grep -E '^server/' | grep -vE '^server/web/' || true)"
+          if [ -n "$SERVER_HIT" ]; then
+            set_out server true
+          else
+            set_out server false
+          fi
+
+          if printf '%s\n' "$CHANGED" | grep -qE '^(server/web/|shared/ui/|apps/xvpn-chat/frontend/)'; then
+            set_out web true
+          else
+            set_out web false
+          fi
+
+          if printf '%s\n' "$CHANGED" | grep -qE '^apps/.+/marketplace\.yaml$|^\.github/scripts/validate-marketplace'; then
+            set_out marketplace true
+          else
+            set_out marketplace false
           fi
 
   marketplace-manifests:
+    needs: changes
+    if: needs.changes.outputs.marketplace == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,6 +101,8 @@ jobs:
         run: python3 .github/scripts/validate-marketplace-manifests.py
 
   server:
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -126,7 +179,7 @@ jobs:
 
   client-windows-crosscompile:
     needs: changes
-    if: needs.changes.outputs.client == 'true'
+    if: needs.changes.outputs.client == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -162,6 +215,8 @@ jobs:
         run: task build GOOS=windows
 
   web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -184,6 +239,8 @@ jobs:
       - run: npm run build
 
   chat-linux:
+    needs: changes
+    if: needs.changes.outputs.chat == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:

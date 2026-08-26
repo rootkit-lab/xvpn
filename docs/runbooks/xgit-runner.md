@@ -98,7 +98,7 @@ docker info
 | Push SSH sem job CI | `xvpn-git-shell` antigo ou `xvpn.db` sem escrita para grupo `xvpn` |
 | Cert errado no clone HTTPS | `/etc/hosts` apontando xgit para IP publico |
 | `GET /api/v3/repos/https:` / `não encontrado` no release-please | runner sem `GITHUB_REPOSITORY=org/slug` (act + remote HTTPS) |
-| `paths-filter` exige `base` ou `default_branch` | no XGIT use o job `changes` com `git diff` contra `origin/main` (act não monta `pull_request.base.sha`) |
+| `paths-filter` exige `base` ou `default_branch` | no XGIT use o job `changes` com `git diff` contra `origin/main` (act não monta `pull_request.base.sha`); monorepo filtra `server`/`web`/`chat`/`client`/`marketplace` — ver `.github/workflows/ci.yml` |
 | `externally-managed-environment` no pip | imagem `act`/Debian bloqueia `pip install` system-wide — usar `apt install python3-yaml` nos jobs |
 
 Na API do projeto, `GET /api/projects/<org>/<slug>/runners` deve retornar o peer. Na aba Actions, jobs `pending` passam para `running` depois do claim.

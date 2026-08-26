@@ -1425,6 +1425,35 @@ A página de MR hoje é um card (título, branches, merge/close). Precisa da sup
 
 ---
 
+## Fase 47.1 — PR UX (paridade GitHub residual)
+
+A Fase 47 entregou o **esqueleto** (abas Conversation / Commits / Checks / Files, review, sidebar, merge bloqueado por CI). Ainda faltam o fluxo Compare → Create e commits clicáveis — gaps claros vs GitHub.
+
+Backend parcial já existe: `forge.CompareCommits` / `DiffUnified` em `server/internal/forge/compare.go`. Falta UI + rotas + exposição no cliente web.
+
+### P0
+
+- [ ] Fluxo Compare → Create PR: botão **New pull request** (não form no rodapé da lista); rota `/:org/:slug/compare` (ou `pulls/new`); seletor base ← compare; lista de commits + diff + “Able to merge” / conflitos; branches recentes; só então form título/descrição (+ sidebar assignees/labels)
+- [ ] Página commit `/:org/:slug/commit/:sha` (mensagem, autor, files changed, diff, Browse files → tree nesse SHA)
+- [ ] Links clicáveis (mensagem + short SHA) na aba Commits do PR e no histórico `/:org/:slug/commits`
+- [ ] Descrição do PR em Markdown + autolink `#n` (issue/PR) e short SHA → commit
+
+### P1
+
+- [ ] Timeline rica: commit rows clicáveis; force-push com Compare
+- [ ] Diff stats `+N −M` no header/sidebar; Files changed **por arquivo** (não só `<pre>` unificado)
+- [ ] Comentário inline no diff (hoje só “Comment in XCHAT”); merge box (conflitos / checks / draft / métodos de merge)
+- [ ] Write/Preview no comentário (como New issue)
+
+### P2
+
+- [ ] Lista: search `is:pr is:open`, filtros Author/Label/Assignee/Reviews/Sort; ícone de checks; contagem Open/Closed estilo GitHub
+- [ ] Draft, subscribe, Development (`closes #n`)
+
+**Critério de saída:** New pull request abre Compare com preview; SHA/mensagem levam à página do commit; descrição renderiza Markdown com autolinks. Sem reabrir o esqueleto da 47.
+
+---
+
 ## Fase 48 — Editor web Monaco + commit (fluxo GitHub)
 
 Editar um arquivo no browser e **salvar = commit**, como o lápis do GitHub. Valida o mesmo caminho de protected branch / PR da Fase 47. Não é o IDE completo (isso é XCODESPACES).
@@ -1716,7 +1745,7 @@ Paralelo: o agente **não** ecoa `# agent:` nem espera o `execFile` terminar par
 - [x] Chat compacto na barra direita + **Sempre** / Auto: `write_file` e `apply_patch` sem Aplicar a cada ficheiro (`ihuull.codespace.autoApply`). Terminal continua a confirmar.
 - [x] Ports: URL `http://demo-*` completa; **Abrir** via Simple Browser / openExternal; **Copiar**. Não usar `cs-*:porta` (HSTS do IDE).
 - [x] Demo DNS: A em `/etc/xvpn/demo.hosts` (`addn-hosts=`). `reload`/SIGHUP não relê `host-record=` — o preview caía no landing em `10.66.66.1:8080`.
-- [x] CI: `client-linux` / `client-windows-crosscompile` só com diff em `apps/xvpn-client/**` (`dorny/paths-filter`).
+- [x] CI: path filters no job `changes` (compat act/XGIT, sem `dorny/paths-filter`): `client` / `chat` / `server` / `web` / `marketplace`; Windows cross-compile só no push da `main`. Residual checks-por-job = Fase 71.
 
 **Critério de saída:** VPN ligada, agente pede Flask → terminal **XCODESPACES** mostra `$ python3 web/flask/app.py` e `Running on 0.0.0.0:8080` em segundos (sem Waiting for shell eterno). Aba **Ports** lista `:8080` → `http://demo-cs-<id>.corp:8080/health` → `{"ok":true}`. PR só codespace: CI ~3 min (sem Wails client).
 
@@ -1939,6 +1968,24 @@ Infra single-node e forge Actions fechados (Fases 68–69). Este ciclo entrega *
 
 ---
 
+## Fase 71 — Actions checks (paridade GitHub)
+
+A Fase 69 entregou multi-workflow YAML + `act` (1 `CiJob` = 1 ficheiro `.github/workflows/*.yml`). `required_status_checks` no XGIT são **nomes de workflow** (`ci`, `release-please`, …) — não nomes de **jobs** GHA (`server`, `web`, `chat-linux`). Path filters no YAML (`if:`) fazem skip de jobs sem bloquear o merge enquanto o required for só `"ci"`.
+
+Isto **não** é paridade 100% com o GitHub (lá o required check costuma ser o job; skipped required pode exigir agregador / regras).
+
+### Checklist
+
+- [ ] Persistir status por job GHA (filhos do `CiJob` ou N rows; inferência do log `act` **ou** `act -j <job>`)
+- [ ] `mrChecksBlock` / `required_status_checks` aceitam nomes de **job** (além de workflow); Settings UI alinhada
+- [ ] Aba Checks do PR lista jobs (não só o run do workflow)
+- [ ] Skipped por path filter conta como sucesso para required (ou job agregador estilo GitHub)
+- [ ] (Opcional) Check Runs / commit statuses API para apps externos
+
+**Critério de saída:** poder exigir o job `server` sem exigir o YAML `ci` inteiro; PR com só `server/` alterado passa required checks sem bloquear por jobs skipped (`web`/`chat-linux`). Documentar em `docs/areas/xgit.md`.
+
+---
+
 ## Como usar este arquivo
 
 - **Parte I (0–8):** histórica / concluída — não reabrir checkboxes sem motivo.
@@ -1960,7 +2007,7 @@ Infra single-node e forge Actions fechados (Fases 68–69). Este ciclo entrega *
 - **Parte XVII (66):** nó `data` na malha + `xcorp/xvpn` no forge. Cutover → Fase 67.
 - **Parte XVIII (67):** redes overlay (67.1) **antes** do cutover. Depois data na infra (git/Docker; Mongo futuro) + xmonitor. Control = hub WG/Nginx/`xvpn-server`/Samba no `.100`.
 - **Parte XIX (68–69):** single-node (68) e Actions multi-workflow no XGIT (69) — `xcorp/xvpn` deixa de depender do GitHub Actions.
-- **Parte XX (70):** v0.8 — releases, Windows real, ops. Mongo overlay (67.4) = futuro, não misturar neste ciclo.
+- **Parte XX (70–71):** v0.8 — releases, Windows real, ops (70); depois Actions checks por job (71). Residual PR UX = Fase 47.1 (não misturar com 70). Mongo overlay (67.4) = futuro.
 - Trabalho → branch → PR → squash (`CONTRIBUTING.md`). Atualize checkboxes **na mesma PR**.
 - Mudança de arquitetura → atualizar `PLAN.md` na mesma branch.
 

@@ -104,6 +104,7 @@ func TestRunJobExecutesWorkflowWithAct(t *testing.T) {
 	for _, expected := range []string{
 		"pull_request",
 		"-W", ".github/workflows/ci.yml",
+		"--artifact-server-path",
 		"--secret", "XVPN_PUBLISH_TOKEN=publish-secret",
 		"--env", "XVPN_SYNC_URL=https://sync.example",
 		"--env", "GITHUB_REPOSITORY=xcorp/lab",

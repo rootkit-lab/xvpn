@@ -204,6 +204,11 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 			args = append(args, "--env", "GITHUB_REPOSITORY_OWNER="+owner)
 		}
 	}
+	artifactPath := filepath.Join(work, "act-artifacts")
+	if err := os.MkdirAll(artifactPath, 0o755); err == nil {
+		// upload-artifact / download-artifact precisam do artifact server local do act.
+		args = append(args, "--artifact-server-path", artifactPath)
+	}
 	if job.PackagesToken != "" {
 		args = append(args, "--secret", "XVPN_PACKAGES_TOKEN="+job.PackagesToken)
 	}

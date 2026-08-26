@@ -115,7 +115,13 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 		clone = "https://runner:" + token + "@" + u
 	}
 	cloneArgs := []string{"clone", "--depth", "50"}
-	if branch := branchFromRef(job.Ref); branch != "" && strings.HasPrefix(clone, "https://") {
+	tag := dispatchTag(job.Inputs)
+	// Preferir --branch <tag> no clone: um git fetch HTTPS da tag no forge
+	// costuma 502 (clone autenticado ok; fetch da tag não).
+	if tag != "" {
+		fmt.Fprintf(out, "+ clone at dispatch tag %s\n", tag)
+		cloneArgs = append(cloneArgs, "--branch", tag)
+	} else if branch := branchFromRef(job.Ref); branch != "" {
 		cloneArgs = append(cloneArgs, "--branch", branch)
 	}
 	cloneArgs = append(cloneArgs, clone, src)
@@ -123,7 +129,14 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 		fmt.Fprintln(out, err.Error())
 		return "failed", ""
 	}
-	if job.SHA != "" {
+	ref := job.Ref
+	sha := job.SHA
+	if tag != "" {
+		ref = "refs/tags/" + tag
+		if outSHA, err := gitRevParse(src, "HEAD"); err == nil {
+			sha = outSHA
+		}
+	} else if job.SHA != "" {
 		if err := runCmd(out, src, nil, "git", "checkout", job.SHA); err != nil {
 			// Fallback: shallow fetch do objeto (só funciona se o ref do job estiver correto).
 			_ = runCmd(out, src, nil, "git", "fetch", "--depth", "50", "origin", job.SHA)
@@ -131,28 +144,6 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 				fmt.Fprintln(out, err.Error())
 				return "failed", ""
 			}
-		}
-	}
-	// workflow_dispatch com input tag: buscar a tag no forge *antes* do act.
-	// Dentro do container o `git fetch` HTTPS costuma 502; o clone do runner já
-	// tem credencial no origin.
-	ref := job.Ref
-	sha := job.SHA
-	if tag := dispatchTag(job.Inputs); tag != "" {
-		fmt.Fprintf(out, "+ checkout dispatch tag %s\n", tag)
-		if err := runCmd(out, src, nil, "git", "fetch", "--depth", "50", "origin", "tag", tag); err != nil {
-			if err2 := runCmd(out, src, nil, "git", "fetch", "--depth", "50", "origin", "refs/tags/"+tag+":refs/tags/"+tag); err2 != nil {
-				fmt.Fprintln(out, err2.Error())
-				return "failed", ""
-			}
-		}
-		if err := runCmd(out, src, nil, "git", "checkout", "--force", "refs/tags/"+tag); err != nil {
-			fmt.Fprintln(out, err.Error())
-			return "failed", ""
-		}
-		ref = "refs/tags/" + tag
-		if outSHA, err := gitRevParse(src, "HEAD"); err == nil {
-			sha = outSHA
 		}
 	}
 

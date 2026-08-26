@@ -67,8 +67,8 @@ func TestRunJobExecutesWorkflowWithAct(t *testing.T) {
 	if status != "success" || artifact != "" {
 		t.Fatalf("runJob: status=%s artifact=%q log=%s", status, artifact, logText)
 	}
-	if !strings.Contains(logText, "+ checkout dispatch tag xvpn-client-v0.1.7") {
-		t.Fatalf("expected tag checkout log, got: %s", logText)
+	if !strings.Contains(logText, "+ clone at dispatch tag xvpn-client-v0.1.7") {
+		t.Fatalf("expected tag clone log, got: %s", logText)
 	}
 	args, err := os.ReadFile(argsFile)
 	if err != nil {

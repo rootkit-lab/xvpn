@@ -30,11 +30,17 @@ jobs:
         working-directory: apps/xvpn-client
     steps:
       - uses: actions/checkout@v4
-        with:
-          # act no XGIT: github.token vazio se GITHUB_TOKEN é JWE (só --env);
-          # XGIT_TOKEN vai como --secret (ver xvpn-runner).
-          token: ${{ secrets.XGIT_TOKEN }}
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+      # Sem `ref:`/`token:`: no act do XGIT o checkout@v4 com ref força
+      # remote github.com e quebra. O runner já clonou o forge; só
+      # sincronizamos a tag no dispatch.
+      - name: Checkout release tag
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag }}"
+          git fetch --depth 50 origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          git checkout --force "refs/tags/${TAG}"
       - uses: actions/setup-go@v5
         with:
           go-version-file: apps/xvpn-client/go.mod
@@ -91,11 +97,17 @@ jobs:
         working-directory: apps/xvpn-client
     steps:
       - uses: actions/checkout@v4
-        with:
-          # act no XGIT: github.token vazio se GITHUB_TOKEN é JWE (só --env);
-          # XGIT_TOKEN vai como --secret (ver xvpn-runner).
-          token: ${{ secrets.XGIT_TOKEN }}
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+      # Sem `ref:`/`token:`: no act do XGIT o checkout@v4 com ref força
+      # remote github.com e quebra. O runner já clonou o forge; só
+      # sincronizamos a tag no dispatch.
+      - name: Checkout release tag
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag }}"
+          git fetch --depth 50 origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          git checkout --force "refs/tags/${TAG}"
       - uses: actions/setup-go@v5
         with:
           go-version-file: apps/xvpn-client/go.mod
@@ -155,11 +167,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          # act no XGIT: github.token vazio se GITHUB_TOKEN é JWE (só --env);
-          # XGIT_TOKEN vai como --secret (ver xvpn-runner).
-          token: ${{ secrets.XGIT_TOKEN }}
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+      # Sem `ref:`/`token:`: no act do XGIT o checkout@v4 com ref força
+      # remote github.com e quebra. O runner já clonou o forge; só
+      # sincronizamos a tag no dispatch.
+      - name: Checkout release tag
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag }}"
+          git fetch --depth 50 origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          git checkout --force "refs/tags/${TAG}"
       - uses: actions/download-artifact@v4
         with:
           path: artifacts

@@ -133,11 +133,12 @@ func (s *Service) runDeployKey(keyID uint, cmd ParsedCommand, stdin io.Reader, s
 
 func runGit(bin, gitDir, subcmd string, stdin io.Reader, stdout, stderr io.Writer) error {
 	// SSH usa upload-pack/receive-pack sem --stateless-rpc (só HTTP).
-	c := exec.Command(bin, "-c", "safe.directory=*", subcmd, ".")
+	c := exec.Command(bin, "-c", "safe.directory=*", "-c", forge.SharedRepoGitConfig, subcmd, ".")
 	c.Dir = gitDir
 	c.Env = []string{
 		"PATH=" + os.Getenv("PATH"),
 		"LC_ALL=C",
+		"GIT_SHARED_REPOSITORY=group",
 	}
 	c.Stdin = stdin
 	c.Stdout = stdout

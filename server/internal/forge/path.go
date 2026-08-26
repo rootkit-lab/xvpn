@@ -92,7 +92,7 @@ func InitBare(root, slug string) error {
 	if out, err := cfg.CombinedOutput(); err != nil {
 		return errors.New(strings.TrimSpace(string(out)))
 	}
-	return nil
+	return ConfigureSharedRepo(dir)
 }
 
 // RemoveBare apaga o diretório bare <org>/<slug>.git se existir.

@@ -25,6 +25,7 @@ xadmin, xgit (app), xcodespaces, marketplace, xgroup, xdriver são **produtos/ho
 
 - Path canónico `<org>/<slug>`. Sem path plano.
 - Bare em `/opt/xvpn/data/git/<org>/<slug>.git` no nó **data** (NFS montado no control para o `xvpn-server`).
+- **Permissões compartilhadas:** push SSH roda como usuário Unix `git`; push HTTP/smart roda como `xvpn`. Ambos estão no grupo `xvpn`. Cada bare repo usa `core.sharedRepository=group` + setgid (`2775`) para que novos `objects/**` nasçam group-writable. Sem isso, pushes alternados falham com `Permission denied` em `objects/`. Repositórios novos: `InitBare` aplica automaticamente. Existentes: `server/deploy/fix-git-shared-repos.sh` no VPS (ou `chmod -R g+ws` + `git config core.sharedRepository group` por repo).
 - Escopo produto no xadmin: `forge`.
 - **Actions (Fase 69):** workflows = `.github/workflows/*.yml`; execução com `act` no peer `runner` (não GitHub-hosted, não `.sh`). Origem canónica: `xcorp/xvpn` no forge.
 - **Releases (Fase 69.4) — feito:** tags + REST `/api/v3` + GraphQL + Git Data API; smoke `release-please` no runner OK (PR `autorelease: pending`). ProjectEnv: `GITHUB_API_URL`, `GITHUB_GRAPHQL_URL`, `XGIT_TOKEN`. Ver `docs/runbooks/xgit-runner.md`.

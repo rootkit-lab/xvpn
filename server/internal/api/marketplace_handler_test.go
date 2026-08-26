@@ -266,8 +266,8 @@ func TestHandleMarketplaceSync_CreateUpdateArchive(t *testing.T) {
 	payload := marketplaceSyncRequest{
 		CommitSHA: "abc123",
 		Apps: []marketplaceSyncAppInput{{
-			Slug: "xvpn-client", Name: "XVPN Client", Source: store.AppSourceBuild,
-			SourcePath: "apps/xvpn-client", Version: "0.1.0", Channel: store.ChannelStable,
+			Slug: "demo-tool", Name: "Demo Tool", Source: store.AppSourceBuild,
+			SourcePath: "apps/demo-tool", Version: "0.1.0", Channel: store.ChannelStable,
 			Visibility: store.AppVisibilityGlobal,
 			Assets: []marketplaceSyncAssetInput{{
 				Platform: "linux", Arch: "amd64", URL: "https://example.com/xvpn.deb", SHA256: sha, Filename: "xvpn.deb",
@@ -282,7 +282,7 @@ func TestHandleMarketplaceSync_CreateUpdateArchive(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if len(resp.Created) != 1 || resp.Created[0] != "xvpn-client" {
+	if len(resp.Created) != 1 || resp.Created[0] != "demo-tool" {
 		t.Fatalf("created=%v", resp.Created)
 	}
 
@@ -298,7 +298,7 @@ func TestHandleMarketplaceSync_CreateUpdateArchive(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if len(resp.Archived) != 1 || resp.Archived[0] != "xvpn-client" {
+	if len(resp.Archived) != 1 || resp.Archived[0] != "demo-tool" {
 		t.Fatalf("archived=%v", resp.Archived)
 	}
 
@@ -308,6 +308,63 @@ func TestHandleMarketplaceSync_CreateUpdateArchive(t *testing.T) {
 	_ = json.Unmarshal(list.Body.Bytes(), &apps)
 	if len(apps) != 0 {
 		t.Fatalf("apps arquivados não deveriam listar: %v", apps)
+	}
+}
+
+func TestHandleMarketplaceSync_NeverArchivesXvpnClient(t *testing.T) {
+	app, _ := newTestApp(t)
+	app.Config.PublishToken = "test-publish-token"
+	content := []byte("client-entry-body")
+	sha := sha256Hex(content)
+	app.fetchAsset = func(ctx context.Context, s *marketplace.Store, url, expected string) (marketplace.PutResult, string, error) {
+		result, err := s.Put(bytes.NewReader(content))
+		if err != nil {
+			return marketplace.PutResult{}, "", err
+		}
+		return result, "xvpn-client.deb", nil
+	}
+	router := NewRouter(app)
+
+	payload := marketplaceSyncRequest{
+		CommitSHA: "def456",
+		Apps: []marketplaceSyncAppInput{{
+			Slug: "xvpn-client", Name: "XVPN Client", Source: store.AppSourceBuild,
+			SourcePath: "apps/xvpn-client", Version: "0.1.7", Channel: store.ChannelStable,
+			Visibility: store.AppVisibilityGlobal, Network: store.AppNetworkPublic,
+			Assets: []marketplaceSyncAssetInput{{
+				Platform: "linux", Arch: "amd64", URL: "https://example.com/client.deb", SHA256: sha, Filename: "xvpn-client.deb",
+			}},
+		}},
+	}
+	rec := doJSON(t, router, http.MethodPost, "/api/marketplace/sync", payload, "test-publish-token")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sync create: %d %s", rec.Code, rec.Body.String())
+	}
+
+	var resp marketplaceSyncResponse
+	rec = doJSON(t, router, http.MethodPost, "/api/marketplace/sync", marketplaceSyncRequest{Apps: []marketplaceSyncAppInput{}}, "test-publish-token")
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	for _, slug := range resp.Archived {
+		if slug == "xvpn-client" {
+			t.Fatalf("xvpn-client não deve ser arquivado: %v", resp.Archived)
+		}
+	}
+
+	_ = createTestUserWithRole(t, app, "member-xpbl", "senha-member-ok", store.RoleMember)
+	list := doJSON(t, router, http.MethodGet, "/api/marketplace/apps", nil, loginAndGetToken(t, app, router, "member-xpbl", "senha-member-ok"))
+	var apps []marketplaceAppResponse
+	_ = json.Unmarshal(list.Body.Bytes(), &apps)
+	found := false
+	for _, a := range apps {
+		if a.Slug == "xvpn-client" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("xvpn-client deve permanecer listável após sync vazio: %v", apps)
 	}
 }
 

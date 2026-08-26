@@ -77,7 +77,7 @@ def main() -> None:
             continue
 
         assets_out = []
-        skip_app = False
+        missing_build = 0
         for asset in data.get("assets") or []:
             url = resolve_url(str(asset["url"]), str(version))
             sha = asset.get("sha256")
@@ -85,9 +85,16 @@ def main() -> None:
                 sha = sha256_url(url)
                 if not sha:
                     if source == "build" and args.skip_missing_build:
-                        print(f"AVISO: release ausente para {url} — pulando app {slug}", file=sys.stderr)
-                        skip_app = True
-                        break
+                        # Não pula o app inteiro: publica plataformas que
+                        # resolveram (ex.: .deb ok, .exe 404) — entry point
+                        # xvpn-client não pode sumir do catálogo público.
+                        print(
+                            f"AVISO: release ausente para {url} — omitindo asset "
+                            f"{asset.get('platform')}/{asset.get('arch') or 'amd64'} de {slug}",
+                            file=sys.stderr,
+                        )
+                        missing_build += 1
+                        continue
                     print(f"ERRO: sha256 obrigatório para {url}", file=sys.stderr)
                     sys.exit(1)
             filename = asset.get("filename") or Path(url).name
@@ -100,8 +107,18 @@ def main() -> None:
                     "filename": filename,
                 }
             )
-        if skip_app:
+        if source == "build" and args.skip_missing_build and not assets_out:
+            print(
+                f"AVISO: nenhum asset disponível para {slug} — pulando app",
+                file=sys.stderr,
+            )
             continue
+        if missing_build and assets_out:
+            print(
+                f"AVISO: {slug} sync parcial ({len(assets_out)} asset(s), "
+                f"{missing_build} ausente(s))",
+                file=sys.stderr,
+            )
         apps_out.append(
             {
                 "slug": slug,

@@ -408,7 +408,9 @@ func (a *App) archiveMissingMarketplaceApps(keep map[string]struct{}) ([]string,
 		if _, ok := keep[app.Slug]; ok {
 			continue
 		}
-		if app.Slug == "xgit" {
+		// xgit = forge embutido; xvpn-client = porta de entrada (network:public) —
+		// nunca arquivar por sync incompleto / release sem assets.
+		if app.Slug == "xgit" || app.Slug == "xvpn-client" {
 			continue
 		}
 		app.ArchivedAt = &now

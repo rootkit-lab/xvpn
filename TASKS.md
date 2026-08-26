@@ -1,38 +1,39 @@
-# TASKS — CI path filters + docs paridade GitHub
+# TASKS — PR UX Compare + commits + Markdown
 
-> Branch: `chore/ci-path-filters`
-> PR: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/47
-> Fase: chore / ROADMAP 47.1 + 71 (docs)
+> Branch: `feat/xgit-pr-ux-471`
+> PR: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/48
+> Fase: 47.1 P0
 
 ## Objetivo
 
-Acelerar o ciclo de PR com path filters no `ci.yml` e documentar gaps reais de paridade GitHub (PR UX + Actions checks) em ROADMAP/PLAN — sem implementar a UI/forge completa nesta branch.
+Fechar gaps P0 da Fase 47.1: fluxo Compare → Create PR, página `/commit/:sha` com links clicáveis, descrição Markdown com autolinks.
 
 ## Contexto
 
-- Só `client-*` tinha filtro; `chat-linux` (Wails/GTK) rodava em todo PR.
-- XGIT exige check por nome de **workflow** (`ci`); jobs skipped OK.
-- Fase 47 / 69 marcadas `[x]` mas faltam Compare/commit detail e checks por job.
+- Backend parcial: `forge.CompareCommits` / `DiffUnified` em `server/internal/forge/compare.go`.
+- Esqueleto Fase 47 já na main; form de PR ainda embutido na lista.
+- ROADMAP 47.1 P0; P1/P2 ficam fora.
 
 ## Checklist
 
-- [x] Job `changes` com outputs `client`/`chat`/`server`/`web`/`marketplace` (+ `HEAD~1` na main; `ci.yml` → all)
-- [x] `if:` em todos os jobs; Windows cross-compile só push `main` + client
-- [x] ROADMAP: Fase 47.1 (PR UX residual) + Fase 71 (Actions checks)
-- [x] PLAN.md + `docs/areas/xgit.md` alinhados
-- [x] Comentário no topo do `ci.yml` atualizado
+- [x] APIs `GET …/compare`, `GET …/commits/:sha`, branches recentes; create MR com labels/assignees
+- [x] Página `/commit/:sha` + links na aba Commits do PR e em `/commits`
+- [x] Página `/compare`; New PR na lista; remover form do rodapé
+- [x] Markdown + autolink `#n` e short SHA na Conversation
+- [x] Testes Go/unitários; ROADMAP 47.1 P0 `[x]`
 - [x] Sem segredos no Git
 
 ## Fora de escopo
 
-- UI Compare / commit detail / Markdown autolink (Fase 47.1 — PRs futuras)
-- Checks por job no forge / Check Runs API (Fase 71)
-- Agregador `ci-ok` (desnecessário com required = workflow)
+- Timeline rica / force-push Compare (P1)
+- Files changed por arquivo, draft, filtros avançados da lista (P1/P2)
+- Autolink inteligente issue-vs-PR (`#n` → issues só)
 
 ## Critério de saída
 
-- Diff só em `server/internal/**` não dispara `chat-linux` / `web` / client.
-- ROADMAP tem 47.1 e 71 abertos; PLAN e xgit.md apontam os gaps.
+- New pull request abre Compare com preview (commits + diff + mergeable)
+- SHA/mensagem abrem `/commit/:sha`
+- Descrição renderiza Markdown com `#n` e short SHA clicáveis
 
 ## Notas para o agente
 

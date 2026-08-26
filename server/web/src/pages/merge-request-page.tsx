@@ -15,6 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { CiRunStatusIcon } from '@/pages/ci-job-page'
 import { MarkdownPreview } from '@/components/markdown-doc'
+import { autolinkForgeMarkdown } from '@/lib/forge-autolink'
 
 const STATUS_LABEL: Record<MergeRequestStatus, string> = {
   open: 'Open',
@@ -270,7 +271,7 @@ export function MergeRequestPage() {
           <div className="flex flex-col gap-4">
             {data.description ? (
               <div className="watch-complication rounded-[18px] p-5">
-                <MarkdownPreview text={data.description} />
+                <MarkdownPreview text={autolinkForgeMarkdown(data.description, org, slug)} />
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">No description provided.</p>
@@ -341,12 +342,22 @@ export function MergeRequestPage() {
                 {commits?.items.map((c) => (
                   <li key={c.sha} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{c.subject}</p>
+                      <Link
+                        to={xgitPath(`${org}/${slug}/commit/${c.sha}`)}
+                        className="truncate text-sm font-medium text-primary hover:underline"
+                      >
+                        {c.subject}
+                      </Link>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {c.author} · {formatRelativeTime(c.date)}
                       </p>
                     </div>
-                    <code className="font-mono text-xs text-muted-foreground">{c.sha.slice(0, 7)}</code>
+                    <Link
+                      to={xgitPath(`${org}/${slug}/commit/${c.sha}`)}
+                      className="font-mono text-xs text-primary hover:underline"
+                    >
+                      {c.sha.slice(0, 7)}
+                    </Link>
                   </li>
                 ))}
               </ul>

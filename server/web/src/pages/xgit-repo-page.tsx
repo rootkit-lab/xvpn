@@ -94,9 +94,11 @@ export function XgitRepoLayout() {
                   path.startsWith(`${base}/tree/`) ||
                   path.startsWith(`${base}/blob/`) ||
                   path.startsWith(`${base}/edit/`) ||
-                  path.startsWith(`${base}/commits`))
+                  path.startsWith(`${base}/commits`) ||
+                  path.includes('/commit/'))
               const pullsOn =
-                tab.to === 'pulls' && (path.includes('/pulls') || path.includes('/mrs'))
+                tab.to === 'pulls' &&
+                (path.includes('/pulls') || path.includes('/mrs') || path.includes('/compare'))
               const issuesOn =
                 tab.to === 'issues' &&
                 (path.includes('/issues') || path.includes('/milestones') || path.includes('/labels'))
@@ -704,12 +706,22 @@ export function XgitCommitsPage() {
             {data.items.map((c) => (
               <li key={c.sha} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{c.subject}</p>
+                  <Link
+                    to={xgitPath(`${org}/${slug}/commit/${c.sha}`)}
+                    className="truncate text-sm font-medium text-primary hover:underline"
+                  >
+                    {c.subject}
+                  </Link>
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {c.author} · {formatRelativeTime(c.date)}
                   </p>
                 </div>
-                <code className="font-mono text-xs text-muted-foreground">{c.sha.slice(0, 7)}</code>
+                <Link
+                  to={xgitPath(`${org}/${slug}/commit/${c.sha}`)}
+                  className="font-mono text-xs text-primary hover:underline"
+                >
+                  {c.sha.slice(0, 7)}
+                </Link>
               </li>
             ))}
           </ul>

@@ -1,12 +1,109 @@
 package forge
 
 import (
+	"errors"
 	"fmt"
+	"os/exec"
 	"strconv"
 	"strings"
 )
 
 const maxDiffBytes = 1 << 20
+
+// CompareResult is the payload for GET …/compare.
+type CompareResult struct {
+	Base      string       `json:"base"`
+	Head      string       `json:"head"`
+	BaseSHA   string       `json:"base_sha"`
+	HeadSHA   string       `json:"head_sha"`
+	Ahead     int          `json:"ahead"`
+	Behind    int          `json:"behind"`
+	Mergeable string       `json:"mergeable"` // clean | conflict | unknown
+	Commits   []CommitInfo `json:"commits"`
+	Diff      string       `json:"diff"`
+}
+
+// CompareRange builds commits + diff + ahead/behind + mergeable for base...head.
+func CompareRange(root, slug, base, head string, n int) (CompareResult, error) {
+	out := CompareResult{Base: base, Head: head, Mergeable: "unknown", Commits: []CommitInfo{}}
+	baseSHA, err := resolveRev(root, slug, base)
+	if err != nil {
+		return out, err
+	}
+	headSHA, err := resolveRev(root, slug, head)
+	if err != nil {
+		return out, err
+	}
+	out.BaseSHA = baseSHA
+	out.HeadSHA = headSHA
+	if baseSHA == headSHA {
+		out.Mergeable = "clean"
+		return out, nil
+	}
+	commits, err := CompareCommitsSHA(root, slug, baseSHA, headSHA, n)
+	if err != nil {
+		return out, err
+	}
+	out.Commits = commits
+	diff, err := DiffUnifiedSHA(root, slug, baseSHA, headSHA)
+	if err != nil {
+		diff = ""
+	}
+	out.Diff = diff
+	behind, ahead, err := AheadBehind(root, slug, baseSHA, headSHA)
+	if err == nil {
+		out.Behind = behind
+		out.Ahead = ahead
+	}
+	out.Mergeable = MergeableStatus(root, slug, baseSHA, headSHA)
+	return out, nil
+}
+
+// AheadBehind returns (behind, ahead) for base...head (left-right --count).
+func AheadBehind(root, slug, baseSHA, headSHA string) (behind, ahead int, err error) {
+	dir, err := RepoPath(root, slug)
+	if err != nil {
+		return 0, 0, err
+	}
+	bin, err := LookGit()
+	if err != nil {
+		return 0, 0, err
+	}
+	cmd := gitCmd(bin, "--git-dir="+dir, "rev-list", "--left-right", "--count", baseSHA+"..."+headSHA)
+	out, err := cmd.Output()
+	if err != nil {
+		return 0, 0, err
+	}
+	fields := strings.Fields(strings.TrimSpace(string(out)))
+	if len(fields) < 2 {
+		return 0, 0, fmt.Errorf("rev-list count")
+	}
+	behind, _ = strconv.Atoi(fields[0])
+	ahead, _ = strconv.Atoi(fields[1])
+	return behind, ahead, nil
+}
+
+// MergeableStatus uses git merge-tree --write-tree (clean | conflict | unknown).
+func MergeableStatus(root, slug, baseSHA, headSHA string) string {
+	dir, err := RepoPath(root, slug)
+	if err != nil {
+		return "unknown"
+	}
+	bin, err := LookGit()
+	if err != nil {
+		return "unknown"
+	}
+	cmd := gitCmd(bin, "--git-dir="+dir, "merge-tree", "--write-tree", baseSHA, headSHA)
+	err = cmd.Run()
+	if err == nil {
+		return "clean"
+	}
+	var ee *exec.ExitError
+	if errors.As(err, &ee) && ee.ExitCode() == 1 {
+		return "conflict"
+	}
+	return "unknown"
+}
 
 // CompareCommits lista commits em head que não estão em base (base..head).
 func CompareCommits(root, slug, base, head string, n int) ([]CommitInfo, error) {

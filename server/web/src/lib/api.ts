@@ -1127,6 +1127,34 @@ export interface GitCommit {
   date: string
 }
 
+export interface GitCommitView {
+  sha: string
+  subject: string
+  message: string
+  author: string
+  date: string
+  parents: string[]
+  files: string[]
+  diff: string
+}
+
+export interface BranchRecent {
+  name: string
+  date: string
+}
+
+export interface CompareResult {
+  base: string
+  head: string
+  base_sha: string
+  head_sha: string
+  ahead: number
+  behind: number
+  mergeable: 'clean' | 'conflict' | 'unknown' | string
+  commits: GitCommit[]
+  diff: string
+}
+
 export type MergeRequestStatus = 'open' | 'merged' | 'closed'
 
 export interface MergeRequest {
@@ -1639,6 +1667,13 @@ export const api = {
     const qs = q.toString()
     return request<{ items: GitCommit[] }>(projectAPI(slug, `/commits${qs ? `?${qs}` : ''}`))
   },
+  getCommit: (slug: string, sha: string) =>
+    request<GitCommitView>(projectAPI(slug, `/commits/${encodeURIComponent(sha)}`)),
+  compareBranches: (slug: string, base: string, head: string, n?: number) => {
+    const q = new URLSearchParams({ base, head })
+    if (n) q.set('n', String(n))
+    return request<CompareResult>(projectAPI(slug, `/compare?${q}`))
+  },
   getProject: (slug: string) => request<Project>(projectAPI(slug, ``)),
   listWikiPages: (slug: string) => request<{ items: { page: string }[] }>(projectAPI(slug, `/wiki`)),
   getWikiPage: (slug: string, page: string) =>
@@ -1796,6 +1831,11 @@ export const api = {
     }),
   listProjectBranches: (slug: string) =>
     request<{ items: string[] }>(projectAPI(slug, `/branches`)),
+  listRecentBranches: (slug: string, n?: number) => {
+    const q = new URLSearchParams({ sort: 'recent' })
+    if (n) q.set('n', String(n))
+    return request<{ items: BranchRecent[] }>(projectAPI(slug, `/branches?${q}`))
+  },
   listMergeRequests: (slug: string, status?: MergeRequestStatus) => {
     const q = status ? `?status=${encodeURIComponent(status)}` : ''
     return request<{ items: MergeRequest[] }>(projectAPI(slug, `/merge-requests${q}`))
@@ -1804,7 +1844,15 @@ export const api = {
     request<MergeRequest>(projectAPI(slug, `/merge-requests/${iid}`)),
   createMergeRequest: (
     slug: string,
-    body: { title: string; description?: string; source_branch: string; target_branch: string },
+    body: {
+      title: string
+      description?: string
+      source_branch: string
+      target_branch: string
+      labels?: string[]
+      assignees?: string[]
+      reviewers?: string[]
+    },
   ) =>
     request<MergeRequest>(projectAPI(slug, `/merge-requests`), {
       method: 'POST',

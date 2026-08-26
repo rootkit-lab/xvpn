@@ -74,6 +74,8 @@ const XgitSettingsPage = lazy(() =>
 const XgitRepoLayout = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitRepoLayout })))
 const XgitCodePage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitCodePage })))
 const XgitCommitsPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitCommitsPage })))
+const XgitCommitPage = lazy(() => import('@/pages/xgit-commit-page').then((m) => ({ default: m.XgitCommitPage })))
+const XgitComparePage = lazy(() => import('@/pages/xgit-compare-page').then((m) => ({ default: m.XgitComparePage })))
 const XgitMrsPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitMrsPage })))
 const XgitIssuesPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitIssuesPage })))
 const XgitIssueNewPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitIssueNewPage })))
@@ -352,6 +354,8 @@ function XGitCorpApp() {
               <Route path="blob/*" element={<XgitCodePage />} />
               <Route path="edit/:ref/*" element={<XgitEditPage />} />
               <Route path="commits" element={<XgitCommitsPage />} />
+              <Route path="commit/:sha" element={<XgitCommitPage />} />
+              <Route path="compare" element={<XgitComparePage />} />
               <Route path="issues" element={<XgitIssuesPage />} />
               <Route path="issues/new" element={<XgitIssueNewPage />} />
               <Route path="issues/:n" element={<XgitIssuePage />} />
@@ -527,6 +531,8 @@ function XAdminCorpApp() {
                 <Route path="blob/*" element={<XgitCodePage />} />
                 <Route path="edit/:ref/*" element={<XgitEditPage />} />
                 <Route path="commits" element={<XgitCommitsPage />} />
+                <Route path="commit/:sha" element={<XgitCommitPage />} />
+                <Route path="compare" element={<XgitComparePage />} />
                 <Route path="issues" element={<XgitIssuesPage />} />
                 <Route path="issues/new" element={<XgitIssueNewPage />} />
                 <Route path="issues/:n" element={<XgitIssuePage />} />

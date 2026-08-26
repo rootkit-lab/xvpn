@@ -390,6 +390,8 @@ func NewRouter(app *App) *gin.Engine {
 			authed.GET("/projects/:org/:slug/blob", app.handleGetBlob)
 			authed.GET("/projects/:org/:slug/raw", app.handleGetRaw)
 			authed.GET("/projects/:org/:slug/commits", app.handleListCommits)
+			authed.GET("/projects/:org/:slug/commits/:sha", app.handleGetCommit)
+			authed.GET("/projects/:org/:slug/compare", app.handleCompareBranches)
 			authed.GET("/xgit/settings", app.handleGetForgeSettings)
 			authed.GET("/xgit/overview", app.handleXgitOverview)
 			authed.GET("/xgit/stars", app.handleXgitStars)

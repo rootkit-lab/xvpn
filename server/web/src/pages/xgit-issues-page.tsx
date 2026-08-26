@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { openChat } from '@chat/messenger/open-chat'
@@ -11,8 +11,6 @@ import { xgitPath } from '@/lib/xgit'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   DropdownMenu,
@@ -357,68 +355,39 @@ export function XgitPullsPage() {
   const { org = '', slug = '' } = useParams()
   const { user } = useAuth()
   const [status, setStatus] = useState<'open' | 'closed' | 'merged' | ''>('open')
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [source, setSource] = useState('')
-  const [target, setTarget] = useState('main')
-  const [busy, setBusy] = useState(false)
   const fetchProject = useCallback(() => api.getProject(`${org}/${slug}`), [slug])
   const fetchMRs = useCallback(
     () => api.listMergeRequests(`${org}/${slug}`, status || undefined),
     [slug, status],
   )
-  const fetchBranches = useCallback(() => api.listProjectBranches(`${org}/${slug}`), [slug])
   const { data: project } = usePollingData(fetchProject, 30_000)
-  const { data, loading, error, reload } = usePollingData(fetchMRs, 15_000)
-  const { data: branchData } = usePollingData(fetchBranches, 30_000)
-  const branches = branchData?.items ?? []
+  const { data, loading, error } = usePollingData(fetchMRs, 15_000)
   const myRole = project?.members?.find((m) => m.user_id === user?.id)?.role
   const canCreate =
     (isAdminRole(user?.role) && canWriteAdminProduct(user?.role, user?.products, 'forge')) ||
     (myRole != null && ROLE_RANK[myRole] >= ROLE_RANK.developer)
 
-  const heads = branches
-  useEffect(() => {
-    if (!heads.length) return
-    setSource((s) => s || heads.find((b) => b !== 'main' && b !== 'master') || heads[0] || '')
-    setTarget((t) => (t && heads.includes(t) ? t : heads.includes('main') ? 'main' : heads[0] ?? ''))
-  }, [heads])
-
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    try {
-      const mr = await api.createMergeRequest(`${org}/${slug}`, {
-        title: title.trim(),
-        description: description.trim() || undefined,
-        source_branch: source,
-        target_branch: target,
-      })
-      toast.success(`PR #${mr.number} aberto`)
-      setTitle('')
-      setDescription('')
-      reload()
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Falha ao abrir PR')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap gap-1">
-        {(['open', 'closed', 'merged', ''] as const).map((st) => (
-          <Button
-            key={st || 'all'}
-            type="button"
-            size="sm"
-            variant={status === st ? 'default' : 'ghost'}
-            onClick={() => setStatus(st)}
-          >
-            {st === '' ? 'All' : st === 'open' ? 'Open' : st === 'closed' ? 'Closed' : 'Merged'}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1">
+          {(['open', 'closed', 'merged', ''] as const).map((st) => (
+            <Button
+              key={st || 'all'}
+              type="button"
+              size="sm"
+              variant={status === st ? 'default' : 'ghost'}
+              onClick={() => setStatus(st)}
+            >
+              {st === '' ? 'All' : st === 'open' ? 'Open' : st === 'closed' ? 'Closed' : 'Merged'}
+            </Button>
+          ))}
+        </div>
+        {canCreate ? (
+          <Button type="button" size="sm" asChild>
+            <Link to={xgitPath(`${org}/${slug}/compare`)}>New pull request</Link>
           </Button>
-        ))}
+        ) : null}
       </div>
       <div className="watch-complication overflow-hidden rounded-[18px]">
         {loading || !data ? (
@@ -450,58 +419,6 @@ export function XgitPullsPage() {
           </ul>
         )}
       </div>
-      {canCreate ? (
-        heads.length < 2 ? (
-          <p className="text-sm text-muted-foreground">Faça push de pelo menos duas branches para abrir um PR.</p>
-        ) : (
-          <form onSubmit={submit} className="watch-complication grid gap-3 rounded-[18px] p-4 sm:grid-cols-2">
-            <p className="hud-label sm:col-span-2 text-muted-foreground/70">Novo pull request</p>
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="pr-title">Título</Label>
-              <Input id="pr-title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120} />
-            </div>
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="pr-desc">Descrição</Label>
-              <Textarea id="pr-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="pr-src">Source</Label>
-              <select
-                id="pr-src"
-                className="field-glass h-9 w-full rounded-md px-2 text-sm"
-                value={source}
-                onChange={(e) => setSource(e.target.value)}
-              >
-                {heads.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="pr-dst">Target</Label>
-              <select
-                id="pr-dst"
-                className="field-glass h-9 w-full rounded-md px-2 text-sm"
-                value={target}
-                onChange={(e) => setTarget(e.target.value)}
-              >
-                {heads.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="sm:col-span-2">
-              <Button type="submit" disabled={busy || !source || source === target}>
-                {busy ? 'Abrindo…' : 'Abrir pull request'}
-              </Button>
-            </div>
-          </form>
-        )
-      ) : null}
     </div>
   )
 }

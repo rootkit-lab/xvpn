@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -21,10 +22,13 @@ const (
 )
 
 type createMRRequest struct {
-	Title        string `json:"title"`
-	Description  string `json:"description"`
-	SourceBranch string `json:"source_branch"`
-	TargetBranch string `json:"target_branch"`
+	Title        string   `json:"title"`
+	Description  string   `json:"description"`
+	SourceBranch string   `json:"source_branch"`
+	TargetBranch string   `json:"target_branch"`
+	Labels       []string `json:"labels"`
+	Assignees    []string `json:"assignees"`
+	Reviewers    []string `json:"reviewers"`
 }
 
 type mergeRequestJSON struct {
@@ -264,7 +268,26 @@ func (a *App) handleListProjectBranches(c *gin.Context) {
 	if !ok {
 		return
 	}
-	heads, err := forge.ListBranches(a.gitDir(), a.projectRepo(proj))
+	root := a.gitDir()
+	repo := a.projectRepo(proj)
+	if strings.TrimSpace(c.Query("sort")) == "recent" {
+		n, _ := strconv.Atoi(c.Query("n"))
+		items, err := forge.ListBranchesRecent(root, repo, n)
+		if err != nil {
+			if errors.Is(err, forge.ErrGitMissing) {
+				c.JSON(http.StatusServiceUnavailable, gin.H{"error": "git indisponível"})
+				return
+			}
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+			return
+		}
+		if items == nil {
+			items = []forge.BranchRecent{}
+		}
+		c.JSON(http.StatusOK, gin.H{"items": items})
+		return
+	}
+	heads, err := forge.ListBranches(root, repo)
 	if err != nil {
 		if errors.Is(err, forge.ErrGitMissing) {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "git indisponível"})
@@ -366,10 +389,56 @@ func (a *App) handleCreateMergeRequest(c *gin.Context) {
 		return
 	}
 
+	var labels []string
+	var assigneeIDs, reviewerIDs []uint
+	if req.Labels != nil {
+		var err error
+		labels, err = sanitizeLabels(req.Labels)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+	}
+	if req.Assignees != nil {
+		ids, err := a.resolveAssigneeIDs(proj, req.Assignees)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		assigneeIDs = ids
+	}
+	if req.Reviewers != nil {
+		ids, err := a.resolveAssigneeIDs(proj, req.Reviewers)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		reviewerIDs = ids
+	}
+
 	mr, err := a.insertMergeRequest(proj, user, title, desc, source, target)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
+	}
+	meta := map[string]any{}
+	if req.Labels != nil {
+		mr.Labels = labels
+		meta["labels"] = labels
+	}
+	if req.Assignees != nil {
+		mr.AssigneeIDs = store.FlexUintIDs(assigneeIDs)
+		meta["assignee_ids"] = assigneeIDs
+	}
+	if req.Reviewers != nil {
+		mr.ReviewerIDs = store.FlexUintIDs(reviewerIDs)
+		meta["reviewer_ids"] = reviewerIDs
+	}
+	if len(meta) > 0 {
+		if err := a.Store.DB.Model(&mr).Updates(meta).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+			return
+		}
 	}
 	_ = a.Store.LogAudit(callerUsername(c), "project.pr.open", fmt.Sprintf("%s#%d", proj.Slug, mr.Number))
 	a.enqueueCIForOpenPR(proj, user, mr)

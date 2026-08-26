@@ -185,6 +185,8 @@ var rbacRouteCases = []rbacRouteCase{
 	{"get-project-blob", http.MethodGet, "/api/projects/xcorp/missing/blob?path=README", nil, "any"},
 	{"get-project-raw", http.MethodGet, "/api/projects/xcorp/missing/raw?path=logo.png", nil, "any"},
 	{"list-project-commits", http.MethodGet, "/api/projects/xcorp/missing/commits", nil, "any"},
+	{"get-project-commit", http.MethodGet, "/api/projects/xcorp/missing/commits/abc1234", nil, "any"},
+	{"compare-branches", http.MethodGet, "/api/projects/xcorp/missing/compare?base=main&head=feat", nil, "any"},
 	{"update-project", http.MethodPatch, "/api/projects/xcorp/missing", updateProjectRequest{}, "adminOnly"},
 	{"delete-project", http.MethodDelete, "/api/projects/xcorp/missing", deleteProjectRequest{Confirm: "missing"}, "adminOnly"},
 	{"transfer-project", http.MethodPost, "/api/projects/xcorp/missing/transfer", transferProjectRequest{Org: "other"}, "adminOnly"},

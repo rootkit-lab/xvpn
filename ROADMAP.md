@@ -1433,10 +1433,10 @@ Backend parcial já existe: `forge.CompareCommits` / `DiffUnified` em `server/in
 
 ### P0
 
-- [ ] Fluxo Compare → Create PR: botão **New pull request** (não form no rodapé da lista); rota `/:org/:slug/compare` (ou `pulls/new`); seletor base ← compare; lista de commits + diff + “Able to merge” / conflitos; branches recentes; só então form título/descrição (+ sidebar assignees/labels)
-- [ ] Página commit `/:org/:slug/commit/:sha` (mensagem, autor, files changed, diff, Browse files → tree nesse SHA)
-- [ ] Links clicáveis (mensagem + short SHA) na aba Commits do PR e no histórico `/:org/:slug/commits`
-- [ ] Descrição do PR em Markdown + autolink `#n` (issue/PR) e short SHA → commit
+- [x] Fluxo Compare → Create PR: botão **New pull request** (não form no rodapé da lista); rota `/:org/:slug/compare` (ou `pulls/new`); seletor base ← compare; lista de commits + diff + “Able to merge” / conflitos; branches recentes; só então form título/descrição (+ sidebar assignees/labels)
+- [x] Página commit `/:org/:slug/commit/:sha` (mensagem, autor, files changed, diff, Browse files → tree nesse SHA)
+- [x] Links clicáveis (mensagem + short SHA) na aba Commits do PR e no histórico `/:org/:slug/commits`
+- [x] Descrição do PR em Markdown + autolink `#n` (issue/PR) e short SHA → commit
 
 ### P1
 

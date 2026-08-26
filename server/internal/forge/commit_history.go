@@ -2,6 +2,7 @@ package forge
 
 import (
 	"fmt"
+	"os/exec"
 	"strconv"
 	"strings"
 )
@@ -73,6 +74,119 @@ func ListCommitHistory(root, slug, ref, afterSHA string, first int) ([]CommitDet
 		items = items[:first]
 	}
 	return items, hasNext, nil
+}
+
+// CommitView is the payload for GET …/commits/:sha.
+type CommitView struct {
+	SHA     string   `json:"sha"`
+	Subject string   `json:"subject"`
+	Message string   `json:"message"`
+	Author  string   `json:"author"`
+	Date    string   `json:"date"`
+	Parents []string `json:"parents"`
+	Files   []string `json:"files"`
+	Diff    string   `json:"diff"`
+}
+
+// GetCommitView resolves sha (short/full) and returns message, parents, files, diff.
+func GetCommitView(root, slug, rev string) (CommitView, error) {
+	var empty CommitView
+	full, err := RevParseRaw(root, slug, strings.TrimSpace(rev))
+	if err != nil {
+		return empty, err
+	}
+	dir, err := RepoPath(root, slug)
+	if err != nil {
+		return empty, err
+	}
+	bin, err := LookGit()
+	if err != nil {
+		return empty, err
+	}
+	cmd := gitCmd(bin, "--git-dir="+dir, "log", "-n", "1",
+		"--format=%H%x00%s%x00%B%x00%an%x00%aI", full)
+	out, err := cmd.Output()
+	if err != nil {
+		return empty, ErrBranchMissing
+	}
+	parts := strings.SplitN(string(out), "\x00", 5)
+	if len(parts) < 5 {
+		return empty, fmt.Errorf("commit parse")
+	}
+	view := CommitView{
+		SHA:     strings.TrimSpace(parts[0]),
+		Subject: parts[1],
+		Message: strings.TrimRight(parts[2], "\n"),
+		Author:  parts[3],
+		Date:    strings.TrimSpace(parts[4]),
+		Parents: []string{},
+		Files:   []string{},
+	}
+	parents, _ := commitParents(root, slug, view.SHA)
+	view.Parents = parents
+	files, err := CommitChangedFiles(root, slug, view.SHA, 300)
+	if err == nil {
+		view.Files = files
+	}
+	view.Diff = commitDiff(root, slug, view.SHA, parents)
+	return view, nil
+}
+
+func commitParents(root, slug, sha string) ([]string, error) {
+	dir, err := RepoPath(root, slug)
+	if err != nil {
+		return nil, err
+	}
+	bin, err := LookGit()
+	if err != nil {
+		return nil, err
+	}
+	cmd := gitCmd(bin, "--git-dir="+dir, "rev-list", "--parents", "-n", "1", sha)
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, err
+	}
+	fields := strings.Fields(strings.TrimSpace(string(out)))
+	if len(fields) < 2 {
+		return []string{}, nil
+	}
+	return fields[1:], nil
+}
+
+func commitDiff(root, slug, sha string, parents []string) string {
+	dir, err := RepoPath(root, slug)
+	if err != nil {
+		return ""
+	}
+	bin, err := LookGit()
+	if err != nil {
+		return ""
+	}
+	var cmd *exec.Cmd
+	if len(parents) == 0 {
+		cmd = gitCmd(bin, "--git-dir="+dir, "show", "--format=", "--find-renames", "--no-color", sha)
+	} else if len(parents) == 1 {
+		d, err := DiffUnifiedSHA(root, slug, parents[0], sha)
+		if err != nil {
+			return ""
+		}
+		return d
+	} else {
+		// merge: first-parent diff
+		d, err := DiffUnifiedSHA(root, slug, parents[0], sha)
+		if err != nil {
+			return ""
+		}
+		return d
+	}
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	if len(out) > maxDiffBytes {
+		return string(out[:maxDiffBytes]) + "\n… (diff truncado)\n"
+	}
+	return string(out)
 }
 
 // CommitChangedFiles lista paths alterados num commit (inclui merge).

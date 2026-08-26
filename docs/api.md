@@ -164,6 +164,8 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | GET | `/api/projects/:org/:slug/tree` | sessão + ACL | `?ref=&path=` |
 | GET | `/api/projects/:org/:slug/blob` | sessão + ACL | `?path=` obrigatório, `?ref=` |
 | GET | `/api/projects/:org/:slug/commits` | sessão + ACL | `?ref=&path=&n=` |
+| GET | `/api/projects/:org/:slug/commits/:sha` | sessão + ACL | detalhe (mensagem, parents, files, diff) |
+| GET | `/api/projects/:org/:slug/compare` | sessão + ACL | `?base=&head=` — commits, diff, ahead/behind, mergeable |
 | GET | `/api/projects/:org/:slug/git` | sessão | `clone_url`, `exists`, `default_branch`, `protected_branches` |
 | POST | `/api/projects/:org/:slug/git` | admin + `forge` | cria o bare se faltar |
 | PUT | `/api/projects/:org/:slug/protected-branches` | admin + `forge` | substitui a lista (padrões por nome; `required_approvals`, `required_status_checks`) |
@@ -182,7 +184,7 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | GET/POST | `/api/projects/:org/:slug/deploy-keys` | maintainer+ | deploy keys do repo (`title`, `public_key`, `read_only` default true) |
 | DELETE | `/api/projects/:org/:slug/deploy-keys/:id` | maintainer+ | remove e reescreve authorized_keys |
 | PATCH | `/api/v3/repos/:owner/:repo` | maintainer+ | compat GitHub: `default_branch`, `description`, `name` |
-| GET | `/api/projects/:org/:slug/branches` | sessão + ACL do projeto | heads do bare |
+| GET | `/api/projects/:org/:slug/branches` | sessão + ACL do projeto | heads do bare; `?sort=recent&n=` → `{name,date}[]` |
 | GET | `/api/projects/:org/:slug/issues` | sessão + ACL | `?status=&q=&author=&assignee=&label=&mentioned=&milestone=&sort=` (`me` em author/assignee/mentioned). Resposta: `items`, `open_count`, `closed_count` |
 | POST | `/api/projects/:org/:slug/issues` | reporter+ ou `forge` | abre issue + thread XCHAT + post XGROUP. `milestone` = número |
 | GET | `/api/projects/:org/:slug/issues/:n` | sessão + ACL | |
@@ -200,7 +202,7 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | PATCH | `/api/projects/:org/:slug/work-projects/:n/items/:id` | reporter+ | `column`, `position`, `title` |
 | DELETE | `/api/projects/:org/:slug/work-projects/:n/items/:id` | autor do item ou maintainer+ | |
 | GET | `/api/projects/:org/:slug/merge-requests` | sessão + ACL | `?status=open\|merged\|closed` |
-| POST | `/api/projects/:org/:slug/merge-requests` | developer+ ou `forge` | abre MR + thread XCHAT + post XGROUP |
+| POST | `/api/projects/:org/:slug/merge-requests` | developer+ ou `forge` | abre MR + thread XCHAT + post XGROUP; body opcional `labels`/`assignees`/`reviewers` |
 | GET | `/api/projects/:org/:slug/merge-requests/:iid` | sessão + ACL | `can_merge`, `checks_block` |
 | PATCH | `/api/projects/:org/:slug/merge-requests/:iid` | autor ou maintainer+ | título, descrição, `labels`, `assignees`, `reviewers`, `milestone_number` (0 = limpar); só se aberto |
 | POST | `/api/projects/:org/:slug/merge-requests/:iid/merge` | maintainer+ se target protegida | body opcional `{squash,delete_branch,admin}`; bloqueia se CI falhou salvo `admin` (audit `project.pr.merge.admin`) |

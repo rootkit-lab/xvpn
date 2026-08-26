@@ -30,8 +30,9 @@ jobs:
         working-directory: apps/xvpn-chat
     steps:
       - uses: actions/checkout@v4
-      # Tag do workflow_dispatch: o xvpn-runner faz fetch/checkout no forge
-      # *antes* do act (git fetch HTTPS dentro do container costuma 502).
+        with:
+          token: ${{ secrets.XGIT_TOKEN }}
+      # xvpn-runner pré-clona no host; token XGIT evita falha do act sem GITHUB_TOKEN.
       - uses: actions/setup-go@v5
         with:
           go-version-file: apps/xvpn-chat/go.mod
@@ -92,8 +93,9 @@ jobs:
         working-directory: apps/xvpn-chat
     steps:
       - uses: actions/checkout@v4
-      # Tag do workflow_dispatch: o xvpn-runner faz fetch/checkout no forge
-      # *antes* do act (git fetch HTTPS dentro do container costuma 502).
+        with:
+          token: ${{ secrets.XGIT_TOKEN }}
+      # xvpn-runner pré-clona no host; token XGIT evita falha do act sem GITHUB_TOKEN.
       - uses: actions/setup-go@v5
         with:
           go-version-file: apps/xvpn-chat/go.mod
@@ -140,8 +142,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Tag do workflow_dispatch: o xvpn-runner faz fetch/checkout no forge
-      # *antes* do act (git fetch HTTPS dentro do container costuma 502).
+        with:
+          token: ${{ secrets.XGIT_TOKEN }}
+      # xvpn-runner pré-clona no host; token XGIT evita falha do act sem GITHUB_TOKEN.
       - uses: actions/download-artifact@v4
         with:
           path: artifacts

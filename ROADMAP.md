@@ -1442,7 +1442,7 @@ Backend parcial já existe: `forge.CompareCommits` / `DiffUnified` em `server/in
 
 - [x] Timeline: commit rows clicáveis na Conversation (reviews + commits por data); force-push com Compare → futuro
 - [x] Diff stats `+N −M` no header/sidebar; Files changed **por arquivo** (lista + patch)
-- [~] Merge box (conflitos / checks / squash); comentário inline no diff continua via XCHAT (draft = P2)
+- [x] Merge box (conflitos / checks / squash); comentário inline no diff continua via XCHAT (draft = P2)
 - [x] Write/Preview no comentário (como New issue)
 
 ### P2

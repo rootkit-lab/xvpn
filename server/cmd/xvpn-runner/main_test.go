@@ -39,6 +39,7 @@ func TestRunJobExecutesWorkflowWithAct(t *testing.T) {
 	runTestCommand(t, repo, git, "add", ".")
 	runTestCommand(t, repo, git, "commit", "-m", "test")
 	sha := strings.TrimSpace(string(runTestCommand(t, repo, git, "rev-parse", "HEAD")))
+	runTestCommand(t, repo, git, "tag", "xvpn-client-v0.1.7")
 
 	argsFile := filepath.Join(work, "act-args")
 	act := filepath.Join(work, "act")
@@ -65,6 +66,9 @@ func TestRunJobExecutesWorkflowWithAct(t *testing.T) {
 	logText := buf.String()
 	if status != "success" || artifact != "" {
 		t.Fatalf("runJob: status=%s artifact=%q log=%s", status, artifact, logText)
+	}
+	if !strings.Contains(logText, "+ checkout dispatch tag xvpn-client-v0.1.7") {
+		t.Fatalf("expected tag checkout log, got: %s", logText)
 	}
 	args, err := os.ReadFile(argsFile)
 	if err != nil {

@@ -1,14 +1,14 @@
-# TASKS — Release checkout tag no forge (sem github.com)
+# TASKS — Runner fetch tag before act
 
-> Branch: `fix/release-checkout-forge-tag`
+> Branch: `fix/runner-fetch-release-tag`
 > PR: _(ship-pr)_
-> Fase: marketplace / XGIT releases
 
 ## Objetivo
 
-Job `#233` falhou: `checkout@v4` com `ref`+`token` configura auth só para `github.com` e tenta fetch lá. No XGIT o runner já clonou o forge — usar checkout plain + `git fetch` da tag no `origin` local.
+`git fetch` da tag **dentro** do act (HTTPS) retorna 502. O runner deve buscar `inputs.tag` no origin autenticado **antes** de chamar o act.
 
 ## Checklist
 
-- [x] release-client / release-chat: checkout plain + step “Checkout release tag”
-- [ ] Land + redispatch `release-client --input tag=xvpn-client-v0.1.7`
+- [x] `xvpn-runner` checkout `inputs.tag` pré-act
+- [x] Remover step frágil nos workflows release-*
+- [ ] Land + deploy `--only runner` + redispatch release-client

@@ -30,17 +30,8 @@ jobs:
         working-directory: apps/xvpn-chat
     steps:
       - uses: actions/checkout@v4
-      # Sem `ref:`/`token:`: no act do XGIT o checkout@v4 com ref força
-      # remote github.com e quebra. O runner já clonou o forge; só
-      # sincronizamos a tag no dispatch.
-      - name: Checkout release tag
-        if: github.event_name == 'workflow_dispatch'
-        working-directory: .
-        run: |
-          set -euo pipefail
-          TAG="${{ inputs.tag }}"
-          git fetch --depth 50 origin "refs/tags/${TAG}:refs/tags/${TAG}"
-          git checkout --force "refs/tags/${TAG}"
+      # Tag do workflow_dispatch: o xvpn-runner faz fetch/checkout no forge
+      # *antes* do act (git fetch HTTPS dentro do container costuma 502).
       - uses: actions/setup-go@v5
         with:
           go-version-file: apps/xvpn-chat/go.mod
@@ -101,17 +92,8 @@ jobs:
         working-directory: apps/xvpn-chat
     steps:
       - uses: actions/checkout@v4
-      # Sem `ref:`/`token:`: no act do XGIT o checkout@v4 com ref força
-      # remote github.com e quebra. O runner já clonou o forge; só
-      # sincronizamos a tag no dispatch.
-      - name: Checkout release tag
-        if: github.event_name == 'workflow_dispatch'
-        working-directory: .
-        run: |
-          set -euo pipefail
-          TAG="${{ inputs.tag }}"
-          git fetch --depth 50 origin "refs/tags/${TAG}:refs/tags/${TAG}"
-          git checkout --force "refs/tags/${TAG}"
+      # Tag do workflow_dispatch: o xvpn-runner faz fetch/checkout no forge
+      # *antes* do act (git fetch HTTPS dentro do container costuma 502).
       - uses: actions/setup-go@v5
         with:
           go-version-file: apps/xvpn-chat/go.mod
@@ -158,17 +140,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Sem `ref:`/`token:`: no act do XGIT o checkout@v4 com ref força
-      # remote github.com e quebra. O runner já clonou o forge; só
-      # sincronizamos a tag no dispatch.
-      - name: Checkout release tag
-        if: github.event_name == 'workflow_dispatch'
-        working-directory: .
-        run: |
-          set -euo pipefail
-          TAG="${{ inputs.tag }}"
-          git fetch --depth 50 origin "refs/tags/${TAG}:refs/tags/${TAG}"
-          git checkout --force "refs/tags/${TAG}"
+      # Tag do workflow_dispatch: o xvpn-runner faz fetch/checkout no forge
+      # *antes* do act (git fetch HTTPS dentro do container costuma 502).
       - uses: actions/download-artifact@v4
         with:
           path: artifacts

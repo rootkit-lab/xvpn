@@ -133,13 +133,35 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 			}
 		}
 	}
+	// workflow_dispatch com input tag: buscar a tag no forge *antes* do act.
+	// Dentro do container o `git fetch` HTTPS costuma 502; o clone do runner já
+	// tem credencial no origin.
+	ref := job.Ref
+	sha := job.SHA
+	if tag := dispatchTag(job.Inputs); tag != "" {
+		fmt.Fprintf(out, "+ checkout dispatch tag %s\n", tag)
+		if err := runCmd(out, src, nil, "git", "fetch", "--depth", "50", "origin", "tag", tag); err != nil {
+			if err2 := runCmd(out, src, nil, "git", "fetch", "--depth", "50", "origin", "refs/tags/"+tag+":refs/tags/"+tag); err2 != nil {
+				fmt.Fprintln(out, err2.Error())
+				return "failed", ""
+			}
+		}
+		if err := runCmd(out, src, nil, "git", "checkout", "--force", "refs/tags/"+tag); err != nil {
+			fmt.Fprintln(out, err.Error())
+			return "failed", ""
+		}
+		ref = "refs/tags/" + tag
+		if outSHA, err := gitRevParse(src, "HEAD"); err == nil {
+			sha = outSHA
+		}
+	}
 
 	wfPath := strings.TrimSpace(job.WorkflowPath)
 	extra := map[string]string{
-		"XVPN_SHA":      job.SHA,
+		"XVPN_SHA":      sha,
 		"XVPN_WORKFLOW": job.Workflow,
-		"GITHUB_SHA":    job.SHA,
-		"GITHUB_REF":    job.Ref,
+		"GITHUB_SHA":    sha,
+		"GITHUB_REF":    ref,
 	}
 	if job.PackagesToken != "" {
 		extra["XVPN_PACKAGES_TOKEN"] = job.PackagesToken
@@ -239,6 +261,31 @@ func branchFromRef(ref string) string {
 		return strings.TrimSpace(ref[len(heads):])
 	}
 	return ""
+}
+
+func dispatchTag(inputs map[string]string) string {
+	if len(inputs) == 0 {
+		return ""
+	}
+	tag := strings.TrimSpace(inputs["tag"])
+	if tag == "" {
+		return ""
+	}
+	// Evita path injection em refs/tags/...
+	if strings.Contains(tag, "..") || strings.ContainsAny(tag, " \t\n\r") {
+		return ""
+	}
+	return tag
+}
+
+func gitRevParse(dir, rev string) (string, error) {
+	cmd := exec.Command("git", "rev-parse", rev)
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 func sortedEnvKeys(values map[string]string) []string {

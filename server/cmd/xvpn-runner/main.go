@@ -222,6 +222,12 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 			args = append(args, "--secret", "XGIT_TOKEN="+value)
 			continue
 		}
+		// act nem sempre expõe secrets.* customizados; --env permite $VAR no shell.
+		if key == "XVPN_PUBLISH_TOKEN" {
+			args = append(args, "--secret", key+"="+value)
+			args = append(args, "--env", key+"="+value)
+			continue
+		}
 		args = append(args, "--secret", key+"="+value)
 	}
 	for _, key := range sortedEnvKeys(job.Variables) {

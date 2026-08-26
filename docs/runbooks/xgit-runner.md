@@ -64,7 +64,11 @@ Valores tipicos:
 GITHUB_API_URL=https://xgit.corp.ihuull.com/api/v3
 GITHUB_GRAPHQL_URL=https://xgit.corp.ihuull.com/api/graphql
 XGIT_TOKEN=<JWE com forge>
+XVPN_PUBLISH_TOKEN=<mesmo valor de /opt/xvpn/xvpn-server.env no hub>
+XVPN_SYNC_URL=https://xvpn.ihuull.com
 ```
+
+`XVPN_SYNC_URL` é **var** (`secret:false`); nos workflows usa `${{ env.XVPN_SYNC_URL }}`. `XVPN_PUBLISH_TOKEN` é secret; o runner também injeta como `--env` para o `act` expor no shell.
 
 O workflow `release-please.yml` usa `secrets.XGIT_TOKEN` (não `GITHUB_TOKEN`): o `act` clona actions públicas de github.com; um JWE em `GITHUB_TOKEN` quebra o clone. O runner também remapeia JWE em `GITHUB_TOKEN` → env + `XGIT_TOKEN`.
 

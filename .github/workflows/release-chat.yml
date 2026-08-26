@@ -170,7 +170,7 @@ jobs:
       - name: Dispara sync do marketplace
         env:
           XVPN_PUBLISH_TOKEN: ${{ secrets.XVPN_PUBLISH_TOKEN }}
-          XVPN_SYNC_URL: ${{ secrets.XVPN_SYNC_URL }}
+          XVPN_SYNC_URL: ${{ env.XVPN_SYNC_URL }}
           # sha256_url autentica downloads xgit.corp (Bearer).
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}

@@ -161,6 +161,14 @@ xg actions cancel|approve|rerun 42
 | `6` | algum job `failed` |
 | `7` | timeout |
 
+## Tags
+
+```bash
+xg tag create --name xvpn-chat-v0.1.5 --ref ddb064f [--repo xcorp/xvpn]
+```
+
+`--ref` default: `default_branch` do projeto.
+
 ## Releases (forge)
 
 Publicar assets de `release-client` / `release-chat` usa **`xg release`**, não `gh`. O subset REST `/api/v3` (`gh release upload`) permanece para compat Octokit/release-please; humanos e CI de publish usam o CLI nativo.

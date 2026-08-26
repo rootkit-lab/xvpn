@@ -26,6 +26,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y python3-yaml
       - name: Monta payload
+        env:
+          XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}
         run: |
           python3 .github/scripts/marketplace-sync-payload.py \
             --commit "${GITHUB_SHA}" \
@@ -34,7 +36,7 @@ jobs:
       - name: POST /api/marketplace/sync
         env:
           XVPN_PUBLISH_TOKEN: ${{ secrets.XVPN_PUBLISH_TOKEN }}
-          XVPN_SYNC_URL: ${{ secrets.XVPN_SYNC_URL }}
+          XVPN_SYNC_URL: ${{ env.XVPN_SYNC_URL }}
         run: |
           if [ -z "${XVPN_PUBLISH_TOKEN}" ] || [ -z "${XVPN_SYNC_URL}" ]; then
             echo "XVPN_PUBLISH_TOKEN / XVPN_SYNC_URL não configurados — sync ignorado"

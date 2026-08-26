@@ -676,7 +676,7 @@ func readBodyFlag(body, bodyFile string) (text string, set bool, err error) {
 }
 
 func tagCommand(args []string) error {
-	if len(args) != 1 || args[0] != "create" {
+	if len(args) < 1 || args[0] != "create" {
 		return errUsage
 	}
 	fs := flag.NewFlagSet("xg tag create", flag.ContinueOnError)
@@ -1126,6 +1126,9 @@ pr:
   xg pr reviews <n> [--repo org/slug]
   xg pr merge <n> [--squash] [--delete-branch] [--admin] [--repo org/slug]
   xg pr close <n> [--repo org/slug]
+
+tag:
+  xg tag create --name T [--ref REF] [--repo org/slug]
 
 release:
   xg release view <tag> [--repo org/slug]

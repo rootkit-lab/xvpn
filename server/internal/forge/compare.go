@@ -117,6 +117,15 @@ func MergeParentSHAs(root, slug, mergeSHA string) (parent1, parent2 string, err 
 
 // ArchiveZIP empacota a árvore de ref em um zip.
 func ArchiveZIP(root, slug, ref string) ([]byte, error) {
+	return archiveFormat(root, slug, ref, "zip")
+}
+
+// ArchiveTarGZ empacota a árvore de ref em tar.gz.
+func ArchiveTarGZ(root, slug, ref string) ([]byte, error) {
+	return archiveFormat(root, slug, ref, "tar.gz")
+}
+
+func archiveFormat(root, slug, ref, format string) ([]byte, error) {
 	sha, err := resolveRev(root, slug, ref)
 	if err != nil {
 		return nil, err
@@ -129,7 +138,7 @@ func ArchiveZIP(root, slug, ref string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := gitCmd(bin, "--git-dir="+dir, "archive", "--format=zip", sha)
+	cmd := gitCmd(bin, "--git-dir="+dir, "archive", "--format="+format, sha)
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("archive falhou")

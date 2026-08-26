@@ -86,7 +86,10 @@ const XgitProjectBoardPage = lazy(() =>
 )
 const XgitPullsPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitPullsPage })))
 const XgitEditPage = lazy(() => import('@/pages/xgit-edit-page').then((m) => ({ default: m.XgitEditPage })))
-const XgitActionsPage = lazy(() => import('@/pages/xgit-actions-page').then((m) => ({ default: m.XgitActionsPage })))
+const XgitActionsPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitActionsPage })))
+const XgitReleasesPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitReleasesPage })))
+const XgitReleaseNewPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitReleaseNewPage })))
+const XgitTagsPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitTagsPage })))
 const XgitWikiPage = lazy(() => import('@/pages/xgit-wiki-page').then((m) => ({ default: m.XgitWikiPage })))
 const XgitSecurityPage = lazy(() => import('@/pages/xgit-security-page').then((m) => ({ default: m.XgitSecurityPage })))
 const XgitAgentsPage = lazy(() => import('@/pages/xgit-agents-page').then((m) => ({ default: m.XgitAgentsPage })))
@@ -368,6 +371,10 @@ function XGitCorpApp() {
               <Route path="actions" element={<XgitActionsPage />} />
               <Route path="actions/new" element={<XgitActionsNewPage />} />
               <Route path="actions/:n" element={<CiJobPage />} />
+              <Route path="releases" element={<XgitReleasesPage />} />
+              <Route path="releases/new" element={<XgitReleaseNewPage />} />
+              <Route path="releases/:tag" element={<XgitReleasesPage />} />
+              <Route path="tags" element={<XgitTagsPage />} />
               <Route path="settings" element={<XgitRepoSettingsLayout />}>
                 <Route index element={<XgitRepoSettingsIndex />} />
                 <Route path="general" element={<XgitRepoSettingsGeneralPage />} />
@@ -539,6 +546,10 @@ function XAdminCorpApp() {
                 <Route path="actions" element={<XgitActionsPage />} />
                 <Route path="actions/new" element={<XgitActionsNewPage />} />
                 <Route path="actions/:n" element={<CiJobPage />} />
+                <Route path="releases" element={<XgitReleasesPage />} />
+                <Route path="releases/new" element={<XgitReleaseNewPage />} />
+                <Route path="releases/:tag" element={<XgitReleasesPage />} />
+                <Route path="tags" element={<XgitTagsPage />} />
                 <Route path="settings" element={<XgitRepoSettingsLayout />}>
                 <Route index element={<XgitRepoSettingsIndex />} />
                 <Route path="general" element={<XgitRepoSettingsGeneralPage />} />

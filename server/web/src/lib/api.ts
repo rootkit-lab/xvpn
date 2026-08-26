@@ -1201,6 +1201,29 @@ export interface Milestone {
   can_update?: boolean
 }
 
+export interface ProjectRelease {
+  id: number
+  tag_name: string
+  name: string
+  body: string
+  draft: boolean
+  prerelease: boolean
+  target: string
+  sha: string
+  author_id: number
+  author: string
+  published_at?: string
+  created_at: string
+  updated_at: string
+  can_write?: boolean
+}
+
+export interface ProjectTag {
+  name: string
+  sha?: string
+  has_release: boolean
+}
+
 export type WorkProjectLayout = 'table' | 'board'
 export type WorkProjectTemplate = 'kanban' | 'board' | 'table' | 'bug' | 'roadmap'
 
@@ -1878,6 +1901,31 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(body),
     }),
+  listReleases: (slug: string) =>
+    request<{ items: ProjectRelease[] }>(projectAPI(slug, `/releases`)),
+  getRelease: (slug: string, tag: string) =>
+    request<ProjectRelease>(projectAPI(slug, `/releases/${encodeURIComponent(tag)}`)),
+  createRelease: (
+    slug: string,
+    body: { tag_name: string; target?: string; name?: string; body?: string; draft?: boolean; prerelease?: boolean },
+  ) =>
+    request<ProjectRelease>(projectAPI(slug, `/releases`), {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateRelease: (
+    slug: string,
+    tag: string,
+    body: { name?: string; body?: string; draft?: boolean; prerelease?: boolean },
+  ) =>
+    request<ProjectRelease>(projectAPI(slug, `/releases/${encodeURIComponent(tag)}`), {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  deleteRelease: (slug: string, tag: string) =>
+    request<void>(projectAPI(slug, `/releases/${encodeURIComponent(tag)}`), { method: 'DELETE' }),
+  listProjectTags: (slug: string) =>
+    request<{ items: ProjectTag[] }>(projectAPI(slug, `/tags`)),
   listWorkProjects: (slug: string, opts?: { status?: 'open' | 'closed'; q?: string }) => {
     const q = new URLSearchParams()
     if (opts?.status) q.set('status', opts.status)
@@ -1917,9 +1965,13 @@ export const api = {
       projectAPI(slug, `/contents`),
       { method: 'PUT', body: JSON.stringify(body) },
     ),
-  downloadProjectArchive: (slug: string, ref?: string) => {
-    const q = ref ? `?ref=${encodeURIComponent(ref)}` : ''
-    return downloadBinary(projectAPI(slug, `/archive${q}`), `${slug}.zip`)
+  downloadProjectArchive: (slug: string, ref?: string, format: 'zip' | 'tar.gz' = 'zip') => {
+    const q = new URLSearchParams()
+    if (ref) q.set('ref', ref)
+    if (format && format !== 'zip') q.set('format', format)
+    const qs = q.toString()
+    const ext = format === 'tar.gz' ? 'tar.gz' : 'zip'
+    return downloadBinary(projectAPI(slug, `/archive${qs ? `?${qs}` : ''}`), `${slug}.${ext}`)
   },
   listProjectAgents: (repo: string, filter?: string) => {
     const q = filter ? `?filter=${encodeURIComponent(filter)}` : ''

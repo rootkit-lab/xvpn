@@ -39,7 +39,7 @@ func allModels() []any {
 		&SocialAttachment{}, &Story{}, &StoryView{},
 		&SocialPost{}, &SocialPostStar{}, &SocialPostComment{},
 		&ForgeOrganization{}, &OrgMember{}, &OrgTeam{}, &OrgTeamMember{},
-		&Project{}, &ProjectMember{}, &ProjectStar{}, &ProtectedBranch{}, &ProjectEnv{}, &ProjectEnvironment{}, &ProjectWebhook{}, &WebhookDelivery{}, &ProjectDeployKey{}, &MergeRequest{}, &MergeRequestReview{}, &Issue{}, &Milestone{}, &WorkProject{}, &WorkItem{}, &CodeSpace{}, &CiJob{}, &CiAnnotation{},
+		&Project{}, &ProjectMember{}, &ProjectStar{}, &ProtectedBranch{}, &ProjectEnv{}, &ProjectEnvironment{}, &ProjectWebhook{}, &WebhookDelivery{}, &ProjectDeployKey{}, &MergeRequest{}, &MergeRequestReview{}, &Issue{}, &Milestone{}, &ProjectRelease{}, &WorkProject{}, &WorkItem{}, &CodeSpace{}, &CiJob{}, &CiAnnotation{},
 		&SecAlert{},
 		&ForgePackage{}, &ForgePackageVersion{},
 		&MeshServer{}, &ServerGroup{}, &ServerAccess{}, &BitLaunchAccount{},

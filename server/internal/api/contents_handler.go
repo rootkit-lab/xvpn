@@ -129,14 +129,32 @@ func (a *App) handleGetArchive(c *gin.Context) {
 		return
 	}
 	ref := strings.TrimSpace(c.DefaultQuery("ref", "HEAD"))
-	body, err := forge.ArchiveZIP(a.gitDir(), a.projectRepo(proj), ref)
+	format := strings.ToLower(strings.TrimSpace(c.DefaultQuery("format", "zip")))
+	var (
+		body        []byte
+		err         error
+		filename    string
+		contentType string
+	)
+	switch format {
+	case "tar.gz", "tgz":
+		body, err = forge.ArchiveTarGZ(a.gitDir(), a.projectRepo(proj), ref)
+		filename = proj.Slug + ".tar.gz"
+		contentType = "application/gzip"
+	case "zip", "":
+		body, err = forge.ArchiveZIP(a.gitDir(), a.projectRepo(proj), ref)
+		filename = proj.Slug + ".zip"
+		contentType = "application/zip"
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "format inválido (use zip ou tar.gz)"})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "archive indisponível"})
 		return
 	}
-	name := proj.Slug + ".zip"
-	c.Header("Content-Disposition", `attachment; filename="`+name+`"`)
-	c.Data(http.StatusOK, "application/zip", body)
+	c.Header("Content-Disposition", `attachment; filename="`+filename+`"`)
+	c.Data(http.StatusOK, contentType, body)
 }
 
 func defaultHead(heads []string) string {

@@ -38,6 +38,7 @@ const TABS = [
   { to: 'wiki', label: 'Wiki', end: false },
   { to: 'security', label: 'Security', end: false },
   { to: 'actions', label: 'Actions', end: false },
+  { to: 'releases', label: 'Releases', end: false },
   { to: 'settings', label: 'Settings', end: false },
 ] as const
 
@@ -100,8 +101,20 @@ export function XgitRepoLayout() {
                 tab.to === 'issues' &&
                 (path.includes('/issues') || path.includes('/milestones') || path.includes('/labels'))
               const projectsOn = tab.to === 'projects' && path.includes('/projects')
+              const releasesOn =
+                tab.to === 'releases' && (path.includes('/releases') || path.includes('/tags'))
               const on =
-                tab.to === '' ? codeOn : tab.to === 'pulls' ? pullsOn : tab.to === 'issues' ? issuesOn : tab.to === 'projects' ? projectsOn : isActive
+                tab.to === ''
+                  ? codeOn
+                  : tab.to === 'pulls'
+                    ? pullsOn
+                    : tab.to === 'issues'
+                      ? issuesOn
+                      : tab.to === 'projects'
+                        ? projectsOn
+                        : tab.to === 'releases'
+                          ? releasesOn
+                          : isActive
               return cn(
                 'border-b-2 px-3 py-2 text-sm',
                 on ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
@@ -713,6 +726,9 @@ export { XgitMilestonesPage, XgitLabelsPage } from '@/pages/xgit-milestones-page
 export { XgitProjectsPage, XgitProjectBoardPage } from '@/pages/xgit-projects-page'
 
 export { XgitActionsPage } from '@/pages/xgit-actions-page'
+export { XgitReleasesPage } from '@/pages/xgit-releases-page'
+export { XgitReleaseNewPage } from '@/pages/xgit-release-new-page'
+export { XgitTagsPage } from '@/pages/xgit-tags-page'
 
 function sortTree(items: GitTreeEntry[]) {
   return [...items].sort((a, b) => {

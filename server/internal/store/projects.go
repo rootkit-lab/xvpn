@@ -239,6 +239,25 @@ type Milestone struct {
 	Author User `gorm:"foreignKey:AuthorID"`
 }
 
+// ProjectRelease é a release anotada de um tag git (metadados no DB; o tag fica no bare).
+type ProjectRelease struct {
+	ID          uint   `gorm:"primaryKey"`
+	ProjectID   uint   `gorm:"uniqueIndex:idx_project_release_tag;not null;index"`
+	TagName     string `gorm:"uniqueIndex:idx_project_release_tag;not null;size:255"`
+	Name        string `gorm:"not null;default:''"`
+	Body        string `gorm:"type:text"`
+	Draft       bool   `gorm:"not null;default:false;index"`
+	Prerelease  bool   `gorm:"not null;default:false"`
+	Target      string `gorm:"not null;default:''"`
+	SHA         string `gorm:"not null;default:'';size:64"`
+	AuthorID    uint   `gorm:"not null;index"`
+	PublishedAt *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+
+	Author User `gorm:"foreignKey:AuthorID"`
+}
+
 // WorkProjectStatus é o ciclo de um board (Fase 46.1).
 type WorkProjectStatus string
 

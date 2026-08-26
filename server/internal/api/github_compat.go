@@ -1164,7 +1164,23 @@ func (a *App) ghCreateRelease(c *gin.Context) {
 	if name == "" {
 		name = tag
 	}
+	rel, persistErr := a.persistProjectRelease(proj, user, tag, target, sha, name, req.Body, req.Draft, req.Prerelease)
+	if persistErr != nil {
+		// Tag já criada: release duplicada ou falha de DB — ainda devolve resposta GH.
+		var existing store.ProjectRelease
+		if a.Store.DB.Where("project_id = ? AND tag_name = ?", proj.ID, tag).First(&existing).Error == nil {
+			rel = existing
+		}
+	}
 	now := time.Now().UTC().Format(time.RFC3339)
+	publishedAt := now
+	if rel.Draft || rel.PublishedAt == nil {
+		if rel.Draft {
+			publishedAt = ""
+		}
+	} else {
+		publishedAt = rel.PublishedAt.UTC().Format(time.RFC3339)
+	}
 	_ = a.Store.LogAudit(callerUsername(c), "github.compat.release.create", a.ghFullName(proj)+" "+tag)
 	a.dispatchWebhooks(proj, store.WebhookEventRelease, map[string]any{
 		"action": "published",
@@ -1178,9 +1194,13 @@ func (a *App) ghCreateRelease(c *gin.Context) {
 			"html_url":         a.ghHTMLURL(proj, "releases/tag/"+tag),
 		},
 	})
+	id := int64(rel.ID)
+	if id == 0 {
+		id = time.Now().UnixNano() % 1_000_000_000
+	}
 	c.JSON(http.StatusCreated, gin.H{
 		"html_url":         a.ghHTMLURL(proj, "releases/tag/"+tag),
-		"id":               time.Now().UnixNano() % 1_000_000_000,
+		"id":               id,
 		"tag_name":         tag,
 		"target_commitish": target,
 		"name":             name,
@@ -1188,7 +1208,7 @@ func (a *App) ghCreateRelease(c *gin.Context) {
 		"draft":            req.Draft,
 		"prerelease":       req.Prerelease,
 		"created_at":       now,
-		"published_at":     now,
+		"published_at":     publishedAt,
 		"author":           gin.H{"login": user.Username},
 		"assets":           []gin.H{},
 	})

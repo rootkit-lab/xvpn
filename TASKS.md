@@ -1,23 +1,20 @@
-# TASKS — Actions UI (graph + annotations + live logs)
+# TASKS — Releases e Tags XGIT
 
-> Branch: `feat/xgit-actions-ui`
-> PR: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/39
-> Fase: XGIT Actions
+> Branch: `feat/xgit-releases-tags`
+> PR: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/40
+> Fase: XGIT Releases
 
 ## Objetivo
 
-Workflow graph ReactFlow, annotations `##[…]`, logs realtime estilo GitHub.
+Páginas Releases/Tags com notes persistidas e archives zip/tar.gz.
 
 ## Checklist
 
-- [x] annotations.go: ##[] + prefixo [job]
-- [x] InferJobStatusesFromLog melhorado
-- [x] WorkflowGraph (@xyflow + dagre)
-- [x] Poll 2s + header + step live + highlights
-- [x] SSE meta events
-- [x] Testes ci + tsc
-- [x] Merge main (#37/#38)
+- [x] ProjectRelease + CRUD API
+- [x] UI Releases / New / Tags
+- [x] Archive tar.gz
+- [x] Merge main (#37–#39)
 
 ## Critério de saída
 
-Run page shows DAG with edges; annotations list warnings; running step expands with live log.
+Tab Releases no repo; draft release com markdown; zip/tar.gz por tag.

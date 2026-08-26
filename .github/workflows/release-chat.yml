@@ -163,8 +163,8 @@ jobs:
           TAG="${RELEASE_TAG}"
           VERSION="${TAG#xvpn-chat-v}"
           REPO="${GITHUB_REPOSITORY:-xcorp/xvpn}"
-          xg release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || \
-            xg release create --tag "$TAG" --title "$TAG" --notes "Release automática do XVPN Chat ${VERSION}" --repo "$REPO"
+          xg release view --repo "$REPO" "$TAG" >/dev/null 2>&1 || \
+            xg release create --repo "$REPO" --tag "$TAG" --title "$TAG" --notes "Release automática do XVPN Chat ${VERSION}"
           find artifacts -type f \( -name '*.deb' -o -name '*.exe' \) -print0 | \
             xargs -0 -r -I{} xg release upload --repo "$REPO" --clobber "$TAG" {}
       - name: Dispara sync do marketplace

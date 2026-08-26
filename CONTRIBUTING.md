@@ -101,7 +101,7 @@ Este projeto tem [Agent Skills](https://docs.cursor.com/) (`.cursor/skills/`) qu
 - [ ] Lint/format do frontend (`eslint`/`prettier`) limpos quando aplicável
 - [ ] Nenhum segredo (chave privada, token, senha) commitado — confira `git diff` antes do commit (o hook `.githooks/pre-commit` bloqueia os casos mais óbvios, mas não é infalível)
 - [ ] Nenhum artefato de build (binário, `dist/`, instalador) commitado — ver convenção em [`PLAN.md` §11.1](./PLAN.md#111-convenção-de-build-e-artefatos-o-que-é-gerado-onde-fica-é-commitado)
-- [ ] Nenhuma porta/serviço novo exposto publicamente sem estar registrado em [`PLAN.md` §5](./PLAN.md#5-alocação-de-rede-portas-e-domínios-registro-para-não-colidir-com-landpages-ops)
+- [ ] Nenhuma porta/serviço novo exposto publicamente sem estar registrado em [`PLAN.md` §5](./PLAN.md#5-alocação-de-rede-portas-e-domínios)
 - [ ] Checkboxes relevantes do `ROADMAP.md` atualizados
 - [ ] Se mexeu em Samba/FileBrowser/firewall no VPS: rodar a skill `vps-security-audit` para confirmar que nada ficou exposto por engano
 - [ ] **Título do PR segue Conventional Commits** — ele vira o commit final na `main` (squash merge) e é o que o `release-please` usa para determinar a próxima versão do componente

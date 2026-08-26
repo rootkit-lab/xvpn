@@ -4,7 +4,7 @@ Checklist de execução do projeto, fase a fase. Baseado nas decisões arquitetu
 
 Convenção: `[ ]` pendente · `[x]` concluído · `[~]` em andamento/parcial.
 
-> **Status:** Ciclos **v0.2**–**v0.7** (Fases 0–34) em código. **Fases 35–67** na `main`. **Fase 68** = single-node `66.29.147.100` (cutover feito; cancelar `.72` / landpages pendente). **Fase 69** = Actions no XGIT — **69.4 GraphQL + smoke release-please `[x]`**; **69.7 paginação Actions `[x]`**. Settings do repo (webhooks…) **fechados**. Auth: **só JWE**. Fases 0–21 são históricas (hostname era `vpn.officeempresa.com`).
+> **Status:** Ciclos **v0.2**–**v0.7** (Fases 0–34) em código. **Fases 35–69** na `main`. **Fase 68** fechada — single-node `66.29.147.100`; legado `.72` e `landpages-ops` **descontinuados** (sem migração). **Fase 69** fechada (Actions no XGIT). **Próximo ciclo:** **Fase 70** (v0.8 — distribuição e fechamento MVP). **67.4** Mongo no data = **futuro**. Auth: **só JWE**. Fases 0–21 são históricas (hostname era `vpn.officeempresa.com`).
 >
 > **Único item parcial da Fase 15:** `[~]` E2E Windows real + helper como Windows Service (rota `/32` já corrigida no código — falta máquina/VM).
 >
@@ -1874,7 +1874,7 @@ Um `/24` mistura notebook e Mongo. Antes do cutover: redes no xadmin (infra ≠ 
 - [x] **67.3** Migrar git bare + registry no data (Nginx proxy; codespaces Docker ainda no control)
 - [ ] **67.4** Migrar Mongo do CP para o data — **adiado** (prod usa SQLite; sem `mongod`/`XVPN_MONGO_URI`)
 - [x] **67.5** **xmonitor** — `xmonitor.corp.ihuull.com`, repo `xcorp/xmonitor`, checks tipo Nagios (HTTP/WG/disco) — deployado 2026-08-22
-- [ ] **67.6** PLAN §5.3/§6.16, `docs/areas/networks.md`, skills (`data-node-ops` / `new-intranet-app`), AGENTS
+- [x] **67.6** PLAN §5.3/§6.16, `docs/areas/networks.md`, skills (`port-domain-registry-check` / `new-intranet-app`), AGENTS — single-node; Mongo futuro (67.4)
 
 **Critério de saída:** user sem regra não alcança `:27017` no data; data é peer infra; git/containers (e Mongo após 67.4) via Nginx no control; xmonitor na VPN; sem bind público de Mongo/git/Docker.
 
@@ -1887,8 +1887,8 @@ Cancelar o VPS `206.189.224.72`. Consolidar hub WG, Nginx, `xvpn-server`, dnsmas
 - [x] **68.1** Preparar `.100` (rsync, pacotes, registry local, sem cutover)
 - [x] **68.2** Cloudflare — todos os A → `66.29.147.100` (DNS only)
 - [x] **68.3** Cutover (janela): hub WG, smoke VPN + `*.corp` + públicos — 2026-08-23; clientes precisam **reenroll** (`66.29.147.100:51820`)
-- [~] **68.4** Docs (`AGENTS.md`, `PLAN.md`, runbooks) atualizados para host único — **cancelar `.72` ainda pendente** (janela estável + 68.5)
-- [ ] **68.5** `landpages-ops` — migrar ou rehospedar antes de apagar control (`ldpops.appapisip.com` permanece no `.72` até decisão)
+- [x] **68.4** Docs (`AGENTS.md`, `PLAN.md`, runbooks) atualizados para host único `66.29.147.100`
+- [x] **68.5** Descontinuar `landpages-ops` — **sem migração**; `ldpops.appapisip.com` removido do stack; cancelar VPS legado `.72`
 
 Runbook: [`docs/runbooks/single-node-migration.md`](./docs/runbooks/single-node-migration.md).
 
@@ -1924,6 +1924,21 @@ O monorepo `xcorp/xvpn` deixa o GitHub-hosted como executor. A aba Actions do XG
 
 ---
 
+## Fase 70 — Distribuição e fechamento MVP (ciclo v0.8)
+
+Infra single-node e forge Actions fechados (Fases 68–69). Este ciclo entrega **binários versionados**, validação **Windows** real e operação contínua. **Mongo no data (67.4)** fica fora — prod continua SQLite até fase futura.
+
+### Checklist
+
+- [ ] **70.1** Primeira release `release-please` (`server` / `client` / `chat` saem de `0.0.0`) — artefatos `.deb` / AppImage / NSIS na release do forge; marketplace-sync enxerga o chat/client
+- [ ] **70.2** Windows real — enrollment + conexão E2E; kill switch / reconexão / split-tunnel; instalador NSIS limpo em VM; helper como Windows Service
+- [ ] **70.3** Operação — cancelar VPS `206.189.224.72` no provedor; `vps-security-audit` periódico documentado; waitlist/usuários no painel em uso
+- [ ] **70.4** (Opcional) Assinatura de código Windows (SmartScreen); Vitest no painel (`use-polling-data`)
+
+**Critério de saída:** usuário baixa cliente/chat do marketplace ou release; Windows validado em hardware/VM; só `66.29.147.100` em produção; auditoria de segurança no runbook de ops.
+
+---
+
 ## Como usar este arquivo
 
 - **Parte I (0–8):** histórica / concluída — não reabrir checkboxes sem motivo.
@@ -1943,8 +1958,9 @@ O monorepo `xcorp/xvpn` deixa o GitHub-hosted como executor. A aba Actions do XG
 - **Parte XV (58–64):** org `<org>/<slug>` (sem fallback) → registries + Actions publish → containers → Pages/Wiki → Security and quality → aba Agents → `xcs-detect`. Não misturar Harbor (60) com Maven (59) nem BitLaunch com git na mesma PR.
 - **Parte XVI (65):** camadas IAM ≠ ACL no xadmin. Sem reescrever `HasProduct(forge)` nos handlers de git/CI nesta fase.
 - **Parte XVII (66):** nó `data` na malha + `xcorp/xvpn` no forge. Cutover → Fase 67.
-- **Parte XVIII (67):** redes overlay (67.1) **antes** do cutover. Depois data na infra (git/Docker/Mongo) + xmonitor. Control fica hub WG/Nginx/`xvpn-server`/Samba/landpages.
+- **Parte XVIII (67):** redes overlay (67.1) **antes** do cutover. Depois data na infra (git/Docker; Mongo futuro) + xmonitor. Control = hub WG/Nginx/`xvpn-server`/Samba no `.100`.
 - **Parte XIX (68–69):** single-node (68) e Actions multi-workflow no XGIT (69) — `xcorp/xvpn` deixa de depender do GitHub Actions.
+- **Parte XX (70):** v0.8 — releases, Windows real, ops. Mongo overlay (67.4) = futuro, não misturar neste ciclo.
 - Trabalho → branch → PR → squash (`CONTRIBUTING.md`). Atualize checkboxes **na mesma PR**.
 - Mudança de arquitetura → atualizar `PLAN.md` na mesma branch.
 

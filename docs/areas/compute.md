@@ -6,9 +6,10 @@ Control-plane e nós de workload da VPN. **Não** é o forge (código mora no XG
 
 | Host | IP público | Papel | Notas |
 |---|---|---|---|
-| `control` | `206.189.224.72` | `control` | `xvpn-server`, Nginx, WireGuard `10.66.66.1`, landpages-ops |
-| `data` | `66.29.147.100` | `mesh` (manual) | Mongo, git bare, containers — alivia o control. Fase 66 |
+| `control` | `66.29.147.100` | `control` + `runner` | Single-node: `xvpn-server`, Nginx, WireGuard `10.66.66.1`, git, Docker, runner |
 | cripto-prod | `65.38.120.203` | `external` | Inventário só — sem enroll |
+
+O mesh `data` no inventário (hostname `data`) reflete o cutover single-node — serviços rodam no mesmo host, não num segundo VPS.
 
 ## Cadastro
 
@@ -18,9 +19,9 @@ Control-plane e nós de workload da VPN. **Não** é o forge (código mora no XG
 
 ## Invariantes
 
-- Peer só em `10.66.66.0/24`. Sem `10.10` / `10.136`.
-- Mongo/git/Docker no nó data: bind **só `wg0`** (ou loopback), nunca `0.0.0.0`/`eth0`.
-- Hostnames `*.corp` dos produtos continuam em `10.66.66.1`; Nginx no control faz proxy ao peer quando o backend migrar.
+- Peer mesh em `10.66.66.0/24` (infra). Devices em `users` (`10.66.80.0/24`). Sem `10.10` / `10.136`.
+- Mongo/git/Docker: bind **só `wg0`** (ou loopback), nunca `0.0.0.0`/`eth0`.
+- Hostnames `*.corp` → `10.66.66.1` no single-node.
 - Token BitLaunch só no VPS (Compute → Configurações).
 
 ## UI / API

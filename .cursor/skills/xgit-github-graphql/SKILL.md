@@ -46,4 +46,4 @@ GITHUB_TOKEN=<JWE forge>
 
 ## Fora de escopo
 
-- Schema GraphQL completo · upload de assets · cancelar `.72` / 68.5
+- Schema GraphQL completo · upload de assets

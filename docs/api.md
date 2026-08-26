@@ -335,4 +335,3 @@ RubyGems: `GEM_HOST_API_KEY="$XVPN_PACKAGES_TOKEN" gem push --host https://xgit.
 ## Superfícies que **não** são esta API
 
 - Samba `10.66.66.1:445`. XDriver web só em `xdriver.corp` (mesmo `xvpn-server`). `xdriver.ihuull.com` não serve o Drive. Sem FileBrowser.
-- `ldpops.appapisip.com` — outro processo.

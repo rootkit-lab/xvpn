@@ -1,28 +1,20 @@
-# TASKS — Deploy seletivo + remote build (69.8)
+# TASKS — Descontinuar landpages + fechar Fase 68
 
-> Branch: `chore/deploy-selective-remote`
-> PR: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/31
-> Fase: ROADMAP **69.8**
+> Branch: `chore/decommission-landpages-close-68`
+> PR: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/36
+> Fase: ROADMAP **68.4–68.5** + **67.6**; abre **Fase 70**
 
 ## Objetivo
 
-O script `deploy-xvpn-server` deixa de enviar sempre ~170 MB: build remoto no VPS (default), deploy seletivo por componente e skip por hash no modo local.
+Remover `landpages-ops` / `ldpops.appapisip.com` do plano operacional (sem migração). Documentar single-node como estado final; cancelar VPS legado `.72`. Mongo (67.4) permanece futuro.
 
 ## Checklist
 
-- [x] `deploy.sh`: `--mode remote|local`, `--only auto|server|…`, `--force`, `--base`
-- [x] Modo remote: `git pull` em `/opt/xvpn/src/xvpn`, build no VPS, restart seletivo
-- [x] Modo local: `scp -C`, skip SHA-256, só componentes alterados
-- [x] `ssh-keyscan` antes do clone remoto; runbook documenta deploy key no VPS
-- [x] Skill + `docs/runbooks/deploy-xvpn-server.md` + `server/README.md`
-- [x] ROADMAP 69.8 `[x]`
+- [x] ROADMAP: 68.4/68.5 `[x]`; 67.6 `[x]`; Fase 70 (v0.8) definida
+- [x] `AGENTS.md`, `PLAN.md` §5/§6.16, runbooks, `compute.md`, skills
 - [ ] PR mergeada
-
-## Fora de escopo
-
-- Workflow `workflow_dispatch` de deploy no CI
-- Renomear `xvpn-runner` → `xgit-runner`
+- [ ] Operacional: cancelar VPS `206.189.224.72` no provedor (fora do repo)
 
 ## Critério de saída
 
-`deploy.sh --mode remote --only server` documentado e testado; modo local validado em produção (paginação 69.7 deployada).
+Docs sem dependência de landpages; Fase 68 fechada no ROADMAP; ciclo v0.8 (Fase 70) com checklist explícito.

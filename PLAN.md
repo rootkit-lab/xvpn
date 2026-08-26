@@ -2,11 +2,13 @@
 
 > Rede privada própria (estilo "VPN pessoal com exit node"), painel web de administração e cliente desktop (Windows/Linux) construído em Go + Wails3 + React/Tailwind/shadcn, hospedado no seu VPS Ubuntu.
 >
-> **Estado atual (v0.7+):** single-node em `66.29.147.100`. Portal/enroll em `https://xvpn.ihuull.com`. **xadmin** só na intranet (`xadmin.corp.ihuull.com`). Landing `www.ihuull.com` / `ihuu.com`; Marketplace em `marketplace.ihuull.com`; Drive só em `xdriver.corp.ihuull.com`. Auth **só JWE**. `ldpops.appapisip.com` ainda no legado `.72` (Fase 68.5). Runbook DNS: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). API: [`docs/api.md`](./docs/api.md). Alvo: §6.14–§6.19.
+> **Estado atual (v0.8):** single-node em `66.29.147.100`. Portal/enroll em `https://xvpn.ihuull.com`. **xadmin** só na intranet (`xadmin.corp.ihuull.com`). Landing `www.ihuull.com` / `ihuu.com`; Marketplace em `marketplace.ihuull.com`; Drive só em `xdriver.corp.ihuull.com`. Auth **só JWE**. Legado `landpages-ops` / `ldpops.appapisip.com` **descontinuado** (sem migração; cancelar VPS `.72` no provedor — Fase 70.3). Runbook DNS: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). API: [`docs/api.md`](./docs/api.md). Próximo ciclo: ROADMAP Fase 70.
 
 ---
 
-## 1. Diagnóstico do ambiente real (levantado via SSH em `206.189.224.72`)
+## 1. Diagnóstico do ambiente real (levantado via SSH em `206.189.224.72` — **histórico**)
+
+> O control legado DigitalOcean (`206.189.224.72`) e o `landpages-ops` foram **descontinuados** após o cutover single-node (Fase 68). A produção é só `66.29.147.100`. Esta seção permanece como registro do levantamento inicial.
 
 Antes de desenhar qualquer arquitetura, inspecionei o servidor para não propor nada genérico ou que colida com o que já existe. Fatos relevantes:
 
@@ -47,7 +49,7 @@ Traduzindo o pedido em requisitos concretos:
 - Você tem domínio próprio para apontar ao VPS (TLS via Let's Encrypt).
 - Prioridade: ir direto para a arquitetura "produto completo" no cliente (engine WireGuard embarcada + helper privilegiado + kill switch), não uma versão descartável.
 - Compartilhamento: **ambos** — unidade de rede (Samba) e painel web de arquivos.
-- Convivência com outra aplicação Go (`landpages-ops`) atrás do mesmo Nginx, em domínio separado.
+- Convivência com outra aplicação Go (`landpages-ops`) atrás do mesmo Nginx — **descontinuada** (Fase 68.5); Nginx segue multi-*server block* por produto ihuull.
 
 ---
 
@@ -98,8 +100,7 @@ Isso resolve o maior problema de UX de VPNs "amadoras": o usuário não digita s
 
 ### 3.3 Reverse proxy e TLS: Nginx (não Caddy)
 
-Como definido em §1, o Nginx será compartilhado entre o XVPN e o `landpages-ops`. Cada aplicação recebe:
-- Seu próprio *server block* (`/etc/nginx/sites-available/xvpn.conf` para `xvpn.ihuull.com`, landing em `ihuull-landing.conf`, intranet em `xvpn-corp.conf`; `ldpops.appapisip.com` é do landpages-ops);
+Como definido em §1 (histórico), o Nginx é **reverse proxy compartilhado** com um *server block* por produto/domínio ihuull (`xvpn.conf`, `ihuull-landing.conf`, `xvpn-corp.conf`, …).
 - Seu próprio certificado (via **Certbot**: HTTP-01 nos hostnames públicos, DNS-01 para `*.corp.ihuull.com`);
 - Seu próprio backend em `127.0.0.1:<porta>` — **nunca exposto diretamente na internet**, só via proxy.
 
@@ -125,7 +126,7 @@ Ponto que muita implementação amadora erra: **a chave privada do WireGuard do 
 
 A Fase 49 entregou o equivalente ao **github.dev**: Monaco no browser sobre um *worktree* do forge, sem runtime. Isso não é o Codespaces do GitHub. Lá o Create provisiona um ambiente, **clona** o repositório, sobe o VS Code remoto e o terminal roda **dentro** desse ambiente — dá para `go test`, instalar toolchain, usar LSP e o Git do próprio VS Code.
 
-Reabrir a decisão “sem VM/Docker/shell” da Fase 49 é consciente: o bloqueio certo era **bash no host de produção** (Fase 13 / §6.9), não “nunca haver um interpretador em lugar nenhum”. O VPS tem 4 vCPU / ~8 GB RAM e já divide a máquina com Nginx, Mongo, Samba e `landpages-ops` — KVM por codespace é inviável. O análogo honesto do Codespaces neste hardware é **um container Docker por workspace**, com teto de concorrência e cgroup.
+Reabrir a decisão “sem VM/Docker/shell” da Fase 49 é consciente: o bloqueio certo era **bash no host de produção** (Fase 13 / §6.9), não “nunca haver um interpretador em lugar nenhum”. O VPS tem recursos folgados e já divide a máquina com Nginx, Mongo (futuro), Samba e containers — KVM por codespace é inviável. O análogo honesto do Codespaces neste hardware é **um container Docker por workspace**, com teto de concorrência e cgroup.
 
 | Abordagem | Prós | Contras | Decisão |
 |---|---|---|---|
@@ -181,14 +182,14 @@ Tema do workbench = tokens `$dark` de `shared/ui/scss/_color-system.scss` (não 
 
 ```mermaid
 graph TB
-    subgraph VPS["VPS Ubuntu 26.04 — 206.189.224.72"]
+    subgraph VPS["VPS Ubuntu — 66.29.147.100"]
         NG[Nginx :80/:443<br/>reverse proxy compartilhado]
         API[xvpn-server API<br/>Go — 127.0.0.1:8080]
         WEB[Painel Admin<br/>React+Tailwind+shadcn<br/>embutido no binário Go]
         WG[Interface wg0<br/>10.66.66.1/24<br/>wgctrl-go]
         SMB[Samba smbd<br/>bind: wg0 only]
         DB[(SQLite<br/>usuários/peers)]
-        OTHER[landpages-ops-web<br/>ldpops.appapisip.com]
+        OTHER[produtos ihuull<br/>landings · marketplace]
         NG --> API
         NG --> OTHER
         API --> WG
@@ -205,27 +206,26 @@ graph TB
 
 ---
 
-## 5. Alocação de rede, portas e domínios (registro para não colidir com `landpages-ops`)
+## 5. Alocação de rede, portas e domínios
 
 Fonte da verdade de portas, hostnames e bind. Qualquer serviço novo no VPS **entra nesta tabela antes** de ser configurado. Runbook Cloudflare (o que criar / o que **não** criar): [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). Skill: `port-domain-registry-check`.
 
-**Dois planos de DNS, de propósito.** Hostnames públicos resolvem para `206.189.224.72` e saem da VPN (rota `/32` do cliente — §6.9). Comunicação de app no desktop resolve para `10.66.66.1` via DNS interno (`*.corp.ihuull.com`). Sem isso, HTTPS/WSS do chat “pelo domínio público” nunca entra no túnel.
+**Dois planos de DNS, de propósito.** Hostnames públicos resolvem para `66.29.147.100` e saem da VPN (rota `/32` do cliente — §6.9). Comunicação de app no desktop resolve para `10.66.66.1` via DNS interno (`*.corp.ihuull.com`). Sem isso, HTTPS/WSS do chat “pelo domínio público” nunca entra no túnel.
 
-`ldpops.appapisip.com` **não muda**. Hostnames de produto são só ihuull / ihuu / `*.corp`.
+Hostnames de produto: ihuull / ihuu / `*.corp`.
 
 ### 5.1 Hostnames públicos (internet)
 
 | Recurso | Valor | Observação |
 |---|---|---|
-| Landing ihuull | `www.ihuull.com`, `ihuull.com` | A → `206.189.224.72`. Proxy Cloudflare: DNS only (ou laranja só se for HTML estático, sem API/WS) |
+| Landing ihuull | `www.ihuull.com`, `ihuull.com` | A → `66.29.147.100`. Proxy Cloudflare: DNS only (ou laranja só se for HTML estático, sem API/WS) |
 | Landing curta | `www.ihuu.com`, `ihuu.com` | Mesmo root Nginx da landing. Sem este A o hostname não existe |
 | Portal / enroll / JWE | `xvpn.ihuull.com` | **DNS only** (laranja quebra WS longo). Backend `127.0.0.1:8080`. Home = portal de produto (status VPN, download, atalhos). `/admin` **não** é o painel (Fase 35: redirect para `xadmin.corp`). `/my` redireciona para `/` |
 | Marketplace (Play Store) | `marketplace.ihuull.com` | **DNS only**. Mesmo backend `127.0.0.1:8080`. UI própria (vitrine + detalhe + instalar). JWE — download nunca anônimo. `/my/marketplace` redireciona para cá. Catálogo e ACL no **xadmin** (telas separadas). Schema: [`docs/marketplace.md`](./docs/marketplace.md) |
 | XDriver | `xdriver.corp.ihuull.com` | Só VPN. Sem landing pública. `xdriver.ihuull.com` fecha a conexão (444). `/my/files` aponta para o corp |
 | Marketing xchat | `xchat.ihuull.com` | Landing “conecte a VPN / abra o app”. **Não** é o WebSocket nem a API do messenger |
 | Marketing xgroup | `xgroup.ihuull.com` | Landing + perfil amigável `/:username` (JWE). **Sem WS.** Feed/explorar/grupos continuam em `xgroup.corp` / `/social`. Nginx: `server/deploy/nginx/xgroup.conf` |
-| SSO | `xauth.ihuull.com` | **DNS only**. A → `206.189.224.72`. Backend `127.0.0.1:8080`. Login único; cookie `Domain=.ihuull.com` (Secure, HttpOnly, SameSite=Lax). Sem WS. Nginx: `server/deploy/nginx/xauth.conf`. Enroll continua em `xvpn.ihuull.com` |
-| landpages-ops | `ldpops.appapisip.com` | **Não muda.** Outra app Go no mesmo Nginx |
+| SSO | `xauth.ihuull.com` | **DNS only**. A → `66.29.147.100`. Backend `127.0.0.1:8080`. Login único; cookie `Domain=.ihuull.com` (Secure, HttpOnly, SameSite=Lax). Sem WS. Nginx: `server/deploy/nginx/xauth.conf`. Enroll continua em `xvpn.ihuull.com` |
 
 **Não criar** A/AAAA públicos para `corp.ihuull.com`, `*.corp.ihuull.com`, `xchat.corp`, `xgroup.corp`, `xdriver.corp`, `xgit.corp`, `xcodespaces.corp`, `xmonitor.corp`, `cs-*.corp`, `demo-*.corp`. Wildcard `*.ihuull.com` casa `corp.ihuull.com` (um rótulo) — se o wildcard A existir, crie `corp` **sem** A (TXT `intranet-only`) para o nome não resolver fora do túnel. Wildcard **não** cobre `xchat.corp.ihuull.com` (dois rótulos). `cs-<id>.corp.ihuull.com` casa o cert `*.corp.ihuull.com`; **não** usar `<id>.xcodespaces.corp.ihuull.com` (dois rótulos — o wildcard `*.corp` não cobre).
 
@@ -261,7 +261,6 @@ Resolvem **somente** no DNS interno (`10.66.66.1:53`). Nginx: `listen 10.66.66.1
 | Porta WireGuard | `51820/udp` | Público — único ponto de entrada da VPN |
 | Painel/API (loopback) | `127.0.0.1:8080` → `https://xvpn.ihuull.com` | Nunca exposto direto |
 | API no túnel (Fase 14) | `10.66.66.1:8080` | Mesma porta, outra interface. Bind só `wg0`. `/api/me` exige `RemoteIP()` em qualquer CIDR overlay |
-| `landpages-ops-web` | ex. `127.0.0.1:3000` → `https://ldpops.appapisip.com` | **Não usar** `8080`/`8081`/`51820`/`27017`/`53` nem `10.66.66.0/24` |
 | Samba (SMB) | `10.66.66.1:445` | Bind **somente** `wg0`. `nmbd`/139 desabilitado |
 | ~~FileBrowser / :8081~~ | **retirado** | XDriver nativo no `xvpn-server`. Porta 8081 livre — não reusar sem linha nova |
 | Marketplace (blobs) | Disco `/opt/xvpn/data/marketplace/` · download via `127.0.0.1:8080` em `marketplace.ihuull.com` (e xadmin) | Sem porta nova. JWE. Nunca anônimo na internet |
@@ -291,7 +290,7 @@ Não é o app desktop quem “inventa” o IP do `*.corp`. A zona vive no **dnsm
 
 Hardcode de IP no app **não** substitui (1)+(2). `/etc/hosts` sozinho também não — é fallback para o browser.
 
-> Quem for configurar o `landpages-ops` (ou um app novo do marketplace) checa esta tabela **e** o runbook Cloudflare antes de escolher porta ou hostname. App de intranet novo: skill `new-intranet-app`. Registro corp novo: xadmin → DNS intranet + apply. Seed: incluir `xadmin`, `xgit` e `xcodespaces` → `10.66.66.1`.
+> Quem for configurar um app novo do marketplace checa esta tabela **e** o runbook Cloudflare antes de escolher porta ou hostname. App de intranet novo: skill `new-intranet-app`. Registro corp novo: xadmin → DNS intranet + apply. Seed: incluir `xadmin`, `xgit` e `xcodespaces` → `10.66.66.1`.
 
 ---
 
@@ -302,7 +301,7 @@ Hardcode de IP no app **não** substitui (1)+(2). `/etc/hosts` sozinho também n
 - ORM/DB: **MongoDB** em produção (`127.0.0.1:27017`, user `xvpn`, `XVPN_MONGO_URI`) com cache GORM em memória para os handlers; **SQLite** permanece em testes/CI quando a URI está vazia. Blobs de arquivo continuam no disco. Backup: `mongodump` (`server/deploy/backup.sh`).
 - Autenticação: **só JWE** (`go-jose`, `dir` + `A256GCM`) com issuer `https://xvpn.ihuull.com` e `aud` por app (`xvpn`, `xchat`, `xgroup`, `xdriver`). JWT HMAC é rejeitado. Senha: Argon2id (OWASP 2024: 64 MB, t=3, p=2). Desktop: token só em memória. xbot usa `XVPN_XBOT_TOKEN`, nunca JWE de humano.
 - Integração WireGuard: **`golang.zx2c4.com/wireguard/wgctrl`** cuida só da parte "WireGuard" (chave privada, porta, peers) — ela **não** cria a interface de rede nem atribui IP. Para isso (equivalente a `ip link add wg0 type wireguard` + `ip addr add`), o control-plane usa `github.com/vishvananda/netlink` diretamente, mantendo o princípio de "nunca faça shell-out" (`go-backend.mdc`) também nessa parte. `EnsureInterface` é idempotente: cria a interface só se ela ainda não existir (ex.: primeira vez) e sempre reconfigura chave/porta/endereço, sem depender de estado prévio. Peers são adicionados/removidos **dinamicamente em memória**, sem reiniciar a interface nem escrever/reler arquivos `.conf`. No boot do serviço, `ReconcilePeers` sincroniza o conjunto de peers do kernel com o que está no banco (`ReplacePeers: true`), garantindo consistência mesmo após um restart do serviço. O pacote `wireguard-tools` (comando `wg`, usado só para operação manual/depuração via as skills do Cursor) precisa ser instalado à parte — o módulo de kernel por si só não traz o CLI.
-- Capacidades: o binário roda como usuário de sistema dedicado `xvpn` (mesmo padrão do `landpages-ops`), mas com `AmbientCapabilities=CAP_NET_ADMIN` no `systemd` — **não precisa rodar como root completo** para manipular a interface WireGuard. A unit usa `ProtectSystem=true` + `PrivateTmp`; após a Fase 13, `NoNewPrivileges=false` e `ProtectHome=false` são **obrigatórios** para o caminho `sudo → xvpn-user-provision` (`ProtectSystem=strict` quebra o lock do `useradd` em `/etc/.pwd.lock`) — ver `SECURITY.md` e `server/deploy/systemd/xvpn-server.service`.
+- Capacidades: o binário roda como usuário de sistema dedicado `xvpn`, com `AmbientCapabilities=CAP_NET_ADMIN` no `systemd` — **não precisa rodar como root completo** para manipular a interface WireGuard. A unit usa `ProtectSystem=true` + `PrivateTmp`; após a Fase 13, `NoNewPrivileges=false` e `ProtectHome=false` são **obrigatórios** para o caminho `sudo → xvpn-user-provision` (`ProtectSystem=strict` quebra o lock do `useradd` em `/etc/.pwd.lock`) — ver `SECURITY.md` e `server/deploy/systemd/xvpn-server.service`.
 - NAT/roteamento: `sysctl net.ipv4.ip_forward=1` (persistente via `/etc/sysctl.d/`); MASQUERADE de `10.66.66.0/24` saindo por `eth0` implementado via a seção `*nat`/`POSTROUTING` nativa do `/etc/ufw/before.rules` (evita duas ferramentas de firewall concorrentes). **Importante**: a chain `FORWARD` do `ufw` é `deny` por padrão — além do NAT, é preciso uma regra explícita `ufw route allow in on wg0 out on eth0` (least-privilege: só libera encaminhamento partindo de `wg0`, não um `DEFAULT_FORWARD_POLICY=ACCEPT` genérico) para o tráfego não ser descartado antes de chegar ao NAT.
 - Bootstrap do primeiro admin: se a tabela de usuários estiver vazia no boot, um usuário `admin` é criado automaticamente — com `XVPN_ADMIN_USERNAME`/`XVPN_ADMIN_PASSWORD` se definidos no ambiente, ou com uma senha aleatória gerada e logada **uma única vez** no journal (`journalctl -u xvpn-server`). Evita ter que semear o banco manualmente ou hardcodar uma senha padrão conhecida.
 
@@ -611,7 +610,7 @@ Chat e presença são bidirecionais e de baixa latência. Alternativas rejeitada
 |---|---|
 | Polling HTTP | atraso, carga inútil em 19.3+; o painel já sofre com `usePollingData` em listas |
 | SSE | só servidor→cliente; typing/ack/envio exigiria HTTP paralelo |
-| MQTT / NATS | processo e porta a mais no VPS compartilhado com `landpages-ops`; overkill para 1–15 usuários |
+| MQTT / NATS | processo e porta a mais no VPS; overkill para 1–15 usuários |
 
 Hub **in-process** no `xvpn-server` (um node). Endpoint único `GET /api/ws` (upgrade), autenticado no **primeiro frame** JSON `{"type":"auth","token":"<jwe>"}`. Token na query string é proibido: cai no access log do Nginx.
 
@@ -824,14 +823,15 @@ Um projeto = um par `<org>/<slug>` (Fase 58). Pode espelhar um `App.Slug` do mar
 
 ### 6.16 Compute (BitLaunch + malha XVPN)
 
-O VPS `206.189.224.72` já está no BitLaunch. O xadmin lista, rotula e provisiona.
+O VPS `66.29.147.100` está no BitLaunch. O xadmin lista, rotula e provisiona.
 
-**Dois nós de produção (Fase 66):**
+**Produção (single-node):**
 
 | Nó | IP | Papel | Função |
 |---|---|---|---|
-| Control+Data (single-node) | `66.29.147.100` (`10.66.66.1`) | `control` + `runner` | WireGuard hub, Nginx, `xvpn-server`, enroll, dnsmasq, Samba, git bare, Docker, `xvpn-runner` |
-| Legacy landpages (temporário) | `206.189.224.72` | — | Só `landpages-ops` / `ldpops.appapisip.com` até Fase 68.5 |
+| `control` | `66.29.147.100` (`10.66.66.1`) | `control` + `runner` | WireGuard hub, Nginx, `xvpn-server`, enroll, dnsmasq, Samba, git bare, Docker, `xvpn-runner` |
+
+O registro mesh `data` no SQLite permanece (hostname `data`); serviços rodam no mesmo host — sem segundo VPS de produção.
 
 Cadastro do data: **Compute → Cadastrar VPS existente** (`POST /api/servers/register`), não BitLaunch e **não** inventário no XGIT. Bootstrap no host via SSH do laptop; chave privada SSH e WireGuard **nunca** no control-plane. Cutover de Mongo/git/Docker é fase operacional posterior (backends ainda resolvem em `*.corp` → `.1`; Nginx faz proxy ao peer quando migrar). Bind de serviços no data: só `wg0` / loopback.
 
@@ -850,7 +850,7 @@ Cadastro do data: **Compute → Cadastrar VPS existente** (`POST /api/servers/re
 
 **Para que serve.** Sem isso, cada hostname novo (landing, app, domínio de cliente) exige editar o Cloudflare à mão e **não** existe na VPN. O xadmin vira o Route 53 do stack: adicionar um domínio, ver os **nameservers para apontar no registrador**, criar A/CNAME/TXT, e — se quiser — o mesmo FQDN resolver em `10.66.66.1` dentro do túnel.
 
-**Como os nameservers “próprios” funcionam (v1).** Autoridade **pública** continua na Cloudflare (já tem as zonas e o token DNS-01). Ao cadastrar um domínio, o painel cria a zona e mostra os NS da conta (`*.ns.cloudflare.com`). Esses NS **são** os nameservers do stack: o dono do domínio aponta o registrador para eles. Não abrimos `:53` na `eth0` do node de controle (invariante §5 / AGENTS.md). `ns1.ihuull.com` vanity ou PowerDNS num VPS dedicado = fase posterior (porta 53 pública no §5 + host novo). `ldpops.appapisip.com` **não entra**.
+**Como os nameservers “próprios” funcionam (v1).** Autoridade **pública** continua na Cloudflare (já tem as zonas e o token DNS-01). Ao cadastrar um domínio, o painel cria a zona e mostra os NS da conta (`*.ns.cloudflare.com`). Esses NS **são** os nameservers do stack: o dono do domínio aponta o registrador para eles. Não abrimos `:53` na `eth0` do node de controle (invariante §5 / AGENTS.md). `ns1.ihuull.com` vanity ou PowerDNS num VPS dedicado = fase posterior (porta 53 pública no §5 + host novo).
 
 **Dois planos, de propósito:**
 
@@ -1199,7 +1199,6 @@ O monorepo distribui `server/cmd/xg`, equivalente ao `gh`, para todos os reposit
 | Persistência | Mongo control-plane `127.0.0.1:27017` se `XVPN_MONGO_URI`; senão SQLite (testes/CI). Serviços gerenciados são outras instâncias (§6.18) |
 | Forge (58–64) | Path `<org>/<slug>` (org seed `xcorp`). Packages (npm/PyPI/Maven/NuGet/gem) em `xgit.corp`; containers em `registry.corp` (`127.0.0.1:5000`); Pages via Go em `pages.corp/<org>/<slug>/`; Wiki / Security / Agents no repo. Deployado no VPS |
 | IAM / ACL | Quatro camadas em §6.7. XADMIN gerencia identidade e política; apps consomem |
-| landpages-ops | `ldpops.appapisip.com` — não muda |
 
 **Fase 30 — design system:** `shared/ui` (SASS) é a fonte de tokens; painel web, xvpn e xchat importam o mesmo color system. Catálogo em `shared/ui/COMPONENTS.md`.
 

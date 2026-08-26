@@ -1,8 +1,8 @@
-# Migração single-node — tudo para `66.29.147.100` (Fase 68)
+# Migração single-node — tudo para `66.29.147.100` (Fase 68) ✅
 
-O VPS `206.189.224.72` (DigitalOcean) será desligado. **Único host de produção:** `66.29.147.100` (BitLaunch `nc-ph-3726`, 878 GiB). Cloudflare (API / painel xadmin) reponta todos os A públicos para o IP novo.
+O VPS legado `206.189.224.72` (DigitalOcean) foi **descontinuado** após o cutover. **Único host de produção:** `66.29.147.100` (BitLaunch `nc-ph-3726`). `landpages-ops` / `ldpops.appapisip.com` **não** foram migrados — removidos do stack.
 
-## Estado atual (2026-08-22)
+## Estado no cutover (2026-08-23 — histórico)
 
 | O quê | Control `.72` | Data `.100` |
 |---|---|---|
@@ -13,8 +13,7 @@ O VPS `206.189.224.72` (DigitalOcean) será desligado. **Único host de produç�
 | Samba `10.66.66.1:445` | sim | — |
 | Git bare | NFS do data | disco local ~5 MiB |
 | Registry | proxy → data | `10.66.66.2:5000` |
-| Docker / codespaces | `cs-apply` local | só registry |
-| landpages-ops | `127.0.0.1:3002` | — |
+| Docker / codespaces | local | local |
 | Disco usado | ~35 GiB / 155 GiB | ~12 GiB / 878 GiB |
 
 ## Arquitetura alvo (um nó)
@@ -89,10 +88,6 @@ Nginx `registry.corp`: `proxy_pass http://127.0.0.1:5000;` (não `10.66.66.2`).
 
 Copiar config do hub do control (`/etc/wireguard/wg0.conf` ou equivalente gerenciado pelo `xvpn-server`). No cutover, interface sobe com `10.66.66.1/24` e `ListenPort = 51820`.
 
-### landpages-ops
-
-**Fora do single-node** — permanece no `.72` até rehospedar ou cancelar. Ao apagar o `.72`, `ldpops.appapisip.com` deixa de funcionar.
-
 ### Smoke local (sem DNS público)
 
 Com `/etc/hosts` apontando `xvpn.ihuull.com` → `127.0.0.1` no próprio `.100`:
@@ -157,13 +152,12 @@ Ordem recomendada:
    - Samba `10.66.66.1:445`
 8. **Clientes** — atualizar endpoint no painel ou reenroll; `AllowedIPs` inalterados.
 
-## Fase D — Pós-cutover
+## Fase D — Pós-cutover ✅
 
-- [ ] Atualizar `AGENTS.md`, `PLAN.md` §5, `docs/runbooks/cloudflare-dns.md` (IP único)
-- [ ] Remover NFS export no data; `umount` no control
-- [ ] Mesh `data` no xadmin: IP público `66.29.147.100`; wg peer legado removido do WG
-- [ ] Monitorar 7–14 dias; só então cancelar `.72`
-- [ ] `git.bak-pre-data-*` no control — apagar após validação
+- [x] Atualizar `AGENTS.md`, `PLAN.md` §5, `docs/runbooks/cloudflare-dns.md` (IP único)
+- [x] Mesh `data` no xadmin: IP público `66.29.147.100`; peer legado removido
+- [x] Descontinuar `landpages-ops` — sem migração
+- [ ] Cancelar VPS `206.189.224.72` no provedor (DigitalOcean) — Fase 70.3
 
 ## Rollback
 

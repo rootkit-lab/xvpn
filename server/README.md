@@ -58,7 +58,7 @@ Ver `internal/config/config.go` para a lista completa e valores padrão. Só dua
 | Variável | Obrigatória | Descrição |
 |---|---|---|
 | `XVPN_JWT_SECRET` | Sim | Chave do JWE (`dir` + A256GCM). `openssl rand -hex 32`. |
-| `XVPN_WG_ENDPOINT` | Sim | `host:porta` público devolvido aos clientes no enrollment (ex.: `206.189.224.72:51820`). |
+| `XVPN_WG_ENDPOINT` | Sim | `host:porta` público devolvido aos clientes no enrollment (ex.: `66.29.147.100:51820`). |
 
 Veja [`deploy/xvpn-server.env.example`](./deploy/xvpn-server.env.example) para o arquivo completo usado em produção.
 

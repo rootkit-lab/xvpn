@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { openChat } from '@chat/messenger/open-chat'
-import { api, ApiError, type CiJob, type MergeRequestStatus, type MRReviewState, type ProjectMember } from '@/lib/api'
+import { api, ApiError, type CiJob, type GitCommit, type MergeRequestStatus, type MRReview, type MRReviewState, type ProjectMember } from '@/lib/api'
 import { formatRelativeTime } from '@/lib/format'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { useAuth } from '@/lib/auth-context'
@@ -32,6 +32,8 @@ export function MergeRequestPage() {
   const [tab, setTab] = useState<Tab>('conversation')
   const [busy, setBusy] = useState(false)
   const [reviewBody, setReviewBody] = useState('')
+  const [reviewTab, setReviewTab] = useState<'write' | 'preview'>('write')
+  const [selectedFile, setSelectedFile] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -65,6 +67,35 @@ export function MergeRequestPage() {
     setSideLabels(data.labels ?? [])
     setSideMilestone(data.milestone_number ?? 0)
   }, [data, metaDirty])
+
+  const jobItems = jobs?.items ?? []
+  const checksSummary = summarizeChecks(jobItems)
+  const hasConflicts = data?.mergeable === 'conflict'
+  const mergeBlocked = Boolean(data?.checks_block) || hasConflicts
+  const diffStats = diff ? { additions: diff.additions, deletions: diff.deletions, files: diff.files?.length ?? 0 } : null
+  const fileItems = diff?.files ?? []
+  const activeFile = fileItems.find((f) => f.path === selectedFile) ?? fileItems[0]
+
+  useEffect(() => {
+    if (fileItems.length === 0) {
+      setSelectedFile(null)
+      return
+    }
+    if (!selectedFile || !fileItems.some((f) => f.path === selectedFile)) {
+      setSelectedFile(fileItems[0].path)
+    }
+  }, [fileItems, selectedFile])
+
+  const timeline = useMemo(() => {
+    type Item =
+      | { kind: 'commit'; at: string; commit: GitCommit }
+      | { kind: 'review'; at: string; review: MRReview }
+    const items: Item[] = []
+    for (const c of commits?.items ?? []) items.push({ kind: 'commit', at: c.date, commit: c })
+    for (const r of reviews?.items ?? []) items.push({ kind: 'review', at: r.created_at, review: r })
+    items.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())
+    return items
+  }, [commits?.items, reviews?.items])
 
   if (!Number.isFinite(number) || number < 1) {
     return <p className="text-sm text-destructive">Pull request inválido.</p>
@@ -147,9 +178,6 @@ export function MergeRequestPage() {
     }
   }
 
-  const jobItems = jobs?.items ?? []
-  const checksSummary = summarizeChecks(jobItems)
-  const mergeBlocked = Boolean(data.checks_block)
   const canEditSidebar = Boolean(data.can_edit && data.status === 'open')
   const members = project?.members ?? []
 
@@ -202,6 +230,14 @@ export function MergeRequestPage() {
                   {' · '}
                   {data.author}
                   {data.merged_by ? ` · merged by ${data.merged_by}` : null}
+                  {diffStats && diffStats.files > 0 ? (
+                    <>
+                      {' · '}
+                      <span className="text-safe">+{diffStats.additions}</span>
+                      {' '}
+                      <span className="text-destructive">−{diffStats.deletions}</span>
+                    </>
+                  ) : null}
                 </p>
               </>
             )}
@@ -244,13 +280,30 @@ export function MergeRequestPage() {
           </div>
         ) : null}
 
+        {data.status === 'open' ? (
+          <MergeBox
+            mergeable={data.mergeable}
+            checksBlock={data.checks_block}
+            checksSummary={checksSummary}
+            canMerge={Boolean(data.can_merge)}
+            mergeBlocked={mergeBlocked}
+            busy={busy}
+            onMerge={() => void act('merge')}
+          />
+        ) : null}
+
         <nav className="flex flex-wrap gap-1 border-b border-border/60">
           {(
             [
               ['conversation', 'Conversation'],
               ['commits', `Commits${commits?.items?.length ? ` (${commits.items.length})` : ''}`],
               ['checks', `Checks${jobItems.length ? ` (${jobItems.length})` : ''}`],
-              ['files', 'Files changed'],
+              [
+                'files',
+                diffStats && diffStats.files > 0
+                  ? `Files changed (${diffStats.files})`
+                  : 'Files changed',
+              ],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -276,33 +329,89 @@ export function MergeRequestPage() {
             ) : (
               <p className="text-sm text-muted-foreground">No description provided.</p>
             )}
-            <ul className="flex flex-col gap-2">
-              {(reviews?.items ?? []).map((r) => (
-                <li key={r.id} className="watch-complication rounded-[18px] px-4 py-3 text-sm">
-                  <p className="font-medium">
-                    {r.author}{' '}
-                    <span className="font-normal text-muted-foreground">
-                      {r.state === 'approve' ? 'approved' : r.state === 'request_changes' ? 'requested changes' : 'commented'}
-                      {' · '}
-                      {formatRelativeTime(r.created_at)}
-                    </span>
-                  </p>
-                  {r.body ? (
-                    <div className="mt-2">
-                      <MarkdownPreview text={r.body} />
-                    </div>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
+            {timeline.length > 0 ? (
+              <ul className="flex flex-col gap-2">
+                {timeline.map((item) =>
+                  item.kind === 'commit' ? (
+                    <li key={`c-${item.commit.sha}`} className="watch-complication rounded-[18px] px-4 py-3 text-sm">
+                      <p className="text-xs text-muted-foreground">
+                        {item.commit.author} committed {formatRelativeTime(item.at)}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <Link
+                          to={xgitPath(`${org}/${slug}/commit/${item.commit.sha}`)}
+                          className="font-medium text-primary hover:underline"
+                        >
+                          {item.commit.subject}
+                        </Link>
+                        <Link
+                          to={xgitPath(`${org}/${slug}/commit/${item.commit.sha}`)}
+                          className="font-mono text-xs text-muted-foreground hover:text-primary"
+                        >
+                          {item.commit.sha.slice(0, 7)}
+                        </Link>
+                      </div>
+                    </li>
+                  ) : (
+                    <li key={`r-${item.review.id}`} className="watch-complication rounded-[18px] px-4 py-3 text-sm">
+                      <p className="font-medium">
+                        {item.review.author}{' '}
+                        <span className="font-normal text-muted-foreground">
+                          {item.review.state === 'approve'
+                            ? 'approved'
+                            : item.review.state === 'request_changes'
+                              ? 'requested changes'
+                              : 'commented'}
+                          {' · '}
+                          {formatRelativeTime(item.review.created_at)}
+                        </span>
+                      </p>
+                      {item.review.body ? (
+                        <div className="mt-2">
+                          <MarkdownPreview text={item.review.body} />
+                        </div>
+                      ) : null}
+                    </li>
+                  ),
+                )}
+              </ul>
+            ) : null}
             {data.status === 'open' ? (
               <div className="watch-complication flex flex-col gap-3 rounded-[18px] p-4">
-                <Textarea
-                  value={reviewBody}
-                  onChange={(e) => setReviewBody(e.target.value)}
-                  rows={3}
-                  placeholder="Leave a comment"
-                />
+                <div className="flex flex-wrap items-center gap-1 border-b border-border/60 pb-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={reviewTab === 'write' ? 'default' : 'ghost'}
+                    onClick={() => setReviewTab('write')}
+                  >
+                    Write
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={reviewTab === 'preview' ? 'default' : 'ghost'}
+                    onClick={() => setReviewTab('preview')}
+                  >
+                    Preview
+                  </Button>
+                </div>
+                {reviewTab === 'write' ? (
+                  <Textarea
+                    value={reviewBody}
+                    onChange={(e) => setReviewBody(e.target.value)}
+                    rows={3}
+                    placeholder="Leave a comment"
+                  />
+                ) : (
+                  <div className="min-h-24 rounded-md border border-border/40 p-3">
+                    {reviewBody.trim() ? (
+                      <MarkdownPreview text={reviewBody} />
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Nothing to preview</p>
+                    )}
+                  </div>
+                )}
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" disabled={busy} onClick={() => void review('comment')}>
                     Comment
@@ -390,7 +499,16 @@ export function MergeRequestPage() {
 
         {tab === 'files' ? (
           <div className="flex flex-col gap-3">
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {diffStats && diffStats.files > 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {diffStats.files} file{diffStats.files === 1 ? '' : 's'} changed
+                  {' · '}
+                  <span className="text-safe">+{diffStats.additions}</span>
+                  {' '}
+                  <span className="text-destructive">−{diffStats.deletions}</span>
+                </p>
+              ) : null}
               <Button
                 type="button"
                 variant="outline"
@@ -400,14 +518,58 @@ export function MergeRequestPage() {
                 Comment in XCHAT
               </Button>
             </div>
-            <pre className="watch-complication max-h-[32rem] overflow-auto rounded-[18px] p-4 font-mono text-[11px] leading-relaxed">
-              {diff?.diff || 'No diff.'}
-            </pre>
+            {fileItems.length === 0 ? (
+              <pre className="watch-complication max-h-[32rem] overflow-auto rounded-[18px] p-4 font-mono text-[11px] leading-relaxed">
+                {diff?.diff || 'No diff.'}
+              </pre>
+            ) : (
+              <div className="grid gap-3 lg:grid-cols-[minmax(0,280px)_1fr]">
+                <ul className="watch-complication max-h-[32rem] overflow-auto rounded-[18px] divide-y divide-border/60">
+                  {fileItems.map((f) => (
+                    <li key={f.path}>
+                      <button
+                        type="button"
+                        className={cn(
+                          'flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm hover:bg-muted/30',
+                          activeFile?.path === f.path && 'bg-muted/40',
+                        )}
+                        onClick={() => setSelectedFile(f.path)}
+                      >
+                        <span className="truncate font-mono text-xs">{f.path}</span>
+                        <span className="text-xs text-muted-foreground">
+                          <FileStatusLabel status={f.status} />
+                          {' · '}
+                          <span className="text-safe">+{f.additions}</span>
+                          {' '}
+                          <span className="text-destructive">−{f.deletions}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <pre className="watch-complication max-h-[32rem] overflow-auto rounded-[18px] p-4 font-mono text-[11px] leading-relaxed">
+                  {activeFile?.patch || 'Select a file.'}
+                </pre>
+              </div>
+            )}
           </div>
         ) : null}
       </div>
 
       <aside className="flex flex-col gap-4 text-sm">
+        <SidebarSection title="Changes">
+          {diffStats && diffStats.files > 0 ? (
+            <p>
+              {diffStats.files} file{diffStats.files === 1 ? '' : 's'}
+              {' · '}
+              <span className="text-safe">+{diffStats.additions}</span>
+              {' '}
+              <span className="text-destructive">−{diffStats.deletions}</span>
+            </p>
+          ) : (
+            <p className="text-muted-foreground">Loading…</p>
+          )}
+        </SidebarSection>
         <SidebarSection title="Reviewers">
           {canEditSidebar ? (
             <MemberChecklist
@@ -573,6 +735,71 @@ export function MergeRequestPage() {
       </aside>
     </div>
   )
+}
+
+function MergeBox({
+  mergeable,
+  checksBlock,
+  checksSummary,
+  canMerge,
+  mergeBlocked,
+  busy,
+  onMerge,
+}: {
+  mergeable?: string
+  checksBlock?: string
+  checksSummary: { worst: CiJob['status']; label: string } | null
+  canMerge: boolean
+  mergeBlocked: boolean
+  busy: boolean
+  onMerge: () => void
+}) {
+  const conflict = mergeable === 'conflict'
+  const clean = mergeable === 'clean'
+  const tone = conflict || checksBlock ? 'border-destructive/40 bg-destructive/5' : clean ? 'border-safe/40 bg-safe/5' : 'border-border/60'
+
+  return (
+    <div className={cn('watch-complication flex flex-col gap-3 rounded-[18px] border px-4 py-4', tone)}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 text-sm">
+          {conflict ? (
+            <p className="font-medium text-destructive">This branch has conflicts that must be resolved</p>
+          ) : checksBlock ? (
+            <p className="font-medium text-destructive">{checksBlock}</p>
+          ) : checksSummary ? (
+            <div className="flex items-center gap-2">
+              <CiRunStatusIcon status={checksSummary.worst} />
+              <span>{checksSummary.label}</span>
+            </div>
+          ) : clean ? (
+            <p className="font-medium text-safe">Able to merge — squash merge only</p>
+          ) : (
+            <p className="text-muted-foreground">Checking merge status…</p>
+          )}
+          {!conflict && !checksBlock && clean ? (
+            <p className="mt-1 text-muted-foreground">Merging will squash all commits into one on the target branch.</p>
+          ) : null}
+        </div>
+        <Button type="button" disabled={busy || mergeBlocked || !canMerge} onClick={onMerge}>
+          {mergeBlocked ? 'Merge blocked' : busy ? '…' : 'Squash and merge'}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function FileStatusLabel({ status }: { status: string }) {
+  const label =
+    status === 'added'
+      ? 'Added'
+      : status === 'deleted'
+        ? 'Deleted'
+        : status === 'renamed'
+          ? 'Renamed'
+          : status === 'copied'
+            ? 'Copied'
+            : 'Modified'
+  return <span>{label}</span>
 }
 
 function MemberChecklist({

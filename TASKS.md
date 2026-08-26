@@ -1,41 +1,42 @@
-# TASKS — PR UX Compare + commits + Markdown
+# TASKS — PR UX P1 (diff por arquivo + merge box)
 
-> Branch: `feat/xgit-pr-ux-471`
-> PR: https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/48
-> Fase: 47.1 P0
+> Branch: `feat/xgit-pr-ux-471-p1`
+> PR: _(abrir após ship-pr)_
+> Fase: 47.1 P1
 
 ## Objetivo
 
-Fechar gaps P0 da Fase 47.1: fluxo Compare → Create PR, página `/commit/:sha` com links clicáveis, descrição Markdown com autolinks.
+Paridade GitHub residual no PR: stats de diff, Files por arquivo, merge box, timeline na Conversation, Write/Preview no review.
 
 ## Contexto
 
-- Backend parcial: `forge.CompareCommits` / `DiffUnified` em `server/internal/forge/compare.go`.
-- Esqueleto Fase 47 já na main; form de PR ainda embutido na lista.
-- ROADMAP 47.1 P0; P1/P2 ficam fora.
+- P0 mergeado (#48): Compare, commit page, Markdown autolinks.
+- Backend: `forge.DiffDetailed` + `mergeable` no GET MR.
 
 ## Checklist
 
-- [x] APIs `GET …/compare`, `GET …/commits/:sha`, branches recentes; create MR com labels/assignees
-- [x] Página `/commit/:sha` + links na aba Commits do PR e em `/commits`
-- [x] Página `/compare`; New PR na lista; remover form do rodapé
-- [x] Markdown + autolink `#n` e short SHA na Conversation
-- [x] Testes Go/unitários; ROADMAP 47.1 P0 `[x]`
-- [x] Sem segredos no Git
+- [x] `GET …/merge-requests/:iid/diff` → `{diff, files[], additions, deletions}`
+- [x] `mergeable` no GET MR (`clean` / `conflict` / `unknown`)
+- [x] UI: Files tab por arquivo; stats no header/sidebar
+- [x] UI: merge box (checks + conflitos + squash)
+- [x] UI: timeline commits + reviews na Conversation
+- [x] UI: Write/Preview no comentário de review
+- [x] Testes `forge/diff_detail_test.go`; docs `api.md`; ROADMAP 47.1 P1
+- [ ] ship-pr → land-pr → deploy
 
 ## Fora de escopo
 
-- Timeline rica / force-push Compare (P1)
-- Files changed por arquivo, draft, filtros avançados da lista (P1/P2)
-- Autolink inteligente issue-vs-PR (`#n` → issues só)
+- Comentário inline no diff (XCHAT)
+- Force-push events na timeline
+- Draft PR, filtros avançados (P2)
 
 ## Critério de saída
 
-- New pull request abre Compare com preview (commits + diff + mergeable)
-- SHA/mensagem abrem `/commit/:sha`
-- Descrição renderiza Markdown com `#n` e short SHA clicáveis
+- Aba Files lista arquivos com `+N −M` por path e patch individual
+- Header/sidebar mostram totais; merge box reflete checks e conflitos
+- Review com abas Write/Preview
 
 ## Notas para o agente
 
-- Skills: `start-task` → trabalho → `ship-pr` → `land-pr`
+- Skills: `ship-pr` → `land-pr` → `deploy-xvpn-server`
 - Nunca commit em `main`.

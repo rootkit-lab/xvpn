@@ -1183,6 +1183,23 @@ export interface MergeRequest {
   can_edit?: boolean
   can_close?: boolean
   checks_block?: string
+  mergeable?: 'clean' | 'conflict' | 'unknown' | string
+}
+
+export interface MRDiffFile {
+  path: string
+  old_path?: string
+  status: string
+  additions: number
+  deletions: number
+  patch: string
+}
+
+export interface MRDiffResult {
+  diff: string
+  files: MRDiffFile[]
+  additions: number
+  deletions: number
 }
 
 export type IssueStatus = 'open' | 'closed'
@@ -1881,7 +1898,7 @@ export const api = {
   listMRCommits: (slug: string, iid: number) =>
     request<{ items: GitCommit[] }>(projectAPI(slug, `/merge-requests/${iid}/commits`)),
   getMRDiff: (slug: string, iid: number) =>
-    request<{ diff: string }>(projectAPI(slug, `/merge-requests/${iid}/diff`)),
+    request<MRDiffResult>(projectAPI(slug, `/merge-requests/${iid}/diff`)),
   listMRReviews: (slug: string, iid: number) =>
     request<{ items: MRReview[] }>(projectAPI(slug, `/merge-requests/${iid}/reviews`)),
   createMRReview: (slug: string, iid: number, body: { state: MRReviewState; body?: string }) =>

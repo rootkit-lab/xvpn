@@ -203,12 +203,12 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | DELETE | `/api/projects/:org/:slug/work-projects/:n/items/:id` | autor do item ou maintainer+ | |
 | GET | `/api/projects/:org/:slug/merge-requests` | sessão + ACL | `?status=open\|merged\|closed` |
 | POST | `/api/projects/:org/:slug/merge-requests` | developer+ ou `forge` | abre MR + thread XCHAT + post XGROUP; body opcional `labels`/`assignees`/`reviewers` |
-| GET | `/api/projects/:org/:slug/merge-requests/:iid` | sessão + ACL | `can_merge`, `checks_block` |
+| GET | `/api/projects/:org/:slug/merge-requests/:iid` | sessão + ACL | `can_merge`, `checks_block`, `mergeable` (`clean`/`conflict`/`unknown`) |
 | PATCH | `/api/projects/:org/:slug/merge-requests/:iid` | autor ou maintainer+ | título, descrição, `labels`, `assignees`, `reviewers`, `milestone_number` (0 = limpar); só se aberto |
 | POST | `/api/projects/:org/:slug/merge-requests/:iid/merge` | maintainer+ se target protegida | body opcional `{squash,delete_branch,admin}`; bloqueia se CI falhou salvo `admin` (audit `project.pr.merge.admin`) |
 | POST | `/api/projects/:org/:slug/merge-requests/:iid/close` | autor, maintainer+ ou `forge` | |
 | GET | `/api/projects/:org/:slug/merge-requests/:iid/commits` | sessão + ACL | `base..head` |
-| GET | `/api/projects/:org/:slug/merge-requests/:iid/diff` | sessão + ACL | unified, teto 1 MiB |
+| GET | `/api/projects/:org/:slug/merge-requests/:iid/diff` | sessão + ACL | `{diff, files[], additions, deletions}`; unified teto 1 MiB |
 | GET | `/api/projects/:org/:slug/merge-requests/:iid/reviews` | sessão + ACL | |
 | POST | `/api/projects/:org/:slug/merge-requests/:iid/reviews` | reporter+ | `approve` / `request_changes` / `comment` |
 | GET | `/api/xcodespaces` | sessão | `?slug=` lista workspaces do user |

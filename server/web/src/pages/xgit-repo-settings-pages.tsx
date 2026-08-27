@@ -19,6 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   AlertDialog,
@@ -408,13 +409,38 @@ export function XgitRepoSettingsBranchesPage() {
 export function XgitRepoSettingsActionsPage() {
   const { org, slug, canWrite, data, reload } = useProjectSettings()
   const [busy, setBusy] = useState(false)
+  const [platformsDraft, setPlatformsDraft] = useState<string | null>(null)
   const full = `${org}/${slug}`
+
+  const loadedPlatforms = (data?.act_platforms ?? []).join('\n')
+  const platformsText = platformsDraft ?? loadedPlatforms
+  const platformsDirty = platformsDraft !== null && platformsDraft !== loadedPlatforms
 
   async function toggleForkPRs(next: boolean) {
     setBusy(true)
     try {
       await api.updateProject(full, { actions_fork_prs: next })
       toast.success(next ? 'Actions em PRs externos ligados' : 'Actions em PRs externos desligados')
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao salvar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveActPlatforms(e: FormEvent) {
+    e.preventDefault()
+    if (!canWrite) return
+    const act_platforms = platformsText
+      .split(/[\n,]+/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+    setBusy(true)
+    try {
+      await api.updateProject(full, { act_platforms })
+      toast.success('Imagem CI do repositório actualizada')
+      setPlatformsDraft(null)
       reload()
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Falha ao salvar')
@@ -441,6 +467,40 @@ export function XgitRepoSettingsActionsPage() {
           <Button asChild variant="outline" size="sm">
             <Link to={xgitRepoPath(org, slug, 'actions')}>Abrir Actions</Link>
           </Button>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">CI runner image</CardTitle>
+          <CardDescription>
+            Mapeamento <code className="text-xs">runs-on</code> → imagem no{' '}
+            <code className="text-xs">registry.corp</code> (formato{' '}
+            <code className="text-xs">ubuntu-latest=registry.corp…/org/slug:ci-tag</code>). Sobrepõe
+            o fallback global <code className="text-xs">XVPN_ACT_PLATFORMS</code> do peer.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {!data ? (
+            <Skeleton className="h-24 w-full" />
+          ) : (
+            <form className="flex flex-col gap-3" onSubmit={(e) => void saveActPlatforms(e)}>
+              <Label htmlFor="act-platforms">Act platforms</Label>
+              <Textarea
+                id="act-platforms"
+                rows={3}
+                className="font-mono text-xs"
+                placeholder="ubuntu-latest=registry.corp.ihuull.com/xcorp/meu-repo:ci-2026-08-27"
+                value={platformsText}
+                disabled={!canWrite || busy}
+                onChange={(e) => setPlatformsDraft(e.target.value)}
+              />
+              {canWrite ? (
+                <Button type="submit" size="sm" disabled={busy || !platformsDirty}>
+                  Guardar imagem CI
+                </Button>
+              ) : null}
+            </form>
+          )}
         </CardContent>
       </Card>
       <Card>

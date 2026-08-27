@@ -131,6 +131,42 @@ Remova ou comente `XVPN_ACT_PLATFORMS` e reinicie o runner — o `act` volta à 
 | act ainda puxa `catthehacker/ubuntu` | `XVPN_ACT_PLATFORMS` ausente ou runner antigo sem `-P` |
 | `go: command not found` no job | imagem CI desatualizada ou env apontando tag errada |
 
+## Imagem CI por repositório (Fase 71.2)
+
+Cada project pode definir `act_platforms` (Settings → Actions ou `PATCH /api/projects/:org/:slug`). O claim CI devolve essa lista ao runner; ela **sobrepõe** o fallback global `XVPN_ACT_PLATFORMS` do peer.
+
+Formato por linha: `ubuntu-latest=registry.corp.ihuull.com/<org>/<slug>:ci-<tag>`
+
+### Build genérico
+
+```bash
+chmod +x server/deploy/ci/build-push-repo.sh
+./server/deploy/ci/build-push-repo.sh xcorp/teste 2026-08-27 /caminho/do/clone
+```
+
+Procura `.github/ci/Dockerfile` ou `server/deploy/ci/Dockerfile`. O monorepo `xcorp/xvpn` continua a usar `./server/deploy/ci/build-push.sh <tag>` (wrapper).
+
+### Concorrência no runner
+
+```text
+XVPN_RUNNER_WORKERS=2   # default 1; teto 8 — N jobs em paralelo no mesmo peer
+```
+
+Requer `xvpn-runner` actualizado (claim atómico `pending→running`). Aumente RAM/CPU do peer antes de subir workers.
+
+Com `WORKERS>1`, o runner passa `--artifact-server-addr 127.0.0.1` e porta única por job (evita colisão no default `66.29.147.100:34567`). **Não reinicie** `xvpn-runner.service` com jobs `running` — o processo morre e o job fica órfão até cancel manual.
+
+### Cache Go/npm entre jobs
+
+Volumes persistentes no host (default):
+
+```text
+/var/cache/xvpn/gomod   → /root/go/pkg/mod nos containers act
+/var/cache/xvpn/npm     → /root/.npm
+```
+
+Override: `XVPN_GO_MOD_CACHE`, `XVPN_NPM_CACHE`. O segundo `go build`/`npm ci` no mesmo peer reutiliza módulos.
+
 ## Diagnostico
 
 ```bash
@@ -148,6 +184,8 @@ docker info
 | `GET /api/v3/repos/https:` / `não encontrado` no release-please | runner sem `GITHUB_REPOSITORY=org/slug` (act + remote HTTPS) |
 | `paths-filter` exige `base` ou `default_branch` | no XGIT use o job `changes` com `git diff` contra `origin/main` (act não monta `pull_request.base.sha`); monorepo filtra `server`/`web`/`chat`/`client`/`marketplace` — ver `.github/workflows/ci.yml` |
 | `externally-managed-environment` no pip | imagem `act`/Debian bloqueia `pip install` system-wide — usar `apt install python3-yaml` nos jobs |
+| `bind: address already in use` (porta 34567) | runner antigo ou `WORKERS>1` sem loopback — actualizar `xvpn-runner` e cancelar job órfão |
+| CI preso em `running` após restart do runner | cancelar job na UI/API e `rerun`; evitar `systemctl restart` com act activo |
 
 Na API do projeto, `GET /api/projects/<org>/<slug>/runners` deve retornar o peer. Na aba Actions, jobs `pending` passam para `running` depois do claim.
 

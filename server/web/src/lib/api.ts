@@ -970,6 +970,7 @@ export interface Project {
   default_branch?: string
   archived_at?: string
   actions_fork_prs?: boolean
+  act_platforms?: string[]
   html_url?: string
   api_url?: string
   clone_url?: string
@@ -1774,6 +1775,7 @@ export const api = {
       default_branch?: string
       archived?: boolean
       actions_fork_prs?: boolean
+      act_platforms?: string[]
     },
   ) => request<Project>(projectAPI(slug, ``), { method: 'PATCH', body: JSON.stringify(body) }),
   deleteProject: (slug: string, confirm: string) =>

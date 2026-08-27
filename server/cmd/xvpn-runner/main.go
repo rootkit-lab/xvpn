@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -27,12 +28,25 @@ func main() {
 		log.Fatal("XVPN_RUNNER_TOKEN é obrigatório")
 	}
 	gitHost := strings.TrimRight(env("XVPN_GIT_HOST", "https://xgit.corp.ihuull.com"), "/")
+	workers := runnerWorkers()
 	client := &http.Client{Timeout: 2 * time.Minute}
-	log.Printf("xvpn-runner polling %s", base)
+	log.Printf("xvpn-runner polling %s workers=%d", base, workers)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func(workerID int) {
+			defer wg.Done()
+			workerLoop(workerID, client, base, token, gitHost)
+		}(i + 1)
+	}
+	wg.Wait()
+}
+
+func workerLoop(workerID int, client *http.Client, base, token, gitHost string) {
 	for {
 		job, err := claim(client, base, token)
 		if err != nil {
-			log.Printf("claim: %v", err)
+			log.Printf("worker %d claim: %v", workerID, err)
 			time.Sleep(5 * time.Second)
 			continue
 		}
@@ -40,7 +54,7 @@ func main() {
 			time.Sleep(3 * time.Second)
 			continue
 		}
-		log.Printf("job #%d %s %s workflow=%s", job.Number, job.Slug, job.SHA, job.Workflow)
+		log.Printf("worker %d job #%d %s %s workflow=%s", workerID, job.Number, job.Slug, job.SHA, job.Workflow)
 		live := newLiveLog(client, base, token, job.ID)
 		status, art := runJob(job, token, gitHost, live)
 		out := live.Close()
@@ -50,9 +64,26 @@ func main() {
 			_ = putArtifact(client, base, token, job.ID, art)
 		}
 		if err := finish(client, base, token, job.ID, status, out); err != nil {
-			log.Printf("finish: %v", err)
+			log.Printf("worker %d finish: %v", workerID, err)
 		}
 	}
+}
+
+func runnerWorkers() int {
+	raw := strings.TrimSpace(os.Getenv("XVPN_RUNNER_WORKERS"))
+	if raw == "" {
+		return 1
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 {
+		log.Printf("XVPN_RUNNER_WORKERS=%q inválido; usando 1", raw)
+		return 1
+	}
+	if n > 8 {
+		log.Printf("XVPN_RUNNER_WORKERS=%d acima do teto 8; usando 8", n)
+		return 8
+	}
+	return n
 }
 
 type claimJob struct {
@@ -69,6 +100,7 @@ type claimJob struct {
 	Secrets       map[string]string `json:"secrets"`
 	Variables     map[string]string `json:"variables"`
 	Inputs        map[string]string `json:"inputs"`
+	ActPlatforms  []string          `json:"act_platforms"`
 }
 
 func claim(c *http.Client, base, token string) (*claimJob, error) {
@@ -194,7 +226,10 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 		"-C", src,
 		"--actor", "xvpn-runner",
 	}
-	args = append(args, actPlatformArgs()...)
+	args = append(args, actPlatformArgs(job.ActPlatforms)...)
+	if opts := actContainerCacheOptions(); opts != "" {
+		args = append(args, "--container-options", opts)
+	}
 	// act deriva GITHUB_REPOSITORY do remote HTTPS com split ingênuo
 	// ("https://host/org/repo" → owner=https:). Sempre forçar org/slug.
 	// Não passar --github-instance: isso faz o act clonar actions no forge
@@ -209,6 +244,16 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 	if err := os.MkdirAll(artifactPath, 0o755); err == nil {
 		// upload-artifact / download-artifact precisam do artifact server local do act.
 		args = append(args, "--artifact-server-path", artifactPath)
+		// Workers paralelos partilham o host: bind loopback + porta derivada do ID evita
+		// colisão no default 66.29.147.100:34567 do act.
+		port := 34600 + int(job.ID%10000)
+		if port == 34567 {
+			port = 35567
+		}
+		args = append(args, "--artifact-server-addr", "127.0.0.1")
+		args = append(args, "--artifact-server-port", fmt.Sprintf("%d", port))
+		// Cache server do act (actions/cache) — mesma regra que artifact-server.
+		args = append(args, "--cache-server-addr", "127.0.0.1", "--cache-server-port", "0")
 	}
 	if job.PackagesToken != "" {
 		args = append(args, "--secret", "XVPN_PACKAGES_TOKEN="+job.PackagesToken)
@@ -245,8 +290,11 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 	return "success", packArtifacts(src)
 }
 
-func actPlatformArgs() []string {
-	raw := strings.TrimSpace(os.Getenv("XVPN_ACT_PLATFORMS"))
+func actPlatformArgs(jobPlatforms []string) []string {
+	raw := strings.Join(jobPlatforms, ",")
+	if strings.TrimSpace(raw) == "" {
+		raw = strings.TrimSpace(os.Getenv("XVPN_ACT_PLATFORMS"))
+	}
 	if raw == "" {
 		return nil
 	}
@@ -265,6 +313,25 @@ func actPlatformArgs() []string {
 		args = append(args, "-P", label+"="+image)
 	}
 	return args
+}
+
+// actContainerCacheOptions monta -v para GOMODCACHE e npm entre jobs act no mesmo peer.
+func actContainerCacheOptions() string {
+	modCache := strings.TrimSpace(env("XVPN_GO_MOD_CACHE", "/var/cache/xvpn/gomod"))
+	npmCache := strings.TrimSpace(env("XVPN_NPM_CACHE", "/var/cache/xvpn/npm"))
+	if modCache == "" && npmCache == "" {
+		return ""
+	}
+	var mounts []string
+	if modCache != "" {
+		_ = os.MkdirAll(modCache, 0o755)
+		mounts = append(mounts, modCache+":/root/go/pkg/mod")
+	}
+	if npmCache != "" {
+		_ = os.MkdirAll(npmCache, 0o755)
+		mounts = append(mounts, npmCache+":/root/.npm")
+	}
+	return "-v " + strings.Join(mounts, " -v ")
 }
 
 func looksLikeForgeJWE(token string) bool {

@@ -2001,6 +2001,21 @@ Primeira imagem de runtime para o `act` — toolchain bakeada; complementa a Fas
 
 **Critério de saída:** `docker pull` da tag na VPN; runner usa imagem corp; CI monorepo não reinstala toolchain a cada job.
 
+### 71.2 — Imagem CI por repositório + concorrência
+
+Cada `<org>/<slug>` pode ter imagem CI própria no `registry.corp`; o runner executa N jobs em paralelo no mesmo peer.
+
+**Checklist**
+
+- [x] `Project.act_platforms` + claim CI devolve `act_platforms` ao runner
+- [x] `xvpn-runner`: platforms do job > `XVPN_ACT_PLATFORMS`; `XVPN_RUNNER_WORKERS` (teto 8)
+- [x] Claim atómico `pending→running` (workers concorrentes)
+- [x] `build-push-repo.sh <org/slug> <tag>` + Dockerfile canário `xcorp/teste`
+- [x] UI Settings → Actions (campo act platforms)
+- [x] Smoke VPS: 2 repos com imagens distintas + `XVPN_RUNNER_WORKERS=2`
+
+**Critério de saída:** repo leve usa imagem própria (log `-P` distinto do monorepo); dois jobs `pending` correm em paralelo; fila→start mais rápida que baseline serial.
+
 ---
 
 ## Como usar este arquivo

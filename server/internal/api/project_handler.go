@@ -41,6 +41,7 @@ type updateProjectRequest struct {
 	DefaultBranch  *string              `json:"default_branch"`
 	Archived       *bool                `json:"archived"`
 	ActionsForkPRs *bool                `json:"actions_fork_prs"`
+	ActPlatforms   *[]string            `json:"act_platforms"`
 }
 
 type deleteProjectRequest struct {
@@ -91,6 +92,7 @@ type projectResponse struct {
 	DefaultBranch  string                  `json:"default_branch,omitempty"`
 	ArchivedAt     *time.Time              `json:"archived_at,omitempty"`
 	ActionsForkPRs bool                    `json:"actions_fork_prs"`
+	ActPlatforms   []string                `json:"act_platforms,omitempty"`
 	HTMLURL        string                  `json:"html_url,omitempty"`
 	APIURL         string                  `json:"api_url,omitempty"`
 	CloneURL       string                  `json:"clone_url,omitempty"`
@@ -197,6 +199,7 @@ func (a *App) projectResponse(proj store.Project, withMembers bool) projectRespo
 		DefaultBranch:  a.ghDefaultBranch(proj),
 		ArchivedAt:     proj.ArchivedAt,
 		ActionsForkPRs: proj.ActionsForkPRs,
+		ActPlatforms:   proj.ActPlatforms,
 		HTMLURL:        a.ghHTMLURL(proj, ""),
 		APIURL:         gitCloneHost + "/api/projects/" + forge.RepoName(org, proj.Slug),
 		CloneURL:       a.projectCloneURL(proj),
@@ -504,6 +507,14 @@ func (a *App) handleUpdateProject(c *gin.Context) {
 	}
 	if req.ActionsForkPRs != nil {
 		proj.ActionsForkPRs = *req.ActionsForkPRs
+	}
+	if req.ActPlatforms != nil {
+		normalized, err := store.NormalizeActPlatforms(*req.ActPlatforms)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "act_platforms inválido; use label=image por linha"})
+			return
+		}
+		proj.ActPlatforms = normalized
 	}
 	if err := a.Store.DB.Save(&proj).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})

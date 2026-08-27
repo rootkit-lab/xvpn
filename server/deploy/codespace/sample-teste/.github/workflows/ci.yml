@@ -1,0 +1,16 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Toolchain smoke
+        run: |
+          python3 --version
+          go version
+          node --version
+          echo "ok"

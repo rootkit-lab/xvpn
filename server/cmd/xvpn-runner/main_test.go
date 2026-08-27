@@ -11,7 +11,7 @@ import (
 
 func TestActPlatformArgs(t *testing.T) {
 	t.Setenv("XVPN_ACT_PLATFORMS", "ubuntu-latest=registry.corp/xcorp/xvpn:ci-1,ubuntu-22.04=other:2")
-	args := actPlatformArgs()
+	args := actPlatformArgs(nil)
 	want := []string{
 		"-P", "ubuntu-latest=registry.corp/xcorp/xvpn:ci-1",
 		"-P", "ubuntu-22.04=other:2",
@@ -24,9 +24,28 @@ func TestActPlatformArgs(t *testing.T) {
 			t.Fatalf("args[%d]=%q want %q", i, args[i], want[i])
 		}
 	}
+	jobArgs := actPlatformArgs([]string{"ubuntu-latest=registry.corp/xcorp/teste:ci-1"})
+	if len(jobArgs) != 2 || jobArgs[1] != "ubuntu-latest=registry.corp/xcorp/teste:ci-1" {
+		t.Fatalf("job platforms should override env: %v", jobArgs)
+	}
 	t.Setenv("XVPN_ACT_PLATFORMS", "")
-	if got := actPlatformArgs(); got != nil {
+	if got := actPlatformArgs(nil); got != nil {
 		t.Fatalf("empty env should return nil, got %v", got)
+	}
+}
+
+func TestRunnerWorkers(t *testing.T) {
+	t.Setenv("XVPN_RUNNER_WORKERS", "")
+	if runnerWorkers() != 1 {
+		t.Fatal("default workers should be 1")
+	}
+	t.Setenv("XVPN_RUNNER_WORKERS", "3")
+	if runnerWorkers() != 3 {
+		t.Fatal("expected 3 workers")
+	}
+	t.Setenv("XVPN_RUNNER_WORKERS", "99")
+	if runnerWorkers() != 8 {
+		t.Fatal("workers capped at 8")
 	}
 }
 
@@ -103,6 +122,7 @@ func TestRunJobExecutesWorkflowWithAct(t *testing.T) {
 		CloneURL:     repo,
 		WorkflowPath: ".github/workflows/ci.yml",
 		ActEvent:     "pull_request",
+		ActPlatforms: []string{"ubuntu-latest=registry.corp.ihuull.com/xcorp/xvpn:ci-test"},
 		Secrets:      map[string]string{"XVPN_PUBLISH_TOKEN": "publish-secret"},
 		Variables:    map[string]string{"XVPN_SYNC_URL": "https://sync.example"},
 		Inputs:       map[string]string{"tag": "xvpn-client-v0.1.7"},

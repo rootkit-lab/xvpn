@@ -148,6 +148,7 @@ type ciClaimJSON struct {
 	Secrets       map[string]string `json:"secrets,omitempty"`
 	Variables     map[string]string `json:"variables,omitempty"`
 	Inputs        map[string]string `json:"inputs,omitempty"`
+	ActPlatforms  []string          `json:"act_platforms,omitempty"`
 }
 
 type ciFinishRequest struct {
@@ -717,6 +718,13 @@ func (a *App) handleListCiJobs(c *gin.Context) {
 			return
 		}
 		q = q.Where("merge_request_number = ?", n)
+		// land-pr / watch: ignorar runs de SHAs antigos no mesmo MR (reruns obsoletos).
+		var mr store.MergeRequest
+		if err := a.Store.DB.Where("project_id = ? AND number = ?", proj.ID, n).First(&mr).Error; err == nil {
+			if headSHA, err := forge.RevParse(a.gitDir(), a.projectRepo(proj), mr.SourceBranch); err == nil && headSHA != "" {
+				q = q.Where("sha = ?", headSHA)
+			}
+		}
 	}
 	if wf := strings.TrimSpace(c.Query("workflow")); wf != "" {
 		q = q.Where("workflow = ?", wf)
@@ -1153,12 +1161,19 @@ func (a *App) handleCiClaim(c *gin.Context) {
 		}
 		now := time.Now()
 		rid := srv.ID
+		result := a.Store.DB.Model(&store.CiJob{}).
+			Where("id = ? AND status = ?", job.ID, store.CiPending).
+			Updates(map[string]any{
+				"status":     store.CiRunning,
+				"runner_id":  rid,
+				"started_at": now,
+			})
+		if result.Error != nil || result.RowsAffected == 0 {
+			continue
+		}
 		job.Status = store.CiRunning
 		job.RunnerID = &rid
 		job.StartedAt = &now
-		if err := a.Store.DB.Save(&job).Error; err != nil {
-			continue
-		}
 		token := ""
 		wfPath := ci.ResolveWorkflowPath(a.gitDir(), a.projectRepo(proj), job.SHA, job.Workflow)
 		if a.ciScriptWantsPackagesToken(proj, job.SHA, wfPath) {
@@ -1175,6 +1190,7 @@ func (a *App) handleCiClaim(c *gin.Context) {
 			Secrets:       a.projectCiEnvs(proj.ID, job.Environment, true),
 			Variables:     a.projectCiEnvs(proj.ID, job.Environment, false),
 			Inputs:        ciJobDispatchInputs(job),
+			ActPlatforms:  proj.ActPlatforms,
 		})
 		return
 	}

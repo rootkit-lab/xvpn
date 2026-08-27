@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"strings"
 	"time"
 )
@@ -58,9 +59,12 @@ type Project struct {
 	// ActionsForkPRs: se true, workflows podem correr em PRs de autores
 	// sem membership developer+ (paridade "fork PR Actions"). Default off.
 	ActionsForkPRs bool `gorm:"not null;default:false"`
-	ArchivedAt     *time.Time
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// ActPlatforms mapeia runs-on → imagem Docker para o act (-P), mesmo
+	// formato que XVPN_ACT_PLATFORMS no runner (ex. ubuntu-latest=registry…/org/slug:ci-tag).
+	ActPlatforms []string `gorm:"serializer:json"`
+	ArchivedAt   *time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 
 	Organization ForgeOrganization `gorm:"foreignKey:OrganizationID"`
 	Team         *OrgTeam          `gorm:"foreignKey:TeamID"`
@@ -442,3 +446,35 @@ func ReservedProjectSlug(s string) bool {
 		return false
 	}
 }
+
+// NormalizeActPlatforms valida entradas label=image (formato XVPN_ACT_PLATFORMS / act -P).
+func NormalizeActPlatforms(raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(raw))
+	seen := map[string]struct{}{}
+	for _, item := range raw {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		label, image, ok := strings.Cut(item, "=")
+		label = strings.TrimSpace(label)
+		image = strings.TrimSpace(image)
+		if !ok || label == "" || image == "" {
+			return nil, ErrInvalidActPlatform
+		}
+		if _, dup := seen[label]; dup {
+			continue
+		}
+		seen[label] = struct{}{}
+		out = append(out, label+"="+image)
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
+}
+
+var ErrInvalidActPlatform = errors.New("act platform inválida; use label=image")

@@ -553,3 +553,47 @@ func TestCiJobsPagination(t *testing.T) {
 		t.Fatalf("in_progress filter: %+v", run)
 	}
 }
+
+func TestCiClaimActPlatforms(t *testing.T) {
+	app, router, adminTok := setupGitApp(t)
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{Org: "xcorp", Slug: "ci-img", Name: "CI Img"}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	platforms := []string{"ubuntu-latest=registry.corp.ihuull.com/xcorp/ci-img:ci-1"}
+	rec = doJSON(t, router, http.MethodPatch, "/api/projects/xcorp/ci-img", map[string]any{
+		"act_platforms": platforms,
+	}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch: %d %s", rec.Code, rec.Body.String())
+	}
+	var row store.Project
+	if err := app.Store.DB.Where("slug = ?", "ci-img").First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	token := "runner-token-act-platforms"
+	hash, err := auth.HashPassword(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := store.MeshServer{
+		BitLaunchID: "ci-plat", Name: "runner-plat", Hostname: "runner-plat",
+		Role: store.ServerRoleRunner, WgIP: "10.66.66.12", Labels: []string{"runner"},
+		RunnerTokenHash: hash, Status: "active",
+	}
+	if err := app.Store.DB.Create(&srv).Error; err != nil {
+		t.Fatal(err)
+	}
+	app.enqueueCiJob(row, ciTriggerPush, "refs/heads/main", strings.Repeat("b", 40), nil)
+	rec = doRunner(t, router, http.MethodGet, "/api/ci/jobs/next", nil, token, "10.66.66.12:9")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("claim: %d %s", rec.Code, rec.Body.String())
+	}
+	var claim ciClaimJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &claim); err != nil {
+		t.Fatal(err)
+	}
+	if len(claim.ActPlatforms) != 1 || claim.ActPlatforms[0] != platforms[0] {
+		t.Fatalf("act_platforms: %+v", claim.ActPlatforms)
+	}
+}

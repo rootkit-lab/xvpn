@@ -324,6 +324,26 @@ func dockerContainerName(name string) string {
 	return "xvpn-xc-" + name
 }
 
+// xcPullRegistryImage pulls via registry.corp; on auth failure falls back to the
+// same-host registry:2 on 127.0.0.1:5000 (no JWE) and retags to the canonical name.
+func xcPullRegistryImage(r XcRunner, image string) error {
+	err := r.Docker("pull", image)
+	if err == nil {
+		return nil
+	}
+	local := strings.Replace(image, "registry.corp.ihuull.com/", "127.0.0.1:5000/", 1)
+	if local == image {
+		return fmt.Errorf("pull registry (publique a imagem via CI ou use mode static): %w", err)
+	}
+	if err2 := r.Docker("pull", local); err2 != nil {
+		return fmt.Errorf("pull registry (publique a imagem via CI ou use mode static): %w", err)
+	}
+	if err3 := r.Docker("tag", local, image); err3 != nil {
+		return fmt.Errorf("tag registry local→canon: %w", err3)
+	}
+	return nil
+}
+
 func ttydUnitName(name string) string {
 	return "xvpn-xc-ttyd-" + name + ".service"
 }
@@ -344,8 +364,8 @@ func xcUpsert(r XcRunner, spec XcSpec, cname, nginxDir, ttydNginx, dataRoot stri
 	}
 	// Pull before rm so a failed registry pull does not leave the instance without a container.
 	if strings.HasPrefix(spec.Image, "registry.corp.ihuull.com/") {
-		if err := r.Docker("pull", spec.Image); err != nil {
-			return fmt.Errorf("pull registry (publique a imagem via CI ou use mode static): %w", err)
+		if err := xcPullRegistryImage(r, spec.Image); err != nil {
+			return err
 		}
 	}
 	_ = r.Docker("rm", "-f", cname)

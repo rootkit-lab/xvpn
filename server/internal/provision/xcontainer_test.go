@@ -11,11 +11,12 @@ import (
 )
 
 type fakeXcRunner struct {
-	dockerCalls [][]string
-	files       map[string]string
-	dirs        map[string]bool
-	hostCalls   [][]string
-	failDocker  map[string]bool
+	dockerCalls     [][]string
+	files           map[string]string
+	dirs            map[string]bool
+	hostCalls       [][]string
+	failDocker      map[string]bool
+	failDockerExact map[string]bool
 }
 
 func (f *fakeXcRunner) LookPath(bin string) (string, error) {
@@ -45,6 +46,10 @@ func (f *fakeXcRunner) MkdirAll(path string, _ os.FileMode) error {
 }
 func (f *fakeXcRunner) Docker(args ...string) error {
 	f.dockerCalls = append(f.dockerCalls, append([]string{}, args...))
+	key := strings.Join(args, " ")
+	if f.failDockerExact[key] {
+		return fmt.Errorf("docker %s failed", key)
+	}
 	if len(args) > 0 && f.failDocker[args[0]] {
 		return fmt.Errorf("docker %s failed", args[0])
 	}
@@ -188,6 +193,26 @@ func TestApplyXContainerImagePullFailsKeepsNoRm(t *testing.T) {
 		if strings.HasPrefix(joined, "rm ") {
 			t.Fatalf("não deve rm antes de pull OK: %v", r.dockerCalls)
 		}
+	}
+}
+
+func TestXcPullRegistryImageFallsBackToLoopback(t *testing.T) {
+	r := &fakeXcRunner{
+		failDockerExact: map[string]bool{"pull registry.corp.ihuull.com/wiz/lab:latest": true},
+	}
+	img := "registry.corp.ihuull.com/wiz/lab:latest"
+	if err := xcPullRegistryImage(r, img); err != nil {
+		t.Fatal(err)
+	}
+	joined := ""
+	for _, c := range r.dockerCalls {
+		joined += strings.Join(c, " ") + "\n"
+	}
+	if !strings.Contains(joined, "pull 127.0.0.1:5000/wiz/lab:latest") {
+		t.Fatalf("esperava pull loopback: %s", joined)
+	}
+	if !strings.Contains(joined, "tag 127.0.0.1:5000/wiz/lab:latest "+img) {
+		t.Fatalf("esperava tag canon: %s", joined)
 	}
 }
 

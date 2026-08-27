@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useCallback, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import {
   Bold,
@@ -45,6 +45,8 @@ function insertAround(el: HTMLTextAreaElement, before: string, after = '', place
 
 export function XgitIssueNewPage() {
   const { org = '', slug = '' } = useParams()
+  const [searchParams] = useSearchParams()
+  const parentID = Number(searchParams.get('parent') || 0)
   const navigate = useNavigate()
   const { user } = useAuth()
   const [title, setTitle] = useState('')
@@ -102,6 +104,7 @@ export function XgitIssueNewPage() {
         labels: labels.length ? labels : undefined,
         assignees: assignees.length ? assignees : undefined,
         milestone: milestone || undefined,
+        parent_id: Number.isFinite(parentID) && parentID > 0 ? parentID : undefined,
       })
       toast.success(`Issue #${issue.number} aberta`)
       navigate(xgitPath(`${org}/${slug}/issues/${issue.number}`))
@@ -128,6 +131,9 @@ export function XgitIssueNewPage() {
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-2">
           <h2 className="font-display text-xl font-semibold">Create new issue</h2>
+          {Number.isFinite(parentID) && parentID > 0 ? (
+            <Badge variant="outline">Sub-issue of #{parentID}</Badge>
+          ) : null}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="new-issue-title">Add a title *</Label>

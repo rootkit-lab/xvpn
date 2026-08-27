@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/rootkit-lab/xvpn/server/internal/forge"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 )
 
@@ -23,25 +24,44 @@ const (
 )
 
 type issueJSON struct {
-	Number         uint              `json:"number"`
-	Title          string            `json:"title"`
-	Body           string            `json:"body"`
-	Status         store.IssueStatus `json:"status"`
-	Labels         []string          `json:"labels"`
-	Assignees      []string          `json:"assignees"`
-	Milestone      *uint             `json:"milestone,omitempty"`
-	MilestoneTitle string            `json:"milestone_title,omitempty"`
-	AuthorID       uint              `json:"author_id"`
-	Author         string            `json:"author"`
-	ThreadID       uint              `json:"thread_id"`
-	ClosedAt       *time.Time        `json:"closed_at,omitempty"`
-	ClosedBy       string            `json:"closed_by,omitempty"`
-	Restricted     bool              `json:"restricted,omitempty"`
-	CreatedAt      time.Time         `json:"created_at"`
-	UpdatedAt      time.Time         `json:"updated_at"`
-	CanClose       bool              `json:"can_close,omitempty"`
-	CanReopen      bool              `json:"can_reopen,omitempty"`
-	CanUpdate      bool              `json:"can_update,omitempty"`
+	Number              uint              `json:"number"`
+	Title               string            `json:"title"`
+	Body                string            `json:"body"`
+	Status              store.IssueStatus `json:"status"`
+	Labels              []string          `json:"labels"`
+	Assignees           []string          `json:"assignees"`
+	Milestone           *uint             `json:"milestone,omitempty"`
+	MilestoneTitle      string            `json:"milestone_title,omitempty"`
+	ParentID            *uint             `json:"parent_id,omitempty"`
+	ParentTitle         string            `json:"parent_title,omitempty"`
+	SubIssues           []subIssueJSON    `json:"sub_issues,omitempty"`
+	LinkedMergeRequests []linkedMRJSON    `json:"linked_merge_requests,omitempty"`
+	AuthorID            uint              `json:"author_id"`
+	Author              string            `json:"author"`
+	ThreadID            uint              `json:"thread_id"`
+	ClosedAt            *time.Time        `json:"closed_at,omitempty"`
+	ClosedBy            string            `json:"closed_by,omitempty"`
+	Restricted          bool              `json:"restricted,omitempty"`
+	CreatedAt           time.Time         `json:"created_at"`
+	UpdatedAt           time.Time         `json:"updated_at"`
+	CanClose            bool              `json:"can_close,omitempty"`
+	CanReopen           bool              `json:"can_reopen,omitempty"`
+	CanUpdate           bool              `json:"can_update,omitempty"`
+}
+
+type subIssueJSON struct {
+	Number uint   `json:"number"`
+	Title  string `json:"title"`
+	Status string `json:"status"`
+}
+
+type linkedMRJSON struct {
+	Number       uint   `json:"number"`
+	Title        string `json:"title"`
+	Status       string `json:"status"`
+	SourceBranch string `json:"source_branch"`
+	TargetBranch string `json:"target_branch"`
+	Draft        bool   `json:"draft,omitempty"`
 }
 
 type createIssueRequest struct {
@@ -50,6 +70,7 @@ type createIssueRequest struct {
 	Labels    []string `json:"labels"`
 	Assignee  []string `json:"assignees"`
 	Milestone *uint    `json:"milestone"`
+	ParentID  *uint    `json:"parent_id"`
 }
 
 type patchIssueRequest struct {
@@ -107,6 +128,91 @@ func (a *App) issueJSON(proj store.Project, user store.User, issue store.Issue) 
 		out.CanReopen = ok && issue.Status == store.IssueClosed
 	}
 	return out
+}
+
+func (a *App) enrichIssueJSON(proj store.Project, user store.User, issue store.Issue, out issueJSON) issueJSON {
+	if issue.ParentIssueNumber != nil && *issue.ParentIssueNumber > 0 {
+		n := *issue.ParentIssueNumber
+		out.ParentID = &n
+		var parent store.Issue
+		if a.Store.DB.Where("project_id = ? AND number = ?", proj.ID, n).First(&parent).Error == nil {
+			if a.canSeeRestrictedIssue(user, proj, parent) {
+				out.ParentTitle = parent.Title
+			}
+		}
+	}
+	out.SubIssues = a.subIssuesJSON(proj, user, issue.Number)
+	out.LinkedMergeRequests = a.linkedMRsForIssue(proj, issue.Number)
+	return out
+}
+
+func (a *App) subIssuesJSON(proj store.Project, user store.User, parentNumber uint) []subIssueJSON {
+	var rows []store.Issue
+	if err := a.Store.DB.Where("project_id = ? AND parent_issue_number = ?", proj.ID, parentNumber).
+		Order("number asc").Limit(50).Find(&rows).Error; err != nil {
+		return nil
+	}
+	out := make([]subIssueJSON, 0, len(rows))
+	for _, it := range rows {
+		if !a.canSeeRestrictedIssue(user, proj, it) {
+			continue
+		}
+		out = append(out, subIssueJSON{
+			Number: it.Number,
+			Title:  it.Title,
+			Status: string(it.Status),
+		})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func (a *App) linkedMRsForIssue(proj store.Project, issueNumber uint) []linkedMRJSON {
+	var mrs []store.MergeRequest
+	if err := a.Store.DB.Where("project_id = ?", proj.ID).Order("number desc").Limit(200).Find(&mrs).Error; err != nil {
+		return nil
+	}
+	out := make([]linkedMRJSON, 0)
+	for _, mr := range mrs {
+		linked := false
+		for _, n := range forge.LinkedIssueNumbers(mr.Description) {
+			if n == issueNumber {
+				linked = true
+				break
+			}
+		}
+		if !linked {
+			continue
+		}
+		out = append(out, linkedMRJSON{
+			Number:       mr.Number,
+			Title:        mr.Title,
+			Status:       string(mr.Status),
+			SourceBranch: mr.SourceBranch,
+			TargetBranch: mr.TargetBranch,
+			Draft:        mr.Draft,
+		})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func (a *App) validateParentIssue(proj store.Project, user store.User, parentNumber uint) error {
+	if parentNumber == 0 {
+		return errors.New("parent_id inválido")
+	}
+	var parent store.Issue
+	if err := a.Store.DB.Where("project_id = ? AND number = ?", proj.ID, parentNumber).First(&parent).Error; err != nil {
+		return errors.New("issue pai não encontrada")
+	}
+	if !a.canSeeRestrictedIssue(user, proj, parent) {
+		return errors.New("issue pai não encontrada")
+	}
+	return nil
 }
 
 func (a *App) usernamesByIDs(ids []uint) []string {
@@ -338,10 +444,10 @@ func (a *App) handleGetIssue(c *gin.Context) {
 		return
 	}
 	a.ensureMRThreadMember(proj, user, issue.ThreadID)
-	c.JSON(http.StatusOK, a.issueJSON(proj, user, issue))
+	c.JSON(http.StatusOK, a.enrichIssueJSON(proj, user, issue, a.issueJSON(proj, user, issue)))
 }
 
-func (a *App) insertIssue(proj store.Project, user store.User, title, body string, labels []string, assignees []uint, milestoneID *uint, restricted bool) (store.Issue, error) {
+func (a *App) insertIssue(proj store.Project, user store.User, title, body string, labels []string, assignees []uint, milestoneID *uint, parentIssueNumber *uint, restricted bool) (store.Issue, error) {
 	var issue store.Issue
 	err := a.Store.DB.Transaction(func(tx *gorm.DB) error {
 		var last store.Issue
@@ -371,18 +477,19 @@ func (a *App) insertIssue(proj store.Project, user store.User, title, body strin
 			postID = &pid
 		}
 		issue = store.Issue{
-			ProjectID:    proj.ID,
-			Number:       number,
-			Title:        title,
-			Body:         body,
-			Status:       store.IssueOpen,
-			Labels:       labels,
-			AssigneeIDs:  store.FlexUintIDs(assignees),
-			MilestoneID:  milestoneID,
-			AuthorID:     user.ID,
-			ThreadID:     thID,
-			SocialPostID: postID,
-			Restricted:   restricted,
+			ProjectID:         proj.ID,
+			Number:            number,
+			Title:             title,
+			Body:              body,
+			Status:            store.IssueOpen,
+			Labels:            labels,
+			AssigneeIDs:       store.FlexUintIDs(assignees),
+			MilestoneID:       milestoneID,
+			ParentIssueNumber: parentIssueNumber,
+			AuthorID:          user.ID,
+			ThreadID:          thID,
+			SocialPostID:      postID,
+			Restricted:        restricted,
 		}
 		return tx.Create(&issue).Error
 	})
@@ -431,14 +538,22 @@ func (a *App) handleCreateIssue(c *gin.Context) {
 			return
 		}
 	}
+	var parentIssueNumber *uint
+	if req.ParentID != nil && *req.ParentID > 0 {
+		if err := a.validateParentIssue(proj, user, *req.ParentID); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		parentIssueNumber = req.ParentID
+	}
 
-	issue, err := a.insertIssue(proj, user, title, body, labels, assignees, milestoneID, false)
+	issue, err := a.insertIssue(proj, user, title, body, labels, assignees, milestoneID, parentIssueNumber, false)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
 	_ = a.Store.LogAudit(callerUsername(c), "project.issue.open", fmt.Sprintf("%s#%d", proj.Slug, issue.Number))
-	c.JSON(http.StatusCreated, a.issueJSON(proj, user, issue))
+	c.JSON(http.StatusCreated, a.enrichIssueJSON(proj, user, issue, a.issueJSON(proj, user, issue)))
 }
 
 func (a *App) handlePatchIssue(c *gin.Context) {
@@ -522,7 +637,7 @@ func (a *App) handlePatchIssue(c *gin.Context) {
 		_ = a.Store.DB.Model(&issue).Updates(map[string]any{"closed_at": nil, "closed_by_id": nil}).Error
 	}
 	_ = a.Store.LogAudit(callerUsername(c), "project.issue.patch", fmt.Sprintf("%s#%d", proj.Slug, issue.Number))
-	c.JSON(http.StatusOK, a.issueJSON(proj, user, issue))
+	c.JSON(http.StatusOK, a.enrichIssueJSON(proj, user, issue, a.issueJSON(proj, user, issue)))
 }
 
 func (a *App) handleListIssueLabels(c *gin.Context) {

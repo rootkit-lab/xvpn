@@ -314,6 +314,66 @@ export function XgitIssuePage() {
       </div>
       <aside className="flex flex-col gap-4 text-sm">
         <div>
+          <p className="hud-label mb-2 text-muted-foreground/70">Development</p>
+          {data.linked_merge_requests?.length ? (
+            <ul className="flex flex-col gap-2">
+              {data.linked_merge_requests.map((mr) => (
+                <li key={mr.number}>
+                  <Link
+                    to={xgitPath(`${org}/${slug}/pulls/${mr.number}`)}
+                    className="text-primary hover:underline"
+                  >
+                    PR #{mr.number} {mr.title}
+                  </Link>
+                  <p className="text-xs text-muted-foreground">
+                    <Link to={xgitPath(`${org}/${slug}/tree/${mr.source_branch}`)} className="hover:underline">
+                      {mr.source_branch}
+                    </Link>
+                    {' → '}
+                    {mr.target_branch}
+                    {' · '}
+                    {mr.status}
+                    {mr.draft ? ' · draft' : ''}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">Nenhum — use <code className="text-xs">Closes #{data.number}</code> na descrição do PR</p>
+          )}
+        </div>
+        <div>
+          <p className="hud-label mb-2 text-muted-foreground/70">Sub-issues</p>
+          {data.parent_id ? (
+            <p className="mb-2 text-muted-foreground">
+              Pai:{' '}
+              <Link to={xgitPath(`${org}/${slug}/issues/${data.parent_id}`)} className="text-primary hover:underline">
+                #{data.parent_id} {data.parent_title}
+              </Link>
+            </p>
+          ) : null}
+          {data.sub_issues?.length ? (
+            <ul className="mb-2 flex flex-col gap-1">
+              {data.sub_issues.map((sub) => (
+                <li key={sub.number}>
+                  <Link to={xgitPath(`${org}/${slug}/issues/${sub.number}`)} className="text-primary hover:underline">
+                    #{sub.number} {sub.title}
+                  </Link>
+                  <span className="text-muted-foreground"> · {sub.status}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mb-2 text-muted-foreground">Nenhuma</p>
+          )}
+          <Link
+            to={xgitPath(`${org}/${slug}/issues/new?parent=${data.number}`)}
+            className="text-xs text-primary hover:underline"
+          >
+            Create sub-issue
+          </Link>
+        </div>
+        <div>
           <p className="hud-label mb-2 text-muted-foreground/70">Labels</p>
           {data.labels.length === 0 ? (
             <p className="text-muted-foreground">Nenhuma</p>

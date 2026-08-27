@@ -90,7 +90,7 @@ func (a *App) handleCreateSecurityReport(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "corpo longo demais"})
 		return
 	}
-	issue, err := a.insertIssue(proj, user, title, body, []string{"security"}, nil, nil, true)
+	issue, err := a.insertIssue(proj, user, title, body, []string{"security"}, nil, nil, nil, true)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return

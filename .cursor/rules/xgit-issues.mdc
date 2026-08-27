@@ -38,7 +38,11 @@ Permite ao utilizador continuar trabalhando sem replanejar do zero.
 
 | Tipo | Comando |
 |------|---------|
-| Progresso / feito | `update-issue.sh comment N "…"` |
+| Início implementação | `update-issue.sh start N --assign rootkit` → board **In Progress** |
+| Progresso / feito | `update-issue.sh comment N "…"` (**obrigatório** por sessão) |
 | Mudança de plano | `update-issue.sh body N …` (edit completo) |
+| Entrega / merge | `update-issue.sh done N --close` → board **Done** |
+
+**Proibido** implementar sem comentário na issue. Board Backlog (#1) deve reflectir estado real (Todo / In Progress / Done).
 
 Não deixar divergência entre chat, código e issue.

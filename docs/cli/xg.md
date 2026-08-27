@@ -78,8 +78,8 @@ Criar org exige produto `forge` ou papel viewer+ no painel. Apagar exige org vaz
 ```bash
 xg issue list [--state open|closed] [--repo org/slug]
 xg issue view 12 [--repo org/slug]
-xg issue create --title "bug: …" [--body B|--body-file F] [--labels a,b] [--milestone N]
-xg issue edit 12 [--title T] [--body B|--body-file F] [--labels a,b] [--milestone N] [--state open|closed]
+xg issue create --title "bug: …" [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N]
+xg issue edit 12 [--title T] [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N] [--state open|closed]
 xg issue close 12
 xg issue comment 12 --body "reproduzido"
 ```

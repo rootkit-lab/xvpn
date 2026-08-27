@@ -22,9 +22,9 @@ Primeira imagem em `registry.corp` para o `act` parar de baixar/reinstalar toolc
 - [x] `xvpn-runner`: ler `XVPN_ACT_PLATFORMS`, passar `-P` ao act + testes
 - [x] `.github/workflows/ci.yml`: remover steps redundantes
 - [x] Runbooks + PLAN + ROADMAP 71.1
-- [ ] Build + push: `registry.corp.ihuull.com/xcorp/xvpn:ci-2026-08-27` (VPN + docker login)
-- [ ] `/etc/xvpn/xvpn-runner.env` no VPS: `XVPN_ACT_PLATFORMS=ubuntu-latest=…`
-- [ ] Deploy `xvpn-runner` + smoke (log com `-P ubuntu-latest=registry.corp…`)
+- [x] Build + push: `registry.corp.ihuull.com/xcorp/xvpn:ci-2026-08-27` (VPN + docker login)
+- [x] `/etc/xvpn/xvpn-runner.env` no VPS: `XVPN_ACT_PLATFORMS=ubuntu-latest=…`
+- [x] Deploy `xvpn-runner` + smoke (log com `-P ubuntu-latest=registry.corp…`)
 
 ## Fora de escopo (71.1)
 

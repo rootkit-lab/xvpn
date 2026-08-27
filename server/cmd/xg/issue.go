@@ -70,9 +70,11 @@ func issueCommand(args []string) error {
 		body := fs.String("body", "", "corpo")
 		bodyFile := fs.String("body-file", "", "arquivo markdown")
 		labels := fs.String("labels", "", "labels separadas por vírgula")
+		assignees := fs.String("assignee", "", "assignees separados por vírgula")
+		parent := fs.Uint("parent", 0, "issue pai (sub-issue)")
 		milestone := fs.Uint("milestone", 0, "número do milestone")
 		repo := fs.String("repo", "", "org/slug")
-		if fs.Parse(reorderFlagArgs(args[1:], "title", "body", "body-file", "labels", "milestone", "repo")) != nil {
+		if fs.Parse(reorderFlagArgs(args[1:], "title", "body", "body-file", "labels", "assignee", "parent", "milestone", "repo")) != nil {
 			return errUsage
 		}
 		if strings.TrimSpace(*title) == "" {
@@ -93,6 +95,13 @@ func issueCommand(args []string) error {
 		if lbs := splitCSV(*labels); len(lbs) > 0 {
 			payload["labels"] = lbs
 		}
+		if asg := splitCSV(*assignees); len(asg) > 0 {
+			payload["assignees"] = asg
+		}
+		if *parent > 0 {
+			n := uint(*parent)
+			payload["parent_id"] = n
+		}
 		if *milestone > 0 {
 			n := uint(*milestone)
 			payload["milestone"] = n
@@ -109,10 +118,11 @@ func issueCommand(args []string) error {
 		body := fs.String("body", "", "corpo")
 		bodyFile := fs.String("body-file", "", "arquivo markdown")
 		labels := fs.String("labels", "", "labels separadas por vírgula")
+		assignees := fs.String("assignee", "", "assignees separados por vírgula")
 		milestone := fs.String("milestone", "", "número do milestone (0 limpa)")
 		state := fs.String("state", "", "open|closed")
 		repo := fs.String("repo", "", "org/slug")
-		if fs.Parse(reorderFlagArgs(args[1:], "title", "body", "body-file", "labels", "milestone", "state", "repo")) != nil {
+		if fs.Parse(reorderFlagArgs(args[1:], "title", "body", "body-file", "labels", "assignee", "milestone", "state", "repo")) != nil {
 			return errUsage
 		}
 		pos := fs.Args()
@@ -136,6 +146,9 @@ func issueCommand(args []string) error {
 		}
 		if *labels != "" {
 			payload["labels"] = splitCSV(*labels)
+		}
+		if *assignees != "" {
+			payload["assignees"] = splitCSV(*assignees)
 		}
 		if ms := strings.TrimSpace(*milestone); ms != "" {
 			n, parseErr := parseUintArg(ms)

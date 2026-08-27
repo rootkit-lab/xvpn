@@ -191,23 +191,24 @@ func (s IssueStatus) Valid() bool {
 // Issue é o tracker do XGIT. ThreadID é DirectThread Kind=issue;
 // SocialPostID anuncia no XGROUP (não é o tracker).
 type Issue struct {
-	ID           uint        `gorm:"primaryKey"`
-	ProjectID    uint        `gorm:"uniqueIndex:idx_project_issue;not null"`
-	Number       uint        `gorm:"uniqueIndex:idx_project_issue;not null"`
-	Title        string      `gorm:"not null"`
-	Body         string      `gorm:"type:text"`
-	Status       IssueStatus `gorm:"not null;default:open;index"`
-	Labels       []string    `gorm:"serializer:json"`
-	AssigneeIDs  FlexUintIDs `gorm:"serializer:json"`
-	MilestoneID  *uint       `gorm:"index"`
-	AuthorID     uint        `gorm:"not null;index"`
-	ThreadID     uint        `gorm:"not null;index"`
-	SocialPostID *uint
-	Restricted   bool `gorm:"not null;default:false;index"`
-	ClosedAt     *time.Time
-	ClosedByID   *uint
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID                uint        `gorm:"primaryKey"`
+	ProjectID         uint        `gorm:"uniqueIndex:idx_project_issue;not null"`
+	Number            uint        `gorm:"uniqueIndex:idx_project_issue;not null"`
+	Title             string      `gorm:"not null"`
+	Body              string      `gorm:"type:text"`
+	Status            IssueStatus `gorm:"not null;default:open;index"`
+	Labels            []string    `gorm:"serializer:json"`
+	AssigneeIDs       FlexUintIDs `gorm:"serializer:json"`
+	MilestoneID       *uint       `gorm:"index"`
+	AuthorID          uint        `gorm:"not null;index"`
+	ThreadID          uint        `gorm:"not null;index"`
+	SocialPostID      *uint
+	Restricted        bool  `gorm:"not null;default:false;index"`
+	ParentIssueNumber *uint `gorm:"index"`
+	ClosedAt          *time.Time
+	ClosedByID        *uint
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 
 	Author User `gorm:"foreignKey:AuthorID"`
 }

@@ -1218,6 +1218,21 @@ export interface MRDiffResult {
 
 export type IssueStatus = 'open' | 'closed'
 
+export interface IssueLinkedMR {
+  number: number
+  title: string
+  status: string
+  source_branch: string
+  target_branch: string
+  draft?: boolean
+}
+
+export interface IssueSubIssue {
+  number: number
+  title: string
+  status: IssueStatus | string
+}
+
 export interface Issue {
   number: number
   title: string
@@ -1227,6 +1242,10 @@ export interface Issue {
   assignees: string[]
   milestone?: number
   milestone_title?: string
+  parent_id?: number
+  parent_title?: string
+  sub_issues?: IssueSubIssue[]
+  linked_merge_requests?: IssueLinkedMR[]
   author_id: number
   author: string
   thread_id: number
@@ -1981,7 +2000,14 @@ export const api = {
     request<Issue>(projectAPI(slug, `/issues/${n}`)),
   createIssue: (
     slug: string,
-    body: { title: string; body?: string; labels?: string[]; assignees?: string[]; milestone?: number },
+    body: {
+      title: string
+      body?: string
+      labels?: string[]
+      assignees?: string[]
+      milestone?: number
+      parent_id?: number
+    },
   ) =>
     request<Issue>(projectAPI(slug, `/issues`), {
       method: 'POST',

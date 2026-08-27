@@ -171,6 +171,17 @@ func migrateProjectDefaultBranchColumn(db *gorm.DB) error {
 	return db.Exec("ALTER TABLE projects ADD COLUMN default_branch text NOT NULL DEFAULT ''").Error
 }
 
+// migrateIssueParentColumn adiciona parent_issue_number para sub-issues.
+func migrateIssueParentColumn(db *gorm.DB) error {
+	if db == nil || !db.Migrator().HasTable(&Issue{}) {
+		return nil
+	}
+	if db.Migrator().HasColumn(&Issue{}, "ParentIssueNumber") {
+		return nil
+	}
+	return db.Exec("ALTER TABLE issues ADD COLUMN parent_issue_number integer").Error
+}
+
 // migrateOverlayNetworkCIDRColumn renomeia c_id_r → cidr. O GORM serializa
 // o campo CIDR como c_id_r sem column: tag; a #179 criou assim em produção.
 func migrateOverlayNetworkCIDRColumn(db *gorm.DB) error {

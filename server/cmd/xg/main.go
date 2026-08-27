@@ -1273,8 +1273,8 @@ repo:
 issue:
   xg issue list [--state open|closed] [--repo org/slug]
   xg issue view <n> [--repo org/slug]
-  xg issue create --title T [--body B|--body-file F] [--labels a,b] [--milestone N] [--repo org/slug]
-  xg issue edit <n> [--title T] [--body B|--body-file F] [--labels a,b] [--milestone N] [--state open|closed] [--repo org/slug]
+  xg issue create --title T [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--parent N] [--milestone N] [--repo org/slug]
+  xg issue edit <n> [--title T] [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N] [--state open|closed] [--repo org/slug]
   xg issue close <n> [--repo org/slug]
   xg issue comment <n> --body B|--body-file F [--repo org/slug]
 

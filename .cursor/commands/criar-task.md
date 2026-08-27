@@ -9,11 +9,12 @@ Template completo: [`docs/templates/issue-body.md`](../../docs/templates/issue-b
 1. `git branch --show-current` — se `main`/`master`, parar
 2. `xg issue list --repo xcorp/xvpn --state open` — dedup
 3. Copiar template → `/tmp/issue-body.md` e preencher **todas** as secções
-4. `xg issue create --repo xcorp/xvpn --title "<tipo>: <resumo>" --labels <tipo> --milestone 1 --body-file /tmp/issue-body.md`
+4. `xg issue create --repo xcorp/xvpn --title "<tipo>: <resumo>" --labels <tipo> --milestone 1 --assignee rootkit --body-file /tmp/issue-body.md`
 5. `git checkout main && git pull --ff-only && git checkout -b <prefixo>/<slug>`
 6. `xg project item add --repo xcorp/xvpn 1 --issue N --column Todo`
+7. Ao **começar a implementar**: `update-issue.sh start N --assign rootkit`
 
-**Não implementar** até issue + branch activas.
+**Não implementar** até issue + branch activas. **Comentar na issue** durante o trabalho (skill `tasks`).
 
 ## Checklist do body
 

@@ -18,11 +18,23 @@ Template canónico: [`docs/templates/issue-body.md`](../../../docs/templates/iss
 | Situação do usuário | Acção do agente (antes de codificar) |
 |---------------------|--------------------------------------|
 | "muda", "altera", "refina", "adiciona", "remove do escopo" | `xg issue edit N --body-file` com body actualizado |
-| Progresso / commit entregue | `xg issue comment N` ou script `update-issue.sh comment` |
+| **Início de implementação** | `update-issue.sh start N --assign <user>` → board **In Progress** |
+| Progresso / commit entregue | `update-issue.sh comment N` — **obrigatório**, mín. 1× por sessão |
 | Pedido vago — "como melhorar?" | `update-issue.sh melhorar N "…" "…"` com 1–3 quick wins |
-| Nova tarefa | `xg issue create` com template completo |
+| Merge / critérios cumpridos | `update-issue.sh done N --close` → board **Done** + `xg issue close` |
+| Nova tarefa | `xg issue create` com template completo + `--assignee` |
 
-**Nunca** deixe a issue desactualizada se o utilizador pediu mudança de plano. Actualize a issue, depois continue a implementar.
+**Nunca** implemente sem comentário na issue. **Nunca** deixe board desalinhado (Todo enquanto trabalha; Done só após aceite).
+
+### Board Backlog (#1)
+
+| Momento | Comando |
+|---------|---------|
+| Criar task | `xg project item add 1 --issue N --column Todo` |
+| Começar trabalho | `update-issue.sh start N --assign rootkit` |
+| Fechar entrega | `update-issue.sh done N --close` |
+
+Colunas exactas: `Todo` · `In Progress` · `Done` (case-sensitive).
 
 ## Quando usar
 
@@ -58,15 +70,22 @@ Ver ficheiro completo em `docs/templates/issue-body.md`. Secções obrigatórias
 ## Scripts
 
 ```bash
-# Progresso rápido
+# Início (board In Progress + comment)
+.cursor/skills/tasks/scripts/update-issue.sh start 12 --assign rootkit
+
+# Progresso rápido (obrigatório durante implementação)
 .cursor/skills/tasks/scripts/update-issue.sh comment 12 "## Feito\n- …"
 
 # Reescrever body (mudança de escopo)
 cp docs/templates/issue-body.md /tmp/issue-body.md  # editar
 .cursor/skills/tasks/scripts/update-issue.sh body 12 /tmp/issue-body.md
 
-# Quick wins para continuar
-.cursor/skills/tasks/scripts/update-issue.sh melhorar 12 "teste Windows VM" "Vitest polling"
+# Fecho (board Done + close)
+.cursor/skills/tasks/scripts/update-issue.sh done 12 --close
+
+# Board manual
+.cursor/skills/tasks/scripts/update-issue.sh board 12 "In Progress"
+.cursor/skills/tasks/scripts/update-issue.sh assign 12 rootkit
 ```
 
 ## Relação com outros arquivos

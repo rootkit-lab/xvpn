@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -211,5 +212,90 @@ func TestIssueFiltersMilestoneAndLabels(t *testing.T) {
 	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/labels", nil, repTok)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("labels: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestIssueSubIssuesAndLinkedMR(t *testing.T) {
+	app, router, adminTok := setupGitApp(t)
+	reporter := createTestUserWithRole(t, app, "subrep", "senha-subrep-ok", store.RoleMember)
+	repTok := loginAndGetToken(t, app, router, "subrep", "senha-subrep-ok")
+
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{Org: "xcorp", Slug: "subs", Name: "Subs"}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	var created projectResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	rec = doJSON(t, router, http.MethodPut, "/api/projects/xcorp/subs/members", setProjectMembersRequest{
+		Members: []projectMemberIn{
+			{UserID: created.Members[0].UserID, Role: store.ProjectRoleOwner},
+			{UserID: reporter.ID, Role: store.ProjectRoleDeveloper},
+		},
+	}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("members: %d %s", rec.Code, rec.Body.String())
+	}
+
+	parentN := uint(1)
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/subs/issues", createIssueRequest{
+		Title: "Parent", Body: "root",
+	}, repTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("parent: %d %s", rec.Code, rec.Body.String())
+	}
+	var parent issueJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &parent); err != nil {
+		t.Fatal(err)
+	}
+	parentN = parent.Number
+
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/subs/issues", createIssueRequest{
+		Title: "Child", Body: "sub", ParentID: &parentN,
+	}, repTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("child: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/subs/issues/"+fmt.Sprint(parentN), nil, repTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get parent: %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &parent); err != nil {
+		t.Fatal(err)
+	}
+	if len(parent.SubIssues) != 1 || parent.SubIssues[0].Number != parentN+1 {
+		t.Fatalf("sub_issues: %+v", parent.SubIssues)
+	}
+
+	var proj store.Project
+	if err := app.Store.DB.Where("slug = ?", "subs").First(&proj).Error; err != nil {
+		t.Fatal(err)
+	}
+	mr := store.MergeRequest{
+		ProjectID:    proj.ID,
+		Number:       1,
+		Title:        "Link PR",
+		Description:  "Closes #1",
+		SourceBranch: "feat/x",
+		TargetBranch: "main",
+		AuthorID:     reporter.ID,
+		Status:       store.MROpen,
+		ThreadID:     1,
+	}
+	if err := app.Store.DB.Create(&mr).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/subs/issues/1", nil, repTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get linked: %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &parent); err != nil {
+		t.Fatal(err)
+	}
+	if len(parent.LinkedMergeRequests) != 1 || parent.LinkedMergeRequests[0].SourceBranch != "feat/x" {
+		t.Fatalf("linked MRs: %+v", parent.LinkedMergeRequests)
 	}
 }

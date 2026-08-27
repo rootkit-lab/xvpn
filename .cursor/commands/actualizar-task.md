@@ -1,33 +1,42 @@
 # Actualizar task
 
-Sincroniza a issue XGIT **sem parar o teu fluxo**.
+Sincroniza a issue XGIT **sem parar o teu fluxo**. A issue é a **fonte segura** do que foi feito — o agente **deve** comentar.
 
 ## Qual modo usar?
 
 | Situação | Acção |
 |----------|-------|
-| Fez progresso / commit | `comment` |
+| Vai começar a codificar | `start` → board **In Progress** |
+| Fez progresso / commit | `comment` (**obrigatório** por sessão) |
 | Usuário pediu **alteração** de plano/escopo/UI | `body` (reescrever) |
+| Entrega completa / merge | `done --close` → board **Done** |
 | Quer quick wins para continuar | `melhorar` |
 
 ## Comandos
 
 ```bash
-# Progresso (rápido)
+# Início
+.cursor/skills/tasks/scripts/update-issue.sh start N --assign rootkit
+
+# Progresso
 .cursor/skills/tasks/scripts/update-issue.sh comment N "## Progresso
 - feito: …
 - pendente: …"
 
-# Mudança de escopo (editar template e reenviar body)
+# Mudança de escopo
 cp docs/templates/issue-body.md /tmp/issue-body.md   # editar
 .cursor/skills/tasks/scripts/update-issue.sh body N /tmp/issue-body.md
 
-# Quick wins — como melhorar?
-.cursor/skills/tasks/scripts/update-issue.sh melhorar N "teste em VM" "doc runbook"
-```
+# Fecho
+.cursor/skills/tasks/scripts/update-issue.sh done N --close
 
-Board (opcional): `xg project item move 1 <item-id> --column "In Progress"`
+# Board / assign manual
+.cursor/skills/tasks/scripts/update-issue.sh board N "In Progress"
+.cursor/skills/tasks/scripts/update-issue.sh assign N rootkit
+```
 
 ## Agente
 
-Quando o usuário pedir alteração **no chat**, actualizar a issue **antes** de codificar — skill **`tasks`**.
+- **Proibido** trabalhar sem `comment` na issue.
+- **In Progress** ao implementar; **Done** só após aceite.
+- Mudança de plano no chat → `body` **antes** de codificar.

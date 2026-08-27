@@ -33,9 +33,10 @@ Template: [`docs/templates/issue-body.md`](../../docs/templates/issue-body.md)
    - Backend/ops: `Wireframe` → `_N/A — sem UI_`.
    - Riscos: tabela com pelo menos 1 linha.
    - **Como melhorar?**: 1–3 itens para o utilizador escolher e continuar.
-4. `xg issue create --repo xcorp/xvpn --title "<tipo>: …" --labels <tipo> --milestone 1 --body-file /tmp/issue-body.md`
+4. `xg issue create --repo xcorp/xvpn --title "<tipo>: …" --labels <tipo> --milestone 1 --assignee rootkit --body-file /tmp/issue-body.md`
 5. `git checkout main && git pull --ff-only && git checkout -b <prefixo>/<slug>`
 6. `xg project item add --repo xcorp/xvpn 1 --issue <N> --column Todo`
+7. Antes do primeiro commit: `update-issue.sh start <N> --assign rootkit`
 
 ## Quando o usuário pedir alterações
 
@@ -49,13 +50,14 @@ Template: [`docs/templates/issue-body.md`](../../docs/templates/issue-body.md)
 
 ## Durante implementação
 
-- Entrega parcial → `update-issue.sh comment N "…"`
-- Novo quick win identificado → `update-issue.sh melhorar N "…"`
-- Board: `xg project item move 1 <id> --column "In Progress"`
+- **Início** → `update-issue.sh start N --assign rootkit` (board In Progress)
+- **Cada entrega parcial** → `update-issue.sh comment N "…"` (**obrigatório**)
+- Novo quick win → `update-issue.sh melhorar N "…"`
+- **Nunca** deixar card em Todo enquanto trabalha
 
 ## Fecho
 
-`ship-pr` (`Closes #N`) → `land-pr` → `encerrar-task`
+`ship-pr` (`Closes #N`) → `land-pr` → `update-issue.sh done N --close` (board Done + issue closed)
 
 ## Referência
 

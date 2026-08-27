@@ -216,6 +216,9 @@ func finishOpen(db *gorm.DB) (*Store, error) {
 	if err := migrateProjectDefaultBranchColumn(db); err != nil {
 		return nil, fmt.Errorf("migrando projects.default_branch: %w", err)
 	}
+	if err := migrateIssueParentColumn(db); err != nil {
+		return nil, fmt.Errorf("migrando issues.parent_issue_number: %w", err)
+	}
 	if err := db.AutoMigrate(allModels()...); err != nil {
 		return nil, fmt.Errorf("migrando schema: %w", err)
 	}

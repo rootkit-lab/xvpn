@@ -3,6 +3,7 @@ package provision
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,7 @@ type fakeXcRunner struct {
 	files       map[string]string
 	dirs        map[string]bool
 	hostCalls   [][]string
+	failDocker  map[string]bool
 }
 
 func (f *fakeXcRunner) LookPath(bin string) (string, error) {
@@ -43,6 +45,9 @@ func (f *fakeXcRunner) MkdirAll(path string, _ os.FileMode) error {
 }
 func (f *fakeXcRunner) Docker(args ...string) error {
 	f.dockerCalls = append(f.dockerCalls, append([]string{}, args...))
+	if len(args) > 0 && f.failDocker[args[0]] {
+		return fmt.Errorf("docker %s failed", args[0])
+	}
 	return nil
 }
 func (f *fakeXcRunner) DockerOutput(args ...string) (string, error) {
@@ -163,6 +168,26 @@ func TestApplyXContainerDeployStatic(t *testing.T) {
 	}
 	if !strings.Contains(gitJoined, "archive") {
 		t.Fatalf("esperava git archive: %s", gitJoined)
+	}
+}
+
+func TestApplyXContainerImagePullFailsKeepsNoRm(t *testing.T) {
+	r := &fakeXcRunner{failDocker: map[string]bool{"pull": true}}
+	dir := t.TempDir()
+	spec := XcSpec{
+		Action: "deploy", Name: "site", Image: "registry.corp.ihuull.com/wiz/lab:latest",
+		HostPort: 20011, TtydPort: 20111, DeployMode: "image", DeployRef: "latest",
+		CPULimit: "1", MemLimit: "512m",
+	}
+	raw, _ := json.Marshal(spec)
+	if err := ApplyXContainer(r, bytes.NewReader(raw), filepath.Join(dir, "nginx"), filepath.Join(dir, "data")); err == nil {
+		t.Fatal("esperava falha no pull")
+	}
+	for _, c := range r.dockerCalls {
+		joined := strings.Join(c, " ")
+		if strings.HasPrefix(joined, "rm ") {
+			t.Fatalf("não deve rm antes de pull OK: %v", r.dockerCalls)
+		}
 	}
 }
 

@@ -342,12 +342,13 @@ func xcUpsert(r XcRunner, spec XcSpec, cname, nginxDir, ttydNginx, dataRoot stri
 	if err := r.MkdirAll(ttydNginx, 0o755); err != nil {
 		return err
 	}
-	_ = r.Docker("rm", "-f", cname)
+	// Pull before rm so a failed registry pull does not leave the instance without a container.
 	if strings.HasPrefix(spec.Image, "registry.corp.ihuull.com/") {
 		if err := r.Docker("pull", spec.Image); err != nil {
 			return fmt.Errorf("pull registry (publique a imagem via CI ou use mode static): %w", err)
 		}
 	}
+	_ = r.Docker("rm", "-f", cname)
 	args := []string{
 		"run", "-d",
 		"--name", cname,

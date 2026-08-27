@@ -13,3 +13,4 @@
 - [x] Página default (Nginx error_page)
 - [x] Deploy static/image a partir do projecto forge
 - [ ] Deploy VPS (HTML default + provision + smoke)
+- [ ] Land `fix/xcontainers-deploy-errors` (detail no toast, pull 401 claro, placeholder static)

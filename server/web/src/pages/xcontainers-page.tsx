@@ -212,7 +212,10 @@ function DeployControl({ name, onDone }: { name: string; onDone: () => void }) {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    void api.listProjects('mine').then((r) => setProjects(r.items ?? [])).catch(() => setProjects([]))
+    void api
+      .listProjects('mine')
+      .then((r) => setProjects(r.items ?? []))
+      .catch(() => setProjects([]))
   }, [])
 
   if (projects.length === 0) return null
@@ -220,8 +223,8 @@ function DeployControl({ name, onDone }: { name: string; onDone: () => void }) {
   return (
     <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
       <Select value={repo} onValueChange={setRepo}>
-        <SelectTrigger className="h-8 w-[9rem]" aria-label="Projecto">
-          <SelectValue placeholder="projecto" />
+        <SelectTrigger className="h-8 w-[14rem]" aria-label="Projecto">
+          <SelectValue placeholder="projecto forge" />
         </SelectTrigger>
         <SelectContent>
           {projects.map((p) => {
@@ -235,12 +238,12 @@ function DeployControl({ name, onDone }: { name: string; onDone: () => void }) {
         </SelectContent>
       </Select>
       <Select value={mode} onValueChange={(v) => setMode(v as 'static' | 'image')}>
-        <SelectTrigger className="h-8 w-[6.5rem]" aria-label="Modo deploy">
+        <SelectTrigger className="h-8 w-[8.5rem]" aria-label="Modo deploy" title={mode === 'image' ? 'Requer imagem no registry.corp' : 'git archive → nginx'}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="static">static</SelectItem>
-          <SelectItem value="image">image</SelectItem>
+          <SelectItem value="static">static (git)</SelectItem>
+          <SelectItem value="image">image (registry)</SelectItem>
         </SelectContent>
       </Select>
       <Button

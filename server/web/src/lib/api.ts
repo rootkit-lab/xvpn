@@ -40,8 +40,9 @@ async function parseErrorPayload(res: Response): Promise<{ message: string; redi
   let message = `Erro ${res.status}`
   let redirect: string | undefined
   try {
-    const body = (await res.json()) as { error?: string; redirect?: string }
+    const body = (await res.json()) as { error?: string; detail?: string; redirect?: string }
     if (body?.error) message = body.error
+    if (body?.detail) message = `${message}: ${body.detail}`
     if (body?.redirect) redirect = body.redirect
   } catch {
     // corpo não é JSON (ex.: 502 do Nginx) — mantém mensagem genérica

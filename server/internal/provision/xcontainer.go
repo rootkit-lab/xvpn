@@ -344,7 +344,9 @@ func xcUpsert(r XcRunner, spec XcSpec, cname, nginxDir, ttydNginx, dataRoot stri
 	}
 	_ = r.Docker("rm", "-f", cname)
 	if strings.HasPrefix(spec.Image, "registry.corp.ihuull.com/") {
-		_ = r.Docker("pull", spec.Image)
+		if err := r.Docker("pull", spec.Image); err != nil {
+			return fmt.Errorf("pull registry (publique a imagem via CI ou use mode static): %w", err)
+		}
 	}
 	args := []string{
 		"run", "-d",
@@ -476,6 +478,11 @@ func xcDeploy(r XcRunner, spec XcSpec, cname, nginxDir, ttydNginx, dataRoot stri
 			return fmt.Errorf("tar extract: %w", err)
 		}
 		_ = r.Remove(tarPath)
+		indexPath := filepath.Join(www, "index.html")
+		if _, err := os.Stat(indexPath); err != nil {
+			_ = r.WriteFile(indexPath, `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"/><title>Deploy</title></head><body><h1>XCONTAINERS</h1><p>Deploy static OK — adicione <code>index.html</code> na raiz do repositório.</p></body></html>
+`, 0o644)
+		}
 		spec.Image = "nginx:alpine"
 		spec.MountWWW = true
 	}

@@ -2,7 +2,10 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
+	"sort"
+	"strconv"
 	"time"
 
 	"gorm.io/gorm"
@@ -17,44 +20,81 @@ const (
 	XContainerNetworkPublic = "public"
 	XContainerNetworkVPN    = "vpn"
 
-	DefaultXContainerImage = "ubuntu:24.04"
-	MaxXContainersPerUser  = 3
-	MaxXContainersTotal    = 16
+	DefaultXContainerImage  = "ubuntu:24.04"
+	MaxXContainersPerUser   = 3
+	MaxXContainersTotal     = 16
+	MaxXContainerExtraPorts = 2
 )
 
-// XContainerPortMin/Max — publish só 127.0.0.1 (PLAN.md §5). Não no ufw.
+// XContainerPortMin/Max — publish HTTP só 127.0.0.1 (PLAN.md §5). Não no ufw.
 const (
 	XContainerPortMin = 20000
 	XContainerPortMax = 20063
 )
 
-var xcontainerNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}[a-z0-9]$`)
+// XContainerTtydPortMin/Max — ttyd no host (loopback); Nginx corp em 10.66.66.1.
+const (
+	XContainerTtydPortMin = 20100
+	XContainerTtydPortMax = 20163
+)
+
+var (
+	xcontainerNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}[a-z0-9]$`)
+	// Allowed container ports for public extras (nome-PORT.container).
+	xcontainerExtraPortAllow = map[int]struct{}{
+		3000: {}, 3001: {}, 5000: {}, 8000: {}, 8080: {}, 8443: {},
+	}
+)
+
+// XContainerExtraPort mapeia porta do processo no container → publish no host.
+type XContainerExtraPort struct {
+	ContainerPort int `json:"container_port"`
+	HostPort      int `json:"host_port"`
+}
 
 // ValidXContainerName valida o slug público (<nome>.container.ihuull.com).
 func ValidXContainerName(name string) bool {
 	return xcontainerNameRe.MatchString(name)
 }
 
+// ValidXContainerExtraPort is the container-side TCP port allowlist.
+func ValidXContainerExtraPort(port int) bool {
+	_, ok := xcontainerExtraPortAllow[port]
+	return ok
+}
+
+// XContainerExtraPortAllowlist devolve a lista ordenada para UI/API.
+func XContainerExtraPortAllowlist() []int {
+	out := make([]int, 0, len(xcontainerExtraPortAllow))
+	for p := range xcontainerExtraPortAllow {
+		out = append(out, p)
+	}
+	sort.Ints(out)
+	return out
+}
+
 // XContainer é uma instância Docker do produto XCONTAINERS (Fase 72).
 type XContainer struct {
-	ID        uint   `gorm:"primaryKey"`
-	Name      string `gorm:"uniqueIndex;not null"`
-	UserID    uint   `gorm:"index;not null"`
-	Image     string `gorm:"not null"`
-	Status    string `gorm:"not null;default:stopped"`
-	HostPort  int    `gorm:"not null;default:0"`
-	Container string // docker container name/id curto
-	Network   string `gorm:"not null;default:public"` // public | vpn
-	CPULimit  string `gorm:"not null;default:1"`
-	MemLimit  string `gorm:"not null;default:512m"`
-	Error     string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID         uint                  `gorm:"primaryKey"`
+	Name       string                `gorm:"uniqueIndex;not null"`
+	UserID     uint                  `gorm:"index;not null"`
+	Image      string                `gorm:"not null"`
+	Status     string                `gorm:"not null;default:stopped"`
+	HostPort   int                   `gorm:"not null;default:0"`
+	ExtraPorts []XContainerExtraPort `gorm:"serializer:json"`
+	TtydPort   int                   `gorm:"not null;default:0"`
+	Container  string                // docker container name/id curto
+	Network    string                `gorm:"not null;default:public"` // public | vpn
+	CPULimit   string                `gorm:"not null;default:1"`
+	MemLimit   string                `gorm:"not null;default:512m"`
+	Error      string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 
 	User User `gorm:"foreignKey:UserID"`
 }
 
-// XContainerFQDN devolve o hostname público HTTPS.
+// XContainerFQDN devolve o hostname público HTTPS (porta 80 do container).
 func XContainerFQDN(name string) string {
 	return name + ".container.ihuull.com"
 }
@@ -62,6 +102,44 @@ func XContainerFQDN(name string) string {
 // XContainerURL devolve https://<nome>.container.ihuull.com
 func XContainerURL(name string) string {
 	return "https://" + XContainerFQDN(name)
+}
+
+// XContainerExtraFQDN devolve <nome>-<porta>.container.ihuull.com
+func XContainerExtraFQDN(name string, containerPort int) string {
+	return fmt.Sprintf("%s-%d.container.ihuull.com", name, containerPort)
+}
+
+// XContainerExtraURL devolve HTTPS da porta extra.
+func XContainerExtraURL(name string, containerPort int) string {
+	return "https://" + XContainerExtraFQDN(name, containerPort)
+}
+
+// XContainerConsoleFQDN devolve xc-<nome>.corp.ihuull.com (só VPN).
+func XContainerConsoleFQDN(name string) string {
+	return "xc-" + name + ".corp.ihuull.com"
+}
+
+// XContainerConsoleURL devolve https://xc-<nome>.corp.ihuull.com
+func XContainerConsoleURL(name string) string {
+	return "https://" + XContainerConsoleFQDN(name)
+}
+
+// ParseContainerPortLabel parses trailing -<digits> from a name-port label.
+func ParseContainerPortLabel(label string) (base string, port int, ok bool) {
+	for i := len(label) - 1; i >= 0; i-- {
+		if label[i] == '-' {
+			p, err := strconv.Atoi(label[i+1:])
+			if err != nil || p < 1 || p > 65535 {
+				return "", 0, false
+			}
+			base = label[:i]
+			if !ValidXContainerName(base) {
+				return "", 0, false
+			}
+			return base, p, true
+		}
+	}
+	return "", 0, false
 }
 
 // SeedXcontainersApp garante o app de sistema no catálogo.

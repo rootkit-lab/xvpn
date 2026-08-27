@@ -10,26 +10,29 @@ Instâncias Docker no host de produção com FQDN público `https://<nome>.conta
 | `name` | slug `[a-z][a-z0-9-]{1,30}[a-z0-9]` → FQDN |
 | `image` | allowlist: `ubuntu:24.04`, `ubuntu:22.04`, `nginx:alpine` |
 | `host_port` | `127.0.0.1:20000–20063` → container `:80` |
+| `extra_ports` | até 2; allowlist 3000/3001/5000/8000/8080/8443 → `nome-PORT.container` |
+| `ttyd_port` | `127.0.0.1:20100–20163` → console `xc-nome.corp` (VPN) |
 | `network` | `public` (HTTPS internet) ou `vpn` (futuro) |
 
 ## Superfícies
 
 | Superfície | Path / host |
 |---|---|
-| Console | `xadmin.corp` → `/admin/xcontainers` (produto `containers`) |
-| API | `/api/xcontainers` (JWE; dono ou viewer+/admin) |
-| CLI | repo separado `xa` (`xa container list\|create\|delete`) |
+| Console painel | `xadmin.corp` → `/admin/xcontainers` (produto `containers`) |
+| Console shell | `https://xc-<nome>.corp.ihuull.com` (ttyd; só overlay) |
+| API | `/api/xcontainers` (+ `…/ports`) |
+| CLI | repo separado `xa` |
 | DNS público | Cloudflare `A *.container` → `66.29.147.100` (DNS only) |
-| Nginx | site `xvpn-containers` + snippets `/etc/nginx/xvpn-containers.d/<nome>.conf` via `xc-apply` |
+| Nginx | `xvpn-containers` + `xvpn-containers.d/` + `xvpn-containers-ttyd.d/` |
 
 ## Invariantes
 
 - Publish só loopback; **sem** porta nova no ufw (só 22/80/443/51820).
 - Nginx HTTP/HTTPS dos containers: **sempre** `listen 66.29.147.100:…`, nunca `0.0.0.0` — senão o reload falha e o SNI não actualiza.
+- ttyd: **sempre** `listen 10.66.66.1:443` + allow overlay; binário `/opt/xvpn/bin/ttyd`.
 - Sem `docker.sock` / `--privileged` / `--network=host` no container.
 - Sem K8s / Compose multi-serviço neste MVP (Fase 72).
 - Multi-serviço de plataforma = Serviços gerenciados (`svc-*.corp`), não XCONTAINERS.
-- Portas extras HTTP: convenção futura `nome-3000.container.ihuull.com` (um rótulo).
 
 ## Helper
 

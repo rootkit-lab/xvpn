@@ -755,17 +755,27 @@ export interface ManagedService {
 
 export type XContainerStatus = 'stopped' | 'starting' | 'running' | 'error'
 
+export interface XContainerExtraPort {
+  container_port: number
+  host_port: number
+  fqdn: string
+  url: string
+}
+
 export interface XContainer {
   id: number
   name: string
   image: string
   status: XContainerStatus | string
   host_port: number
+  extra_ports?: XContainerExtraPort[]
+  ttyd_port?: number
   network: 'public' | 'vpn' | string
   cpu_limit: string
   mem_limit: string
   url: string
   fqdn: string
+  console_url?: string
   owner?: string
   error?: string
   created_at: string
@@ -2346,6 +2356,16 @@ export const api = {
     request<XContainer>(`/xcontainers/${encodeURIComponent(name)}/stop`, { method: 'POST' }),
   deleteXContainer: (name: string) =>
     request<void>(`/xcontainers/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  addXContainerPort: (name: string, containerPort: number) =>
+    request<XContainer>(`/xcontainers/${encodeURIComponent(name)}/ports`, {
+      method: 'POST',
+      body: JSON.stringify({ container_port: containerPort }),
+    }),
+  deleteXContainerPort: (name: string, containerPort: number) =>
+    request<XContainer>(
+      `/xcontainers/${encodeURIComponent(name)}/ports/${encodeURIComponent(String(containerPort))}`,
+      { method: 'DELETE' },
+    ),
   listServerGroups: () => request<{ items: ServerGroup[] }>('/server-groups'),
   createServerGroup: (name: string, description?: string) =>
     request<ServerGroup>('/server-groups', {

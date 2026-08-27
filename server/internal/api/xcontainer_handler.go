@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -16,21 +17,31 @@ import (
 	"github.com/rootkit-lab/xvpn/server/internal/userprovision"
 )
 
+type xcontainerExtraJSON struct {
+	ContainerPort int    `json:"container_port"`
+	HostPort      int    `json:"host_port"`
+	FQDN          string `json:"fqdn"`
+	URL           string `json:"url"`
+}
+
 type xcontainerJSON struct {
-	ID        uint      `json:"id"`
-	Name      string    `json:"name"`
-	Image     string    `json:"image"`
-	Status    string    `json:"status"`
-	HostPort  int       `json:"host_port"`
-	Network   string    `json:"network"`
-	CPULimit  string    `json:"cpu_limit"`
-	MemLimit  string    `json:"mem_limit"`
-	URL       string    `json:"url"`
-	FQDN      string    `json:"fqdn"`
-	Owner     string    `json:"owner,omitempty"`
-	Error     string    `json:"error,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID         uint                  `json:"id"`
+	Name       string                `json:"name"`
+	Image      string                `json:"image"`
+	Status     string                `json:"status"`
+	HostPort   int                   `json:"host_port"`
+	ExtraPorts []xcontainerExtraJSON `json:"extra_ports"`
+	TtydPort   int                   `json:"ttyd_port,omitempty"`
+	Network    string                `json:"network"`
+	CPULimit   string                `json:"cpu_limit"`
+	MemLimit   string                `json:"mem_limit"`
+	URL        string                `json:"url"`
+	FQDN       string                `json:"fqdn"`
+	ConsoleURL string                `json:"console_url,omitempty"`
+	Owner      string                `json:"owner,omitempty"`
+	Error      string                `json:"error,omitempty"`
+	CreatedAt  time.Time             `json:"created_at"`
+	UpdatedAt  time.Time             `json:"updated_at"`
 }
 
 type createXContainerRequest struct {
@@ -41,14 +52,31 @@ type createXContainerRequest struct {
 	MemLimit string `json:"mem_limit"`
 }
 
+type addXContainerPortRequest struct {
+	ContainerPort int `json:"container_port"`
+}
+
 func (a *App) xcontainerJSON(row store.XContainer, owner string) xcontainerJSON {
+	extras := make([]xcontainerExtraJSON, 0, len(row.ExtraPorts))
+	for _, ep := range row.ExtraPorts {
+		extras = append(extras, xcontainerExtraJSON{
+			ContainerPort: ep.ContainerPort,
+			HostPort:      ep.HostPort,
+			FQDN:          store.XContainerExtraFQDN(row.Name, ep.ContainerPort),
+			URL:           store.XContainerExtraURL(row.Name, ep.ContainerPort),
+		})
+	}
 	out := xcontainerJSON{
 		ID: row.ID, Name: row.Name, Image: row.Image, Status: row.Status,
-		HostPort: row.HostPort, Network: row.Network, CPULimit: row.CPULimit,
+		HostPort: row.HostPort, ExtraPorts: extras, TtydPort: row.TtydPort,
+		Network: row.Network, CPULimit: row.CPULimit,
 		MemLimit: row.MemLimit, Owner: owner, Error: row.Error,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		FQDN: store.XContainerFQDN(row.Name),
 		URL:  store.XContainerURL(row.Name),
+	}
+	if row.TtydPort > 0 {
+		out.ConsoleURL = store.XContainerConsoleURL(row.Name)
 	}
 	return out
 }
@@ -186,8 +214,8 @@ func (a *App) handleCreateXContainer(c *gin.Context) {
 		return
 	}
 
-	var usedPorts []int
-	if err := a.Store.DB.Model(&store.XContainer{}).Where("host_port > 0").Pluck("host_port", &usedPorts).Error; err != nil {
+	usedPorts, err := a.collectXContainerHTTPPorts()
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
@@ -196,11 +224,21 @@ func (a *App) handleCreateXContainer(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 		return
 	}
+	usedTtyd, err := a.collectXContainerTtydPorts()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	ttydPort, err := provision.AllocateXContainerTtydPort(usedTtyd)
+	if err != nil {
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		return
+	}
 
 	row := store.XContainer{
 		Name: name, UserID: user.ID, Image: image, Status: store.XContainerStarting,
-		HostPort: port, Network: network, CPULimit: cpu, MemLimit: mem,
-		Container: "xvpn-xc-" + name,
+		HostPort: port, TtydPort: ttydPort, Network: network, CPULimit: cpu, MemLimit: mem,
+		Container: "xvpn-xc-" + name, ExtraPorts: []store.XContainerExtraPort{},
 	}
 	if err := a.Store.DB.Create(&row).Error; err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
@@ -290,13 +328,161 @@ func (a *App) handleDeleteXContainer(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+func (a *App) handleAddXContainerPort(c *gin.Context) {
+	user, row, ok := a.loadXContainer(c)
+	if !ok {
+		return
+	}
+	if !a.canWriteXContainer(user, row) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return
+	}
+	var req addXContainerPortRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "JSON inválido"})
+		return
+	}
+	if !store.ValidXContainerExtraPort(req.ContainerPort) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "porta fora da allowlist", "allowlist": store.XContainerExtraPortAllowlist()})
+		return
+	}
+	for _, ep := range row.ExtraPorts {
+		if ep.ContainerPort == req.ContainerPort {
+			c.JSON(http.StatusConflict, gin.H{"error": "porta já publicada"})
+			return
+		}
+	}
+	if len(row.ExtraPorts) >= store.MaxXContainerExtraPorts {
+		c.JSON(http.StatusConflict, gin.H{"error": "máximo de portas extras atingido"})
+		return
+	}
+	used, err := a.collectXContainerHTTPPorts()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	hostPort, err := provision.AllocateXContainerPort(used)
+	if err != nil {
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		return
+	}
+	row.ExtraPorts = append(row.ExtraPorts, store.XContainerExtraPort{
+		ContainerPort: req.ContainerPort, HostPort: hostPort,
+	})
+	row.Status = store.XContainerStarting
+	_ = a.Store.DB.Save(&row).Error
+	if err := a.applyXContainer(c.Request.Context(), "start", row); err != nil {
+		row.Status = store.XContainerError
+		row.Error = err.Error()
+		_ = a.Store.DB.Save(&row).Error
+		c.JSON(http.StatusBadGateway, gin.H{"error": "falha ao publicar porta", "detail": err.Error()})
+		return
+	}
+	row.Status = store.XContainerRunning
+	row.Error = ""
+	_ = a.Store.DB.Save(&row).Error
+	c.JSON(http.StatusOK, a.xcontainerJSON(row, user.Username))
+}
+
+func (a *App) handleDeleteXContainerPort(c *gin.Context) {
+	user, row, ok := a.loadXContainer(c)
+	if !ok {
+		return
+	}
+	if !a.canWriteXContainer(user, row) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return
+	}
+	portStr := strings.TrimSpace(c.Param("port"))
+	var want int
+	if _, err := fmt.Sscanf(portStr, "%d", &want); err != nil || want < 1 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "porta inválida"})
+		return
+	}
+	filtered := make([]store.XContainerExtraPort, 0, len(row.ExtraPorts))
+	found := false
+	for _, ep := range row.ExtraPorts {
+		if ep.ContainerPort == want {
+			found = true
+			continue
+		}
+		filtered = append(filtered, ep)
+	}
+	if !found {
+		c.JSON(http.StatusNotFound, gin.H{"error": "porta não publicada"})
+		return
+	}
+	row.ExtraPorts = filtered
+	row.Status = store.XContainerStarting
+	_ = a.Store.DB.Save(&row).Error
+	if err := a.applyXContainer(c.Request.Context(), "start", row); err != nil {
+		row.Status = store.XContainerError
+		row.Error = err.Error()
+		_ = a.Store.DB.Save(&row).Error
+		c.JSON(http.StatusBadGateway, gin.H{"error": "falha ao remover porta", "detail": err.Error()})
+		return
+	}
+	row.Status = store.XContainerRunning
+	row.Error = ""
+	_ = a.Store.DB.Save(&row).Error
+	c.JSON(http.StatusOK, a.xcontainerJSON(row, user.Username))
+}
+
+func (a *App) canWriteXContainer(user store.User, row store.XContainer) bool {
+	if row.UserID == user.ID {
+		return true
+	}
+	if user.Role == store.RoleSuperAdmin {
+		return true
+	}
+	if user.Role == store.RoleAdmin && len(user.Products) == 0 {
+		return true
+	}
+	return store.HasProduct(user.Role, user.Products, store.ProductContainers)
+}
+
+func (a *App) collectXContainerHTTPPorts() ([]int, error) {
+	var rows []store.XContainer
+	if err := a.Store.DB.Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	used := make([]int, 0, len(rows)*2)
+	for _, row := range rows {
+		if row.HostPort > 0 {
+			used = append(used, row.HostPort)
+		}
+		for _, ep := range row.ExtraPorts {
+			if ep.HostPort > 0 {
+				used = append(used, ep.HostPort)
+			}
+		}
+	}
+	return used, nil
+}
+
+func (a *App) collectXContainerTtydPorts() ([]int, error) {
+	var ports []int
+	if err := a.Store.DB.Model(&store.XContainer{}).Where("ttyd_port > 0").Pluck("ttyd_port", &ports).Error; err != nil {
+		return nil, err
+	}
+	return ports, nil
+}
+
 func (a *App) applyXContainer(ctx context.Context, action string, row store.XContainer) error {
 	if a.UserProvisioner == nil {
 		return userprovision.ErrBinaryMissing
 	}
+	extras := make([]provision.XcExtraPort, 0, len(row.ExtraPorts))
+	for _, ep := range row.ExtraPorts {
+		extras = append(extras, provision.XcExtraPort{
+			ContainerPort: uint16(ep.ContainerPort),
+			HostPort:      uint16(ep.HostPort),
+		})
+	}
 	spec := provision.XcSpec{
 		Action: action, Name: row.Name, Image: row.Image,
-		HostPort: uint16(row.HostPort), CPULimit: row.CPULimit, MemLimit: row.MemLimit,
+		HostPort: uint16(row.HostPort), ExtraPorts: extras, TtydPort: uint16(row.TtydPort),
+		CPULimit: row.CPULimit, MemLimit: row.MemLimit,
 		Container: row.Container,
 	}
 	raw, err := json.Marshal(spec)

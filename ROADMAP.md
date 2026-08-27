@@ -2052,7 +2052,19 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 **Critério de saída:** create via API/UI grava registo + chama `xc-apply` (fake em teste); docs §5 coerentes; `xa container list` compila contra a API. **Ops residual:** DNS/cert `*.container` + `xg repo create xcorp/xa` + smoke VPS.
 
-**Fora:** multi-host, expose porta extra UI, console ttyd, K8s/Compose.
+**Fora:** multi-host, K8s/Compose.
+
+### 72.1 — Portas extras + console ttyd (VPN)
+
+**Checklist**
+
+- [x] Publish extras `nome-<porta>.container.ihuull.com` (allowlist) via `xc-apply` + API `POST/DELETE …/ports`
+- [x] Console ttyd `xc-<nome>.corp` (só `10.66.66.1`, faixa `20100–20163`)
+- [x] UI xadmin links + publish porta; docs §5 / §6.20
+
+**Critério de saída:** add porta 3000 → HTTPS proxy; console só na VPN; delete limpa snippets/unit.
+
+**Fora:** multi-host, K8s/Compose, JWE no ttyd, CLI `xa` ports/console.
 
 ---
 

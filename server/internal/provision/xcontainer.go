@@ -15,8 +15,11 @@ import (
 )
 
 const (
-	defaultXContainerNginxDir = "/etc/nginx/xvpn-containers.d"
-	defaultXContainerDataRoot = "/opt/xvpn/data/xcontainers"
+	defaultXContainerNginxDir     = "/etc/nginx/xvpn-containers.d"
+	defaultXContainerTtydNginxDir = "/etc/nginx/xvpn-containers-ttyd.d"
+	defaultXContainerDataRoot     = "/opt/xvpn/data/xcontainers"
+	defaultXContainerTtydBin      = "/opt/xvpn/bin/ttyd"
+	defaultXContainerUnitDir      = "/etc/systemd/system"
 )
 
 var (
@@ -24,6 +27,7 @@ var (
 	xcImageRe = regexp.MustCompile(`^[a-z0-9]+(/[a-z0-9._-]+)?:[A-Za-z0-9._-]{1,64}$`)
 	xcMemRe   = regexp.MustCompile(`^[0-9]+[mMgG]$`)
 	xcCPURe   = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?$`)
+	xcUnitRe  = regexp.MustCompile(`^xvpn-xc-ttyd-[a-z][a-z0-9-]{1,30}[a-z0-9]\.service$`)
 )
 
 var allowedXContainerImages = map[string]struct{}{
@@ -32,18 +36,26 @@ var allowedXContainerImages = map[string]struct{}{
 	"nginx:alpine": {},
 }
 
-// XcSpec é o JSON do subcomando xc-apply (stdin).
-type XcSpec struct {
-	Action    string `json:"action"` // create | start | stop | delete
-	Name      string `json:"name"`
-	Image     string `json:"image,omitempty"`
-	HostPort  uint16 `json:"host_port,omitempty"`
-	CPULimit  string `json:"cpu_limit,omitempty"`
-	MemLimit  string `json:"mem_limit,omitempty"`
-	Container string `json:"container,omitempty"` // docker name
+// XcExtraPort is a container→host publish for extras.
+type XcExtraPort struct {
+	ContainerPort uint16 `json:"container_port"`
+	HostPort      uint16 `json:"host_port"`
 }
 
-// XcRunner isola docker/nginx para testes.
+// XcSpec é o JSON do subcomando xc-apply (stdin).
+type XcSpec struct {
+	Action     string        `json:"action"` // create | start | stop | delete
+	Name       string        `json:"name"`
+	Image      string        `json:"image,omitempty"`
+	HostPort   uint16        `json:"host_port,omitempty"`
+	ExtraPorts []XcExtraPort `json:"extra_ports,omitempty"`
+	TtydPort   uint16        `json:"ttyd_port,omitempty"`
+	CPULimit   string        `json:"cpu_limit,omitempty"`
+	MemLimit   string        `json:"mem_limit,omitempty"`
+	Container  string        `json:"container,omitempty"`
+}
+
+// XcRunner isola docker/nginx/systemd para testes.
 type XcRunner interface {
 	LookPath(bin string) (string, error)
 	MkdirAll(path string, perm os.FileMode) error
@@ -84,11 +96,17 @@ func (osXcRunner) Remove(path string) error {
 
 func (osXcRunner) HostCmd(name string, args ...string) error {
 	base := filepath.Base(name)
-	if base == "nginx" && (len(args) != 1 || args[0] != "-t") {
-		return fmt.Errorf("nginx recusado")
-	}
-	if base == "systemctl" && !(len(args) == 2 && args[0] == "reload" && args[1] == "nginx") {
-		return fmt.Errorf("systemctl recusado")
+	switch base {
+	case "nginx":
+		if len(args) != 1 || args[0] != "-t" {
+			return fmt.Errorf("nginx recusado")
+		}
+	case "systemctl":
+		if !xcSystemctlAllowed(args) {
+			return fmt.Errorf("systemctl recusado")
+		}
+	default:
+		return fmt.Errorf("comando recusado")
 	}
 	bin, err := exec.LookPath(name)
 	if err != nil {
@@ -100,6 +118,22 @@ func (osXcRunner) HostCmd(name string, args ...string) error {
 		return fmt.Errorf("%s: %s", name, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+func xcSystemctlAllowed(args []string) bool {
+	if len(args) == 2 && args[0] == "reload" && args[1] == "nginx" {
+		return true
+	}
+	if len(args) == 1 && args[0] == "daemon-reload" {
+		return true
+	}
+	if len(args) == 3 && (args[0] == "enable" || args[0] == "disable") && args[1] == "--now" {
+		return xcUnitRe.MatchString(args[2])
+	}
+	if len(args) == 2 && (args[0] == "start" || args[0] == "stop") {
+		return xcUnitRe.MatchString(args[1])
+	}
+	return false
 }
 
 // ApplyXContainer lê JSON do stdin e aplica create/start/stop/delete.
@@ -123,15 +157,21 @@ func ApplyXContainer(r XcRunner, stdin io.Reader, nginxDir, dataRoot string) err
 		return err
 	}
 	cname := dockerContainerName(spec.Name)
+	ttydNginx := defaultXContainerTtydNginxDir
 	switch spec.Action {
 	case "create", "start":
-		return xcUpsert(r, spec, cname, nginxDir, dataRoot)
+		return xcUpsert(r, spec, cname, nginxDir, ttydNginx, dataRoot)
 	case "stop":
 		_ = r.Docker("stop", cname)
-		return xcWriteNginx(r, nginxDir, spec.Name, 0, false)
+		_ = xcStopTtyd(r, spec.Name)
+		return xcWriteNginx(r, nginxDir, ttydNginx, spec, false)
 	case "delete":
 		_ = r.Docker("rm", "-f", cname)
+		_ = xcStopTtyd(r, spec.Name)
+		_ = r.Remove(filepath.Join(defaultXContainerUnitDir, ttydUnitName(spec.Name)))
+		_ = r.HostCmd("systemctl", "daemon-reload")
 		_ = r.Remove(filepath.Join(nginxDir, spec.Name+".conf"))
+		_ = r.Remove(filepath.Join(ttydNginx, spec.Name+".conf"))
 		_ = xcReloadNginx(r)
 		home := filepath.Join(dataRoot, spec.Name)
 		_ = os.RemoveAll(home)
@@ -161,6 +201,28 @@ func validateXcSpec(spec XcSpec) (XcSpec, error) {
 		}
 		if spec.HostPort < store.XContainerPortMin || spec.HostPort > store.XContainerPortMax {
 			return XcSpec{}, fmt.Errorf("porta fora da faixa %d–%d", store.XContainerPortMin, store.XContainerPortMax)
+		}
+		if len(spec.ExtraPorts) > store.MaxXContainerExtraPorts {
+			return XcSpec{}, fmt.Errorf("máximo %d portas extras", store.MaxXContainerExtraPorts)
+		}
+		seen := map[uint16]struct{}{}
+		for _, ep := range spec.ExtraPorts {
+			if !store.ValidXContainerExtraPort(int(ep.ContainerPort)) {
+				return XcSpec{}, fmt.Errorf("porta container %d fora da allowlist", ep.ContainerPort)
+			}
+			if ep.HostPort < store.XContainerPortMin || ep.HostPort > store.XContainerPortMax {
+				return XcSpec{}, fmt.Errorf("host_port extra fora da faixa")
+			}
+			if ep.HostPort == spec.HostPort {
+				return XcSpec{}, fmt.Errorf("host_port extra colide com primary")
+			}
+			if _, ok := seen[ep.ContainerPort]; ok {
+				return XcSpec{}, fmt.Errorf("porta container duplicada")
+			}
+			seen[ep.ContainerPort] = struct{}{}
+		}
+		if spec.TtydPort != 0 && (spec.TtydPort < store.XContainerTtydPortMin || spec.TtydPort > store.XContainerTtydPortMax) {
+			return XcSpec{}, fmt.Errorf("ttyd_port fora da faixa %d–%d", store.XContainerTtydPortMin, store.XContainerTtydPortMax)
 		}
 		if spec.CPULimit == "" {
 			spec.CPULimit = "1"
@@ -192,7 +254,11 @@ func dockerContainerName(name string) string {
 	return "xvpn-xc-" + name
 }
 
-func xcUpsert(r XcRunner, spec XcSpec, cname, nginxDir, dataRoot string) error {
+func ttydUnitName(name string) string {
+	return "xvpn-xc-ttyd-" + name + ".service"
+}
+
+func xcUpsert(r XcRunner, spec XcSpec, cname, nginxDir, ttydNginx, dataRoot string) error {
 	if _, err := r.LookPath("docker"); err != nil {
 		return fmt.Errorf("docker não encontrado")
 	}
@@ -203,8 +269,10 @@ func xcUpsert(r XcRunner, spec XcSpec, cname, nginxDir, dataRoot string) error {
 	if err := r.MkdirAll(nginxDir, 0o755); err != nil {
 		return err
 	}
+	if err := r.MkdirAll(ttydNginx, 0o755); err != nil {
+		return err
+	}
 	_ = r.Docker("rm", "-f", cname)
-	publish := fmt.Sprintf("127.0.0.1:%d:80", spec.HostPort)
 	args := []string{
 		"run", "-d",
 		"--name", cname,
@@ -218,31 +286,64 @@ func xcUpsert(r XcRunner, spec XcSpec, cname, nginxDir, dataRoot string) error {
 		"--cap-add", "SETGID",
 		"--cap-add", "DAC_OVERRIDE",
 		"--cap-add", "NET_BIND_SERVICE",
-		"-p", publish,
+		"-p", fmt.Sprintf("127.0.0.1:%d:80", spec.HostPort),
 		"-v", home + ":/data",
-		spec.Image,
 	}
-	// Ubuntu allowlist: shell idle (VM-like). nginx:alpine keeps image CMD.
+	for _, ep := range spec.ExtraPorts {
+		args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:%d", ep.HostPort, ep.ContainerPort))
+	}
+	args = append(args, spec.Image)
 	if strings.HasPrefix(spec.Image, "ubuntu:") {
 		args = append(args, "sleep", "infinity")
 	}
 	if err := r.Docker(args...); err != nil {
 		return err
 	}
-	return xcWriteNginx(r, nginxDir, spec.Name, spec.HostPort, true)
+	if err := xcWriteNginx(r, nginxDir, ttydNginx, spec, true); err != nil {
+		return err
+	}
+	if spec.TtydPort > 0 {
+		return xcEnsureTtyd(r, spec)
+	}
+	return xcStopTtyd(r, spec.Name)
 }
 
-func xcWriteNginx(r XcRunner, nginxDir, name string, port uint16, enable bool) error {
-	path := filepath.Join(nginxDir, name+".conf")
-	if !enable || port == 0 {
+func xcWriteNginx(r XcRunner, nginxDir, ttydNginx string, spec XcSpec, enable bool) error {
+	path := filepath.Join(nginxDir, spec.Name+".conf")
+	ttydPath := filepath.Join(ttydNginx, spec.Name+".conf")
+	if !enable || spec.HostPort == 0 {
 		_ = r.Remove(path)
+		_ = r.Remove(ttydPath)
 		return xcReloadNginx(r)
 	}
-	body := fmt.Sprintf(`# Gerado por xc-apply — não edite.
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf(`# Gerado por xc-apply — não edite.
 # %s → 127.0.0.1:%d (PLAN.md §5 / Fase 72)
-server {
+`, spec.Name, spec.HostPort))
+	b.WriteString(xcPublicServerBlock(spec.Name+".container.ihuull.com", spec.HostPort))
+	for _, ep := range spec.ExtraPorts {
+		fqdn := fmt.Sprintf("%s-%d.container.ihuull.com", spec.Name, ep.ContainerPort)
+		b.WriteString("\n")
+		b.WriteString(fmt.Sprintf("# %s → 127.0.0.1:%d (container :%d)\n", fqdn, ep.HostPort, ep.ContainerPort))
+		b.WriteString(xcPublicServerBlock(fqdn, ep.HostPort))
+	}
+	if err := r.WriteFile(path, b.String(), 0o644); err != nil {
+		return err
+	}
+	if spec.TtydPort > 0 {
+		if err := r.WriteFile(ttydPath, xcTtydServerBlock(spec.Name, spec.TtydPort), 0o644); err != nil {
+			return err
+		}
+	} else {
+		_ = r.Remove(ttydPath)
+	}
+	return xcReloadNginx(r)
+}
+
+func xcPublicServerBlock(serverName string, hostPort uint16) string {
+	return fmt.Sprintf(`server {
     listen 66.29.147.100:443 ssl http2;
-    server_name %s.container.ihuull.com;
+    server_name %s;
 
     ssl_certificate     /etc/letsencrypt/live/container.ihuull.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/container.ihuull.com/privkey.pem;
@@ -264,11 +365,88 @@ server {
         proxy_send_timeout 300s;
     }
 }
-`, name, port, name, port)
-	if err := r.WriteFile(path, body, 0o644); err != nil {
+`, serverName, hostPort)
+}
+
+func xcTtydServerBlock(name string, ttydPort uint16) string {
+	return fmt.Sprintf(`# Gerado por xc-apply — console ttyd (só VPN).
+# xc-%s.corp → 127.0.0.1:%d
+server {
+    listen 10.66.66.1:443 ssl http2;
+    server_name xc-%s.corp.ihuull.com;
+
+    ssl_certificate     /etc/letsencrypt/live/corp.ihuull.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/corp.ihuull.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    allow 10.66.66.0/24;
+    allow 10.66.80.0/20;
+    deny all;
+
+    location / {
+        proxy_pass http://127.0.0.1:%d;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+}
+`, name, ttydPort, name, ttydPort)
+}
+
+func xcShellForImage(image string) string {
+	if strings.HasPrefix(image, "nginx:") {
+		return "/bin/sh"
+	}
+	return "/bin/bash"
+}
+
+func xcEnsureTtyd(r XcRunner, spec XcSpec) error {
+	ttydBin := defaultXContainerTtydBin
+	if _, err := r.LookPath(ttydBin); err != nil {
+		if p, err2 := r.LookPath("ttyd"); err2 == nil {
+			ttydBin = p
+		} else {
+			return fmt.Errorf("ttyd não encontrado (%s)", defaultXContainerTtydBin)
+		}
+	}
+	unit := filepath.Join(defaultXContainerUnitDir, ttydUnitName(spec.Name))
+	shell := xcShellForImage(spec.Image)
+	cname := dockerContainerName(spec.Name)
+	body := fmt.Sprintf(`[Unit]
+Description=XCONTAINERS ttyd console for %s
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+ExecStart=%s -W -i 127.0.0.1 -p %d docker exec -it %s %s
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+`, spec.Name, ttydBin, spec.TtydPort, cname, shell)
+	if err := r.WriteFile(unit, body, 0o644); err != nil {
 		return err
 	}
-	return xcReloadNginx(r)
+	if err := r.HostCmd("systemctl", "daemon-reload"); err != nil {
+		return err
+	}
+	return r.HostCmd("systemctl", "enable", "--now", ttydUnitName(spec.Name))
+}
+
+func xcStopTtyd(r XcRunner, name string) error {
+	unit := ttydUnitName(name)
+	_ = r.HostCmd("systemctl", "disable", "--now", unit)
+	_ = r.Remove(filepath.Join(defaultXContainerUnitDir, unit))
+	_ = r.HostCmd("systemctl", "daemon-reload")
+	return nil
 }
 
 func xcReloadNginx(r XcRunner) error {
@@ -278,18 +456,27 @@ func xcReloadNginx(r XcRunner) error {
 	return r.HostCmd("systemctl", "reload", "nginx")
 }
 
-// AllocateXContainerPort escolhe a menor porta livre na faixa.
+// AllocateXContainerPort escolhe a menor porta livre na faixa HTTP.
 func AllocateXContainerPort(used []int) (int, error) {
+	return allocatePortInRange(used, store.XContainerPortMin, store.XContainerPortMax)
+}
+
+// AllocateXContainerTtydPort escolhe porta livre para ttyd.
+func AllocateXContainerTtydPort(used []int) (int, error) {
+	return allocatePortInRange(used, store.XContainerTtydPortMin, store.XContainerTtydPortMax)
+}
+
+func allocatePortInRange(used []int, min, max int) (int, error) {
 	busy := make(map[int]struct{}, len(used))
 	for _, p := range used {
 		busy[p] = struct{}{}
 	}
-	for p := store.XContainerPortMin; p <= store.XContainerPortMax; p++ {
+	for p := min; p <= max; p++ {
 		if _, ok := busy[p]; !ok {
 			return p, nil
 		}
 	}
-	return 0, fmt.Errorf("sem portas livres (%d–%d)", store.XContainerPortMin, store.XContainerPortMax)
+	return 0, fmt.Errorf("sem portas livres (%d–%d)", min, max)
 }
 
 // ParseHostPort is a tiny helper for tests/docs.

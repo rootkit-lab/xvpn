@@ -449,6 +449,8 @@ func NewRouter(app *App) *gin.Engine {
 			authed.GET("/xcontainers/:name", app.handleGetXContainer)
 			authed.POST("/xcontainers/:name/start", app.handleStartXContainer)
 			authed.POST("/xcontainers/:name/stop", app.handleStopXContainer)
+			authed.POST("/xcontainers/:name/ports", app.handleAddXContainerPort)
+			authed.DELETE("/xcontainers/:name/ports/:port", app.handleDeleteXContainerPort)
 			authed.DELETE("/xcontainers/:name", app.handleDeleteXContainer)
 			authed.GET("/xcodespaces/:id/tree", app.handleCodespaceTree)
 			authed.GET("/xcodespaces/:id/blob", app.handleCodespaceBlob)

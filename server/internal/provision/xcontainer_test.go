@@ -16,7 +16,12 @@ type fakeXcRunner struct {
 	hostCalls   [][]string
 }
 
-func (f *fakeXcRunner) LookPath(bin string) (string, error) { return "/bin/" + bin, nil }
+func (f *fakeXcRunner) LookPath(bin string) (string, error) {
+	if bin == "ttyd" || strings.HasSuffix(bin, "/ttyd") {
+		return "/opt/xvpn/bin/ttyd", nil
+	}
+	return "/bin/" + bin, nil
+}
 func (f *fakeXcRunner) MkdirAll(path string, _ os.FileMode) error {
 	if f.dirs == nil {
 		f.dirs = map[string]bool{}
@@ -67,7 +72,11 @@ func TestApplyXContainerCreate(t *testing.T) {
 	dir := t.TempDir()
 	nginx := filepath.Join(dir, "nginx")
 	data := filepath.Join(dir, "data")
-	spec := XcSpec{Action: "create", Name: "hello", Image: "ubuntu:24.04", HostPort: 20005, CPULimit: "1", MemLimit: "512m"}
+	spec := XcSpec{
+		Action: "create", Name: "hello", Image: "ubuntu:24.04", HostPort: 20005,
+		ExtraPorts: []XcExtraPort{{ContainerPort: 3000, HostPort: 20006}},
+		TtydPort:   20100, CPULimit: "1", MemLimit: "512m",
+	}
 	raw, _ := json.Marshal(spec)
 	if err := ApplyXContainer(r, bytes.NewReader(raw), nginx, data); err != nil {
 		t.Fatal(err)
@@ -80,6 +89,9 @@ func TestApplyXContainerCreate(t *testing.T) {
 	if !strings.Contains(joined, "127.0.0.1:20005:80") {
 		t.Fatalf("publish ausente: %s", joined)
 	}
+	if !strings.Contains(joined, "127.0.0.1:20006:3000") {
+		t.Fatalf("extra publish ausente: %s", joined)
+	}
 	if !strings.Contains(joined, "--memory 512m") {
 		t.Fatalf("mem: %s", joined)
 	}
@@ -88,11 +100,22 @@ func TestApplyXContainerCreate(t *testing.T) {
 	if !ok || !strings.Contains(body, "hello.container.ihuull.com") {
 		t.Fatalf("nginx conf: %v %q", ok, body)
 	}
+	if !strings.Contains(body, "hello-3000.container.ihuull.com") {
+		t.Fatalf("extra server_name ausente: %q", body)
+	}
 	if !strings.Contains(body, "listen 66.29.147.100:443 ssl http2") {
 		t.Fatalf("esperava listen no IP público: %q", body)
 	}
 	if !strings.Contains(joined, "sleep infinity") {
 		t.Fatalf("ubuntu deve usar sleep: %s", joined)
+	}
+	ttydConf := filepath.Join(defaultXContainerTtydNginxDir, "hello.conf")
+	tb, ok := r.files[ttydConf]
+	if !ok || !strings.Contains(tb, "xc-hello.corp.ihuull.com") {
+		t.Fatalf("ttyd nginx: %v %q", ok, tb)
+	}
+	if !strings.Contains(tb, "listen 10.66.66.1:443") {
+		t.Fatalf("ttyd deve escutar só wg0: %q", tb)
 	}
 }
 

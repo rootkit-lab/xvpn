@@ -1,5 +1,5 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { Container, Plus, Play, Square, Trash2 } from 'lucide-react'
+import { Container, Plus, Play, Square, Trash2, Terminal } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, ApiError, type XContainer } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DataTable, type DataTableColumn } from '@/components/data-table'
 
 const IMAGES = ['ubuntu:24.04', 'ubuntu:22.04', 'nginx:alpine'] as const
+const EXTRA_PORTS = [3000, 3001, 5000, 8000, 8080, 8443] as const
 
 export function XContainersPage() {
   const { user } = useAuth()
@@ -35,22 +36,90 @@ export function XContainersPage() {
     },
     {
       key: 'url',
-      header: 'URL',
-      cell: (c) =>
-        c.status === 'running' ? (
-          <a href={c.url} target="_blank" rel="noreferrer" className="font-mono text-xs underline underline-offset-4">
-            {c.fqdn}
-          </a>
-        ) : (
-          <span className="text-muted-foreground font-mono text-xs">{c.fqdn}</span>
-        ),
+      header: 'URLs',
+      cell: (c) => (
+        <div className="flex flex-col gap-1">
+          {c.status === 'running' ? (
+            <a href={c.url} target="_blank" rel="noreferrer" className="font-mono text-xs underline underline-offset-4">
+              {c.fqdn}
+            </a>
+          ) : (
+            <span className="text-muted-foreground font-mono text-xs">{c.fqdn}</span>
+          )}
+          {(c.extra_ports ?? []).map((ep) =>
+            c.status === 'running' ? (
+              <a
+                key={ep.container_port}
+                href={ep.url}
+                target="_blank"
+                rel="noreferrer"
+                className="font-mono text-xs underline underline-offset-4"
+              >
+                {ep.fqdn}
+              </a>
+            ) : (
+              <span key={ep.container_port} className="text-muted-foreground font-mono text-xs">
+                {ep.fqdn}
+              </span>
+            ),
+          )}
+          {c.console_url ? (
+            <a
+              href={c.console_url}
+              target="_blank"
+              rel="noreferrer"
+              className="font-mono text-xs text-muted-foreground underline underline-offset-4"
+              title="Só na VPN"
+            >
+              console (VPN)
+            </a>
+          ) : null}
+        </div>
+      ),
     },
     { key: 'owner', header: 'Dono', cell: (c) => <span className="text-muted-foreground">{c.owner ?? '—'}</span> },
     {
       key: 'actions',
       header: '',
       cell: (c) => (
-        <div className="flex gap-1 justify-end">
+        <div className="flex gap-1 justify-end items-center">
+          {canWrite && c.status === 'running' ? <AddPortControl name={c.name} used={c.extra_ports ?? []} onDone={reload} /> : null}
+          {canWrite && c.status === 'running' && (c.extra_ports ?? []).length > 0 ? (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label="Remover última porta extra"
+              title="Remover última porta extra"
+              onClick={async (e) => {
+                e.stopPropagation()
+                const last = (c.extra_ports ?? [])[(c.extra_ports ?? []).length - 1]
+                if (!last || !confirm(`Remover porta ${last.container_port}?`)) return
+                try {
+                  await api.deleteXContainerPort(c.name, last.container_port)
+                  toast.success('Porta removida')
+                  reload()
+                } catch (err) {
+                  toast.error(err instanceof ApiError ? err.message : 'Falha')
+                }
+              }}
+            >
+              <Trash2 className="size-3.5 opacity-60" />
+            </Button>
+          ) : null}
+          {c.console_url && c.status === 'running' ? (
+            <a
+              href={c.console_url}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Console VPN"
+              title="Console VPN"
+              className="inline-flex size-9 items-center justify-center rounded-md hover:bg-accent"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Terminal className="size-4" />
+            </a>
+          ) : null}
           {canWrite && c.status !== 'running' ? (
             <Button
               type="button"
@@ -135,6 +204,44 @@ export function XContainersPage() {
   )
 }
 
+function AddPortControl({
+  name,
+  used,
+  onDone,
+}: {
+  name: string
+  used: { container_port: number }[]
+  onDone: () => void
+}) {
+  const usedSet = new Set(used.map((u) => u.container_port))
+  const available = EXTRA_PORTS.filter((p) => !usedSet.has(p))
+  if (available.length === 0 || used.length >= 2) return null
+  return (
+    <Select
+      onValueChange={async (v) => {
+        try {
+          await api.addXContainerPort(name, Number(v))
+          toast.success(`Porta ${v} publicada`)
+          onDone()
+        } catch (err) {
+          toast.error(err instanceof ApiError ? err.message : 'Falha')
+        }
+      }}
+    >
+      <SelectTrigger className="h-8 w-[7.5rem]" aria-label="Publicar porta" onClick={(e) => e.stopPropagation()}>
+        <SelectValue placeholder="+ porta" />
+      </SelectTrigger>
+      <SelectContent>
+        {available.map((p) => (
+          <SelectItem key={p} value={String(p)}>
+            :{p}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
 function CreateForm({ onCreated }: { onCreated: () => void }) {
   const [name, setName] = useState('')
   const [image, setImage] = useState<string>(IMAGES[0])
@@ -167,8 +274,9 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
           Novo container
         </CardTitle>
         <CardDescription>
-          Ubuntu allowlist em Docker. HTTPS em <span className="font-mono">nome.container.ihuull.com</span> (porta 80 do
-          container → Nginx). Sem porta nova no ufw.
+          Ubuntu allowlist em Docker. HTTPS em <span className="font-mono">nome.container.ihuull.com</span>; extras{' '}
+          <span className="font-mono">nome-3000.container…</span>; console ttyd em{' '}
+          <span className="font-mono">xc-nome.corp</span> (só VPN). Sem porta nova no ufw.
         </CardDescription>
       </CardHeader>
       <CardContent>

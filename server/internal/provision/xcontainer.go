@@ -434,7 +434,7 @@ func xcPublicServerBlock(serverName string, hostPort uint16) string {
 
     client_max_body_size 32m;
 
-    error_page 502 503 504 /xcontainers-empty.html;
+    error_page 502 503 504 =200 /xcontainers-empty.html;
     location = /xcontainers-empty.html {
         internal;
         alias %s/index.html;

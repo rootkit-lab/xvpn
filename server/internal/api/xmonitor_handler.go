@@ -11,6 +11,10 @@ import (
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 )
 
+// NodeReportStaleAfter is how long after ReportedAt a mesh node is considered
+// stale in the dashboard (UI may also apply the same threshold client-side).
+const NodeReportStaleAfter = 10 * time.Minute
+
 type monitorCheckJSON struct {
 	Slug      string    `json:"slug"`
 	Name      string    `json:"name"`
@@ -21,34 +25,52 @@ type monitorCheckJSON struct {
 }
 
 type monitorNodeJSON struct {
-	Hostname    string    `json:"hostname"`
-	MeshID      uint      `json:"mesh_server_id"`
-	Load1       float64   `json:"load1"`
-	DiskUsedPct float64   `json:"disk_used_pct"`
-	DiskAvailGB float64   `json:"disk_avail_gb"`
-	ReportedAt  time.Time `json:"reported_at,omitempty"`
-	WgIP        string    `json:"wg_ip,omitempty"`
-	Role        string    `json:"role,omitempty"`
+	Hostname      string    `json:"hostname"`
+	MeshID        uint      `json:"mesh_server_id"`
+	Load1         float64   `json:"load1"`
+	DiskUsedPct   float64   `json:"disk_used_pct"`
+	DiskAvailGB   float64   `json:"disk_avail_gb"`
+	CPUPct        float64   `json:"cpu_pct,omitempty"`
+	MemUsedBytes  int64     `json:"mem_used_bytes,omitempty"`
+	MemTotalBytes int64     `json:"mem_total_bytes,omitempty"`
+	UptimeSeconds int64     `json:"uptime_seconds,omitempty"`
+	NetRxBytes    int64     `json:"net_rx_bytes,omitempty"`
+	NetTxBytes    int64     `json:"net_tx_bytes,omitempty"`
+	ReportedAt    time.Time `json:"reported_at,omitempty"`
+	Stale         bool      `json:"stale"`
+	WgIP          string    `json:"wg_ip,omitempty"`
+	Role          string    `json:"role,omitempty"`
 }
 
 type monitorDashboardJSON struct {
-	Checks    []monitorCheckJSON `json:"checks"`
-	Nodes     []monitorNodeJSON  `json:"nodes"`
-	UpdatedAt time.Time          `json:"updated_at"`
+	Checks         []monitorCheckJSON `json:"checks"`
+	Nodes          []monitorNodeJSON  `json:"nodes"`
+	UpdatedAt      time.Time          `json:"updated_at"`
+	CriticalCount  int                `json:"critical_count"`
+	StaleAfterSecs int                `json:"stale_after_secs"`
 }
 
+// monitorReportRequest is the agent payload for POST /api/xmonitor/report.
+// Extra fields are optional for backward compatibility.
 type monitorReportRequest struct {
-	Load1       float64 `json:"load1"`
-	DiskUsedPct float64 `json:"disk_used_pct"`
-	DiskAvailGB float64 `json:"disk_avail_gb"`
+	Load1         float64 `json:"load1"`
+	DiskUsedPct   float64 `json:"disk_used_pct"`
+	DiskAvailGB   float64 `json:"disk_avail_gb"`
+	CPUPct        float64 `json:"cpu_pct"`
+	MemUsedBytes  int64   `json:"mem_used_bytes"`
+	MemTotalBytes int64   `json:"mem_total_bytes"`
+	UptimeSeconds int64   `json:"uptime_seconds"`
+	NetRxBytes    int64   `json:"net_rx_bytes"`
+	NetTxBytes    int64   `json:"net_tx_bytes"`
 }
 
 func (a *App) handleXmonitorDashboard(c *gin.Context) {
 	var checks []store.MonitorCheck
 	_ = a.Store.DB.Order("name ASC").Find(&checks).Error
 	out := monitorDashboardJSON{
-		Checks: make([]monitorCheckJSON, 0, len(checks)),
-		Nodes:  []monitorNodeJSON{},
+		Checks:         make([]monitorCheckJSON, 0, len(checks)),
+		Nodes:          []monitorNodeJSON{},
+		StaleAfterSecs: int(NodeReportStaleAfter.Seconds()),
 	}
 	var latest time.Time
 	for _, row := range checks {
@@ -56,6 +78,9 @@ func (a *App) handleXmonitorDashboard(c *gin.Context) {
 			Slug: row.Slug, Name: row.Name, Status: row.Status,
 			Summary: row.Summary, Detail: row.Detail, CheckedAt: row.CheckedAt,
 		})
+		if row.Status == monitor.StatusCritical {
+			out.CriticalCount++
+		}
 		if row.CheckedAt.After(latest) {
 			latest = row.CheckedAt
 		}
@@ -66,17 +91,26 @@ func (a *App) handleXmonitorDashboard(c *gin.Context) {
 	for _, m := range metrics {
 		metricByMesh[m.MeshServerID] = m
 	}
+	now := time.Now()
 	var mesh []store.MeshServer
 	_ = a.Store.DB.Order("hostname ASC").Find(&mesh).Error
 	for _, s := range mesh {
 		node := monitorNodeJSON{
 			Hostname: s.Hostname, MeshID: s.ID, WgIP: s.WgIP, Role: s.Role,
+			Stale: true,
 		}
 		if m, ok := metricByMesh[s.ID]; ok {
 			node.Load1 = m.Load1
 			node.DiskUsedPct = m.DiskUsedPct
 			node.DiskAvailGB = m.DiskAvailGB
+			node.CPUPct = m.CPUPct
+			node.MemUsedBytes = m.MemUsedBytes
+			node.MemTotalBytes = m.MemTotalBytes
+			node.UptimeSeconds = m.UptimeSeconds
+			node.NetRxBytes = m.NetRxBytes
+			node.NetTxBytes = m.NetTxBytes
 			node.ReportedAt = m.ReportedAt
+			node.Stale = m.ReportedAt.IsZero() || now.Sub(m.ReportedAt) > NodeReportStaleAfter
 		}
 		out.Nodes = append(out.Nodes, node)
 	}
@@ -107,12 +141,18 @@ func (a *App) handleXmonitorReport(c *gin.Context) {
 		return
 	}
 	row := store.MonitorNodeMetric{
-		MeshServerID: srv.ID,
-		Hostname:     srv.Hostname,
-		Load1:        req.Load1,
-		DiskUsedPct:  req.DiskUsedPct,
-		DiskAvailGB:  req.DiskAvailGB,
-		ReportedAt:   time.Now(),
+		MeshServerID:  srv.ID,
+		Hostname:      srv.Hostname,
+		Load1:         req.Load1,
+		DiskUsedPct:   req.DiskUsedPct,
+		DiskAvailGB:   req.DiskAvailGB,
+		CPUPct:        req.CPUPct,
+		MemUsedBytes:  req.MemUsedBytes,
+		MemTotalBytes: req.MemTotalBytes,
+		UptimeSeconds: req.UptimeSeconds,
+		NetRxBytes:    req.NetRxBytes,
+		NetTxBytes:    req.NetTxBytes,
+		ReportedAt:    time.Now(),
 	}
 	var existing store.MonitorNodeMetric
 	err := a.Store.DB.Where("mesh_server_id = ?", srv.ID).First(&existing).Error

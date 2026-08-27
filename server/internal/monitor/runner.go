@@ -115,13 +115,15 @@ func (r *Runner) checkCorpHTTP(ctx context.Context) []Result {
 		name := "HTTP " + rec.Hostname
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://10.66.66.1/", nil)
 		if err != nil {
-			out = append(out, Result{Slug: slug, Name: name, Status: StatusCritical, Summary: err.Error()})
+			sum, detail := NormalizeProbeErr(err)
+			out = append(out, Result{Slug: slug, Name: name, Status: StatusCritical, Summary: sum, Detail: detail})
 			continue
 		}
 		req.Host = rec.Hostname
 		res, err := r.HTTPClient.Do(req)
 		if err != nil {
-			out = append(out, Result{Slug: slug, Name: name, Status: StatusCritical, Summary: err.Error()})
+			sum, detail := NormalizeProbeErr(err)
+			out = append(out, Result{Slug: slug, Name: name, Status: StatusCritical, Summary: sum, Detail: detail})
 			continue
 		}
 		_, _ = io.Copy(io.Discard, res.Body)
@@ -144,7 +146,8 @@ func (r *Runner) checkWireGuard() []Result {
 	}
 	peers, err := r.WG.ListPeers()
 	if err != nil {
-		return []Result{{Slug: "wg-peers", Name: "WireGuard peers", Status: StatusCritical, Summary: err.Error()}}
+		sum, detail := NormalizeProbeErr(err)
+		return []Result{{Slug: "wg-peers", Name: "WireGuard peers", Status: StatusCritical, Summary: sum, Detail: detail}}
 	}
 	if len(peers) == 0 {
 		return []Result{{Slug: "wg-peers", Name: "WireGuard peers", Status: StatusWarn, Summary: "nenhum peer"}}
@@ -192,11 +195,13 @@ func (r *Runner) checkRegistryData() Result {
 	const slug = "registry-data"
 	req, err := http.NewRequest(http.MethodGet, "http://10.66.66.2:5000/v2/", nil)
 	if err != nil {
-		return Result{Slug: slug, Name: "Registry no data", Status: StatusCritical, Summary: err.Error()}
+		sum, detail := NormalizeProbeErr(err)
+		return Result{Slug: slug, Name: "Registry no data", Status: StatusCritical, Summary: sum, Detail: detail}
 	}
 	res, err := r.HTTPClient.Do(req)
 	if err != nil {
-		return Result{Slug: slug, Name: "Registry no data", Status: StatusCritical, Summary: err.Error()}
+		sum, detail := NormalizeProbeErr(err)
+		return Result{Slug: slug, Name: "Registry no data", Status: StatusCritical, Summary: sum, Detail: detail}
 	}
 	_, _ = io.Copy(io.Discard, res.Body)
 	_ = res.Body.Close()
@@ -214,7 +219,8 @@ func (r *Runner) checkGitMount() Result {
 	}
 	info, err := os.Stat(dir)
 	if err != nil {
-		return Result{Slug: slug, Name: "Git bare", Status: StatusCritical, Summary: err.Error()}
+		sum, detail := NormalizeProbeErr(err)
+		return Result{Slug: slug, Name: "Git bare", Status: StatusCritical, Summary: sum, Detail: detail}
 	}
 	if !info.IsDir() {
 		return Result{Slug: slug, Name: "Git bare", Status: StatusCritical, Summary: "não é diretório"}

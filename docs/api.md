@@ -336,6 +336,16 @@ NuGet: `dotnet nuget push *.nupkg --source https://xgit.corp.ihuull.com/api/pack
 
 RubyGems: `GEM_HOST_API_KEY="$XVPN_PACKAGES_TOKEN" gem push --host https://xgit.corp.ihuull.com/api/packages/<org>/<slug>/rubygems *.gem`.
 
+## XMONITOR
+
+Dashboard: `xmonitor.corp.ihuull.com` (JWE `aud=xmonitor`, VPN). Contrato do agente: [`runbooks/xmonitor-report.md`](./runbooks/xmonitor-report.md).
+
+| Método | Path | Auth | Notas |
+|---|---|---|---|
+| GET | `/api/xmonitor/dashboard` | viewer+ | checks + nós + `critical_count` + `stale` |
+| POST | `/api/xmonitor/refresh` | admin + `compute` | reexecuta probes |
+| POST | `/api/xmonitor/report` | VPN + agent token | métricas do peer (load/disco/CPU/MEM/uptime/rede) |
+
 ## Superfícies que **não** são esta API
 
 - Samba `10.66.66.1:445`. XDriver web só em `xdriver.corp` (mesmo `xvpn-server`). `xdriver.ihuull.com` não serve o Drive. Sem FileBrowser.

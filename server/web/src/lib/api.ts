@@ -954,7 +954,14 @@ export interface MonitorNode {
   load1: number
   disk_used_pct: number
   disk_avail_gb: number
+  cpu_pct?: number
+  mem_used_bytes?: number
+  mem_total_bytes?: number
+  uptime_seconds?: number
+  net_rx_bytes?: number
+  net_tx_bytes?: number
   reported_at?: string
+  stale?: boolean
   wg_ip?: string
   role?: string
 }
@@ -963,6 +970,8 @@ export interface MonitorDashboard {
   checks: MonitorCheck[]
   nodes: MonitorNode[]
   updated_at?: string
+  critical_count?: number
+  stale_after_secs?: number
 }
 
 export interface ServerGroup {

@@ -1,5 +1,5 @@
-import { type DragEvent, type FormEvent, useCallback, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { type DragEvent, type FormEvent, type KeyboardEvent, useCallback, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { FolderKanban, LayoutGrid, Table2, Bug, Map } from 'lucide-react'
 import { api, ApiError, type ProjectRole, type WorkItem, type WorkProjectTemplate } from '@/lib/api'
@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { XgitTrackerNav } from '@/pages/xgit-tracker-nav'
+import { IssueDetailPanel } from '@/components/xgit-issue-detail'
 import { cn } from '@/lib/utils'
 
 const ROLE_RANK: Record<ProjectRole, number> = {
@@ -194,6 +195,7 @@ export function XgitProjectsPage() {
 export function XgitProjectBoardPage() {
   const { org = '', slug = '', n = '' } = useParams()
   const number = Number(n)
+  const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
   const [draft, setDraft] = useState('')
   const [issueN, setIssueN] = useState('')
@@ -214,6 +216,37 @@ export function XgitProjectBoardPage() {
     return error ? <p className="text-sm text-destructive">{error}</p> : <Skeleton className="h-48 w-full" />
   }
   const items = data.items ?? []
+  const pane = searchParams.get('pane')
+  const paneItemId = Number(searchParams.get('item'))
+  const paneIssue = Number(searchParams.get('issue'))
+  const paneOpen = pane === 'issue' && paneIssue > 0
+
+  function openIssuePane(item: WorkItem) {
+    if (!item.issue) return
+    const next = new URLSearchParams(searchParams)
+    next.set('pane', 'issue')
+    next.set('item', String(item.id))
+    next.set('issue', String(item.issue))
+    setSearchParams(next, { replace: false })
+  }
+
+  function closePane() {
+    const next = new URLSearchParams(searchParams)
+    next.delete('pane')
+    next.delete('item')
+    next.delete('issue')
+    setSearchParams(next, { replace: true })
+  }
+
+  function onBoardKeyDown(ev: KeyboardEvent) {
+    if (ev.key === 'Escape' && paneOpen) closePane()
+  }
+
+  const issuePane = paneOpen ? (
+    <div className="flex min-w-[280px] max-w-[42%] flex-1 flex-col border-l border-border/60 bg-background/80">
+      <IssueDetailPanel org={org} slug={slug} issueNumber={paneIssue} variant="pane" onClose={closePane} />
+    </div>
+  ) : null
 
   async function addDraft(e: FormEvent) {
     e.preventDefault()
@@ -263,7 +296,7 @@ export function XgitProjectBoardPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" onKeyDown={onBoardKeyDown}>
       <p className="text-sm text-muted-foreground">
         <Link to={xgitPath(`${org}/${slug}/projects`)} className="hover:underline">
           Projects
@@ -323,6 +356,8 @@ export function XgitProjectBoardPage() {
         </div>
       ) : null}
 
+      <div className={cn('flex min-h-[28rem] gap-0 overflow-hidden rounded-[18px] border border-border/40', paneOpen && 'watch-complication')}>
+        <div className={cn('min-w-0 flex-1 overflow-x-auto', paneOpen && 'max-w-[58%]')}>
       {data.layout === 'table' ? (
         <div className="watch-complication overflow-hidden rounded-[18px]">
           <table className="w-full text-sm">
@@ -336,7 +371,7 @@ export function XgitProjectBoardPage() {
               {items.map((it) => (
                 <tr key={it.id} className="border-b border-border/40">
                   <td className="px-4 py-2">
-                    <ItemTitle org={org} slug={slug} item={it} />
+                    <ItemTitle org={org} slug={slug} item={it} onOpenIssue={openIssuePane} active={paneItemId === it.id} />
                   </td>
                   <td className="px-4 py-2">
                     {canCreate ? (
@@ -361,13 +396,13 @@ export function XgitProjectBoardPage() {
           </table>
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid h-full min-h-[24rem] gap-3 p-3 md:grid-cols-3">
           {data.columns.map((col) => {
             const cards = items.filter((it) => it.column === col)
             return (
               <div
                 key={col}
-                className="watch-complication flex min-h-64 flex-col rounded-[18px] p-3"
+                className="watch-complication flex min-h-64 flex-col rounded-[14px] p-3"
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => void onDrop(col, e)}
               >
@@ -380,9 +415,14 @@ export function XgitProjectBoardPage() {
                       key={it.id}
                       draggable={canCreate}
                       onDragStart={(e) => e.dataTransfer.setData('text/plain', String(it.id))}
-                      className="rounded-xl border border-border/60 bg-background/40 px-3 py-2"
+                      className={cn(
+                        'rounded-xl border px-3 py-2 transition-colors',
+                        paneItemId === it.id
+                          ? 'border-primary bg-primary/10'
+                          : 'border-border/60 bg-background/40 hover:border-border',
+                      )}
                     >
-                      <ItemTitle org={org} slug={slug} item={it} />
+                      <ItemTitle org={org} slug={slug} item={it} onOpenIssue={openIssuePane} active={paneItemId === it.id} />
                       {canCreate ? (
                         <div className="mt-2 flex flex-wrap gap-1">
                           {data.columns
@@ -407,12 +447,38 @@ export function XgitProjectBoardPage() {
           })}
         </div>
       )}
+        </div>
+        {issuePane}
+      </div>
     </div>
   )
 }
 
-function ItemTitle({ org, slug, item }: { org: string; slug: string; item: WorkItem }) {
+function ItemTitle({
+  org,
+  slug,
+  item,
+  onOpenIssue,
+  active,
+}: {
+  org: string
+  slug: string
+  item: WorkItem
+  onOpenIssue?: (item: WorkItem) => void
+  active?: boolean
+}) {
   if (item.issue) {
+    if (onOpenIssue) {
+      return (
+        <button
+          type="button"
+          className={cn('w-full text-left text-sm hover:underline', active && 'font-medium text-primary')}
+          onClick={() => onOpenIssue(item)}
+        >
+          #{item.issue} {item.title}
+        </button>
+      )
+    }
     return (
       <Link to={xgitPath(`${org}/${slug}/issues/${item.issue}`)} className="text-sm hover:underline">
         #{item.issue} {item.title}

@@ -27,6 +27,7 @@ Manter **DNS only** (nuvem cinza) em tudo que for API, WebSocket ou VPN. Cloudfl
 | A | `xchat` | `66.29.147.100` | DNS only | **só landing** “conecte a VPN / abra o app” — **não** é o WS |
 | A | `xauth` | `66.29.147.100` | **DNS only** | SSO (login + cookie `.ihuull.com`). Sem WS |
 | A | `xgroup` | `66.29.147.100` | DNS only | **ainda sem A.** Landing marketing; app em `xgroup.corp`. Criar só quando for ligar `server/deploy/nginx/xgroup.conf` |
+| A | `*.container` | `66.29.147.100` | **DNS only** | XCONTAINERS — `nome.container.ihuull.com`. Cert DNS-01 `*.container`. Fase 72 |
 | TXT | `corp` | `intranet-only` | — | Impede que `corp.ihuull.com` herde um A do wildcard. **Nenhum A** neste nome |
 | TXT | `_dmarc` / SPF | (se houver e-mail) | — | opcional |
 

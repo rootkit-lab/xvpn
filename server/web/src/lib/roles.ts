@@ -6,7 +6,7 @@ import { isProductAppHost, productKind, storeLoginPath } from '@/lib/product-hos
 export type Role = 'super_admin' | 'admin' | 'viewer' | 'member'
 
 /** Escopos de produto de um admin — espelha store.Product (PLAN.md §6.13). */
-export type Product = 'core' | 'marketplace' | 'xgroup' | 'xdriver' | 'forge' | 'compute' | 'dns' | 'managed'
+export type Product = 'core' | 'marketplace' | 'xgroup' | 'xdriver' | 'forge' | 'compute' | 'dns' | 'managed' | 'containers'
 
 export const ALL_PRODUCTS: Product[] = [
   'core',
@@ -17,6 +17,7 @@ export const ALL_PRODUCTS: Product[] = [
   'compute',
   'dns',
   'managed',
+  'containers',
 ]
 
 export const PRODUCT_LABELS: Record<Product, string> = {
@@ -28,6 +29,7 @@ export const PRODUCT_LABELS: Record<Product, string> = {
   compute: 'Compute',
   dns: 'DNS',
   managed: 'Serviços',
+  containers: 'XCONTAINERS',
 }
 
 export const PRODUCT_DESCRIPTIONS: Record<Product, string> = {
@@ -39,6 +41,7 @@ export const PRODUCT_DESCRIPTIONS: Record<Product, string> = {
   compute: 'VPS da malha, contas BitLaunch, saldo, console e token do runner CI.',
   dns: 'Zona corp (dnsmasq) e DNS público (Fase 39).',
   managed: 'Mongo, Redis, Rabbit e LB na malha (Fase 43).',
+  containers: 'Instâncias Docker com FQDN nome.container.ihuull.com (Fase 72).',
 }
 
 export const ROLE_RANK: Record<Role, number> = {
@@ -79,7 +82,7 @@ export const ROLE_CAPABILITIES: RoleCapability[] = [
   { id: 'file-access', label: 'Ligar SFTP/Samba e cota (escopo xdriver)', roles: ['super_admin', 'admin'] },
   { id: 'marketplace-acl', label: 'Gerenciar ACL da loja (escopo marketplace)', roles: ['super_admin', 'admin'] },
   { id: 'forge-write', label: 'Criar repositórios XGIT e membros (escopo forge)', roles: ['super_admin', 'admin'] },
-  { id: 'product-scope', label: 'Restringir admin a products: [core, marketplace, xgroup, xdriver, forge, compute, dns, managed]', roles: ['super_admin', 'admin'] },
+  { id: 'product-scope', label: 'Restringir admin a products: [core, marketplace, xgroup, xdriver, forge, compute, dns, managed, containers]', roles: ['super_admin', 'admin'] },
   { id: 'super', label: 'Promover ou rebaixar super admin', roles: ['super_admin'] },
 ]
 

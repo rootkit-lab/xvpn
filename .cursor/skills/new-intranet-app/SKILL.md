@@ -17,6 +17,7 @@ App novo **só nasce** se não couber num slug já existente:
 | xadmin | XADMIN Console | Gerenciador geral (só `xadmin.corp`) | Segundo `/admin` público; AdminShell fora deste host |
 | xgit | XGIT Forge | Repos + smart HTTP (`xgit.corp`) | GitLab CE; A público; issues só no XGROUP |
 | xcodespaces | XCODESPACES IDE | Editor Monaco + codespace Docker (`xcodespaces.corp` / `cs-<id>.corp`, Fases 49–50) | KVM no host; shell SSH no VPS; `docker.sock` no container; segundo binário Go (API no monólito; helper `cs-*` no padrão do `xvpn-user-provision`) |
+| xcontainers | XCONTAINERS Compute | Containers Docker + FQDN `*.container.ihuull.com` (Fase 72); CLI `xa` repo separado | K8s / Compose livre; publish `0.0.0.0`; porta nova no ufw |
 
 Nomes de UI: `shared/ui/react/products.ts` + `PLAN.md` §6.13. Slug minúsculo no código; `marketplace.yaml` `name` = `productDisplayName(slug)`.
 

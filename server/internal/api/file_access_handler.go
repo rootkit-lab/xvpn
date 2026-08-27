@@ -23,6 +23,7 @@ type UserProvisioner interface {
 	ApplyDNS(ctx context.Context, payload string) error
 	ApplySvc(ctx context.Context, payload string) error
 	ApplyCodespace(ctx context.Context, payload string) error
+	ApplyXContainer(ctx context.Context, payload string) error
 	ApplyOverlay(ctx context.Context, payload string) error
 	ApplyGitSSHKeys(ctx context.Context, content string) error
 }

@@ -119,6 +119,7 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 		&store.ForgePackage{}, &store.ForgePackageVersion{},
 		&store.MeshServer{}, &store.ServerGroup{}, &store.ServerAccess{}, &store.BitLaunchAccount{},
 		&store.ServiceInstance{},
+		&store.XContainer{},
 		&store.OverlayNetwork{}, &store.NetworkMember{}, &store.NetworkRule{},
 		&store.BackupSettings{}, &store.BackupDestination{}, &store.BackupJob{},
 	); err != nil {

@@ -753,6 +753,25 @@ export interface ManagedService {
   password?: string
 }
 
+export type XContainerStatus = 'stopped' | 'starting' | 'running' | 'error'
+
+export interface XContainer {
+  id: number
+  name: string
+  image: string
+  status: XContainerStatus | string
+  host_port: number
+  network: 'public' | 'vpn' | string
+  cpu_limit: string
+  mem_limit: string
+  url: string
+  fqdn: string
+  owner?: string
+  error?: string
+  created_at: string
+  updated_at: string
+}
+
 export type CiJobStatus =
   | 'awaiting_approval'
   | 'pending'
@@ -2311,6 +2330,22 @@ export const api = {
   deleteService: (slug: string) => request<{ ok: boolean }>(`/services/${encodeURIComponent(slug)}`, { method: 'DELETE' }),
   listProjectServices: (slug: string) =>
     request<{ items: ManagedService[] }>(projectAPI(slug, `/services`)),
+  listXContainers: (scope?: 'all' | 'mine') =>
+    request<{ items: XContainer[] }>(scope === 'all' ? '/xcontainers?scope=all' : '/xcontainers'),
+  getXContainer: (name: string) => request<XContainer>(`/xcontainers/${encodeURIComponent(name)}`),
+  createXContainer: (body: {
+    name: string
+    image?: string
+    network?: 'public' | 'vpn'
+    cpu_limit?: string
+    mem_limit?: string
+  }) => request<XContainer>('/xcontainers', { method: 'POST', body: JSON.stringify(body) }),
+  startXContainer: (name: string) =>
+    request<XContainer>(`/xcontainers/${encodeURIComponent(name)}/start`, { method: 'POST' }),
+  stopXContainer: (name: string) =>
+    request<XContainer>(`/xcontainers/${encodeURIComponent(name)}/stop`, { method: 'POST' }),
+  deleteXContainer: (name: string) =>
+    request<void>(`/xcontainers/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   listServerGroups: () => request<{ items: ServerGroup[] }>('/server-groups'),
   createServerGroup: (name: string, description?: string) =>
     request<ServerGroup>('/server-groups', {

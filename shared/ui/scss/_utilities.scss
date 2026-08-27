@@ -48,6 +48,10 @@
   --product: var(--product-xmonitor);
 }
 
+[data-product="xcontainers"] {
+  --product: var(--product-xcontainers);
+}
+
 [data-product="ihuull"] {
   --product: var(--product-xvpn);
 }

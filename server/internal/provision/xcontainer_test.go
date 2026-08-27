@@ -1,0 +1,100 @@
+package provision
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+type fakeXcRunner struct {
+	dockerCalls [][]string
+	files       map[string]string
+	dirs        map[string]bool
+	hostCalls   [][]string
+}
+
+func (f *fakeXcRunner) LookPath(bin string) (string, error) { return "/bin/" + bin, nil }
+func (f *fakeXcRunner) MkdirAll(path string, _ os.FileMode) error {
+	if f.dirs == nil {
+		f.dirs = map[string]bool{}
+	}
+	f.dirs[path] = true
+	return nil
+}
+func (f *fakeXcRunner) Docker(args ...string) error {
+	f.dockerCalls = append(f.dockerCalls, append([]string{}, args...))
+	return nil
+}
+func (f *fakeXcRunner) DockerOutput(args ...string) (string, error) {
+	f.dockerCalls = append(f.dockerCalls, append([]string{}, args...))
+	return "", nil
+}
+func (f *fakeXcRunner) WriteFile(path, content string, _ os.FileMode) error {
+	if f.files == nil {
+		f.files = map[string]string{}
+	}
+	f.files[path] = content
+	return nil
+}
+func (f *fakeXcRunner) Remove(path string) error {
+	delete(f.files, path)
+	return nil
+}
+func (f *fakeXcRunner) HostCmd(name string, args ...string) error {
+	f.hostCalls = append(f.hostCalls, append([]string{name}, args...))
+	return nil
+}
+
+func TestAllocateXContainerPort(t *testing.T) {
+	p, err := AllocateXContainerPort([]int{20000, 20001})
+	if err != nil || p != 20002 {
+		t.Fatalf("got %d %v", p, err)
+	}
+	used := make([]int, 0, 64)
+	for i := 20000; i <= 20063; i++ {
+		used = append(used, i)
+	}
+	if _, err := AllocateXContainerPort(used); err == nil {
+		t.Fatal("esperava esgotamento")
+	}
+}
+
+func TestApplyXContainerCreate(t *testing.T) {
+	r := &fakeXcRunner{}
+	dir := t.TempDir()
+	nginx := filepath.Join(dir, "nginx")
+	data := filepath.Join(dir, "data")
+	spec := XcSpec{Action: "create", Name: "hello", Image: "ubuntu:24.04", HostPort: 20005, CPULimit: "1", MemLimit: "512m"}
+	raw, _ := json.Marshal(spec)
+	if err := ApplyXContainer(r, bytes.NewReader(raw), nginx, data); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.dockerCalls) < 2 {
+		t.Fatalf("docker calls: %v", r.dockerCalls)
+	}
+	run := r.dockerCalls[len(r.dockerCalls)-1]
+	joined := strings.Join(run, " ")
+	if !strings.Contains(joined, "127.0.0.1:20005:80") {
+		t.Fatalf("publish ausente: %s", joined)
+	}
+	if !strings.Contains(joined, "--memory 512m") {
+		t.Fatalf("mem: %s", joined)
+	}
+	conf := filepath.Join(nginx, "hello.conf")
+	body, ok := r.files[conf]
+	if !ok || !strings.Contains(body, "hello.container.ihuull.com") {
+		t.Fatalf("nginx conf: %v %q", ok, body)
+	}
+}
+
+func TestApplyXContainerRejectsBadImage(t *testing.T) {
+	r := &fakeXcRunner{}
+	spec := XcSpec{Action: "create", Name: "hello", Image: "evil/root:latest", HostPort: 20000}
+	raw, _ := json.Marshal(spec)
+	if err := ApplyXContainer(r, bytes.NewReader(raw), t.TempDir(), t.TempDir()); err == nil {
+		t.Fatal("esperava rejeição de imagem")
+	}
+}

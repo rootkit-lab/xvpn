@@ -226,8 +226,9 @@ Hostnames de produto: ihuull / ihuu / `*.corp`.
 | Marketing xchat | `xchat.ihuull.com` | Landing “conecte a VPN / abra o app”. **Não** é o WebSocket nem a API do messenger |
 | Marketing xgroup | `xgroup.ihuull.com` | Landing + perfil amigável `/:username` (JWE). **Sem WS.** Feed/explorar/grupos continuam em `xgroup.corp` / `/social`. Nginx: `server/deploy/nginx/xgroup.conf` |
 | SSO | `xauth.ihuull.com` | **DNS only**. A → `66.29.147.100`. Backend `127.0.0.1:8080`. Login único; cookie `Domain=.ihuull.com` (Secure, HttpOnly, SameSite=Lax). Sem WS. Nginx: `server/deploy/nginx/xauth.conf`. Enroll continua em `xvpn.ihuull.com` |
+| XCONTAINERS (público) | `*.container.ihuull.com` | **DNS only**. A wildcard `*.container` → `66.29.147.100`. Cert DNS-01 `*.container.ihuull.com`. Nginx SNI → `127.0.0.1:20000–20063` (snippets `xc-apply`). Sem porta no ufw. Fase 72 |
 
-**Não criar** A/AAAA públicos para `corp.ihuull.com`, `*.corp.ihuull.com`, `xchat.corp`, `xgroup.corp`, `xdriver.corp`, `xgit.corp`, `xcodespaces.corp`, `xmonitor.corp`, `cs-*.corp`, `demo-*.corp`. Wildcard `*.ihuull.com` casa `corp.ihuull.com` (um rótulo) — se o wildcard A existir, crie `corp` **sem** A (TXT `intranet-only`) para o nome não resolver fora do túnel. Wildcard **não** cobre `xchat.corp.ihuull.com` (dois rótulos). `cs-<id>.corp.ihuull.com` casa o cert `*.corp.ihuull.com`; **não** usar `<id>.xcodespaces.corp.ihuull.com` (dois rótulos — o wildcard `*.corp` não cobre).
+**Não criar** A/AAAA públicos para `corp.ihuull.com`, `*.corp.ihuull.com`, `xchat.corp`, `xgroup.corp`, `xdriver.corp`, `xgit.corp`, `xcodespaces.corp`, `xmonitor.corp`, `xcontainers.corp`, `cs-*.corp`, `demo-*.corp`. Wildcard `*.ihuull.com` casa `corp.ihuull.com` (um rótulo) — se o wildcard A existir, crie `corp` **sem** A (TXT `intranet-only`) para o nome não resolver fora do túnel. Wildcard **não** cobre `xchat.corp.ihuull.com` (dois rótulos). `nome.container.ihuull.com` **não** casa `*.ihuull.com` — precisa `A *.container`. `cs-<id>.corp.ihuull.com` casa o cert `*.corp.ihuull.com`; **não** usar `<id>.xcodespaces.corp.ihuull.com` (dois rótulos — o wildcard `*.corp` não cobre).
 
 ### 5.2 Hostnames de intranet (`*.corp` — só com VPN)
 
@@ -242,6 +243,7 @@ Resolvem **somente** no DNS interno (`10.66.66.1:53`). Nginx: `listen 10.66.66.1
 | pages (estático) | `pages.corp.ihuull.com` | disco `/opt/xvpn/data/pages` via Nginx `10.66.66.1:443` (ou `127.0.0.1:8080`) | Path `/<org>/<slug>/`. **Não** `<org>.pages.corp` (dois rótulos). Só VPN. Sem A público. Sem ufw. Fase 61 |
 | xcodespaces (IDE) | `xcodespaces.corp.ihuull.com` | `127.0.0.1:8080` (`/api/xcodespaces/*` + SPA) | Catálogo + editor rápido (Monaco, Fase 49). **Só VPN.** Sem A público. Sem landing pública |
 | xmonitor (ops) | `xmonitor.corp.ihuull.com` | `127.0.0.1:8080` (`/api/xmonitor/*` + SPA) | Dashboard de saúde da malha (HTTP corp, WG, registry/git no data). JWE `aud=xmonitor`. **Só VPN.** viewer+ na UI. Fase 67.5 |
+| xcontainers (console) | `xcontainers.corp.ihuull.com` | `127.0.0.1:8080` (API `/api/xcontainers/*`; UI também em xadmin) | Catálogo ops. **Só VPN.** Produto `containers`. Sem A público. Fase 72 |
 | codespace VS Code | `cs-<id>.corp.ihuull.com` | `127.0.0.1:19000–19007` (openvscode-server no container) | Um host por codespace em execução. Catch-all `*.corp` + cert `*.corp.ihuull.com`. **Só VPN.** Sem A público. Fase 50 |
 | codespace demo / ports | `demo-<nome>.corp.ihuull.com` | VIP `10.66.66.254` no `wg0` → DNAT para o IP docker0 do container (`:*` TCP/UDP) | Um rótulo (cert `*.corp`). **Não** `demo.cs-<id>.corp` (dois rótulos). Só origem `10.66.66.0/24`. Sem A público. Sem ufw. O botão Ports da Microsoft **não** entra (túnel internet). Fase 56 |
 | xchat (API + WS) | `xchat.corp.ihuull.com` | `127.0.0.1:8080` (`/api/ws`, `/api/social/*`) | Messenger em `/` e `/social/messages`. **Sem `/admin`.** DNS canônico: dnsmasq `10.66.66.1:53`. Client: split-horizon + `/etc/hosts` |
@@ -270,6 +272,7 @@ Resolvem **somente** no DNS interno (`10.66.66.1:53`). Nginx: `listen 10.66.66.1
 | XCODESPACES (editor rápido) | Disco `/opt/xvpn/data/codespaces/<user>/<slug>/<id>/` | Worktree do forge. Só VPN. Fora do bare. Sem shell no host. Fase 49 |
 | XCODESPACES (runtime) | Docker + volume `/opt/xvpn/data/codespaces/<user>/<slug>/<id>/workspace` → `/home/workspace/project` · openvscode-server `127.0.0.1:19000–19007` | Clone ≠ HOME do IDE. Shell **só** no container. Sem `docker.sock` no container. Sem `--network=host`. Sem porta no ufw. Egress git/LLM: `--add-host` `*.corp`→`10.66.66.1`; Nginx `xgit`/`xcodespaces`/`cs-*` também `allow 172.17.0.0/16` (docker0). Sem allow em xadmin/xchat. Fases 50–51 |
 | XCODESPACES (demo ports) | VIP `10.66.66.254/32` em `wg0` · dnsmasq `demo-<nome>.corp` → `.254` · iptables DNAT `10.66.66.0/24`→IP do container | `:*` no VIP, não em `10.66.66.1`. Processo no container precisa escutar `0.0.0.0` (não só `127.0.0.1`). Helper `cs-apply`. Fase 56 |
+| XCONTAINERS (runtime) | Docker + volume `/opt/xvpn/data/xcontainers/<nome>` · publish `127.0.0.1:20000–20063` → `:80` · Nginx snippet `/etc/nginx/xvpn-containers.d/` | FQDN `nome.container.ihuull.com`. Sem sock/privileged/host-net. Sem porta no ufw. Helper `xc-apply`. Fase 72 |
 | Forge (arquivos de projeto) | Disco `/opt/xvpn/data/projects/<slug>` · XDRIVER `root=project:<slug>` | Só VPN. Sem FileBrowser. Samba `[project-*]` fica para depois. Fase 37 |
 | Serviços gerenciados | Mongo/Redis/Rabbit/LB no host alvo · bind **só `wg0`** (ou `127.0.0.1` se local-only) | xadmin orquestra (§6.18). **Não** é o Mongo `127.0.0.1:27017` do control-plane. Sem 6379/5672/27017 na `eth0` |
 | WebSocket xchat | `wss://xchat.corp.ihuull.com/api/ws` → `127.0.0.1:8080` | Upgrade **só** neste path. Auth no primeiro frame. App desktop não abre listener |
@@ -713,6 +716,7 @@ Logo: o chrome de sistema (`ProductHeader`) mostra só o mark do produto + nome 
 | `xadmin` | XADMIN / Console | XADMIN Console | `xadmin.corp` |
 | `xgit` | XGIT / Forge | XGIT Forge | `xgit.corp` — waffle se `ProjectMember` ou ACL do app |
 | `xcodespaces` | XCODESPACES / IDE | XCODESPACES IDE | `xcodespaces.corp` — waffle se `ProjectMember` ou ACL do app. Fases 49–50 |
+| `xcontainers` | XCONTAINERS / Compute | XCONTAINERS Compute | `xcontainers.corp` + UI xadmin; FQDN público `*.container`. Fase 72 |
 | `ihuull` | ihuull / plataforma | ihuull | landing da marca |
 
 Fonte: `shared/ui/react/products.ts`. Header autenticado: waffle de apps **sempre** + ícone Settings (prefs **deste** app) + pílula da conta (username + papel). Conta (perfil/senha) fica no menu da pílula, não no Settings. Scrollbar canônica em `shared/ui/scss/_utilities.scss` (`ihuull-scrollbar`) — não reinventar por SPA.
@@ -892,6 +896,22 @@ Settings do xadmin configura destinos. Motor: **restic** (dedup, snapshots, OSS)
 | **XDRIVER** | Cópia extra no share | **Não** substitui off-site |
 
 O que entra no job (opt-in): Mongo control-plane, blobs do marketplace, git do forge, mídia social. UI: destinos, retenção, dry-run, último resultado. Sem SDK proprietário do Drive — só rclone. Tokens nunca no Git.
+
+### 6.20 XCONTAINERS (Docker + FQDN público)
+
+**Problema:** Compute/Servers inventaria VPS; XCODESPACES é IDE. Falta “minha instância Ubuntu” com URL estável num único IP.
+
+**Decisão:** produto `containers` (escopo admin) + API `/api/xcontainers` + UI `/admin/xcontainers`. Runtime = **um container Docker por nome** no host `control`. FQDN `https://<nome>.container.ihuull.com` via Cloudflare `A *.container` + Nginx SNI → `127.0.0.1:20000–20063` (faixa §5). Helper `xc-apply` (mesmo padrão `cs-apply`). CLI **`xa`** em repo separado (`xcorp/xa`).
+
+| Item | Regra |
+|---|---|
+| Imagens | allowlist: `ubuntu:24.04`, `ubuntu:22.04`, `nginx:alpine` |
+| Publish | só `127.0.0.1`; sem ufw novo; sem `--network=host` / `--privileged` / `docker.sock` |
+| Tetos | 3 por usuário / 16 no host (MVP) |
+| Portas extras | futuro `nome-3000.container…` (um rótulo); **não** `host:porta` na eth0 |
+| Fora de escopo | K8s, Compose multi-serviço livre, SSH público, multi-host |
+
+Doc: [`docs/areas/xcontainers.md`](./docs/areas/xcontainers.md). Nginx ref: `server/deploy/nginx/containers.conf`.
 
 ---
 

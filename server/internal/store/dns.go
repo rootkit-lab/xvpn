@@ -44,6 +44,7 @@ var DefaultIntranetHosts = []DNSRecord{
 	{Hostname: "registry.corp.ihuull.com", IPv4: "10.66.66.1", System: true, Enabled: true, Comment: "container registry"},
 	{Hostname: "pages.corp.ihuull.com", IPv4: "10.66.66.1", System: true, Enabled: true, Comment: "xgit pages"},
 	{Hostname: "xmonitor.corp.ihuull.com", IPv4: "10.66.66.1", System: true, Enabled: true, Comment: "monitoramento da malha"},
+	{Hostname: "xcontainers.corp.ihuull.com", IPv4: "10.66.66.1", System: true, Enabled: true, Comment: "xcontainers console"},
 }
 
 // SeedIntranetDNS cria settings + records oficiais se a tabela estiver vazia.

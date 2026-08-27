@@ -16,6 +16,7 @@ import {
   Boxes,
   Archive,
   Network,
+  Container,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/lib/auth-context'
@@ -79,6 +80,12 @@ const ADMIN_NAV: { id: string; label: string; product?: Product; items: AdminNav
     label: 'Serviços',
     product: 'managed',
     items: [{ to: '/admin/services', label: 'Instâncias', icon: Boxes, roles: VIEWER_UP_ROLES, product: 'managed' }],
+  },
+  {
+    id: 'containers',
+    label: 'XCONTAINERS',
+    product: 'containers',
+    items: [{ to: '/admin/xcontainers', label: 'Instâncias', icon: Container, roles: VIEWER_UP_ROLES, product: 'containers' }],
   },
   {
     id: 'marketplace',

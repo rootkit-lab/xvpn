@@ -157,6 +157,9 @@ const ServicesPage = lazy(() => import('@/pages/services-page').then((m) => ({ d
 const ServiceDetailPage = lazy(() =>
   import('@/pages/service-detail-page').then((m) => ({ default: m.ServiceDetailPage })),
 )
+const XContainersPage = lazy(() =>
+  import('@/pages/xcontainers-page').then((m) => ({ default: m.XContainersPage })),
+)
 const SocialFeedPage = lazy(() => import('@/pages/social-feed-page').then((m) => ({ default: m.SocialFeedPage })))
 const SocialDirectoryPage = lazy(() =>
   import('@/pages/social-directory-page').then((m) => ({ default: m.SocialDirectoryPage })),
@@ -509,6 +512,7 @@ function XAdminCorpApp() {
               <Route path="compute/settings" element={<ComputeSettingsPage />} />
               <Route path="services" element={<ServicesPage />} />
               <Route path="services/:slug" element={<ServiceDetailPage />} />
+              <Route path="xcontainers" element={<XContainersPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="backups" element={<BackupsPage />} />
               <Route path="dns/settings" element={<DNSSettingsPage />} />

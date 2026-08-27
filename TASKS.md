@@ -1,17 +1,20 @@
-# TASKS — Fase 70.2 + bugs Windows
+# TASKS — XCONTAINERS Fase 72.0
 
-> Branch: `fix/windows-samba-identity-refresh` (inclui WIP Service da #1)
-> Mãe: [#1](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/1)
-> Em curso: [#14](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/14) · depois [#13](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/13)
+> Branch: `feat/xcontainers`
+> Issue: [#16](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/16)
 
-## #14 Samba identity
+## Em curso
 
-- [x] Retry `/api/me` após Connect (background)
-- [x] Poll ~45s no monitor + refresh após auto-reconnect
-- [x] Persistir `samba_enabled`/`sftp_enabled` sem omitempty enganoso
-- [x] Testes helper
-- [ ] Rebuild NSIS + smoke na VM (`xpbl`)
+- [x] Modelo + API `/api/xcontainers` + testes
+- [x] `xc-apply` no provision + cmd
+- [x] UI `/admin/xcontainers` + produto `containers`
+- [x] PLAN §5/§6.20 + ROADMAP 72 + docs/areas
+- [x] Scaffold repo `xa` (local)
+- [ ] DNS Cloudflare `*.container` + cert (ops VPS)
+- [ ] `xg repo create xcorp/xa` + push remoto
+- [ ] Smoke create no VPS
 
-## #13 opener (pendente)
+## Residual
 
-- [ ] ShellExecute sem cmd
+- [ ] Expose porta extra `nome-3000.container…`
+- [ ] Console web ttyd (só VPN)

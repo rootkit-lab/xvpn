@@ -17,20 +17,21 @@ const (
 	ProductCompute     Product = "compute"
 	ProductDNS         Product = "dns"
 	ProductManaged     Product = "managed"
+	ProductContainers  Product = "containers"
 )
 
 // AllProducts é o conjunto canônico de escopos. IAM (users/roles/audit)
 // não é produto — viewer+ continua vendo essa seção.
 var AllProducts = []Product{
 	ProductCore, ProductMarketplace, ProductXGroup, ProductXDriver,
-	ProductForge, ProductCompute, ProductDNS, ProductManaged,
+	ProductForge, ProductCompute, ProductDNS, ProductManaged, ProductContainers,
 }
 
 // Valid reporta se p é um escopo de produto conhecido.
 func (p Product) Valid() bool {
 	switch p {
 	case ProductCore, ProductMarketplace, ProductXGroup, ProductXDriver,
-		ProductForge, ProductCompute, ProductDNS, ProductManaged:
+		ProductForge, ProductCompute, ProductDNS, ProductManaged, ProductContainers:
 		return true
 	default:
 		return false

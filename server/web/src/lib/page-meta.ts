@@ -224,6 +224,14 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
+    prefix: '/admin/xcontainers',
+    meta: {
+      kicker: 'XCONTAINERS',
+      title: 'Instâncias',
+      description: 'Containers Docker (Ubuntu allowlist) com FQDN nome.container.ihuull.com. CLI xa.',
+    },
+  },
+  {
     prefix: '/admin/marketplace/acl',
     meta: {
       kicker: 'Marketplace',

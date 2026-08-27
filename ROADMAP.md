@@ -2034,6 +2034,28 @@ Jobs `running` órfãos após restart do runner; `concurrency: cancel-in-progres
 
 ---
 
+## Fase 72 — XCONTAINERS MVP + CLI `xa`
+
+Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.container.ihuull.com`. Inspirado em GCP (hostname = “IP externo”, HTTPS na 443). **Sem** K8s / Compose multi-serviço.
+
+### 72.0 — Control-plane + helper + UI
+
+**Checklist**
+
+- [x] `PLAN.md` §5 + §6.20; `docs/areas/xcontainers.md`; DNS seed `xcontainers.corp`
+- [x] Modelo `XContainer` + API `/api/xcontainers` (CRUD start/stop) + testes
+- [x] `xvpn-user-provision xc-apply` (Docker + Nginx snippet `127.0.0.1:20000–20063`)
+- [x] UI xadmin `/admin/xcontainers` + produto `containers`
+- [x] Nginx/DNS docs (`*.container`); conf `server/deploy/nginx/containers.conf`
+- [x] Repo CLI `xa` (`orgs/.../xa`): `auth` + `container list|create|delete` (forge remoto TBD)
+- [x] Sem porta no ufw; sem sock/privileged/host-net
+
+**Critério de saída:** create via API/UI grava registo + chama `xc-apply` (fake em teste); docs §5 coerentes; `xa container list` compila contra a API. **Ops residual:** DNS/cert `*.container` + `xg repo create xcorp/xa` + smoke VPS.
+
+**Fora:** multi-host, expose porta extra UI, console ttyd, K8s/Compose.
+
+---
+
 ## Como usar este arquivo
 
 - **Parte I (0–8):** histórica / concluída — não reabrir checkboxes sem motivo.

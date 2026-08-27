@@ -14,6 +14,7 @@
 //	xvpn-user-provision dns-apply                  # JSON no stdin (zona corp)
 //	xvpn-user-provision svc-apply                  # JSON no stdin (serviço gerenciado)
 //	xvpn-user-provision cs-apply                   # JSON no stdin (codespace Docker)
+//	xvpn-user-provision xc-apply                   # JSON no stdin (XCONTAINERS Docker)
 //	xvpn-user-provision overlay-apply              # JSON no stdin (FORWARD overlay)
 //
 // O username é validado via regex (ver provision.ValidUsername) ANTES de
@@ -58,7 +59,7 @@ func main() {
 // errUsage sinaliza erro de linha de comando (subcomando desconhecido,
 // argumento faltando) — mapeado pra exit code 2, distinto de erros de
 // runtime (exit 1). Separado pra run() ser testável sem os.Exit.
-var errUsage = errors.New("uso: xvpn-user-provision <create|enable-sftp|enable-samba|set-quota|disable|dns-apply|svc-apply|cs-apply|…> [username] [mb]")
+var errUsage = errors.New("uso: xvpn-user-provision <create|enable-sftp|enable-samba|set-quota|disable|dns-apply|svc-apply|cs-apply|xc-apply|…> [username] [mb]")
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) < 1 {
@@ -81,6 +82,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			return errUsage
 		}
 		return provision.ApplyCodespace(csRunnerFn(), stdin, "", "")
+	}
+	if args[0] == "xc-apply" {
+		if len(args) != 1 {
+			return errUsage
+		}
+		return provision.ApplyXContainer(xcRunnerFn(), stdin, "", "")
 	}
 	if args[0] == "overlay-apply" {
 		if len(args) != 1 {
@@ -163,3 +170,6 @@ var svcRunnerFn = provision.NewSvcRunner
 
 // csRunnerFn isola git/docker do apply de codespace (Fase 50).
 var csRunnerFn = provision.NewCsRunner
+
+// xcRunnerFn isola docker/nginx do apply XCONTAINERS (Fase 72).
+var xcRunnerFn = provision.NewXcRunner

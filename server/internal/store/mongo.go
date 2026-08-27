@@ -44,6 +44,7 @@ func allModels() []any {
 		&ForgePackage{}, &ForgePackageVersion{},
 		&MeshServer{}, &ServerGroup{}, &ServerAccess{}, &BitLaunchAccount{},
 		&ServiceInstance{},
+		&XContainer{},
 		&OverlayNetwork{}, &NetworkMember{}, &NetworkRule{},
 		&BackupSettings{}, &BackupDestination{}, &BackupJob{},
 		&MonitorCheck{}, &MonitorNodeMetric{},
@@ -119,6 +120,9 @@ func openSQLite(path string, readOnly bool) (*Store, error) {
 	if err := SeedXcodespacesApp(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando app XCODESPACES: %w", err)
 	}
+	if err := SeedXcontainersApp(st.DB); err != nil {
+		return nil, fmt.Errorf("semeando app XCONTAINERS: %w", err)
+	}
 	if err := SeedBackupSettings(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando backups: %w", err)
 	}
@@ -181,6 +185,9 @@ func OpenMongo(uri, sqlitePath string) (*Store, error) {
 	}
 	if err := SeedXcodespacesApp(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando app XCODESPACES: %w", err)
+	}
+	if err := SeedXcontainersApp(st.DB); err != nil {
+		return nil, fmt.Errorf("semeando app XCONTAINERS: %w", err)
 	}
 	if err := SeedBackupSettings(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando backups: %w", err)

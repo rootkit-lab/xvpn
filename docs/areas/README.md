@@ -5,6 +5,7 @@ Documentação operacional **por área** do xadmin / produtos. Decisões longas 
 | Área | Doc | Escopo produto |
 |---|---|---|
 | Compute (malha / VPS) | [`compute.md`](./compute.md) | `compute` |
+| XCONTAINERS | [`xcontainers.md`](./xcontainers.md) | `containers` |
 | XGIT (forge) | [`xgit.md`](./xgit.md) | `forge` |
 | DNS | [`../runbooks/intranet-dnsmasq.md`](../runbooks/intranet-dnsmasq.md), [`../runbooks/cloudflare-dns.md`](../runbooks/cloudflare-dns.md) | `dns` |
 | Marketplace | [`../marketplace.md`](../marketplace.md) | `marketplace` |

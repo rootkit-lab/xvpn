@@ -143,8 +143,16 @@ func run(args []string) error {
 	switch args[0] {
 	case "auth":
 		return authCommand(args[1:])
+	case "org":
+		return orgCommand(args[1:])
 	case "repo":
 		return repoCommand(args[1:])
+	case "issue":
+		return issueCommand(args[1:])
+	case "wiki":
+		return wikiCommand(args[1:])
+	case "project":
+		return projectCommand(args[1:])
 	case "push", "pull":
 		return gitCommand(args[0], args[1:])
 	case "pr":
@@ -360,7 +368,11 @@ func openBrowser(target string) error {
 }
 
 func repoCommand(args []string) error {
-	if len(args) == 1 && args[0] == "list" {
+	if len(args) == 0 {
+		return errUsage
+	}
+	switch args[0] {
+	case "list":
 		c, err := newClient()
 		if err != nil {
 			return err
@@ -370,39 +382,128 @@ func repoCommand(args []string) error {
 			return err
 		}
 		return printJSON(out)
-	}
-	if len(args) >= 2 && args[0] == "clone" {
+	case "view":
+		if len(args) != 1 {
+			return errUsage
+		}
+		org, slug, remote, err := currentRepo()
+		if err != nil {
+			return err
+		}
+		c, err := newClient()
+		if err != nil {
+			return err
+		}
+		var out map[string]any
+		if err := c.request(http.MethodGet, "/projects/"+org+"/"+slug, nil, &out); err != nil {
+			return err
+		}
+		if _, ok := out["git_remote"]; !ok && remote != "" {
+			out["git_remote"] = remote
+		}
+		if _, ok := out["resolved_remote"]; !ok {
+			out["resolved_remote"] = remote
+		}
+		return printJSON(out)
+	case "clone":
+		if len(args) < 2 {
+			return errUsage
+		}
 		cloneArgs := []string{"clone", "git@xgit.corp.ihuull.com:" + strings.TrimPrefix(args[1], "git@xgit.corp.ihuull.com:")}
 		if !strings.Contains(args[1], ":") && !strings.HasPrefix(args[1], "http") {
 			cloneArgs = []string{"clone", "git@xgit.corp.ihuull.com:" + args[1] + ".git"}
 		}
 		if len(args) > 2 {
-			cloneArgs = append(cloneArgs, args[2])
+			cloneArgs = append(cloneArgs, args[2:]...)
 		}
 		return gitCommandArgs(cloneArgs...)
-	}
-	if len(args) != 1 || args[0] != "view" {
+	case "create":
+		fs := flag.NewFlagSet("xg repo create", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		name := fs.String("name", "", "nome de exibição")
+		private := fs.Bool("private", false, "visibility restricted")
+		if fs.Parse(reorderFlagArgs(args[1:], "name", "private")) != nil {
+			return errUsage
+		}
+		pos := fs.Args()
+		if len(pos) != 1 {
+			return errUsage
+		}
+		org, slug, err := parseRepoRef(pos[0])
+		if err != nil {
+			return err
+		}
+		c, err := newClient()
+		if err != nil {
+			return err
+		}
+		payload := map[string]any{"org": org, "slug": slug}
+		if n := strings.TrimSpace(*name); n != "" {
+			payload["name"] = n
+		} else {
+			payload["name"] = slug
+		}
+		if *private {
+			payload["visibility"] = "restricted"
+		}
+		var out any
+		if err := c.request(http.MethodPost, "/xgit/repos", payload, &out); err != nil {
+			return err
+		}
+		return printJSON(out)
+	case "delete":
+		fs := flag.NewFlagSet("xg repo delete", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		yes := fs.Bool("yes", false, "confirma sem prompt")
+		repo := fs.String("repo", "", "org/slug")
+		if fs.Parse(reorderFlagArgs(args[1:], "yes", "repo")) != nil {
+			return errUsage
+		}
+		pos := fs.Args()
+		ref := strings.TrimSpace(*repo)
+		if ref == "" && len(pos) == 1 {
+			ref = pos[0]
+		}
+		if ref == "" {
+			orgCur, slugCur, _, errRepo := currentRepo()
+			if errRepo != nil {
+				return errRepo
+			}
+			ref = orgCur + "/" + slugCur
+		}
+		org, slug, err := parseRepoRef(ref)
+		if err != nil {
+			return err
+		}
+		if !*yes {
+			return fmt.Errorf("confirme com --yes (apaga %s/%s)", org, slug)
+		}
+		c, err := newClient()
+		if err != nil {
+			return err
+		}
+		return c.request(http.MethodDelete, "/projects/"+org+"/"+slug, map[string]string{"confirm": slug}, nil)
+	case "rename":
+		if len(args) != 3 {
+			return errUsage
+		}
+		org, oldSlug, err := parseRepoRef(args[1])
+		if err != nil {
+			return err
+		}
+		newSlug := strings.TrimSpace(args[2])
+		c, err := newClient()
+		if err != nil {
+			return err
+		}
+		var out any
+		if err := c.request(http.MethodPatch, "/projects/"+org+"/"+oldSlug, map[string]string{"slug": newSlug}, &out); err != nil {
+			return err
+		}
+		return printJSON(out)
+	default:
 		return errUsage
 	}
-	org, slug, remote, err := currentRepo()
-	if err != nil {
-		return err
-	}
-	c, err := newClient()
-	if err != nil {
-		return err
-	}
-	var out map[string]any
-	if err := c.request(http.MethodGet, "/projects/"+org+"/"+slug, nil, &out); err != nil {
-		return err
-	}
-	if _, ok := out["git_remote"]; !ok && remote != "" {
-		out["git_remote"] = remote
-	}
-	if _, ok := out["resolved_remote"]; !ok {
-		out["resolved_remote"] = remote
-	}
-	return printJSON(out)
 }
 
 func prCommand(args []string) error {
@@ -965,17 +1066,23 @@ func reorderFlagArgs(args []string, known ...string) []string {
 func resolveRepo(flagRepo, org, slug string) (string, string, error) {
 	flagRepo = strings.TrimSpace(flagRepo)
 	if flagRepo != "" {
-		parts := strings.Split(flagRepo, "/")
-		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-			return "", "", errors.New("--repo deve ser org/slug")
-		}
-		return parts[0], parts[1], nil
+		return parseRepoRef(flagRepo)
 	}
 	if org != "" && slug != "" {
 		return org, slug, nil
 	}
 	o, s, _, err := currentRepo()
 	return o, s, err
+}
+
+func parseRepoRef(ref string) (org, slug string, err error) {
+	ref = strings.TrimSpace(ref)
+	ref = strings.TrimSuffix(ref, ".git")
+	parts := strings.Split(ref, "/")
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return "", "", errors.New("repo deve ser org/slug")
+	}
+	return parts[0], parts[1], nil
 }
 
 func repoDefaultBranch(c *client, org, slug string) (string, error) {
@@ -1113,8 +1220,39 @@ func usage() {
 auth:
   xg auth login|logout|status
 
+org:
+  xg org list
+  xg org view <org>
+  xg org create <slug> [--display-name NAME]
+  xg org delete <org> --yes
+  xg org member list <org>
+  xg org member add <org> <user> [--role owner|admin|member]
+  xg org member remove <org> <userID>
+
 repo:
   xg repo list|view|clone <org/slug>
+  xg repo create <org/slug> [--name T] [--private]
+  xg repo delete [<org/slug>] [--repo org/slug] --yes
+  xg repo rename <org/old-slug> <new-slug>
+
+issue:
+  xg issue list [--state open|closed] [--repo org/slug]
+  xg issue view <n> [--repo org/slug]
+  xg issue create --title T [--body B|--body-file F] [--repo org/slug]
+  xg issue close <n> [--repo org/slug]
+  xg issue comment <n> --body B|--body-file F [--repo org/slug]
+
+wiki:
+  xg wiki list [--repo org/slug]
+  xg wiki view <page> [--repo org/slug]
+  xg wiki create|edit <page> [--body B|--body-file F] [--message M] [--repo org/slug]
+  xg wiki delete <page> [--repo org/slug]
+
+project:
+  xg project list [--repo org/slug]
+  xg project view <n> [--repo org/slug]
+  xg project create --title T [--repo org/slug]
+  xg project delete <n> [--repo org/slug] --yes
 
 pr:
   xg pr list [--state open|closed|merged|all] [--repo org/slug]

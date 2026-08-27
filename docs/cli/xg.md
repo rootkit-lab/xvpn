@@ -38,8 +38,14 @@ Override explícito: `--repo org/slug` em `pr` / `actions`.
 ```bash
 xg repo list
 xg repo view
+xg repo view --repo org/slug
 xg repo clone org/slug
+xg repo create org/slug [--name T] [--private]
+xg repo delete org/slug --yes
+xg repo rename org/old-slug new-slug
 ```
+
+`repo create` usa `POST /api/xgit/repos` (membro da org). `delete` e `rename` exigem maintainer+ no projeto (ou produto `forge`).
 
 `repo view` (JSON) inclui, quando a API estiver atualizada:
 
@@ -52,6 +58,49 @@ xg repo clone org/slug
 | `clone_url` | HTTPS |
 | `git_remote` | SSH canônico |
 | `resolved_remote` | remote local usado pelo CLI |
+
+## Organizações
+
+```bash
+xg org list
+xg org view xcorp
+xg org create wiz --display-name "Wiz"
+xg org delete my-org --yes
+xg org member list rootkit-lab
+xg org member add rootkit-lab alice --role member
+xg org member remove rootkit-lab 42   # user_id numérico
+```
+
+Criar org exige produto `forge` ou papel viewer+ no painel. Apagar exige org vazia (sem repos) e `--yes` com confirmação no body.
+
+## Issues
+
+```bash
+xg issue list [--state open|closed] [--repo org/slug]
+xg issue view 12 [--repo org/slug]
+xg issue create --title "bug: …" [--body B|--body-file F]
+xg issue close 12
+xg issue comment 12 --body "reproduzido"
+```
+
+## Wiki
+
+```bash
+xg wiki list [--repo org/slug]
+xg wiki view Home
+xg wiki create Home --body-file README.md --message "wiki: Home"
+xg wiki edit Guia --body "## …"
+xg wiki delete Guia
+```
+
+## Projects (boards kanban)
+
+```bash
+xg project list [--repo org/slug]
+xg project view 1
+xg project create --title "Sprint 1"
+xg project delete 1 --yes
+```
 
 ## Pull requests
 

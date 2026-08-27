@@ -31,6 +31,7 @@ type createProjectRequest struct {
 }
 
 type updateProjectRequest struct {
+	Slug           *string              `json:"slug"`
 	Name           *string              `json:"name"`
 	Description    *string              `json:"description"`
 	FilesEnabled   *bool                `json:"files_enabled"`
@@ -392,7 +393,7 @@ func (a *App) handleGetProject(c *gin.Context) {
 }
 
 func (a *App) handleUpdateProject(c *gin.Context) {
-	proj, _, ok := a.loadProjectBySlug(c)
+	proj, user, ok := a.loadProjectBySlug(c)
 	if !ok {
 		return
 	}
@@ -400,6 +401,51 @@ func (a *App) handleUpdateProject(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "corpo inválido"})
 		return
+	}
+	if !a.canMaintainerWrite(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão para editar o projeto"})
+		return
+	}
+	if req.Slug != nil {
+		newSlug := forge.NormalizeSlug(*req.Slug)
+		if !store.ValidProjectSlug(newSlug) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "slug inválido (2–20, a-z 0-9 hífen)"})
+			return
+		}
+		if store.ReservedProjectSlug(newSlug) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "slug reservado (rota da home XGIT)"})
+			return
+		}
+		if pkgexamples.IsExampleSlug(newSlug) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "slug reservado para exemplos do XGIT"})
+			return
+		}
+		if newSlug != proj.Slug {
+			var clash store.Project
+			if err := a.Store.DB.Where("organization_id = ? AND slug = ?", proj.OrganizationID, newSlug).First(&clash).Error; err == nil {
+				c.JSON(http.StatusConflict, gin.H{"error": "já existe um projeto com este slug nesta org"})
+				return
+			} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+				return
+			}
+			fromRepo := a.projectRepo(proj)
+			oldSlug := proj.Slug
+			proj.Slug = newSlug
+			toRepo := a.projectRepo(proj)
+			if root := a.gitDir(); root != "" && fromRepo != "" && toRepo != "" {
+				if err := forge.MoveBare(root, fromRepo, toRepo); err != nil {
+					proj.Slug = oldSlug
+					if errors.Is(err, os.ErrExist) {
+						c.JSON(http.StatusConflict, gin.H{"error": "bare já existe no destino"})
+						return
+					}
+					c.JSON(http.StatusBadGateway, gin.H{"error": "não foi possível renomear o repositório git"})
+					return
+				}
+			}
+			a.moveProjectFilesDir(fromRepo, toRepo)
+		}
 	}
 	if req.Name != nil {
 		name := strings.TrimSpace(*req.Name)
@@ -466,7 +512,11 @@ func (a *App) handleUpdateProject(c *gin.Context) {
 	if enableFiles {
 		_ = a.ensureProjectFilesDir(a.projectRepo(proj))
 	}
+	oldSlugParam := c.Param("slug")
 	action := "project.update"
+	if req.Slug != nil && forge.NormalizeSlug(*req.Slug) != oldSlugParam {
+		action = "project.rename"
+	}
 	if req.Archived != nil {
 		if *req.Archived {
 			action = "project.archive"
@@ -479,8 +529,12 @@ func (a *App) handleUpdateProject(c *gin.Context) {
 }
 
 func (a *App) handleDeleteProject(c *gin.Context) {
-	proj, _, ok := a.loadProjectBySlug(c)
+	proj, user, ok := a.loadProjectBySlug(c)
 	if !ok {
+		return
+	}
+	if !a.canMaintainerWrite(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão para apagar o projeto"})
 		return
 	}
 	var req deleteProjectRequest

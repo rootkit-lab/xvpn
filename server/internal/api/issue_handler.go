@@ -549,3 +549,55 @@ func (a *App) handleListIssueLabels(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
+
+type createIssueCommentRequest struct {
+	Body string `json:"body"`
+}
+
+type issueCommentJSON struct {
+	ID        uint      `json:"id"`
+	Body      string    `json:"body"`
+	AuthorID  uint      `json:"author_id"`
+	Author    string    `json:"author"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (a *App) handleCreateIssueComment(c *gin.Context) {
+	proj, user, issue, ok := a.loadIssue(c)
+	if !ok {
+		return
+	}
+	if !a.canReporterWrite(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão para comentar"})
+		return
+	}
+	var req createIssueCommentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "corpo inválido"})
+		return
+	}
+	body := strings.TrimSpace(req.Body)
+	if body == "" || utf8.RuneCountInString(body) > maxIssueBodyRunes {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "comentário inválido"})
+		return
+	}
+	if issue.ThreadID == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "issue sem thread"})
+		return
+	}
+	msg := store.Message{
+		ThreadKind: store.ThreadKindDM,
+		ThreadID:   issue.ThreadID,
+		AuthorID:   user.ID,
+		Kind:       "text",
+		Body:       body,
+	}
+	if err := a.Store.DB.Create(&msg).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	_ = a.Store.LogAudit(callerUsername(c), "project.issue.comment", fmt.Sprintf("%s#%d", proj.Slug, issue.Number))
+	c.JSON(http.StatusCreated, issueCommentJSON{
+		ID: msg.ID, Body: msg.Body, AuthorID: user.ID, Author: user.Username, CreatedAt: msg.CreatedAt,
+	})
+}

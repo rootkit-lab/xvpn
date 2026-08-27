@@ -495,3 +495,24 @@ func (a *App) handleDeleteWorkItem(c *gin.Context) {
 	}
 	c.Status(http.StatusNoContent)
 }
+
+func (a *App) handleDeleteWorkProject(c *gin.Context) {
+	proj, user, wp, ok := a.loadWorkProject(c)
+	if !ok {
+		return
+	}
+	if user.ID != wp.AuthorID && !a.canMaintainerWrite(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão para apagar o project"})
+		return
+	}
+	if err := a.Store.DB.Where("work_project_id = ?", wp.ID).Delete(&store.WorkItem{}).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	if err := a.Store.DB.Delete(&wp).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	_ = a.Store.LogAudit(callerUsername(c), "project.work.delete", fmt.Sprintf("%s/%d", proj.Slug, wp.Number))
+	c.Status(http.StatusNoContent)
+}

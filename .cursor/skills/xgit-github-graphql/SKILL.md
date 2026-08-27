@@ -12,7 +12,7 @@ Fecha a **Fase 69.4**. REST `/api/v3` e GraphQL `POST /api/graphql` existem no c
 (`github_compat.go`, `github_graphql.go`). Falta **smoke** `release-please` no runner
 antes de marcar ROADMAP `[x]`.
 
-Docs: `TASKS.md` · `PLAN.md` §13.7 · `docs/api.md` · `docs/runbooks/xgit-runner.md`
+Docs: `docs/XGIT-WORKFLOW.md` · `PLAN.md` §13.7 · `docs/api.md` · `docs/runbooks/xgit-runner.md`
 
 ## Ordem (código feito; falta smoke)
 

@@ -1,19 +1,23 @@
 ---
 name: start-task
-description: Cria uma branch de trabalho a partir da main atualizada, seguindo a convenção de nomenclatura do CONTRIBUTING.md (feat/, fix/, chore/, security/, docs/). Use sempre que uma nova tarefa não-trivial for iniciada neste projeto, antes de editar qualquer arquivo — nunca edite/commite diretamente na main.
+description: Cria uma branch de trabalho a partir da main actualizada, seguindo a convenção de nomenclatura do CONTRIBUTING.md (feat/, fix/, chore/, security/, docs/). Use sempre que uma nova tarefa não-trivial for iniciada neste projeto, antes de editar qualquer arquivo — nunca edite/commite directamente na main.
 ---
 
 # Iniciar uma tarefa (start-task)
 
-Este projeto segue [GitHub Flow](../../../CONTRIBUTING.md) com `main` protegida (local via `.githooks/pre-commit`, remoto via *branch protection* no GitHub). Toda tarefa começa criando uma branch — nunca editando direto em `main`.
+Este projeto segue [GitHub Flow](../../../CONTRIBUTING.md) com `main` protegida. Toda tarefa começa com **issue XGIT + branch** — nunca editando directo em `main`.
 
-## Uso
+## Uso preferido (issue + branch)
+
+Use a skill **`xvpn-branch-task`** ou o command `/criar-task` — cria issue no XGIT e branch na ordem correcta.
+
+## Uso alternativo (só branch)
 
 ```bash
 .cursor/skills/start-task/scripts/start-task.sh <tipo>/<descricao-curta>
 ```
 
-Onde `<tipo>` é um de: `feat`, `fix`, `chore`, `security`, `docs` (ver `CONTRIBUTING.md` para o significado de cada um).
+Onde `<tipo>` é um de: `feat`, `fix`, `chore`, `security`, `docs` (ver `CONTRIBUTING.md`).
 
 Exemplo:
 
@@ -23,12 +27,12 @@ Exemplo:
 
 ## O que o script faz
 
-1. Verifica se há mudanças não commitadas na branch atual — se houver, aborta e avisa (evita misturar trabalho de tarefas diferentes na mesma branch por engano).
-2. Muda para `main` e atualiza via `git pull --ff-only` (falha alto e claro se `main` local divergiu do remoto, em vez de silenciosamente mesclar).
-3. Cria e troca para a nova branch a partir da `main` atualizada.
+1. Verifica se há mudanças não commitadas na branch actual — se houver, aborta.
+2. Muda para `main` e actualiza via `git pull --ff-only`.
+3. Cria e troca para a nova branch a partir da `main` actualizada.
 
 ## Depois de criar a branch
 
-1. Rode a skill **`tasks`** (ou `.cursor/skills/tasks/scripts/init-tasks.sh "título"`) e preencha o [`TASKS.md`](../../../TASKS.md) da branch.
+1. Se ainda não existir issue: skill **`xvpn-branch-task`** ou **`tasks`** (`xg issue create`).
 2. Trabalhe normalmente, commits pequenos em [Conventional Commits](https://www.conventionalcommits.org/).
-3. Quando terminar, use a skill `ship-pr` para enviar e abrir o Pull Request (atualize o campo PR no `TASKS.md`).
+3. Quando terminar, use **`ship-pr`** com body `Closes #N`.

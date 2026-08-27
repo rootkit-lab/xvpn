@@ -1,6 +1,6 @@
 # Áreas do console (docs)
 
-Documentação operacional **por área** do xadmin / produtos. Decisões longas ficam no `PLAN.md`; checklist de fases no `ROADMAP.md`; trabalho da branch atual no `TASKS.md`.
+Documentação operacional **por área** do xadmin / produtos. Decisões longas ficam no `PLAN.md`; checklist de fases no `ROADMAP.md`; trabalho executável em **issues XGIT** — ver [`docs/XGIT-WORKFLOW.md`](../XGIT-WORKFLOW.md).
 
 | Área | Doc | Escopo produto |
 |---|---|---|

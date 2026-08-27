@@ -35,7 +35,12 @@ xg pr reply 12 --to 34 --body "corrigido em …"
 xg pr edit 12 --body-file /tmp/body.md
 ```
 
-## Depois do merge (painel / servidor)
+## Depois do merge
+
+1. **`encerrar-task`** — `xg issue close N` (issue referenciada no body `Closes #N`).
+2. Mover item no board Backlog para Done (opcional).
+
+### Painel / servidor
 
 Se a PR alterou `server/` ou `server/web/`, rode a skill `deploy-xvpn-server`.
 Se a PR for `chore(main): release xvpn-chat|xvpn-client|xvpn-server`, rode `marketplace-publish` / `release-status` — o catálogo **não** atualiza só com merge de feat.

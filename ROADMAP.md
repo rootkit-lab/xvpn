@@ -1887,7 +1887,7 @@ O VPS `66.29.147.100` alivia o control-plane: Mongo, bare git e containers. Entr
 - [x] `POST /api/servers/register` — VPS existente sem BitLaunch; rejeita chave privada SSH; devolve enroll + bootstrap.
 - [x] Seed `data` (`66.29.147.100`) + seed projeto `xcorp/xvpn` (restricted/vpn).
 - [x] UI Compute: formulário “Cadastrar VPS existente”; `provider` na listagem.
-- [x] Docs: `PLAN.md` §6.16, `docs/areas/compute.md` + `xgit.md`, skill `tasks` + `TASKS.md`.
+- [x] Docs: `PLAN.md` §6.16, `docs/areas/compute.md` + `xgit.md`, skill `tasks` + issues XGIT (`docs/XGIT-WORKFLOW.md`).
 - [x] Cutover operacional → **Fase 67**.
 
 **Critério de saída:** xadmin lista `data` pending-enroll; bootstrap no host cria peer `10.66.66.0/24`; `xcorp/xvpn` existe no XGIT. Sem chave SSH no Git/API.

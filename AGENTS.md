@@ -4,7 +4,7 @@ Este arquivo contém o contexto que qualquer agente (Cursor, ou outro compatíve
 
 ## O que é este projeto
 
-VPN privada própria com exit node via VPS + painel web de administração + cliente desktop (Windows/Linux) em Go/Wails3/React. Arquitetura completa e decisões justificadas estão em [`PLAN.md`](./PLAN.md). Progresso e checklist estão em [`ROADMAP.md`](./ROADMAP.md) — **sempre atualize os checkboxes do `ROADMAP.md`** ao concluir uma tarefa nele listada. Trabalho da **branch/PR atual** vive em [`TASKS.md`](./TASKS.md) (skill `tasks`).
+VPN privada própria com exit node via VPS + painel web de administração + cliente desktop (Windows/Linux) em Go/Wails3/React. Arquitetura completa e decisões justificadas estão em [`PLAN.md`](./PLAN.md). Progresso e checklist estão em [`ROADMAP.md`](./ROADMAP.md) — **sempre atualize os checkboxes do `ROADMAP.md`** ao concluir uma tarefa nele listada. Trabalho executável (branch/PR) vive em **issues XGIT** (`xcorp/xvpn`) — ver [`docs/XGIT-WORKFLOW.md`](./docs/XGIT-WORKFLOW.md) e skill `xvpn-branch-task`.
 
 ## Prioridade atual (pós-69.4)
 
@@ -43,7 +43,7 @@ VPN privada própria com exit node via VPS + painel web de administração + cli
 - `.cursor/hooks.json` — bloqueia comandos de shell claramente destrutivos e formata arquivos Go/TS automaticamente após edição.
 - `.cursor/skills/` — workflows executáveis para tarefas recorrentes:
   - Infraestrutura: auditoria de segurança do VPS (`vps-security-audit`), operações manuais de peer WireGuard (`wireguard-peer-ops`), checagem de colisão de porta/domínio/corp (`port-domain-registry-check`), deploy do binário (`deploy-xvpn-server`), app de intranet novo (`new-intranet-app`) e notify do xbot (`xbot-notify`).
-  - Git/XGIT: criar branch (`start-task`), checklist da PR (`tasks` → `TASKS.md`), abrir PR (`ship-pr`), squash-merge (`land-pr`), releases pendentes (`release-status` via `xg`), shim GraphQL release-please (`xgit-github-graphql`) e publicação no catálogo (`marketplace-publish`) — ver [`PLAN.md` §13](./PLAN.md#13-versionamento-e-releases).
+  - Git/XGIT: issue + branch (`xvpn-branch-task`), progresso (`tasks` → issue XGIT), abrir PR (`ship-pr`), squash-merge (`land-pr`), releases pendentes (`release-status` via `xg`), shim GraphQL release-please (`xgit-github-graphql`) e publicação no catálogo (`marketplace-publish`) — ver [`PLAN.md` §13](./PLAN.md#13-versionamento-e-releases) e [`docs/XGIT-WORKFLOW.md`](./docs/XGIT-WORKFLOW.md).
   - Painel: chrome do chat (`chat-chrome`) — status bar + rail direito (contatos RTL) + janelas de conversa no rodapé (Facebook), nunca FAB nem modal.
   - UI: design system (`desktop-app-ui` / `design-system`) — `shared/ui` SASS, painel = xvpn = xchat; catálogo em `shared/ui/COMPONENTS.md`. Não copiar tokens.
   Use-as em vez de reinventar os mesmos comandos a cada vez.
@@ -55,7 +55,7 @@ VPN privada própria com exit node via VPS + painel web de administração + cli
 |---|---|
 | Por que escolhemos X em vez de Y? | [`PLAN.md`](./PLAN.md) (seção 3, decisões com tabela comparativa; §6.14–§6.19 = xadmin) |
 | O que falta fazer / em que fase estamos? | [`ROADMAP.md`](./ROADMAP.md) |
-| Trabalho desta branch / PR? | [`TASKS.md`](./TASKS.md) (skill `tasks`) |
+| Trabalho desta branch / PR? | Issues XGIT (`xg issue list --repo xcorp/xvpn`) · [`docs/XGIT-WORKFLOW.md`](./docs/XGIT-WORKFLOW.md) |
 | Docs por área (compute, xgit, …) | [`docs/areas/`](./docs/areas/) |
 | Schema do catálogo / projetos | [`docs/marketplace.md`](./docs/marketplace.md) |
 | Como contribuir (branch, commit, PR)? | [`CONTRIBUTING.md`](./CONTRIBUTING.md) |

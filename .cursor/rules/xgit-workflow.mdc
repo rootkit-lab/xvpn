@@ -11,4 +11,4 @@ alwaysApply: true
 - O remoto canônico deve apontar para `git@xgit.corp.ihuull.com:<org>/<slug>.git`.
 - `xg auth login` autentica via XAUTH; o token local fica somente em `~/.config/xg/token` com modo `0600`. `XGIT_TOKEN` é override para automação. Nunca grave JWE, senha ou chave privada em arquivos do repositório.
 - Antes de publicar: VPN ativa, testes passando, `git diff --check` limpo e branch de feature criada.
-- **P0 Fase 69.4:** GraphQL Octokit/release-please (`POST /api/graphql`, `GITHUB_GRAPHQL_URL`). REST `/api/v3` já existe. Ordem e subset: `TASKS.md`, `PLAN.md` §13.7, skill `xgit-github-graphql`. Não marcar 69.4 `[x]` sem smoke `release-please` no runner.
+- **P0 Fase 69.4:** GraphQL Octokit/release-please (`POST /api/graphql`, `GITHUB_GRAPHQL_URL`). REST `/api/v3` já existe. Ordem e subset: `docs/XGIT-WORKFLOW.md`, `PLAN.md` §13.7, skill `xgit-github-graphql`. Não marcar 69.4 `[x]` sem smoke `release-please` no runner.

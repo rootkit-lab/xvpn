@@ -36,9 +36,18 @@ Exemplo:
 4. Dá `git push -u origin <branch-atual>`.
 5. Abre o PR com `xg pr create` (remoto XGIT) ou `gh pr create` se o origin ainda for GitHub — título Conventional Commits obrigatório.
 
+## Issue XGIT
+
+O body do PR **deve** incluir `Closes #N` referenciando a issue activa:
+
+```bash
+ship-pr.sh "feat(client): …" "Closes #12\n\n## Summary\n\n…"
+```
+
 ## Depois de aberto
 
 - Revise o diff em `xgit.corp` (ou `xg pr view`) antes de mergear.
 - Quando o usuário pedir para mergear / continuar: use a skill **`land-pr`**.
+- Após merge: **`encerrar-task`** (`xg issue close N`).
 - Se a PR mudou o painel/servidor, em seguida **`deploy-xvpn-server`**.
 - Sincronize a `main` local: o `land-pr.sh` já faz `checkout main && pull --ff-only` e `git branch -D`.

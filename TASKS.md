@@ -1,26 +1,17 @@
-# TASKS — Fase 71.2 (imagem CI por repo + concorrência)
+# TASKS — Fase 70.2 + bugs Windows
 
-> Branch: `feat/ci-per-repo-containers`
-> Issue: [#9](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/9)
-> PR: _(pendente)_
-> Fase: 71.2 — Imagem CI por repositório + workers paralelos
+> Branch: `fix/windows-samba-identity-refresh` (inclui WIP Service da #1)
+> Mãe: [#1](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/1)
+> Em curso: [#14](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/14) · depois [#13](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/13)
 
-## Objetivo
+## #14 Samba identity
 
-Cada repositório XGIT com imagem CI própria no `registry.corp`; runner processa N jobs em paralelo.
+- [x] Retry `/api/me` após Connect (background)
+- [x] Poll ~45s no monitor + refresh após auto-reconnect
+- [x] Persistir `samba_enabled`/`sftp_enabled` sem omitempty enganoso
+- [x] Testes helper
+- [ ] Rebuild NSIS + smoke na VM (`xpbl`)
 
-## Checklist
+## #13 opener (pendente)
 
-- [x] `Project.act_platforms` + API PATCH/GET
-- [x] Claim CI devolve `act_platforms`; claim atómico para workers
-- [x] `xvpn-runner`: job platforms > env global; `XVPN_RUNNER_WORKERS`
-- [x] `build-push-repo.sh` genérico + Dockerfile canário `sample-teste`
-- [x] UI Settings → Actions
-- [x] Testes Go + runbook + ROADMAP 71.2
-- [x] Smoke VPS: imagem `xcorp/teste:ci-*` (push via `127.0.0.1:5000`) + `XVPN_RUNNER_WORKERS=2` + jobs paralelos nos logs
-
-## Critério de saída
-
-- Dois repos com `-P` distintos nos logs
-- Dois jobs `running` em paralelo no mesmo peer
-- PR mergeada + deploy runner
+- [ ] ShellExecute sem cmd

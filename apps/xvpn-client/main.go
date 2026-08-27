@@ -83,12 +83,10 @@ func runDisconnectQuit() {
 
 func runHelper() {
 	applog.Setup("xvpn-client-helper")
-	h, err := helper.New()
-	if err != nil {
-		slog.Error("init failed", "err", err)
-		os.Exit(1)
-	}
-	if err := h.Run(); err != nil {
+	// RunPrivileged: no Windows detecta SCM e corre como Service; no
+	// Linux (e consola Windows) fica em foreground — ver
+	// internal/helper/run_windows.go e deploy/systemd/.
+	if err := helper.RunPrivileged(); err != nil {
 		slog.Error("helper exited", "err", err)
 		os.Exit(1)
 	}

@@ -110,7 +110,7 @@ Artefatos gerados em `bin/` (nunca commitados — ver `PLAN.md` §11.1):
 |---|---|---|
 | `.deb` (recomendado no Linux) | `task linux:create:deb` | Instala GUI + unit systemd do helper, cria grupo `xvpn` e usuário `xvpn-client-helper` no `postinstall` |
 | AppImage | `task linux:create:appimage` | Binário portátil da GUI; o helper privilegiado **não** sobe sozinho — use o `.deb` para instalação completa |
-| Instalador Windows (NSIS) | `task windows:create:nsis:installer` | Requer `wintun.dll` embutido (`build/windows/fetch-wintun.ps1` ou download manual) e `makensis` |
+| Instalador Windows (NSIS) | `task windows:create:nsis:installer` | Requer `wintun.dll` embutido (`build/windows/fetch-wintun.ps1` ou download manual) e `makensis`; registra o Windows Service `xvpn-client-helper` (`--helper`) |
 
 A versão vem de `VERSION=…`, senão de `.release-please-manifest.json` (`client`), senão `git describe`, via [`build/scripts/resolve-version.sh`](./build/scripts/resolve-version.sh). Ela é injetada no binário (`-ldflags` → `internal/version`) e no metadado do `.deb` (`XVPN_VERSION`).
 
@@ -129,6 +129,19 @@ xvpn-client
 ```
 
 Downloads para usuários finais ficam no portal (`/download`, após login) apontando para [GitHub Releases](https://github.com/rootkit-lab/xvpn/releases).
+
+## Windows Service do helper (Fase 70.2)
+
+O instalador NSIS cria o serviço `xvpn-client-helper` (`sc create … binPath= "…\xvpn-client.exe" --helper`), start automático, conta LocalSystem. A GUI fala com ele via named pipe `\\.\pipe\xvpn-client-helper`. Estado do device: `%ProgramData%\XVPN\device.json`.
+
+Validação E2E em VM: [`docs/runbooks/windows-e2e.md`](../../docs/runbooks/windows-e2e.md).
+
+Dev sem Service (admin):
+
+```powershell
+.\bin\xvpn-client.exe --helper   # terminal 1
+.\bin\xvpn-client.exe            # terminal 2 — GUI
+```
 
 ## Instalação manual do helper (Linux, desenvolvimento)
 

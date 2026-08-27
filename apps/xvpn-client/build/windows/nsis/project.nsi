@@ -67,6 +67,11 @@ ManifestDPIAware true
 
 !insertmacro MUI_LANGUAGE "English" # Set the Language of the installer
 
+## Windows Service do helper privilegiado (Fase 70.2) — mesmo nome da unit
+## systemd no Linux. LocalSystem; named pipe \\.\pipe\xvpn-client-helper.
+!define XVPN_HELPER_SERVICE "xvpn-client-helper"
+!define XVPN_HELPER_DISPLAY "XVPN Client Helper"
+
 ## The following two statements can be used to sign the installer and the uninstaller. The path to the binaries are provided in %1
 #!uninstfinalize 'signtool --file "%1"'
 #!finalize 'signtool --file "%1"'
@@ -89,6 +94,13 @@ Section
 
     !insertmacro wails.webview2runtime
 
+    # Upgrade path: soltar o exe antigo (Service a correr bloqueia overwrite).
+    DetailPrint "Stopping ${XVPN_HELPER_SERVICE} (if present)..."
+    nsExec::ExecToLog 'sc.exe stop ${XVPN_HELPER_SERVICE}'
+    Sleep 1000
+    nsExec::ExecToLog 'sc.exe delete ${XVPN_HELPER_SERVICE}'
+    Sleep 500
+
     SetOutPath $INSTDIR
     
     !insertmacro wails.files
@@ -98,12 +110,31 @@ Section
 
     !insertmacro wails.associateFiles
     !insertmacro wails.associateCustomProtocols
+
+    # Estado do enrollment (%ProgramData%\XVPN) — LocalSystem + GUI.
+    CreateDirectory "$COMMONPROGRAMDATA\XVPN"
+
+    # Samba guest (PLAN.md §6.9): Win10+ bloqueia guest SMB sem esta DWORD.
+    DetailPrint "Enabling Windows insecure guest SMB (AllowInsecureGuestAuth)..."
+    nsExec::ExecToLog 'reg add "HKLM\SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters" /v AllowInsecureGuestAuth /t REG_DWORD /d 1 /f'
+
+    DetailPrint "Installing Windows Service ${XVPN_HELPER_SERVICE}..."
+    # Espaço após binPath=/start=/DisplayName= é obrigatório (sc.exe).
+    nsExec::ExecToLog 'sc.exe create ${XVPN_HELPER_SERVICE} binPath= "\"$INSTDIR\${PRODUCT_EXECUTABLE}\" --helper" start= auto DisplayName= "${XVPN_HELPER_DISPLAY}"'
+    nsExec::ExecToLog 'sc.exe description ${XVPN_HELPER_SERVICE} "Manages the WireGuard tunnel for XVPN (privileged helper)"'
+    nsExec::ExecToLog 'sc.exe start ${XVPN_HELPER_SERVICE}'
     
     !insertmacro wails.writeUninstaller
 SectionEnd
 
 Section "uninstall" 
     !insertmacro wails.setShellContext
+
+    DetailPrint "Stopping ${XVPN_HELPER_SERVICE}..."
+    nsExec::ExecToLog 'sc.exe stop ${XVPN_HELPER_SERVICE}'
+    Sleep 1000
+    nsExec::ExecToLog 'sc.exe delete ${XVPN_HELPER_SERVICE}'
+    Sleep 500
 
     RMDir /r "$AppData\${PRODUCT_EXECUTABLE}" # Remove the WebView2 DataPath
 
@@ -116,4 +147,6 @@ Section "uninstall"
     !insertmacro wails.unassociateCustomProtocols
 
     !insertmacro wails.deleteUninstaller
+    # Não apaga %ProgramData%\XVPN (device.json / chave) — reinstalação
+    # reutiliza o enrollment; o utilizador pode limpar manualmente.
 SectionEnd

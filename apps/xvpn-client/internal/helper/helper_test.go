@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -16,6 +17,13 @@ import (
 	"github.com/rootkit-lab/xvpn/client/internal/config"
 	"github.com/rootkit-lab/xvpn/client/internal/tunnel"
 )
+
+func TestMain(m *testing.M) {
+	// Retries de /api/me em produção usam segundos; nos testes mantém
+	// o pacote rápido (Connect dispara refresh em background).
+	identityRetryDelays = []time.Duration{0, time.Millisecond}
+	os.Exit(m.Run())
+}
 
 // fakeEngine é um tunnel.Engine em memória, usado para testar o helper sem
 // precisar de TUN/rotas/DNS reais (ver internal/platform/{linux,windows}).
@@ -202,16 +210,28 @@ func TestHandleConnect_RefreshesIdentity(t *testing.T) {
 		t.Fatalf("esperava sucesso, obtido erro: %v", err)
 	}
 
-	status, err := h.handleStatus(nil)
-	if err != nil {
-		t.Fatalf("erro consultando status: %v", err)
+	deadline := time.Now().Add(2 * time.Second)
+	var resp StatusResponse
+	for {
+		status, err := h.handleStatus(nil)
+		if err != nil {
+			t.Fatalf("erro consultando status: %v", err)
+		}
+		var ok bool
+		resp, ok = status.(StatusResponse)
+		if !ok {
+			t.Fatalf("esperava StatusResponse, obtido %T", status)
+		}
+		if resp.Username == "rootkit" && resp.SambaEnabled {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("identidade não propagou para o status a tempo: %+v", resp)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-	resp, ok := status.(StatusResponse)
-	if !ok {
-		t.Fatalf("esperava StatusResponse, obtido %T", status)
-	}
-	if resp.Username != "rootkit" || !resp.SambaEnabled || resp.SFTPEnabled {
-		t.Fatalf("identidade não propagou para o status: %+v", resp)
+	if resp.SFTPEnabled {
+		t.Fatalf("não esperava SFTPEnabled: %+v", resp)
 	}
 	if saved == nil || saved.Username != "rootkit" {
 		t.Fatal("esperava a identidade persistida no estado do dispositivo")
@@ -222,6 +242,10 @@ func TestHandleConnect_RefreshesIdentity(t *testing.T) {
 // pé quando a identidade é consultada, então uma falha ali é só um aviso
 // no log — nunca um erro de conexão na cara do usuário.
 func TestHandleConnect_IdentityFailureDoesNotFailConnect(t *testing.T) {
+	prev := identityRetryDelays
+	identityRetryDelays = []time.Duration{0}
+	t.Cleanup(func() { identityRetryDelays = prev })
+
 	h := newTestHelper(t, &fakeEngine{}, testDeviceState(t))
 	h.fetchIdentity = func(context.Context) (*apiclient.MeResult, error) {
 		return nil, errors.New("servidor não respondeu")
@@ -232,6 +256,66 @@ func TestHandleConnect_IdentityFailureDoesNotFailConnect(t *testing.T) {
 	}
 	if !h.desiredConnected {
 		t.Fatal("esperava desiredConnected=true após Connect bem-sucedido")
+	}
+}
+
+// TestHandleConnect_IdentityRetrySucceeds: 1ª /api/me falha (rota ainda
+// fria); retry seguinte aplica samba_enabled (issue #14).
+func TestHandleConnect_IdentityRetrySucceeds(t *testing.T) {
+	prev := identityRetryDelays
+	identityRetryDelays = []time.Duration{0, time.Millisecond}
+	t.Cleanup(func() { identityRetryDelays = prev })
+
+	state := testDeviceState(t)
+	state.Username = "xpbl" // enroll já tinha username; Samba ainda false
+	h := newTestHelper(t, &fakeEngine{}, state)
+	var calls int
+	h.fetchIdentity = func(context.Context) (*apiclient.MeResult, error) {
+		calls++
+		if calls == 1 {
+			return nil, errors.New("i/o timeout")
+		}
+		return &apiclient.MeResult{Username: "xpbl", SambaEnabled: true, SFTPEnabled: true}, nil
+	}
+
+	if _, err := h.handleConnect(nil); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if calls >= 2 && h.state.SambaEnabled {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("esperava ≥2 tentativas e samba on; calls=%d samba=%v", calls, h.state.SambaEnabled)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	status, err := h.handleStatus(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp := status.(StatusResponse)
+	if !resp.SambaEnabled || !resp.SFTPEnabled || resp.Username != "xpbl" {
+		t.Fatalf("identidade após retry: %+v", resp)
+	}
+}
+
+// TestRefreshIdentity_UpdatesSambaWhileConnected: admin liga Samba no
+// painel; poll/refresh aplica sem novo Connect.
+func TestRefreshIdentity_UpdatesSambaWhileConnected(t *testing.T) {
+	state := testDeviceState(t)
+	state.Username = "xpbl"
+	state.SambaEnabled = false
+	h := newTestHelper(t, &fakeEngine{}, state)
+	h.fetchIdentity = func(context.Context) (*apiclient.MeResult, error) {
+		return &apiclient.MeResult{Username: "xpbl", SambaEnabled: true, SFTPEnabled: false}, nil
+	}
+	if err := h.refreshIdentity(); err != nil {
+		t.Fatal(err)
+	}
+	if !h.state.SambaEnabled {
+		t.Fatal("esperava samba_enabled=true após refresh")
 	}
 }
 

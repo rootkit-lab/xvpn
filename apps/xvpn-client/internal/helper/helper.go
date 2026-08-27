@@ -168,9 +168,17 @@ func New() (*Helper, error) {
 	return &Helper{engine: engine, state: state, logs: newRingBuffer(logBufferLines)}, nil
 }
 
-// Run inicia o socket/pipe IPC e bloqueia servindo requisições. Chamado só
-// pelo entrypoint --helper (ver cmd principal em main.go).
+// Run inicia o socket/pipe IPC e bloqueia servindo requisições. Equivale a
+// RunContext(context.Background()) — usado no Linux (systemd) e no Windows
+// em modo consola (dev). No Windows Service, RunPrivileged usa RunContext
+// com cancelamento em Stop/Shutdown.
 func (h *Helper) Run() error {
+	return h.RunContext(context.Background())
+}
+
+// RunContext é como Run, mas fecha o listener quando ctx é cancelado
+// (shutdown gracioso do Windows Service) e tenta Disconnect do túnel.
+func (h *Helper) RunContext(ctx context.Context) error {
 	// A partir daqui, tudo que passar por log.Print* (deste processo)
 	// também fica disponível via get_logs para a página de diagnóstico da
 	// GUI — além de continuar indo pro stderr normal (journalctl no
@@ -183,11 +191,27 @@ func (h *Helper) Run() error {
 	}
 	defer listener.Close()
 
+	go func() {
+		<-ctx.Done()
+		_ = listener.Close()
+	}()
+
 	server := ipc.NewServer()
 	h.registerHandlers(server)
 
 	slog.Info("helper ready", "enrolled", h.state != nil)
-	return server.Serve(listener)
+	serveErr := server.Serve(listener)
+
+	// Parar túnel/kill switch antes de sair — evita sessões WFP órfãs
+	// se o kernel não limpar a tempo (sessão dinâmica já falha-fechado).
+	if _, discErr := h.handleDisconnect(nil); discErr != nil {
+		slog.Warn("disconnect on shutdown", "err", discErr)
+	}
+
+	if ctx.Err() != nil {
+		return nil
+	}
+	return serveErr
 }
 
 func (h *Helper) registerHandlers(server *ipc.Server) {
@@ -325,6 +349,7 @@ func (h *Helper) handleConnect(_ json.RawMessage) (any, error) {
 		return nil, fmt.Errorf("não foi possível conectar: %w", err)
 	}
 	applyIntranetHosts(cachedHosts)
+	enableWindowsSMBGuestAuth()
 	slog.Info("connected", "assigned_ip", assignedIP, "endpoint", endpoint)
 
 	h.mu.Lock()
@@ -332,30 +357,48 @@ func (h *Helper) handleConnect(_ json.RawMessage) (any, error) {
 	h.startMonitor()
 	h.mu.Unlock()
 
-	h.refreshIdentity()
+	// Em background: não atrasar a resposta IPC do Connect (retries podem
+	// levar alguns segundos se a rota ainda estiver fria — issue #14).
+	// A UI faz poll de Status e vê samba_enabled assim que o /api/me ok.
+	go h.refreshIdentityWithRetry()
 	return nil, nil
+}
+
+// identityRetryDelays: 1ª tentativa imediata + backoff curto. Best-effort —
+// esgotar não falha o Connect.
+var identityRetryDelays = []time.Duration{0, time.Second, 2 * time.Second, 4 * time.Second}
+
+// refreshIdentityWithRetry tenta GET /api/me várias vezes após o túnel subir.
+func (h *Helper) refreshIdentityWithRetry() {
+	for i, wait := range identityRetryDelays {
+		if wait > 0 {
+			time.Sleep(wait)
+		}
+		if err := h.refreshIdentity(); err != nil {
+			slog.Warn("identity refresh failed", "attempt", i+1, "err", err)
+			continue
+		}
+		return
+	}
 }
 
 // refreshIdentity pergunta ao servidor, por dentro do túnel, quem é o dono
 // deste dispositivo e se os acessos a arquivos estão liberados, guardando
-// o resultado no estado persistido. Roda depois de um Connect
-// bem-sucedido, quando a rota já existe — e é best-effort de propósito: o
-// túnel está de pé, então uma falha aqui não pode virar um erro de conexão
-// na cara do usuário. Também é o que resolve dispositivos enrolled antes
-// da Fase 14, que nunca receberam o username.
-func (h *Helper) refreshIdentity() {
+// o resultado no estado persistido. Best-effort: falha não derruba o túnel.
+// Também é chamado periodicamente pelo monitor (flags Samba/SFTP mudam no
+// painel sem reconnect) e após reconexão automática.
+func (h *Helper) refreshIdentity() error {
 	// A chamada HTTP fica fora de h.mu: o mutex nunca é segurado durante
 	// I/O de rede, mesmo padrão do motor de túnel (ver engineMu).
 	me, err := h.identity(context.Background())
 	if err != nil {
-		slog.Warn("identity refresh failed", "err", err)
-		return
+		return err
 	}
 
 	h.mu.Lock()
 	if h.state == nil {
 		h.mu.Unlock()
-		return
+		return nil
 	}
 	hosts := toConfigHosts(me.IntranetHosts)
 	unchanged := h.state.Username == me.Username &&
@@ -378,13 +421,14 @@ func (h *Helper) refreshIdentity() {
 
 	if saveErr != nil {
 		slog.Warn("persisting identity failed", "err", saveErr)
-		return
+		return saveErr
 	}
 	slog.Info("identity refreshed",
 		"username", me.Username,
 		"samba_enabled", me.SambaEnabled,
 		"sftp_enabled", me.SFTPEnabled,
 	)
+	return nil
 }
 
 func (h *Helper) handleDisconnect(_ json.RawMessage) (any, error) {

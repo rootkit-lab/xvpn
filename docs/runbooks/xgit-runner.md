@@ -18,7 +18,10 @@ Em produção o hub e o runner vivem no **mesmo** host `66.29.147.100` (`10.66.6
 XVPN_CI_URL=http://10.66.66.1:8080
 XVPN_RUNNER_TOKEN=<token emitido no Compute>
 XVPN_GIT_HOST=https://xgit.corp.ihuull.com
+XVPN_ACT_PLATFORMS=ubuntu-latest=registry.corp.ihuull.com/xcorp/xvpn:ci-<tag>
 ```
+
+`XVPN_ACT_PLATFORMS` mapeia `runs-on` do YAML para a imagem CI no `registry.corp` (Fase 71.1). Várias entradas separadas por vírgula: `ubuntu-latest=…,ubuntu-22.04=…`.
 
 6. Habilite o servico:
 
@@ -86,6 +89,47 @@ curl -sS -X POST "https://xgit.corp.ihuull.com/api/graphql" \
   -H "Content-Type: application/json" \
   -d '{"query":"query { repository(owner:\"xcorp\", name:\"xvpn\") { defaultBranchRef { name } } }"}'
 ```
+
+## CI base image (Fase 71.1)
+
+Imagem slim `registry.corp.ihuull.com/xcorp/xvpn:ci-<tag>` — Go, Node 22, GTK/WebKit, `python3-yaml`, `task` e `wails3` bakeados. Dockerfile: `server/deploy/ci/Dockerfile`. **Não** reutilizar `ihuull/codespace`.
+
+### Build e push (no host runner, com VPN)
+
+```bash
+# Login persistente no host (PAT forge — pull da base, não por job)
+echo "$JWE" | docker login registry.corp.ihuull.com -u <user> --password-stdin
+
+# Na raiz do clone
+chmod +x server/deploy/ci/build-push.sh
+./server/deploy/ci/build-push.sh 2026-08-27
+```
+
+### Configurar runner
+
+Adicione em `/etc/xvpn/xvpn-runner.env`:
+
+```text
+XVPN_ACT_PLATFORMS=ubuntu-latest=registry.corp.ihuull.com/xcorp/xvpn:ci-2026-08-27
+```
+
+Reinstale o binário `xvpn-runner` e reinicie:
+
+```bash
+sudo systemctl restart xvpn-runner.service
+```
+
+Smoke: log do job deve conter `-P ubuntu-latest=registry.corp…` (via mock act ou `journalctl`). Dispare CI com push numa branch de teste.
+
+### Rollback
+
+Remova ou comente `XVPN_ACT_PLATFORMS` e reinicie o runner — o `act` volta à imagem pública (jobs falham se o `.github/workflows/ci.yml` já não tiver `setup-go`/`apt-get`).
+
+| Sintoma | Causa tipica |
+|---|---|
+| `401` no `docker pull` da imagem CI | `docker login registry.corp` ausente ou expirado no **host** |
+| act ainda puxa `catthehacker/ubuntu` | `XVPN_ACT_PLATFORMS` ausente ou runner antigo sem `-P` |
+| `go: command not found` no job | imagem CI desatualizada ou env apontando tag errada |
 
 ## Diagnostico
 

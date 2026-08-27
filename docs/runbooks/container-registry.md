@@ -25,3 +25,7 @@ nginx -t && systemctl reload nginx
 ```
 
 Auth: `docker login registry.corp.ihuull.com` com usuário + JWE. Scope `repository:<org>/<slug>:pull|push` amarra na ACL do Project (`canSeeProject` / developer+).
+
+## Imagem CI (Fase 71.1)
+
+Runtime bakeado para o `act`: `registry.corp.ihuull.com/xcorp/xvpn:ci-<tag>`. Build/push e `XVPN_ACT_PLATFORMS` no runner: [`xgit-runner.md`](./xgit-runner.md#ci-base-image-fase-711).

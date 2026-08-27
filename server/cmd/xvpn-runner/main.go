@@ -194,6 +194,7 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 		"-C", src,
 		"--actor", "xvpn-runner",
 	}
+	args = append(args, actPlatformArgs()...)
 	// act deriva GITHUB_REPOSITORY do remote HTTPS com split ingênuo
 	// ("https://host/org/repo" → owner=https:). Sempre forçar org/slug.
 	// Não passar --github-instance: isso faz o act clonar actions no forge
@@ -242,6 +243,28 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 		return "failed", packArtifacts(src)
 	}
 	return "success", packArtifacts(src)
+}
+
+func actPlatformArgs() []string {
+	raw := strings.TrimSpace(os.Getenv("XVPN_ACT_PLATFORMS"))
+	if raw == "" {
+		return nil
+	}
+	var args []string
+	for _, pair := range strings.Split(raw, ",") {
+		pair = strings.TrimSpace(pair)
+		if pair == "" {
+			continue
+		}
+		label, image, ok := strings.Cut(pair, "=")
+		label = strings.TrimSpace(label)
+		image = strings.TrimSpace(image)
+		if !ok || label == "" || image == "" {
+			continue
+		}
+		args = append(args, "-P", label+"="+image)
+	}
+	return args
 }
 
 func looksLikeForgeJWE(token string) bool {

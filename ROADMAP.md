@@ -1974,7 +1974,9 @@ A Fase 69 entregou multi-workflow YAML + `act` (1 `CiJob` = 1 ficheiro `.github/
 
 Isto **não** é paridade 100% com o GitHub (lá o required check costuma ser o job; skipped required pode exigir agregador / regras).
 
-### Checklist
+### 71.0 — Checks por job
+
+**Checklist**
 
 - [ ] Persistir status por job GHA (filhos do `CiJob` ou N rows; inferência do log `act` **ou** `act -j <job>`)
 - [ ] `mrChecksBlock` / `required_status_checks` aceitam nomes de **job** (além de workflow); Settings UI alinhada
@@ -1983,6 +1985,21 @@ Isto **não** é paridade 100% com o GitHub (lá o required check costuma ser o 
 - [ ] (Opcional) Check Runs / commit statuses API para apps externos
 
 **Critério de saída:** poder exigir o job `server` sem exigir o YAML `ci` inteiro; PR com só `server/` alterado passa required checks sem bloquear por jobs skipped (`web`/`chat-linux`). Documentar em `docs/areas/xgit.md`.
+
+### 71.1 — Imagem CI (`registry.corp`)
+
+Primeira imagem de runtime para o `act` — toolchain bakeada; complementa a Fase 60 (infra `registry:2`). **Não** reutilizar `ihuull/codespace`.
+
+**Checklist**
+
+- [ ] `server/deploy/ci/Dockerfile` (Go 1.25 + Node 22 + GTK/WebKit + python3-yaml + task/wails3)
+- [ ] Publish: `registry.corp.ihuull.com/xcorp/xvpn:ci-<tag>` (VPN + `docker login` no host)
+- [ ] `xvpn-runner`: `XVPN_ACT_PLATFORMS` → `act -P`; runbook `docs/runbooks/xgit-runner.md`
+- [ ] `/etc/xvpn/xvpn-runner.env` no control: `XVPN_ACT_PLATFORMS=ubuntu-latest=…`
+- [ ] `.github/workflows/ci.yml`: remover steps redundantes (`apt-get`, `setup-go`, `setup-node`, install task/wails)
+- [ ] Smoke: log act mostra `-P ubuntu-latest=registry.corp…`; job `server` ou `client-linux` mais rápido
+
+**Critério de saída:** `docker pull` da tag na VPN; runner usa imagem corp; CI monorepo não reinstala toolchain a cada job.
 
 ---
 
@@ -2007,7 +2024,7 @@ Isto **não** é paridade 100% com o GitHub (lá o required check costuma ser o 
 - **Parte XVII (66):** nó `data` na malha + `xcorp/xvpn` no forge. Cutover → Fase 67.
 - **Parte XVIII (67):** redes overlay (67.1) **antes** do cutover. Depois data na infra (git/Docker; Mongo futuro) + xmonitor. Control = hub WG/Nginx/`xvpn-server`/Samba no `.100`.
 - **Parte XIX (68–69):** single-node (68) e Actions multi-workflow no XGIT (69) — `xcorp/xvpn` deixa de depender do GitHub Actions.
-- **Parte XX (70–71):** v0.8 — releases, Windows real, ops (70); depois Actions checks por job (71). Residual PR UX = Fase 47.1 (não misturar com 70). Mongo overlay (67.4) = futuro.
+- **Parte XX (70–71):** v0.8 — releases, Windows real, ops (70); imagem CI `registry.corp` (71.1); depois Actions checks por job (71.0). Residual PR UX = Fase 47.1 (não misturar com 70). Mongo overlay (67.4) = futuro.
 - Trabalho → branch → PR → squash (`CONTRIBUTING.md`). Atualize checkboxes **na mesma PR**.
 - Mudança de arquitetura → atualizar `PLAN.md` na mesma branch.
 

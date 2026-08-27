@@ -8,7 +8,7 @@ VPN privada própria com exit node via VPS + painel web de administração + cli
 
 ## Prioridade atual (pós-69.4)
 
-**Prioridade atual (pós-69):** Ciclo **v0.8 / Fase 70** — primeira release (`release-please`), Windows E2E, cancelar VPS legado `.72` no provedor. Mongo no data (67.4) = futuro.
+**Prioridade atual (pós-70.1):** Ciclo **v0.8 / Fases 70–71** — Windows E2E (70.2), ops `.72` (70.3), **imagem CI `registry.corp` (71.1)**, checks por job (71.0). Mongo no data (67.4) = futuro.
 
 ## Fatos que não mudam (não redescubra, não contradiga sem justificar)
 

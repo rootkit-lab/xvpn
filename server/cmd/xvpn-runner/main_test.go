@@ -9,6 +9,27 @@ import (
 	"testing"
 )
 
+func TestActPlatformArgs(t *testing.T) {
+	t.Setenv("XVPN_ACT_PLATFORMS", "ubuntu-latest=registry.corp/xcorp/xvpn:ci-1,ubuntu-22.04=other:2")
+	args := actPlatformArgs()
+	want := []string{
+		"-P", "ubuntu-latest=registry.corp/xcorp/xvpn:ci-1",
+		"-P", "ubuntu-22.04=other:2",
+	}
+	if len(args) != len(want) {
+		t.Fatalf("got %v want %v", args, want)
+	}
+	for i := range want {
+		if args[i] != want[i] {
+			t.Fatalf("args[%d]=%q want %q", i, args[i], want[i])
+		}
+	}
+	t.Setenv("XVPN_ACT_PLATFORMS", "")
+	if got := actPlatformArgs(); got != nil {
+		t.Fatalf("empty env should return nil, got %v", got)
+	}
+}
+
 func TestLooksLikeForgeJWE(t *testing.T) {
 	if !looksLikeForgeJWE("a.b.c.d.e") {
 		t.Fatal("expected JWE")
@@ -71,6 +92,7 @@ func TestRunJobExecutesWorkflowWithAct(t *testing.T) {
 	t.Setenv("XVPN_ACT_BIN", act)
 	t.Setenv("XVPN_TEST_ACT_ARGS", argsFile)
 	t.Setenv("XVPN_PUBLISH_TOKEN", "publish-secret")
+	t.Setenv("XVPN_ACT_PLATFORMS", "ubuntu-latest=registry.corp.ihuull.com/xcorp/xvpn:ci-test")
 
 	var buf bytes.Buffer
 	status, artifact := runJob(&claimJob{
@@ -104,6 +126,7 @@ func TestRunJobExecutesWorkflowWithAct(t *testing.T) {
 	for _, expected := range []string{
 		"pull_request",
 		"-W", ".github/workflows/ci.yml",
+		"-P", "ubuntu-latest=registry.corp.ihuull.com/xcorp/xvpn:ci-test",
 		"--artifact-server-path",
 		"--secret", "XVPN_PUBLISH_TOKEN=publish-secret",
 		"--env", "XVPN_SYNC_URL=https://sync.example",

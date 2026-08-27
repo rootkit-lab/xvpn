@@ -138,6 +138,14 @@ func run() error {
 	} else {
 		slog.Info("unix accounts reconciled from database")
 	}
+	reaperCtx, reaperCancel := context.WithCancel(context.Background())
+	defer reaperCancel()
+	go app.StartCiReaper(reaperCtx)
+	if n, err := app.ReconcileStaleCiJobs(context.Background()); err != nil {
+		slog.Error("ci reaper no boot falhou", "err", err)
+	} else if n > 0 {
+		slog.Info("ci reaper no boot", "count", n)
+	}
 	if err := app.SeedLanguagePackageExamples(); err != nil {
 		slog.Error("seed dos exemplos de package falhou (servidor continua subindo; ver log)",
 			"err", err.Error())

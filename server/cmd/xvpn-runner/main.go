@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,11 +14,13 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -30,43 +33,161 @@ func main() {
 	gitHost := strings.TrimRight(env("XVPN_GIT_HOST", "https://xgit.corp.ihuull.com"), "/")
 	workers := runnerWorkers()
 	client := &http.Client{Timeout: 2 * time.Minute}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	if err := reconcileStartup(client, base, token); err != nil {
+		log.Printf("startup reconcile: %v", err)
+	}
+
+	state := newRunnerState()
 	log.Printf("xvpn-runner polling %s workers=%d", base, workers)
 	var wg sync.WaitGroup
 	for i := 0; i < workers; i++ {
 		wg.Add(1)
 		go func(workerID int) {
 			defer wg.Done()
-			workerLoop(workerID, client, base, token, gitHost)
+			workerLoop(ctx, workerID, client, base, token, gitHost, state)
 		}(i + 1)
 	}
+
+	<-ctx.Done()
+	log.Printf("shutdown: a aguardar workers activos…")
+	state.shutdownAll()
 	wg.Wait()
+	log.Printf("xvpn-runner encerrado")
 }
 
-func workerLoop(workerID int, client *http.Client, base, token, gitHost string) {
+type runnerState struct {
+	mu       sync.Mutex
+	shutdown bool
+	active   map[uint]*jobHandle
+}
+
+type jobHandle struct {
+	cancel context.CancelFunc
+	cmd    *exec.Cmd
+}
+
+func newRunnerState() *runnerState {
+	return &runnerState{active: make(map[uint]*jobHandle)}
+}
+
+func (s *runnerState) register(id uint, h *jobHandle) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.active[id] = h
+}
+
+func (s *runnerState) unregister(id uint) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.active, id)
+}
+
+func (s *runnerState) shuttingDown() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.shutdown
+}
+
+func (s *runnerState) shutdownAll() {
+	s.mu.Lock()
+	s.shutdown = true
+	handles := make([]*jobHandle, 0, len(s.active))
+	for _, h := range s.active {
+		handles = append(handles, h)
+	}
+	s.mu.Unlock()
+	for _, h := range handles {
+		if h.cancel != nil {
+			h.cancel()
+		}
+		if h.cmd != nil && h.cmd.Process != nil {
+			_ = h.cmd.Process.Kill()
+		}
+	}
+}
+
+func workerLoop(ctx context.Context, workerID int, client *http.Client, base, token, gitHost string, state *runnerState) {
 	for {
+		if ctx.Err() != nil || state.shuttingDown() {
+			return
+		}
 		job, err := claim(client, base, token)
 		if err != nil {
 			log.Printf("worker %d claim: %v", workerID, err)
-			time.Sleep(5 * time.Second)
+			if !sleepCtx(ctx, 5*time.Second) {
+				return
+			}
 			continue
 		}
 		if job == nil {
-			time.Sleep(3 * time.Second)
+			if !sleepCtx(ctx, 3*time.Second) {
+				return
+			}
 			continue
 		}
+		if ctx.Err() != nil || state.shuttingDown() {
+			_ = finish(client, base, token, job.ID, "failed", "runner shutdown before job start")
+			return
+		}
 		log.Printf("worker %d job #%d %s %s workflow=%s", workerID, job.Number, job.Slug, job.SHA, job.Workflow)
+		jobCtx, jobCancel := context.WithCancel(ctx)
+		handle := &jobHandle{cancel: jobCancel}
+		state.register(job.ID, handle)
 		live := newLiveLog(client, base, token, job.ID)
-		status, art := runJob(job, token, gitHost, live)
+		status, art := runJob(jobCtx, job, token, gitHost, live, handle)
+		state.unregister(job.ID)
 		out := live.Close()
-		// Substituição final garante consistência (runners antigos sem append também).
 		_ = putLog(client, base, token, job.ID, out, false)
 		if art != "" {
 			_ = putArtifact(client, base, token, job.ID, art)
+		}
+		if ctx.Err() != nil && status == "success" {
+			status = "failed"
+			out += "\nrunner shutdown during job\n"
 		}
 		if err := finish(client, base, token, job.ID, status, out); err != nil {
 			log.Printf("worker %d finish: %v", workerID, err)
 		}
 	}
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
+func reconcileStartup(c *http.Client, base, token string) error {
+	req, err := http.NewRequest(http.MethodPost, base+"/api/ci/runners/reconcile", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := c.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 512))
+		return fmt.Errorf("HTTP %d %s", res.StatusCode, bytes.TrimSpace(b))
+	}
+	var out struct {
+		Reconciled int `json:"reconciled"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&out); err == nil && out.Reconciled > 0 {
+		log.Printf("startup reconcile: %d job(s) órfão(s) marcados failed", out.Reconciled)
+	}
+	return nil
 }
 
 func runnerWorkers() int {
@@ -131,7 +252,7 @@ func claim(c *http.Client, base, token string) (*claimJob, error) {
 	return &job, nil
 }
 
-func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifact string) {
+func runJob(ctx context.Context, job *claimJob, token, gitHost string, out io.Writer, handle *jobHandle) (status, artifact string) {
 	work, err := os.MkdirTemp("", "xvpn-job-")
 	if err != nil {
 		fmt.Fprintln(out, err.Error())
@@ -151,23 +272,21 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 		cloneArgs = append(cloneArgs, "--branch", branch)
 	}
 	cloneArgs = append(cloneArgs, clone, src)
-	if err := runCmd(out, work, nil, "git", cloneArgs...); err != nil {
+	if err := runCmd(ctx, out, work, nil, handle, "git", cloneArgs...); err != nil {
 		fmt.Fprintln(out, err.Error())
 		return "failed", ""
 	}
 	ref := job.Ref
 	sha := job.SHA
 	if job.SHA != "" {
-		if err := runCmd(out, src, nil, "git", "checkout", job.SHA); err != nil {
-			_ = runCmd(out, src, nil, "git", "fetch", "--depth", "50", "origin", job.SHA)
-			if err := runCmd(out, src, nil, "git", "checkout", job.SHA); err != nil {
+		if err := runCmd(ctx, out, src, nil, handle, "git", "checkout", job.SHA); err != nil {
+			_ = runCmd(ctx, out, src, nil, handle, "git", "fetch", "--depth", "50", "origin", job.SHA)
+			if err := runCmd(ctx, out, src, nil, handle, "git", "checkout", job.SHA); err != nil {
 				fmt.Fprintln(out, err.Error())
 				return "failed", ""
 			}
 		}
 	}
-	// workflow_dispatch + tag: manter .github (e marketplace.yaml) da main —
-	// a tag antiga traz workflow/manifesto GitHub. Overlay só o código do app.
 	tag := dispatchTag(job.Inputs)
 	if tag != "" {
 		fmt.Fprintf(out, "+ overlay app from dispatch tag %s\n", tag)
@@ -176,7 +295,6 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 			return "failed", ""
 		}
 		ref = "refs/tags/" + tag
-		// SHA do job permanece o da main (workflow); VERSION vem do input.
 	}
 
 	wfPath := strings.TrimSpace(job.WorkflowPath)
@@ -193,7 +311,6 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 		extra[key] = value
 	}
 
-	// Legado: repo sem YAML Actions.
 	if wfPath == "" || strings.HasSuffix(wfPath, ".sh") || wfPath == ".xvpn-ci.sh" {
 		script := filepath.Join(src, ".xvpn-ci.sh")
 		if wfPath != "" && strings.HasSuffix(wfPath, ".sh") {
@@ -203,7 +320,7 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 			_ = os.WriteFile(script, []byte("#!/bin/sh\necho ok\n"), 0o755)
 		}
 		fmt.Fprintf(out, "+ legacy script=%s\n", script)
-		if err := runCmd(out, src, extra, "sh", script); err != nil {
+		if err := runCmd(ctx, out, src, extra, handle, "sh", script); err != nil {
 			return "failed", packArtifacts(src)
 		}
 		return "success", packArtifacts(src)
@@ -230,10 +347,6 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 	if opts := actContainerCacheOptions(); opts != "" {
 		args = append(args, "--container-options", opts)
 	}
-	// act deriva GITHUB_REPOSITORY do remote HTTPS com split ingênuo
-	// ("https://host/org/repo" → owner=https:). Sempre forçar org/slug.
-	// Não passar --github-instance: isso faz o act clonar actions no forge
-	// (ex. googleapis/release-please-action) em vez de github.com.
 	if slug := strings.TrimSpace(job.Slug); slug != "" && strings.Contains(slug, "/") {
 		args = append(args, "--env", "GITHUB_REPOSITORY="+slug)
 		if owner, _, ok := strings.Cut(slug, "/"); ok && owner != "" {
@@ -242,17 +355,13 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 	}
 	artifactPath := filepath.Join(work, "act-artifacts")
 	if err := os.MkdirAll(artifactPath, 0o755); err == nil {
-		// upload-artifact / download-artifact precisam do artifact server local do act.
 		args = append(args, "--artifact-server-path", artifactPath)
-		// Workers paralelos partilham o host: bind loopback + porta derivada do ID evita
-		// colisão no default 66.29.147.100:34567 do act.
 		port := 34600 + int(job.ID%10000)
 		if port == 34567 {
 			port = 35567
 		}
 		args = append(args, "--artifact-server-addr", "127.0.0.1")
 		args = append(args, "--artifact-server-port", fmt.Sprintf("%d", port))
-		// Cache server do act (actions/cache) — mesma regra que artifact-server.
 		args = append(args, "--cache-server-addr", "127.0.0.1", "--cache-server-port", "0")
 	}
 	if job.PackagesToken != "" {
@@ -260,15 +369,11 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 	}
 	for _, key := range sortedEnvKeys(job.Secrets) {
 		value := job.Secrets[key]
-		// JWE do forge como GITHUB_TOKEN faz o act autenticar o clone de
-		// actions em github.com e falhar. Preferir XGIT_TOKEN (secret) +
-		// GITHUB_TOKEN só como env no container.
 		if key == "GITHUB_TOKEN" && looksLikeForgeJWE(value) {
 			args = append(args, "--env", "GITHUB_TOKEN="+value)
 			args = append(args, "--secret", "XGIT_TOKEN="+value)
 			continue
 		}
-		// act nem sempre expõe secrets.* customizados; --env permite $VAR no shell.
 		if key == "XVPN_PUBLISH_TOKEN" {
 			args = append(args, "--secret", key+"="+value)
 			args = append(args, "--env", key+"="+value)
@@ -284,7 +389,7 @@ func runJob(job *claimJob, token, gitHost string, out io.Writer) (status, artifa
 		args = append(args, "--input", key+"="+job.Inputs[key])
 	}
 	fmt.Fprintf(out, "+ act %s -W %s\n", event, wfPath)
-	if err := runCmd(out, src, extra, actBin, args...); err != nil {
+	if err := runCmd(ctx, out, src, extra, handle, actBin, args...); err != nil {
 		return "failed", packArtifacts(src)
 	}
 	return "success", packArtifacts(src)
@@ -315,7 +420,6 @@ func actPlatformArgs(jobPlatforms []string) []string {
 	return args
 }
 
-// actContainerCacheOptions monta -v para GOMODCACHE e npm entre jobs act no mesmo peer.
 func actContainerCacheOptions() string {
 	modCache := strings.TrimSpace(env("XVPN_GO_MOD_CACHE", "/var/cache/xvpn/gomod"))
 	npmCache := strings.TrimSpace(env("XVPN_NPM_CACHE", "/var/cache/xvpn/npm"))
@@ -335,7 +439,6 @@ func actContainerCacheOptions() string {
 }
 
 func looksLikeForgeJWE(token string) bool {
-	// JWE compacto: 5 segmentos. Tokens GitHub (ghp_/github_pat_) não.
 	token = strings.TrimSpace(token)
 	if token == "" {
 		return false
@@ -363,7 +466,6 @@ func dispatchTag(inputs map[string]string) string {
 	if tag == "" {
 		return ""
 	}
-	// Evita path injection em refs/tags/...
 	if strings.Contains(tag, "..") || strings.ContainsAny(tag, " \t\n\r") {
 		return ""
 	}
@@ -381,8 +483,6 @@ func tagOverlayPaths(tag string) []string {
 	}
 }
 
-// overlayAppFromTag clona a tag à parte e substitui só os paths do app,
-// preservando marketplace.yaml da main (URLs XGIT) e .github atual.
 func overlayAppFromTag(work, src, cloneURL, tag string, out io.Writer) error {
 	paths := tagOverlayPaths(tag)
 	if len(paths) == 0 {
@@ -390,7 +490,7 @@ func overlayAppFromTag(work, src, cloneURL, tag string, out io.Writer) error {
 	}
 	tagSrc := filepath.Join(work, "tag-src")
 	args := []string{"clone", "--depth", "50", "--branch", tag, cloneURL, tagSrc}
-	if err := runCmd(out, work, nil, "git", args...); err != nil {
+	if err := runCmd(context.Background(), out, work, nil, nil, "git", args...); err != nil {
 		return err
 	}
 	for _, rel := range paths {
@@ -407,7 +507,7 @@ func overlayAppFromTag(work, src, cloneURL, tag string, out io.Writer) error {
 		if err := os.RemoveAll(dst); err != nil {
 			return err
 		}
-		if err := runCmd(out, work, nil, "cp", "-a", from, dst); err != nil {
+		if err := runCmd(context.Background(), out, work, nil, nil, "cp", "-a", from, dst); err != nil {
 			return err
 		}
 		if keep != nil {
@@ -418,16 +518,6 @@ func overlayAppFromTag(work, src, cloneURL, tag string, out io.Writer) error {
 		}
 	}
 	return nil
-}
-
-func gitRevParse(dir, rev string) (string, error) {
-	cmd := exec.Command("git", "rev-parse", rev)
-	cmd.Dir = dir
-	out, err := cmd.Output()
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(out)), nil
 }
 
 func sortedEnvKeys(values map[string]string) []string {
@@ -445,13 +535,12 @@ func packArtifacts(src string) string {
 		return ""
 	}
 	out := filepath.Join(os.TempDir(), fmt.Sprintf("xvpn-art-%d.tar", time.Now().UnixNano()))
-	if err := runCmd(io.Discard, src, nil, "tar", "-cf", out, "ci-artifacts"); err != nil {
+	if err := runCmd(context.Background(), io.Discard, src, nil, nil, "tar", "-cf", out, "ci-artifacts"); err != nil {
 		return ""
 	}
 	return out
 }
 
-// liveLog acumula stdout/stderr e faz POST ?append=1 periodicamente.
 type liveLog struct {
 	mu     sync.Mutex
 	buf    bytes.Buffer
@@ -588,11 +677,17 @@ func putArtifact(c *http.Client, base, token string, id uint, path string) error
 	return nil
 }
 
-func runCmd(w io.Writer, dir string, extra map[string]string, name string, args ...string) error {
-	cmd := exec.Command(name, args...)
+func runCmd(ctx context.Context, w io.Writer, dir string, extra map[string]string, handle *jobHandle, name string, args ...string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	cmd.Stdout = w
 	cmd.Stderr = w
+	if handle != nil {
+		handle.cmd = cmd
+	}
 	env := append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1")
 	for k, v := range extra {
 		if strings.TrimSpace(k) == "" {
@@ -601,7 +696,11 @@ func runCmd(w io.Writer, dir string, extra map[string]string, name string, args 
 		env = append(env, k+"="+v)
 	}
 	cmd.Env = env
-	return cmd.Run()
+	err := cmd.Run()
+	if handle != nil {
+		handle.cmd = nil
+	}
+	return err
 }
 
 func env(k, def string) string {

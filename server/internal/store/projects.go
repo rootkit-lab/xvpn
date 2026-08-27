@@ -388,6 +388,7 @@ type CiJob struct {
 	Actor              string
 	InputsJSON         string      `gorm:"type:text"` // workflow_dispatch inputs (JSON object)
 	Status             CiJobStatus `gorm:"not null;default:pending;index"`
+	ConcurrencyGroup   string      `gorm:"size:256;index"`
 	RunnerID           *uint
 	LogRel             string
 	ArtifactRel        string

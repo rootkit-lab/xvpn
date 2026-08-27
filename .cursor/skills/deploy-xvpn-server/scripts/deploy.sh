@@ -332,7 +332,24 @@ for c in "\${COMP_ARR[@]}"; do
 done
 systemctl reset-failed xvpn-server xvpn-runner || true
 if test "\$restart_server" -eq 1; then systemctl restart xvpn-server; fi
-if test "\$restart_runner" -eq 1; then systemctl restart xvpn-runner; fi
+restart_runner_graceful() {
+  echo "=== CI: stop gracioso xvpn-runner ==="
+  systemctl stop xvpn-runner || true
+  sleep 2
+  if test -f /etc/xvpn/xvpn-runner.env; then
+    set -a
+    . /etc/xvpn/xvpn-runner.env
+    set +a
+    if test -n "\${XVPN_RUNNER_TOKEN:-}"; then
+      curl -sf -X POST \
+        -H "Authorization: Bearer \${XVPN_RUNNER_TOKEN}" \
+        "\${XVPN_CI_URL:-http://10.66.66.1:8080}/api/ci/runners/reconcile" \
+        || true
+    fi
+  fi
+  systemctl start xvpn-runner
+}
+if test "\$restart_runner" -eq 1; then restart_runner_graceful; fi
 if test "\$restart_server" -eq 1 || test "\$restart_runner" -eq 1; then sleep 4; fi
 echo "active=\$(systemctl is-active xvpn-server) runner=\$(systemctl is-active xvpn-runner)"
 EOF
@@ -356,7 +373,24 @@ swap_one() {
 $upload_list
 systemctl reset-failed xvpn-server xvpn-runner || true
 if test "$restart_server" -eq 1; then systemctl restart xvpn-server; fi
-if test "$restart_runner" -eq 1; then systemctl restart xvpn-runner; fi
+restart_runner_graceful() {
+  echo "=== CI: stop gracioso xvpn-runner ==="
+  systemctl stop xvpn-runner || true
+  sleep 2
+  if test -f /etc/xvpn/xvpn-runner.env; then
+    set -a
+    . /etc/xvpn/xvpn-runner.env
+    set +a
+    if test -n "\${XVPN_RUNNER_TOKEN:-}"; then
+      curl -sf -X POST \
+        -H "Authorization: Bearer \${XVPN_RUNNER_TOKEN}" \
+        "\${XVPN_CI_URL:-http://10.66.66.1:8080}/api/ci/runners/reconcile" \
+        || true
+    fi
+  fi
+  systemctl start xvpn-runner
+}
+if test "$restart_runner" -eq 1; then restart_runner_graceful; fi
 if test "$restart_server" -eq 1 || test "$restart_runner" -eq 1; then sleep 4; fi
 echo "active=\$(systemctl is-active xvpn-server) runner=\$(systemctl is-active xvpn-runner)"
 EOF

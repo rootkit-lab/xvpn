@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -114,7 +115,7 @@ func TestRunJobExecutesWorkflowWithAct(t *testing.T) {
 	t.Setenv("XVPN_ACT_PLATFORMS", "ubuntu-latest=registry.corp.ihuull.com/xcorp/xvpn:ci-test")
 
 	var buf bytes.Buffer
-	status, artifact := runJob(&claimJob{
+	status, artifact := runJob(context.Background(), &claimJob{
 		Slug:         "xcorp/lab",
 		SHA:          sha,
 		Ref:          "refs/heads/main",
@@ -126,7 +127,7 @@ func TestRunJobExecutesWorkflowWithAct(t *testing.T) {
 		Secrets:      map[string]string{"XVPN_PUBLISH_TOKEN": "publish-secret"},
 		Variables:    map[string]string{"XVPN_SYNC_URL": "https://sync.example"},
 		Inputs:       map[string]string{"tag": "xvpn-client-v0.1.7"},
-	}, "runner-token", "https://xgit.example", &buf)
+	}, "runner-token", "https://xgit.example", &buf, nil)
 	logText := buf.String()
 	if status != "success" || artifact != "" {
 		t.Fatalf("runJob: status=%s artifact=%q log=%s", status, artifact, logText)

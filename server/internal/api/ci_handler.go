@@ -587,6 +587,8 @@ func (a *App) enqueueCiJobAs(proj store.Project, trigger, ref, sha string, mrNum
 	if len(workflow) > 0 && strings.TrimSpace(workflow[0]) != "" {
 		wfName = strings.TrimSpace(workflow[0])
 	}
+	concurrencyGroup := a.ciConcurrencyGroup(proj, sha, ref, wfName)
+	a.cancelConcurrencyInProgress(proj, concurrencyGroup, sha, ref, wfName)
 	var last store.CiJob
 	number := uint(1)
 	if err := a.Store.DB.Where("project_id = ?", proj.ID).Order("number desc").First(&last).Error; err == nil {
@@ -602,6 +604,7 @@ func (a *App) enqueueCiJobAs(proj store.Project, trigger, ref, sha string, mrNum
 		Workflow:           wfName,
 		Actor:              strings.TrimSpace(actor),
 		Status:             status,
+		ConcurrencyGroup:   concurrencyGroup,
 	}
 	if err := a.Store.DB.Create(&job).Error; err != nil {
 		return nil
@@ -609,6 +612,55 @@ func (a *App) enqueueCiJobAs(proj store.Project, trigger, ref, sha string, mrNum
 	_ = a.ensureProjectFilesDir(a.projectRepo(proj))
 	_ = a.Store.LogAudit("system", "project.ci.enqueue", fmt.Sprintf("%s#%d %s %s", proj.Slug, job.Number, wfName, trigger))
 	return &job
+}
+
+func (a *App) ciConcurrencyGroup(proj store.Project, sha, ref, wfName string) string {
+	if a.gitDir() == "" {
+		return ""
+	}
+	path := ci.ResolveWorkflowPath(a.gitDir(), a.projectRepo(proj), sha, wfName)
+	if path == "" || strings.HasSuffix(path, ".sh") {
+		return ""
+	}
+	body, _, err := forge.ReadBlob(a.gitDir(), a.projectRepo(proj), sha, path)
+	if err != nil {
+		return ""
+	}
+	group, _ := ci.ConcurrencyPolicy(string(body), ref, wfName)
+	return group
+}
+
+func (a *App) cancelConcurrencyInProgress(proj store.Project, group, sha, ref, wfName string) {
+	if group == "" || a.gitDir() == "" {
+		return
+	}
+	path := ci.ResolveWorkflowPath(a.gitDir(), a.projectRepo(proj), sha, wfName)
+	if path == "" {
+		return
+	}
+	body, _, err := forge.ReadBlob(a.gitDir(), a.projectRepo(proj), sha, path)
+	if err != nil {
+		return
+	}
+	_, cancel := ci.ConcurrencyPolicy(string(body), ref, wfName)
+	if !cancel {
+		return
+	}
+	var stale []store.CiJob
+	if err := a.Store.DB.Where(
+		"project_id = ? AND concurrency_group = ? AND status IN ?",
+		proj.ID, group,
+		[]store.CiJobStatus{store.CiPending, store.CiRunning},
+	).Find(&stale).Error; err != nil || len(stale) == 0 {
+		return
+	}
+	now := time.Now()
+	for i := range stale {
+		stale[i].Status = store.CiCanceled
+		stale[i].FinishedAt = &now
+		stale[i].Error = "superseded by newer run (concurrency cancel-in-progress)"
+		_ = a.Store.DB.Save(&stale[i]).Error
+	}
 }
 
 func (a *App) runnerMatchesProject(srv store.MeshServer, proj store.Project) bool {

@@ -185,8 +185,33 @@ docker info
 | `paths-filter` exige `base` ou `default_branch` | no XGIT use o job `changes` com `git diff` contra `origin/main` (act não monta `pull_request.base.sha`); monorepo filtra `server`/`web`/`chat`/`client`/`marketplace` — ver `.github/workflows/ci.yml` |
 | `externally-managed-environment` no pip | imagem `act`/Debian bloqueia `pip install` system-wide — usar `apt install python3-yaml` nos jobs |
 | `bind: address already in use` (porta 34567) | runner antigo ou `WORKERS>1` sem loopback — actualizar `xvpn-runner` e cancelar job órfão |
-| CI preso em `running` após restart do runner | cancelar job na UI/API e `rerun`; evitar `systemctl restart` com act activo |
+| CI preso em `running` após restart do runner | reaper (`XVPN_CI_STALE_AFTER`) ou `POST /api/ci/runners/reconcile`; deploy usa stop gracioso — ver abaixo |
+| Job órfão após deploy | `deploy.sh` faz `systemctl stop` (SIGTERM) → reconcile → `start`; runner também reconcilia no boot |
 
-Na API do projeto, `GET /api/projects/<org>/<slug>/runners` deve retornar o peer. Na aba Actions, jobs `pending` passam para `running` depois do claim.
+### Resiliência CI (Fase 71.3)
+
+O control-plane marca jobs `running` sem actividade (`updated_at` > `XVPN_CI_STALE_AFTER`, default **30m**) como `failed`. O runner, ao arrancar, chama `POST /api/ci/runners/reconcile` e encerra runs órfãos do seu `runner_id`. **SIGTERM** (systemd stop) mata o `act` filho e envia `/finish` failed.
+
+Deploy do runner (**não** `restart` bruto):
+
+```bash
+systemctl stop xvpn-runner    # SIGTERM gracioso
+# deploy.sh também chama reconcile via curl + token do env
+systemctl start xvpn-runner
+```
+
+`concurrency: cancel-in-progress` no workflow cancela runs `pending`/`running` do mesmo grupo quando um push novo enfileira CI (monorepo: `ci-${{ github.ref }}`).
+
+### Rollout — imagem CI por repositório
+
+Cada repo deve definir **Settings → Actions → act platforms**:
+
+```text
+ubuntu-latest=registry.corp.ihuull.com/<org>/<slug>:ci-<tag>
+```
+
+Build/push: [`container-registry.md`](./container-registry.md) · script `server/deploy/ci/build-push-repo.sh`. Rebuild quando mudar toolchain (Go/Node/deps). Cache Go/npm entre jobs: volumes `/var/cache/xvpn/{gomod,npm}` no peer (default).
+
+---
 
 O computador de desenvolvimento nao e runner automaticamente. Ele so pode ser usado se estiver registrado como peer, tiver IP WireGuard aceito e possuir Docker/act.

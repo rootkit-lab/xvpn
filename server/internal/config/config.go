@@ -7,6 +7,8 @@ import (
 	"net"
 	"os"
 	"strconv"
+	"strings"
+	"time"
 )
 
 // Config agrega todas as opções de runtime do servidor.
@@ -165,6 +167,10 @@ type Config struct {
 	// CloudflareAccount se o banco estiver vazio. Caminho normal:
 	// DNS → Configurações.
 	CloudflareToken string
+
+	// CIStaleAfter é o tempo sem actividade (updated_at) após o qual um
+	// CiJob running é marcado failed pelo reaper (Fase 71.3). Default 30m.
+	CIStaleAfter time.Duration
 }
 
 func getEnv(key, fallback string) string {
@@ -251,6 +257,15 @@ func Load() (*Config, error) {
 	}
 	if err := validateTunnelHTTPAddr(cfg.TunnelHTTPAddr); err != nil {
 		return nil, err
+	}
+	if raw := strings.TrimSpace(os.Getenv("XVPN_CI_STALE_AFTER")); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d < time.Minute {
+			return nil, fmt.Errorf("XVPN_CI_STALE_AFTER inválido (%q): use duração ≥ 1m (ex.: 30m)", raw)
+		}
+		cfg.CIStaleAfter = d
+	} else {
+		cfg.CIStaleAfter = 30 * time.Minute
 	}
 
 	return cfg, nil

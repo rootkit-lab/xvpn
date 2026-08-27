@@ -3,6 +3,10 @@ name: ci
 # CI mínima (Fase 9 + path filters). Jobs assumem xvpn-runner com
 # XVPN_ACT_PLATFORMS=ubuntu-latest=registry.corp…/xcorp/xvpn:ci-* (Fase 71.1).
 # Toolchain bakeada na imagem — sem apt-get/setup-go/setup-node repetidos.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
   push:

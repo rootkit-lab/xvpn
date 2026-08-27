@@ -2016,6 +2016,22 @@ Cada `<org>/<slug>` pode ter imagem CI própria no `registry.corp`; o runner exe
 
 **Critério de saída:** repo leve usa imagem própria (log `-P` distinto do monorepo); dois jobs `pending` correm em paralelo; fila→start mais rápida que baseline serial.
 
+### 71.3 — Resiliência CI + rollout imagem por repo
+
+Jobs `running` órfãos após restart do runner; `concurrency: cancel-in-progress` real no enqueue.
+
+**Checklist**
+
+- [x] Reaper periódico + boot (`XVPN_CI_STALE_AFTER`, default `30m`) — `updated_at` sem log append
+- [x] `POST /api/ci/runners/reconcile` + startup reconcile no `xvpn-runner`
+- [x] SIGTERM gracioso no runner (kill act + finish failed)
+- [x] `deploy.sh`: `systemctl stop` + reconcile curl + `start` (não `restart` bruto)
+- [x] `concurrency: cancel-in-progress` no enqueue + bloco no `.github/workflows/ci.yml`
+- [x] Runbook troubleshooting órfão/stale + checklist imagem CI por repo
+- [x] Testes Go (`ci_reconcile_test`, `concurrency_test`)
+
+**Critério de saída:** restart do runner durante CI → job `failed` em ≤ N min sem cancel manual; push novo cancela run anterior da mesma ref; deploy runner não deixa órfãos.
+
 ---
 
 ## Como usar este arquivo

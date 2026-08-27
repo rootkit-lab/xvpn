@@ -3,7 +3,7 @@
 # Build (raiz do monorepo):
 #   docker build -f server/deploy/ci/Dockerfile -t registry.corp.ihuull.com/xcorp/xvpn:ci-<tag> .
 # Push: ./server/deploy/ci/build-push.sh <tag>
-FROM ubuntu:22.04
+FROM ubuntu:24.04
 
 ARG GO_VER=1.25.0
 ARG NODE_VER=22.18.0

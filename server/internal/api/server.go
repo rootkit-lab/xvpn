@@ -274,6 +274,7 @@ func NewRouter(app *App) *gin.Engine {
 			ci.POST("/jobs/:id/log", app.handleCiLog)
 			ci.POST("/jobs/:id/finish", app.handleCiFinish)
 			ci.POST("/jobs/:id/artifact", app.handleCiArtifact)
+			ci.POST("/runners/reconcile", app.handleCiRunnerReconcile)
 		}
 
 		// Agent de serviços (Fase 43): só wg0. Token do MeshServer mesh/runner.

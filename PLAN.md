@@ -910,6 +910,8 @@ O que entra no job (opt-in): Mongo control-plane, blobs do marketplace, git do f
 | Tetos | 3 por usuário / 16 no host (MVP) |
 | Portas extras | `nome-3000.container…` (um rótulo); allowlist 3000/3001/5000/8000/8080/8443; máx. 2; **não** `host:porta` na eth0 |
 | Console | ttyd em `xc-<nome>.corp.ihuull.com` (Nginx `10.66.66.1`, allow overlay); binário `/opt/xvpn/bin/ttyd` |
+| Página default | Nginx `error_page 502/503/504` → `/var/www/xcontainers-default/index.html` quando `:80` não responde |
+| Deploy forge | `static` (git archive do bare → `nginx:alpine`) ou `image` (`registry.corp…/org/slug:tag`); UI selecciona projecto |
 | Fora de escopo | K8s, Compose multi-serviço livre, SSH público, multi-host |
 
 Doc: [`docs/areas/xcontainers.md`](./docs/areas/xcontainers.md). Nginx ref: `server/deploy/nginx/containers.conf`.

@@ -20,6 +20,9 @@ const (
 	XContainerNetworkPublic = "public"
 	XContainerNetworkVPN    = "vpn"
 
+	XContainerDeployStatic = "static"
+	XContainerDeployImage  = "image"
+
 	DefaultXContainerImage  = "ubuntu:24.04"
 	MaxXContainersPerUser   = 3
 	MaxXContainersTotal     = 16
@@ -87,6 +90,10 @@ type XContainer struct {
 	Network    string                `gorm:"not null;default:public"` // public | vpn
 	CPULimit   string                `gorm:"not null;default:1"`
 	MemLimit   string                `gorm:"not null;default:512m"`
+	DeployMode string                // "" | static | image
+	DeployOrg  string
+	DeploySlug string
+	DeployRef  string
 	Error      string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
@@ -122,6 +129,14 @@ func XContainerConsoleFQDN(name string) string {
 // XContainerConsoleURL devolve https://xc-<nome>.corp.ihuull.com
 func XContainerConsoleURL(name string) string {
 	return "https://" + XContainerConsoleFQDN(name)
+}
+
+// XContainerRegistryImage is the allowlisted registry.corp image for a forge project.
+func XContainerRegistryImage(org, slug, ref string) string {
+	if ref == "" {
+		ref = "latest"
+	}
+	return fmt.Sprintf("registry.corp.ihuull.com/%s/%s:%s", org, slug, ref)
 }
 
 // ParseContainerPortLabel parses trailing -<digits> from a name-port label.

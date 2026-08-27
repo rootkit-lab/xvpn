@@ -2066,6 +2066,16 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 **Fora:** multi-host, K8s/Compose, JWE no ttyd, CLI `xa` ports/console.
 
+### 72.2 — Página default + deploy forge
+
+**Checklist**
+
+- [x] Nginx `error_page` → HTML default quando upstream :80 falha
+- [x] `POST /api/xcontainers/:name/deploy` (static | image) + UI
+- [x] Docs área / PLAN alinhados
+
+**Critério de saída:** Ubuntu vazio mostra página default; deploy static serve ficheiros do bare; image puxa registry.corp.
+
 ---
 
 ## Como usar este arquivo

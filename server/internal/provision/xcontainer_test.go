@@ -22,6 +22,18 @@ func (f *fakeXcRunner) LookPath(bin string) (string, error) {
 	}
 	return "/bin/" + bin, nil
 }
+func (f *fakeXcRunner) RemoveAll(path string) error {
+	for k := range f.files {
+		if strings.HasPrefix(k, path) {
+			delete(f.files, k)
+		}
+	}
+	return nil
+}
+func (f *fakeXcRunner) Git(args ...string) error {
+	f.hostCalls = append(f.hostCalls, append([]string{"git"}, args...))
+	return nil
+}
 func (f *fakeXcRunner) MkdirAll(path string, _ os.FileMode) error {
 	if f.dirs == nil {
 		f.dirs = map[string]bool{}
@@ -106,6 +118,9 @@ func TestApplyXContainerCreate(t *testing.T) {
 	if !strings.Contains(body, "listen 66.29.147.100:443 ssl http2") {
 		t.Fatalf("esperava listen no IP público: %q", body)
 	}
+	if !strings.Contains(body, "xcontainers-empty.html") {
+		t.Fatalf("esperava error_page default: %q", body)
+	}
 	if !strings.Contains(joined, "sleep infinity") {
 		t.Fatalf("ubuntu deve usar sleep: %s", joined)
 	}
@@ -116,6 +131,38 @@ func TestApplyXContainerCreate(t *testing.T) {
 	}
 	if !strings.Contains(tb, "listen 10.66.66.1:443") {
 		t.Fatalf("ttyd deve escutar só wg0: %q", tb)
+	}
+}
+
+func TestApplyXContainerDeployStatic(t *testing.T) {
+	r := &fakeXcRunner{}
+	dir := t.TempDir()
+	nginx := filepath.Join(dir, "nginx")
+	data := filepath.Join(dir, "data")
+	bare := "/opt/xvpn/data/git/xcorp/lab.git"
+	spec := XcSpec{
+		Action: "deploy", Name: "site", Image: "ubuntu:24.04", HostPort: 20010,
+		TtydPort: 20110, DeployMode: "static", BarePath: bare, DeployRef: "main",
+		CPULimit: "1", MemLimit: "512m",
+	}
+	raw, _ := json.Marshal(spec)
+	if err := ApplyXContainer(r, bytes.NewReader(raw), nginx, data); err != nil {
+		t.Fatal(err)
+	}
+	run := r.dockerCalls[len(r.dockerCalls)-1]
+	joined := strings.Join(run, " ")
+	if !strings.Contains(joined, "nginx:alpine") {
+		t.Fatalf("deploy static deve usar nginx: %s", joined)
+	}
+	if !strings.Contains(joined, "/usr/share/nginx/html:ro") {
+		t.Fatalf("mount www ausente: %s", joined)
+	}
+	gitJoined := ""
+	for _, c := range r.hostCalls {
+		gitJoined += strings.Join(c, " ") + "\n"
+	}
+	if !strings.Contains(gitJoined, "archive") {
+		t.Fatalf("esperava git archive: %s", gitJoined)
 	}
 }
 

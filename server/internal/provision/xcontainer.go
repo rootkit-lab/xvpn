@@ -20,14 +20,18 @@ const (
 	defaultXContainerDataRoot     = "/opt/xvpn/data/xcontainers"
 	defaultXContainerTtydBin      = "/opt/xvpn/bin/ttyd"
 	defaultXContainerUnitDir      = "/etc/systemd/system"
+	defaultXContainerEmptyHTMLDir = "/var/www/xcontainers-default"
+	defaultXContainerGitRoot      = "/opt/xvpn/data/git"
 )
 
 var (
-	xcNameRe  = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}[a-z0-9]$`)
-	xcImageRe = regexp.MustCompile(`^[a-z0-9]+(/[a-z0-9._-]+)?:[A-Za-z0-9._-]{1,64}$`)
-	xcMemRe   = regexp.MustCompile(`^[0-9]+[mMgG]$`)
-	xcCPURe   = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?$`)
-	xcUnitRe  = regexp.MustCompile(`^xvpn-xc-ttyd-[a-z][a-z0-9-]{1,30}[a-z0-9]\.service$`)
+	xcNameRe          = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}[a-z0-9]$`)
+	xcImageRe         = regexp.MustCompile(`^[a-z0-9]+(/[a-z0-9._-]+)?:[A-Za-z0-9._-]{1,64}$`)
+	xcRegistryImageRe = regexp.MustCompile(`^registry\.corp\.ihuull\.com/[a-z0-9-]+/[a-z0-9-]+:[A-Za-z0-9._-]{1,64}$`)
+	xcMemRe           = regexp.MustCompile(`^[0-9]+[mMgG]$`)
+	xcCPURe           = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?$`)
+	xcUnitRe          = regexp.MustCompile(`^xvpn-xc-ttyd-[a-z][a-z0-9-]{1,30}[a-z0-9]\.service$`)
+	xcRefRe           = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,128}$`)
 )
 
 var allowedXContainerImages = map[string]struct{}{
@@ -44,7 +48,7 @@ type XcExtraPort struct {
 
 // XcSpec é o JSON do subcomando xc-apply (stdin).
 type XcSpec struct {
-	Action     string        `json:"action"` // create | start | stop | delete
+	Action     string        `json:"action"` // create | start | stop | delete | deploy
 	Name       string        `json:"name"`
 	Image      string        `json:"image,omitempty"`
 	HostPort   uint16        `json:"host_port,omitempty"`
@@ -53,9 +57,13 @@ type XcSpec struct {
 	CPULimit   string        `json:"cpu_limit,omitempty"`
 	MemLimit   string        `json:"mem_limit,omitempty"`
 	Container  string        `json:"container,omitempty"`
+	DeployMode string        `json:"deploy_mode,omitempty"` // static | image
+	BarePath   string        `json:"bare_path,omitempty"`
+	DeployRef  string        `json:"deploy_ref,omitempty"`
+	MountWWW   bool          `json:"mount_www,omitempty"`
 }
 
-// XcRunner isola docker/nginx/systemd para testes.
+// XcRunner isola docker/nginx/systemd/git para testes.
 type XcRunner interface {
 	LookPath(bin string) (string, error)
 	MkdirAll(path string, perm os.FileMode) error
@@ -63,6 +71,8 @@ type XcRunner interface {
 	DockerOutput(args ...string) (string, error)
 	WriteFile(path, content string, perm os.FileMode) error
 	Remove(path string) error
+	RemoveAll(path string) error
+	Git(args ...string) error
 	HostCmd(name string, args ...string) error
 }
 
@@ -94,6 +104,23 @@ func (osXcRunner) Remove(path string) error {
 	return os.Remove(path)
 }
 
+func (osXcRunner) RemoveAll(path string) error {
+	return os.RemoveAll(path)
+}
+
+func (osXcRunner) Git(args ...string) error {
+	bin, err := exec.LookPath("git")
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(bin, args...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("git: %s", strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
 func (osXcRunner) HostCmd(name string, args ...string) error {
 	base := filepath.Base(name)
 	switch base {
@@ -104,6 +131,10 @@ func (osXcRunner) HostCmd(name string, args ...string) error {
 	case "systemctl":
 		if !xcSystemctlAllowed(args) {
 			return fmt.Errorf("systemctl recusado")
+		}
+	case "tar":
+		if !xcTarAllowed(args) {
+			return fmt.Errorf("tar recusado")
 		}
 	default:
 		return fmt.Errorf("comando recusado")
@@ -118,6 +149,14 @@ func (osXcRunner) HostCmd(name string, args ...string) error {
 		return fmt.Errorf("%s: %s", name, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+func xcTarAllowed(args []string) bool {
+	// tar -xf <file> -C <dir>
+	if len(args) != 4 || args[0] != "-xf" || args[2] != "-C" {
+		return false
+	}
+	return filepath.IsAbs(args[1]) && filepath.IsAbs(args[3])
 }
 
 func xcSystemctlAllowed(args []string) bool {
@@ -161,6 +200,8 @@ func ApplyXContainer(r XcRunner, stdin io.Reader, nginxDir, dataRoot string) err
 	switch spec.Action {
 	case "create", "start":
 		return xcUpsert(r, spec, cname, nginxDir, ttydNginx, dataRoot)
+	case "deploy":
+		return xcDeploy(r, spec, cname, nginxDir, ttydNginx, dataRoot)
 	case "stop":
 		_ = r.Docker("stop", cname)
 		_ = xcStopTtyd(r, spec.Name)
@@ -174,7 +215,7 @@ func ApplyXContainer(r XcRunner, stdin io.Reader, nginxDir, dataRoot string) err
 		_ = r.Remove(filepath.Join(ttydNginx, spec.Name+".conf"))
 		_ = xcReloadNginx(r)
 		home := filepath.Join(dataRoot, spec.Name)
-		_ = os.RemoveAll(home)
+		_ = r.RemoveAll(home)
 		return nil
 	default:
 		return fmt.Errorf("action inválida")
@@ -188,11 +229,11 @@ func validateXcSpec(spec XcSpec) (XcSpec, error) {
 		return XcSpec{}, fmt.Errorf("nome inválido")
 	}
 	switch spec.Action {
-	case "create", "start", "stop", "delete":
+	case "create", "start", "stop", "delete", "deploy":
 	default:
 		return XcSpec{}, fmt.Errorf("action inválida")
 	}
-	if spec.Action == "create" || spec.Action == "start" {
+	if spec.Action == "create" || spec.Action == "start" || spec.Action == "deploy" {
 		if spec.Image == "" {
 			spec.Image = store.DefaultXContainerImage
 		}
@@ -236,18 +277,47 @@ func validateXcSpec(spec XcSpec) (XcSpec, error) {
 		if !xcMemRe.MatchString(spec.MemLimit) {
 			return XcSpec{}, fmt.Errorf("mem_limit inválido")
 		}
+		if spec.Action == "deploy" {
+			mode := strings.TrimSpace(strings.ToLower(spec.DeployMode))
+			if mode != store.XContainerDeployStatic && mode != store.XContainerDeployImage {
+				return XcSpec{}, fmt.Errorf("deploy_mode inválido")
+			}
+			spec.DeployMode = mode
+			if spec.DeployRef == "" {
+				spec.DeployRef = "main"
+			}
+			if !xcRefRe.MatchString(spec.DeployRef) {
+				return XcSpec{}, fmt.Errorf("deploy_ref inválido")
+			}
+			if mode == store.XContainerDeployStatic {
+				bare := strings.TrimSpace(spec.BarePath)
+				if bare == "" || !filepath.IsAbs(bare) || !strings.HasSuffix(bare, ".git") {
+					return XcSpec{}, fmt.Errorf("bare_path inválido")
+				}
+				rel, err := filepath.Rel(filepath.Clean(defaultXContainerGitRoot), filepath.Clean(bare))
+				if err != nil || strings.HasPrefix(rel, "..") {
+					return XcSpec{}, fmt.Errorf("bare_path fora do git root")
+				}
+				spec.BarePath = filepath.Clean(bare)
+				spec.Image = "nginx:alpine"
+				spec.MountWWW = true
+			}
+		}
 	}
 	return spec, nil
 }
 
 func validateXContainerImage(image string) error {
+	if _, ok := allowedXContainerImages[image]; ok {
+		return nil
+	}
+	if xcRegistryImageRe.MatchString(image) {
+		return nil
+	}
 	if !xcImageRe.MatchString(image) {
 		return fmt.Errorf("imagem inválida")
 	}
-	if _, ok := allowedXContainerImages[image]; !ok {
-		return fmt.Errorf("imagem fora da allowlist")
-	}
-	return nil
+	return fmt.Errorf("imagem fora da allowlist")
 }
 
 func dockerContainerName(name string) string {
@@ -273,6 +343,9 @@ func xcUpsert(r XcRunner, spec XcSpec, cname, nginxDir, ttydNginx, dataRoot stri
 		return err
 	}
 	_ = r.Docker("rm", "-f", cname)
+	if strings.HasPrefix(spec.Image, "registry.corp.ihuull.com/") {
+		_ = r.Docker("pull", spec.Image)
+	}
 	args := []string{
 		"run", "-d",
 		"--name", cname,
@@ -289,11 +362,18 @@ func xcUpsert(r XcRunner, spec XcSpec, cname, nginxDir, ttydNginx, dataRoot stri
 		"-p", fmt.Sprintf("127.0.0.1:%d:80", spec.HostPort),
 		"-v", home + ":/data",
 	}
+	if spec.MountWWW {
+		www := filepath.Join(home, "www")
+		if err := r.MkdirAll(www, 0o755); err != nil {
+			return err
+		}
+		args = append(args, "-v", www+":/usr/share/nginx/html:ro")
+	}
 	for _, ep := range spec.ExtraPorts {
 		args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:%d", ep.HostPort, ep.ContainerPort))
 	}
 	args = append(args, spec.Image)
-	if strings.HasPrefix(spec.Image, "ubuntu:") {
+	if strings.HasPrefix(spec.Image, "ubuntu:") && !spec.MountWWW {
 		args = append(args, "sleep", "infinity")
 	}
 	if err := r.Docker(args...); err != nil {
@@ -354,6 +434,12 @@ func xcPublicServerBlock(serverName string, hostPort uint16) string {
 
     client_max_body_size 32m;
 
+    error_page 502 503 504 /xcontainers-empty.html;
+    location = /xcontainers-empty.html {
+        internal;
+        alias %s/index.html;
+    }
+
     location / {
         proxy_pass http://127.0.0.1:%d;
         proxy_http_version 1.1;
@@ -363,9 +449,37 @@ func xcPublicServerBlock(serverName string, hostPort uint16) string {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 300s;
         proxy_send_timeout 300s;
+        proxy_intercept_errors on;
     }
 }
-`, serverName, hostPort)
+`, serverName, defaultXContainerEmptyHTMLDir, hostPort)
+}
+
+func xcDeploy(r XcRunner, spec XcSpec, cname, nginxDir, ttydNginx, dataRoot string) error {
+	home := filepath.Join(dataRoot, spec.Name)
+	if err := r.MkdirAll(home, 0o750); err != nil {
+		return err
+	}
+	if spec.DeployMode == store.XContainerDeployStatic {
+		www := filepath.Join(home, "www")
+		_ = r.RemoveAll(www)
+		if err := r.MkdirAll(www, 0o755); err != nil {
+			return err
+		}
+		tarPath := filepath.Join(home, ".deploy.tar")
+		_ = r.Remove(tarPath)
+		if err := r.Git("--git-dir="+spec.BarePath, "archive", "--format=tar", "-o", tarPath, spec.DeployRef); err != nil {
+			return fmt.Errorf("git archive: %w", err)
+		}
+		if err := r.HostCmd("tar", "-xf", tarPath, "-C", www); err != nil {
+			_ = r.Remove(tarPath)
+			return fmt.Errorf("tar extract: %w", err)
+		}
+		_ = r.Remove(tarPath)
+		spec.Image = "nginx:alpine"
+		spec.MountWWW = true
+	}
+	return xcUpsert(r, spec, cname, nginxDir, ttydNginx, dataRoot)
 }
 
 func xcTtydServerBlock(name string, ttydPort uint16) string {

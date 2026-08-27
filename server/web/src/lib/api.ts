@@ -776,6 +776,10 @@ export interface XContainer {
   url: string
   fqdn: string
   console_url?: string
+  deploy_mode?: string
+  deploy_org?: string
+  deploy_slug?: string
+  deploy_ref?: string
   owner?: string
   error?: string
   created_at: string
@@ -2366,6 +2370,14 @@ export const api = {
       `/xcontainers/${encodeURIComponent(name)}/ports/${encodeURIComponent(String(containerPort))}`,
       { method: 'DELETE' },
     ),
+  deployXContainer: (
+    name: string,
+    body: { org: string; slug: string; mode: 'static' | 'image'; ref?: string },
+  ) =>
+    request<XContainer>(`/xcontainers/${encodeURIComponent(name)}/deploy`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   listServerGroups: () => request<{ items: ServerGroup[] }>('/server-groups'),
   createServerGroup: (name: string, description?: string) =>
     request<ServerGroup>('/server-groups', {

@@ -1,7 +1,7 @@
-import { useCallback, useState, type FormEvent } from 'react'
-import { Container, Plus, Play, Square, Trash2, Terminal } from 'lucide-react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Container, Plus, Play, Square, Trash2, Terminal, Rocket } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, ApiError, type XContainer } from '@/lib/api'
+import { api, ApiError, type Project, type XContainer } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { useAuth } from '@/lib/auth-context'
 import { canWriteAdminProduct, isAdminRole } from '@/lib/roles'
@@ -82,7 +82,8 @@ export function XContainersPage() {
       key: 'actions',
       header: '',
       cell: (c) => (
-        <div className="flex gap-1 justify-end items-center">
+        <div className="flex gap-1 justify-end items-center flex-wrap">
+          {canWrite && c.status === 'running' ? <DeployControl name={c.name} onDone={reload} /> : null}
           {canWrite && c.status === 'running' ? <AddPortControl name={c.name} used={c.extra_ports ?? []} onDone={reload} /> : null}
           {canWrite && c.status === 'running' && (c.extra_ports ?? []).length > 0 ? (
             <Button
@@ -200,6 +201,76 @@ export function XContainersPage() {
         total={data?.items.length ?? 0}
         onPageChange={() => undefined}
       />
+    </div>
+  )
+}
+
+function DeployControl({ name, onDone }: { name: string; onDone: () => void }) {
+  const [projects, setProjects] = useState<Project[]>([])
+  const [repo, setRepo] = useState('')
+  const [mode, setMode] = useState<'static' | 'image'>('static')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    void api.listProjects('mine').then((r) => setProjects(r.items ?? [])).catch(() => setProjects([]))
+  }, [])
+
+  if (projects.length === 0) return null
+
+  return (
+    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+      <Select value={repo} onValueChange={setRepo}>
+        <SelectTrigger className="h-8 w-[9rem]" aria-label="Projecto">
+          <SelectValue placeholder="projecto" />
+        </SelectTrigger>
+        <SelectContent>
+          {projects.map((p) => {
+            const key = p.full_name || `${p.org}/${p.slug}`
+            return (
+              <SelectItem key={key} value={key}>
+                {key}
+              </SelectItem>
+            )
+          })}
+        </SelectContent>
+      </Select>
+      <Select value={mode} onValueChange={(v) => setMode(v as 'static' | 'image')}>
+        <SelectTrigger className="h-8 w-[6.5rem]" aria-label="Modo deploy">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="static">static</SelectItem>
+          <SelectItem value="image">image</SelectItem>
+        </SelectContent>
+      </Select>
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        aria-label="Deploy"
+        disabled={!repo || busy}
+        onClick={async () => {
+          const [org, slug] = repo.split('/')
+          if (!org || !slug) return
+          setBusy(true)
+          try {
+            await api.deployXContainer(name, {
+              org,
+              slug,
+              mode,
+              ref: mode === 'image' ? 'latest' : 'main',
+            })
+            toast.success(`Deploy ${mode}: ${repo}`)
+            onDone()
+          } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Falha no deploy')
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        <Rocket className="size-4" />
+      </Button>
     </div>
   )
 }

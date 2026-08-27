@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/rootkit-lab/xvpn/server/internal/forge"
 	"github.com/rootkit-lab/xvpn/server/internal/provision"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 	"github.com/rootkit-lab/xvpn/server/internal/userprovision"
@@ -38,6 +39,10 @@ type xcontainerJSON struct {
 	URL        string                `json:"url"`
 	FQDN       string                `json:"fqdn"`
 	ConsoleURL string                `json:"console_url,omitempty"`
+	DeployMode string                `json:"deploy_mode,omitempty"`
+	DeployOrg  string                `json:"deploy_org,omitempty"`
+	DeploySlug string                `json:"deploy_slug,omitempty"`
+	DeployRef  string                `json:"deploy_ref,omitempty"`
 	Owner      string                `json:"owner,omitempty"`
 	Error      string                `json:"error,omitempty"`
 	CreatedAt  time.Time             `json:"created_at"`
@@ -56,6 +61,13 @@ type addXContainerPortRequest struct {
 	ContainerPort int `json:"container_port"`
 }
 
+type deployXContainerRequest struct {
+	Org  string `json:"org"`
+	Slug string `json:"slug"`
+	Mode string `json:"mode"` // static | image
+	Ref  string `json:"ref"`
+}
+
 func (a *App) xcontainerJSON(row store.XContainer, owner string) xcontainerJSON {
 	extras := make([]xcontainerExtraJSON, 0, len(row.ExtraPorts))
 	for _, ep := range row.ExtraPorts {
@@ -71,6 +83,7 @@ func (a *App) xcontainerJSON(row store.XContainer, owner string) xcontainerJSON 
 		HostPort: row.HostPort, ExtraPorts: extras, TtydPort: row.TtydPort,
 		Network: row.Network, CPULimit: row.CPULimit,
 		MemLimit: row.MemLimit, Owner: owner, Error: row.Error,
+		DeployMode: row.DeployMode, DeployOrg: row.DeployOrg, DeploySlug: row.DeploySlug, DeployRef: row.DeployRef,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		FQDN: store.XContainerFQDN(row.Name),
 		URL:  store.XContainerURL(row.Name),
@@ -328,6 +341,76 @@ func (a *App) handleDeleteXContainer(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+func (a *App) handleDeployXContainer(c *gin.Context) {
+	user, row, ok := a.loadXContainer(c)
+	if !ok {
+		return
+	}
+	if !a.canWriteXContainer(user, row) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return
+	}
+	var req deployXContainerRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "JSON inválido"})
+		return
+	}
+	org := strings.ToLower(strings.TrimSpace(req.Org))
+	slug := strings.ToLower(strings.TrimSpace(req.Slug))
+	mode := strings.ToLower(strings.TrimSpace(req.Mode))
+	ref := strings.TrimSpace(req.Ref)
+	if ref == "" {
+		ref = "main"
+	}
+	if mode != store.XContainerDeployStatic && mode != store.XContainerDeployImage {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "mode deve ser static ou image"})
+		return
+	}
+	proj, found := a.findProject(org, slug)
+	if !found {
+		c.JSON(http.StatusNotFound, gin.H{"error": "projecto não encontrado"})
+		return
+	}
+	if !a.canAccessProjectFiles(user, proj, false) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem acesso ao projecto"})
+		return
+	}
+	bare := ""
+	image := row.Image
+	if mode == store.XContainerDeployStatic {
+		p, err := forge.RepoPath(a.gitDir(), a.projectRepo(proj))
+		if err != nil || !forge.Exists(a.gitDir(), a.projectRepo(proj)) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "repositório bare em falta"})
+			return
+		}
+		bare = p
+		image = "nginx:alpine"
+	} else {
+		if ref == "main" {
+			ref = "latest"
+		}
+		image = store.XContainerRegistryImage(org, slug, ref)
+	}
+	row.DeployMode = mode
+	row.DeployOrg = org
+	row.DeploySlug = slug
+	row.DeployRef = ref
+	row.Image = image
+	row.Status = store.XContainerStarting
+	_ = a.Store.DB.Save(&row).Error
+	if err := a.applyXContainerDeploy(c.Request.Context(), row, bare); err != nil {
+		row.Status = store.XContainerError
+		row.Error = err.Error()
+		_ = a.Store.DB.Save(&row).Error
+		c.JSON(http.StatusBadGateway, gin.H{"error": "falha no deploy", "detail": err.Error()})
+		return
+	}
+	row.Status = store.XContainerRunning
+	row.Error = ""
+	_ = a.Store.DB.Save(&row).Error
+	c.JSON(http.StatusOK, a.xcontainerJSON(row, user.Username))
+}
+
 func (a *App) handleAddXContainerPort(c *gin.Context) {
 	user, row, ok := a.loadXContainer(c)
 	if !ok {
@@ -484,6 +567,35 @@ func (a *App) applyXContainer(ctx context.Context, action string, row store.XCon
 		HostPort: uint16(row.HostPort), ExtraPorts: extras, TtydPort: uint16(row.TtydPort),
 		CPULimit: row.CPULimit, MemLimit: row.MemLimit,
 		Container: row.Container,
+		MountWWW:  row.DeployMode == store.XContainerDeployStatic,
+	}
+	raw, err := json.Marshal(spec)
+	if err != nil {
+		return err
+	}
+	return a.UserProvisioner.ApplyXContainer(ctx, string(raw))
+}
+
+func (a *App) applyXContainerDeploy(ctx context.Context, row store.XContainer, bare string) error {
+	if a.UserProvisioner == nil {
+		return userprovision.ErrBinaryMissing
+	}
+	extras := make([]provision.XcExtraPort, 0, len(row.ExtraPorts))
+	for _, ep := range row.ExtraPorts {
+		extras = append(extras, provision.XcExtraPort{
+			ContainerPort: uint16(ep.ContainerPort),
+			HostPort:      uint16(ep.HostPort),
+		})
+	}
+	spec := provision.XcSpec{
+		Action: "deploy", Name: row.Name, Image: row.Image,
+		HostPort: uint16(row.HostPort), ExtraPorts: extras, TtydPort: uint16(row.TtydPort),
+		CPULimit: row.CPULimit, MemLimit: row.MemLimit,
+		Container:  row.Container,
+		DeployMode: row.DeployMode,
+		BarePath:   bare,
+		DeployRef:  row.DeployRef,
+		MountWWW:   row.DeployMode == store.XContainerDeployStatic,
 	}
 	raw, err := json.Marshal(spec)
 	if err != nil {

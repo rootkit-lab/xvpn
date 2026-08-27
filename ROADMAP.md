@@ -1961,8 +1961,8 @@ Infra single-node e forge Actions fechados (Fases 68–69). Este ciclo entrega *
 
 - [x] **70.1** Primeira release `release-please` (`server` / `client` / `chat` saem de `0.0.0`) — artefatos `.deb` / AppImage / NSIS na release do forge; marketplace-sync enxerga o chat/client. **CI publish:** `xg release view|create|upload` (não `gh`); subset REST `/api/v3` só para `release-please`. **Fechado (2026-08-26):** tags `xvpn-server-v0.1.3`, `xvpn-client-v0.1.7`, `xvpn-chat-v0.1.5`; jobs #335/#337 publicaram assets; sync manual + ProjectEnv `XVPN_PUBLISH_TOKEN`/`XVPN_SYNC_URL`; catálogo atualizado (`xchat`, `xvpn-client`)
 - [ ] **70.2** Windows real — enrollment + conexão E2E; kill switch / reconexão / split-tunnel; instalador NSIS limpo em VM; helper como Windows Service
-- [ ] **70.3** Operação — cancelar VPS `206.189.224.72` no provedor; `vps-security-audit` periódico documentado; waitlist/usuários no painel em uso
-- [ ] **70.4** (Opcional) Assinatura de código Windows (SmartScreen); Vitest no painel (`use-polling-data`)
+- [x] **70.3** Operação — cancelar VPS `206.189.224.72` no provedor; `vps-security-audit` periódico documentado; waitlist/usuários no painel em uso — runbook [`docs/runbooks/ops-security-audit.md`](./docs/runbooks/ops-security-audit.md); skill audit → `.100`; `.72` inacessível (2026-08-27 — confirmar Destroy no painel DO se ainda facturar)
+- [ ] **70.4** (Opcional — **cancelada** issue #3) Assinatura de código Windows (SmartScreen); Vitest no painel (`use-polling-data`)
 
 **Critério de saída:** usuário baixa cliente/chat do marketplace ou release; Windows validado em hardware/VM; só `66.29.147.100` em produção; auditoria de segurança no runbook de ops.
 

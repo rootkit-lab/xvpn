@@ -9,6 +9,7 @@ Documentação operacional **por área** do xadmin / produtos. Decisões longas 
 | DNS | [`../runbooks/intranet-dnsmasq.md`](../runbooks/intranet-dnsmasq.md), [`../runbooks/cloudflare-dns.md`](../runbooks/cloudflare-dns.md) | `dns` |
 | Marketplace | [`../marketplace.md`](../marketplace.md) | `marketplace` |
 | Codespaces | [`../runbooks/codespaces.md`](../runbooks/codespaces.md) | (core settings LLM) |
+| Ops / auditoria | [`../runbooks/ops-security-audit.md`](../runbooks/ops-security-audit.md) | core (produção `.100`) |
 | API | [`../api.md`](../api.md) | — |
 
 Ao mudar arquitetura de uma área: atualize o doc correspondente **na mesma PR** que o código.

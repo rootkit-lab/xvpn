@@ -226,3 +226,7 @@ wg set wg0 peer "$PUB" remove; ip netns del vpn-test; ip link del wg-test 2>/dev
 - Novo segundo VPS
 - Mudar CIDR overlay (`10.66.66.0/24` permanece)
 - IPv6
+
+## Pós-cutover — cancelamento do `.72` (Fase 70.3)
+
+Verificação **2026-08-27**: `206.189.224.72` sem ICMP e sem TCP/22 — host offline ou já destruído. Se ainda aparecer no painel DigitalOcean com facturação, Destroy manual (ver [`ops-security-audit.md`](./ops-security-audit.md)). Produção e auditoria usam só `66.29.147.100`.

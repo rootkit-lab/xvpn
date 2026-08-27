@@ -85,11 +85,14 @@ func TestApplyXContainerCreate(t *testing.T) {
 	}
 	conf := filepath.Join(nginx, "hello.conf")
 	body, ok := r.files[conf]
-	if !strings.Contains(body, "smoke72.container.ihuull.com") && !strings.Contains(body, "hello.container.ihuull.com") {
+	if !ok || !strings.Contains(body, "hello.container.ihuull.com") {
 		t.Fatalf("nginx conf: %v %q", ok, body)
 	}
-	if !strings.Contains(body, "listen 443 ssl http2") {
-		t.Fatalf("esperava listen http2 legado: %q", body)
+	if !strings.Contains(body, "listen 66.29.147.100:443 ssl http2") {
+		t.Fatalf("esperava listen no IP público: %q", body)
+	}
+	if !strings.Contains(joined, "sleep infinity") {
+		t.Fatalf("ubuntu deve usar sleep: %s", joined)
 	}
 }
 

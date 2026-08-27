@@ -217,10 +217,14 @@ func xcUpsert(r XcRunner, spec XcSpec, cname, nginxDir, dataRoot string) error {
 		"--cap-add", "SETUID",
 		"--cap-add", "SETGID",
 		"--cap-add", "DAC_OVERRIDE",
+		"--cap-add", "NET_BIND_SERVICE",
 		"-p", publish,
 		"-v", home + ":/data",
 		spec.Image,
-		"sleep", "infinity",
+	}
+	// Ubuntu allowlist: shell idle (VM-like). nginx:alpine keeps image CMD.
+	if strings.HasPrefix(spec.Image, "ubuntu:") {
+		args = append(args, "sleep", "infinity")
 	}
 	if err := r.Docker(args...); err != nil {
 		return err
@@ -237,7 +241,7 @@ func xcWriteNginx(r XcRunner, nginxDir, name string, port uint16, enable bool) e
 	body := fmt.Sprintf(`# Gerado por xc-apply — não edite.
 # %s → 127.0.0.1:%d (PLAN.md §5 / Fase 72)
 server {
-    listen 443 ssl http2;
+    listen 66.29.147.100:443 ssl http2;
     server_name %s.container.ihuull.com;
 
     ssl_certificate     /etc/letsencrypt/live/container.ihuull.com/fullchain.pem;

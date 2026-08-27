@@ -1,0 +1,120 @@
+package main
+
+import (
+	"flag"
+	"io"
+	"net/http"
+	"strings"
+)
+
+func projectItemCommand(args []string) error {
+	if len(args) == 0 {
+		return errUsage
+	}
+	action := args[0]
+	org, slug, _, err := currentRepo()
+	if err != nil && action != "help" {
+		org, slug = "", ""
+	}
+	c, errClient := newClient()
+	if errClient != nil && action != "help" {
+		return errClient
+	}
+	switch action {
+	case "add":
+		fs := flag.NewFlagSet("xg project item add", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		title := fs.String("title", "", "título (draft)")
+		issue := fs.Uint("issue", 0, "número da issue")
+		mr := fs.Uint("mr", 0, "número do PR")
+		column := fs.String("column", "", "coluna do board")
+		repo := fs.String("repo", "", "org/slug")
+		if fs.Parse(reorderFlagArgs(args[1:], "title", "issue", "mr", "column", "repo")) != nil {
+			return errUsage
+		}
+		pos := fs.Args()
+		if len(pos) != 1 {
+			return errUsage
+		}
+		org, slug, err = resolveRepo(*repo, org, slug)
+		if err != nil {
+			return err
+		}
+		payload := map[string]any{}
+		if t := strings.TrimSpace(*title); t != "" {
+			payload["title"] = t
+		}
+		if *issue > 0 {
+			n := uint(*issue)
+			payload["issue"] = n
+		}
+		if *mr > 0 {
+			n := uint(*mr)
+			payload["mr"] = n
+		}
+		if c := strings.TrimSpace(*column); c != "" {
+			payload["column"] = c
+		}
+		if len(payload) == 0 {
+			return errUsage
+		}
+		var out any
+		path := "/projects/" + org + "/" + slug + "/work-projects/" + pos[0] + "/items"
+		if err := c.request(http.MethodPost, path, payload, &out); err != nil {
+			return err
+		}
+		return printJSON(out)
+	case "move":
+		fs := flag.NewFlagSet("xg project item move", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		column := fs.String("column", "", "coluna do board")
+		position := fs.Int("position", -1, "posição na coluna")
+		repo := fs.String("repo", "", "org/slug")
+		if fs.Parse(reorderFlagArgs(args[1:], "column", "position", "repo")) != nil {
+			return errUsage
+		}
+		pos := fs.Args()
+		if len(pos) != 2 {
+			return errUsage
+		}
+		if strings.TrimSpace(*column) == "" && *position < 0 {
+			return errUsage
+		}
+		org, slug, err = resolveRepo(*repo, org, slug)
+		if err != nil {
+			return err
+		}
+		payload := map[string]any{}
+		if c := strings.TrimSpace(*column); c != "" {
+			payload["column"] = c
+		}
+		if *position >= 0 {
+			payload["position"] = *position
+		}
+		var out any
+		path := "/projects/" + org + "/" + slug + "/work-projects/" + pos[0] + "/items/" + pos[1]
+		if err := c.request(http.MethodPatch, path, payload, &out); err != nil {
+			return err
+		}
+		return printJSON(out)
+	case "remove":
+		fs := flag.NewFlagSet("xg project item remove", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		repo := fs.String("repo", "", "org/slug")
+		if fs.Parse(reorderFlagArgs(args[1:], "repo")) != nil {
+			return errUsage
+		}
+		pos := fs.Args()
+		if len(pos) != 2 {
+			return errUsage
+		}
+		org, slug, err = resolveRepo(*repo, org, slug)
+		if err != nil {
+			return err
+		}
+		path := "/projects/" + org + "/" + slug + "/work-projects/" + pos[0] + "/items/" + pos[1]
+		return c.request(http.MethodDelete, path, nil, nil)
+	default:
+		return errUsage
+	}
+}

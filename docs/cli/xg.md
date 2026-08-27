@@ -78,9 +78,24 @@ Criar org exige produto `forge` ou papel viewer+ no painel. Apagar exige org vaz
 ```bash
 xg issue list [--state open|closed] [--repo org/slug]
 xg issue view 12 [--repo org/slug]
-xg issue create --title "bug: …" [--body B|--body-file F]
+xg issue create --title "bug: …" [--body B|--body-file F] [--labels a,b] [--milestone N]
+xg issue edit 12 [--title T] [--body B|--body-file F] [--labels a,b] [--milestone N] [--state open|closed]
 xg issue close 12
 xg issue comment 12 --body "reproduzido"
+```
+
+## Labels
+
+```bash
+xg label list [--repo org/slug]
+```
+
+## Milestones
+
+```bash
+xg milestone list [--state open|closed] [--repo org/slug]
+xg milestone create --title "2026-Q3" [--description D] [--due-on 2026-09-30]
+xg milestone close 1
 ```
 
 ## Wiki
@@ -98,8 +113,11 @@ xg wiki delete Guia
 ```bash
 xg project list [--repo org/slug]
 xg project view 1
-xg project create --title "Sprint 1"
+xg project create --title "Backlog" [--template kanban|board|table|bug|roadmap]
 xg project delete 1 --yes
+xg project item add 1 --issue 12 [--column "In Progress"]
+xg project item move 1 42 --column Done
+xg project item remove 1 42
 ```
 
 ## Pull requests

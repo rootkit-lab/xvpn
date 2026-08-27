@@ -149,6 +149,10 @@ func run(args []string) error {
 		return repoCommand(args[1:])
 	case "issue":
 		return issueCommand(args[1:])
+	case "label":
+		return labelCommand(args[1:])
+	case "milestone":
+		return milestoneCommand(args[1:])
 	case "wiki":
 		return wikiCommand(args[1:])
 	case "project":
@@ -776,6 +780,37 @@ func readBodyFlag(body, bodyFile string) (text string, set bool, err error) {
 	return "", false, nil
 }
 
+func splitCSV(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func parseUintArg(raw string) (uint, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, errUsage
+	}
+	var n uint64
+	for _, ch := range raw {
+		if ch < '0' || ch > '9' {
+			return 0, fmt.Errorf("número inválido: %q", raw)
+		}
+		n = n*10 + uint64(ch-'0')
+	}
+	return uint(n), nil
+}
+
 func tagCommand(args []string) error {
 	if len(args) < 1 || args[0] != "create" {
 		return errUsage
@@ -1238,9 +1273,18 @@ repo:
 issue:
   xg issue list [--state open|closed] [--repo org/slug]
   xg issue view <n> [--repo org/slug]
-  xg issue create --title T [--body B|--body-file F] [--repo org/slug]
+  xg issue create --title T [--body B|--body-file F] [--labels a,b] [--milestone N] [--repo org/slug]
+  xg issue edit <n> [--title T] [--body B|--body-file F] [--labels a,b] [--milestone N] [--state open|closed] [--repo org/slug]
   xg issue close <n> [--repo org/slug]
   xg issue comment <n> --body B|--body-file F [--repo org/slug]
+
+label:
+  xg label list [--repo org/slug]
+
+milestone:
+  xg milestone list [--state open|closed] [--repo org/slug]
+  xg milestone create --title T [--description D] [--due-on YYYY-MM-DD] [--repo org/slug]
+  xg milestone close <n> [--repo org/slug]
 
 wiki:
   xg wiki list [--repo org/slug]
@@ -1251,8 +1295,11 @@ wiki:
 project:
   xg project list [--repo org/slug]
   xg project view <n> [--repo org/slug]
-  xg project create --title T [--repo org/slug]
+  xg project create --title T [--template kanban|board|table|bug|roadmap] [--description D] [--repo org/slug]
   xg project delete <n> [--repo org/slug] --yes
+  xg project item add <n> (--title T | --issue N | --mr N) [--column C] [--repo org/slug]
+  xg project item move <n> <item-id> [--column C] [--position N] [--repo org/slug]
+  xg project item remove <n> <item-id> [--repo org/slug]
 
 pr:
   xg pr list [--state open|closed|merged|all] [--repo org/slug]

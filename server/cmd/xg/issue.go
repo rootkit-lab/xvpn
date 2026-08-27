@@ -69,8 +69,10 @@ func issueCommand(args []string) error {
 		title := fs.String("title", "", "título")
 		body := fs.String("body", "", "corpo")
 		bodyFile := fs.String("body-file", "", "arquivo markdown")
+		labels := fs.String("labels", "", "labels separadas por vírgula")
+		milestone := fs.Uint("milestone", 0, "número do milestone")
 		repo := fs.String("repo", "", "org/slug")
-		if fs.Parse(reorderFlagArgs(args[1:], "title", "body", "body-file", "repo")) != nil {
+		if fs.Parse(reorderFlagArgs(args[1:], "title", "body", "body-file", "labels", "milestone", "repo")) != nil {
 			return errUsage
 		}
 		if strings.TrimSpace(*title) == "" {
@@ -88,8 +90,68 @@ func issueCommand(args []string) error {
 		if bodySet {
 			payload["body"] = text
 		}
+		if lbs := splitCSV(*labels); len(lbs) > 0 {
+			payload["labels"] = lbs
+		}
+		if *milestone > 0 {
+			n := uint(*milestone)
+			payload["milestone"] = n
+		}
 		var out any
 		if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/issues", payload, &out); err != nil {
+			return err
+		}
+		return printJSON(out)
+	case "edit":
+		fs := flag.NewFlagSet("xg issue edit", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		title := fs.String("title", "", "título")
+		body := fs.String("body", "", "corpo")
+		bodyFile := fs.String("body-file", "", "arquivo markdown")
+		labels := fs.String("labels", "", "labels separadas por vírgula")
+		milestone := fs.String("milestone", "", "número do milestone (0 limpa)")
+		state := fs.String("state", "", "open|closed")
+		repo := fs.String("repo", "", "org/slug")
+		if fs.Parse(reorderFlagArgs(args[1:], "title", "body", "body-file", "labels", "milestone", "state", "repo")) != nil {
+			return errUsage
+		}
+		pos := fs.Args()
+		if len(pos) != 1 {
+			return errUsage
+		}
+		org, slug, err = resolveRepo(*repo, org, slug)
+		if err != nil {
+			return err
+		}
+		payload := map[string]any{}
+		if t := strings.TrimSpace(*title); t != "" {
+			payload["title"] = t
+		}
+		text, bodySet, bodyErr := readBodyFlag(*body, *bodyFile)
+		if bodyErr != nil {
+			return bodyErr
+		}
+		if bodySet {
+			payload["body"] = text
+		}
+		if *labels != "" {
+			payload["labels"] = splitCSV(*labels)
+		}
+		if ms := strings.TrimSpace(*milestone); ms != "" {
+			n, parseErr := parseUintArg(ms)
+			if parseErr != nil {
+				return parseErr
+			}
+			payload["milestone"] = n
+		}
+		if s := strings.TrimSpace(*state); s != "" {
+			payload["status"] = s
+		}
+		if len(payload) == 0 {
+			return errUsage
+		}
+		var out any
+		if err := c.request(http.MethodPatch, "/projects/"+org+"/"+slug+"/issues/"+pos[0], payload, &out); err != nil {
 			return err
 		}
 		return printJSON(out)

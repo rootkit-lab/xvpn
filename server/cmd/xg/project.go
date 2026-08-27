@@ -12,6 +12,9 @@ func projectCommand(args []string) error {
 	if len(args) == 0 {
 		return errUsage
 	}
+	if args[0] == "item" {
+		return projectItemCommand(args[1:])
+	}
 	action := args[0]
 	org, slug, _, err := currentRepo()
 	if err != nil && action != "help" {
@@ -62,8 +65,10 @@ func projectCommand(args []string) error {
 		fs := flag.NewFlagSet("xg project create", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
 		title := fs.String("title", "", "título do board")
+		template := fs.String("template", "", "kanban|board|table|bug|roadmap")
+		description := fs.String("description", "", "descrição")
 		repo := fs.String("repo", "", "org/slug")
-		if fs.Parse(reorderFlagArgs(args[1:], "title", "repo")) != nil {
+		if fs.Parse(reorderFlagArgs(args[1:], "title", "template", "description", "repo")) != nil {
 			return errUsage
 		}
 		if strings.TrimSpace(*title) == "" {
@@ -73,10 +78,15 @@ func projectCommand(args []string) error {
 		if err != nil {
 			return err
 		}
+		payload := map[string]string{"title": strings.TrimSpace(*title)}
+		if t := strings.TrimSpace(*template); t != "" {
+			payload["template"] = t
+		}
+		if d := strings.TrimSpace(*description); d != "" {
+			payload["description"] = d
+		}
 		var out any
-		if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/work-projects", map[string]string{
-			"title": strings.TrimSpace(*title),
-		}, &out); err != nil {
+		if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/work-projects", payload, &out); err != nil {
 			return err
 		}
 		return printJSON(out)

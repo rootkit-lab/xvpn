@@ -1978,10 +1978,10 @@ Isto **não** é paridade 100% com o GitHub (lá o required check costuma ser o 
 
 **Checklist**
 
-- [ ] Persistir status por job GHA (filhos do `CiJob` ou N rows; inferência do log `act` **ou** `act -j <job>`)
-- [ ] `mrChecksBlock` / `required_status_checks` aceitam nomes de **job** (além de workflow); Settings UI alinhada
-- [ ] Aba Checks do PR lista jobs (não só o run do workflow)
-- [ ] Skipped por path filter conta como sucesso para required (ou job agregador estilo GitHub)
+- [x] Persistir status por job GHA (filhos do `CiJob` ou N rows; inferência do log `act` **ou** `act -j <job>`)
+- [x] `mrChecksBlock` / `required_status_checks` aceitam nomes de **job** (além de workflow); Settings UI alinhada
+- [x] Aba Checks do PR lista jobs (não só o run do workflow)
+- [x] Skipped por path filter conta como sucesso para required (ou job agregador estilo GitHub)
 - [ ] (Opcional) Check Runs / commit statuses API para apps externos
 
 **Critério de saída:** poder exigir o job `server` sem exigir o YAML `ci` inteiro; PR com só `server/` alterado passa required checks sem bloquear por jobs skipped (`web`/`chat-linux`). Documentar em `docs/areas/xgit.md`.

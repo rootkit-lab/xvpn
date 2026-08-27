@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/rootkit-lab/xvpn/server/internal/ci"
 	"github.com/rootkit-lab/xvpn/server/internal/forge"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 )
@@ -794,6 +795,9 @@ func (a *App) mrChecksBlock(proj store.Project, mr store.MergeRequest) string {
 			q = q.Where("merge_request_number = ? OR merge_request_number IS NULL", mr.Number)
 		}
 		_ = q.Order("number desc").Find(&jobs).Error
+	} else if mr.Number > 0 {
+		_ = a.Store.DB.Where("project_id = ? AND merge_request_number = ?", proj.ID, mr.Number).
+			Order("number desc").Find(&jobs).Error
 	}
 	latest := map[string]store.CiJob{}
 	for _, j := range jobs {
@@ -811,19 +815,10 @@ func (a *App) mrChecksBlock(proj store.Project, mr store.MergeRequest) string {
 		required = rule.RequiredStatusChecks
 	}
 	if len(required) > 0 {
+		runs := a.ciRunSnapshots(proj, jobs)
 		for _, name := range required {
-			j, ok := latest[name]
-			if !ok {
-				return fmt.Sprintf("Required check %q missing — merge is blocked", name)
-			}
-			if j.Status == store.CiFailed || j.Status == store.CiCanceled {
-				return fmt.Sprintf("Required check %q failed — merge is blocked", name)
-			}
-			if !j.Status.Terminal() {
-				return fmt.Sprintf("Required check %q pending — merge is blocked", name)
-			}
-			if j.Status != store.CiSuccess {
-				return fmt.Sprintf("Required check %q not successful — merge is blocked", name)
+			if msg := ci.RequiredCheckBlockReason(name, runs); msg != "" {
+				return msg
 			}
 		}
 		return ""

@@ -393,6 +393,7 @@ type CiJob struct {
 	LogRel             string
 	ArtifactRel        string
 	Error              string
+	JobsJSON           string `gorm:"type:text"` // persisted GHA job statuses (Fase 71.0)
 	StartedAt          *time.Time
 	FinishedAt         *time.Time
 	CreatedAt          time.Time

@@ -763,6 +763,7 @@ export type CiJobStatus =
   | 'skipped'
 
 export interface CiJobStep {
+  id?: string
   name: string
   status: CiJobStatus | string
   needs?: string[]

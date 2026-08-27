@@ -526,18 +526,56 @@ export function MergeRequestPage() {
               <p className="p-5 text-sm text-muted-foreground">No checks have run for this pull request yet.</p>
             ) : (
               <ul className="divide-y divide-border/60">
-                {jobItems.map((job) => (
-                  <li key={job.number} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <CiRunStatusIcon status={job.status} />
-                      <span className="font-medium">{job.workflow || 'ci'}</span>
-                      <span className="text-muted-foreground">#{job.number}</span>
-                    </div>
-                    <Link to={xgitPath(`${org}/${slug}/actions/${job.number}`)} className="text-primary hover:underline">
-                      Details
-                    </Link>
-                  </li>
-                ))}
+                {jobItems.flatMap((run) => {
+                  const ghaJobs = run.graph?.jobs?.length ? run.graph.jobs : run.jobs?.length ? run.jobs : []
+                  const childJobs = ghaJobs.filter((j) => j.name !== run.workflow)
+                  if (childJobs.length === 0) {
+                    return [
+                      <li key={run.number} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <CiRunStatusIcon status={run.status} />
+                          <span className="font-medium">{run.workflow || 'ci'}</span>
+                          <span className="text-muted-foreground">#{run.number}</span>
+                        </div>
+                        <Link to={xgitPath(`${org}/${slug}/actions/${run.number}`)} className="text-primary hover:underline">
+                          Details
+                        </Link>
+                      </li>,
+                    ]
+                  }
+                  return [
+                    <li key={`run-${run.number}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm bg-muted/20">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <CiRunStatusIcon status={run.status} />
+                        <span className="font-medium">{run.workflow || 'ci'}</span>
+                        <span className="text-muted-foreground">#{run.number}</span>
+                      </div>
+                      <Link to={xgitPath(`${org}/${slug}/actions/${run.number}`)} className="text-primary hover:underline">
+                        Run
+                      </Link>
+                    </li>,
+                    ...childJobs.map((job) => (
+                      <li
+                        key={`${run.number}-${job.id || job.name}`}
+                        className="flex flex-wrap items-center justify-between gap-3 py-2 pl-10 pr-4 text-sm"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <CiRunStatusIcon status={job.status} />
+                          <span className="font-medium">{job.id || job.name}</span>
+                          {job.status === 'skipped' ? (
+                            <span className="text-xs text-muted-foreground">skipped</span>
+                          ) : null}
+                        </div>
+                        <Link
+                          to={xgitPath(`${org}/${slug}/actions/${run.number}?job=${encodeURIComponent(job.id || job.name)}`)}
+                          className="text-primary hover:underline"
+                        >
+                          Log
+                        </Link>
+                      </li>
+                    )),
+                  ]
+                })}
               </ul>
             )}
           </div>

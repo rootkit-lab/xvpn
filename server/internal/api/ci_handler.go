@@ -47,6 +47,7 @@ func redactCiSecrets(s string) string {
 }
 
 type ciJobStepJSON struct {
+	ID     string   `json:"id,omitempty"`
 	Name   string   `json:"name"`
 	Status string   `json:"status"`
 	Needs  []string `json:"needs,omitempty"`
@@ -283,41 +284,101 @@ func (a *App) ciJobJSONFor(proj store.Project, user store.User, job store.CiJob)
 }
 
 func (a *App) ciBuildGraph(proj store.Project, job store.CiJob) (*ciGraphJSON, []ciJobStepJSON) {
+	steps := a.ciJobStepsJSON(proj, job)
+	if len(steps) == 0 {
+		return nil, nil
+	}
+	out := &ciGraphJSON{Jobs: steps}
+	path := a.ciWorkflowPath(proj, job)
+	if path != "" && !strings.HasSuffix(path, ".sh") {
+		if body, _, err := forge.ReadBlob(a.gitDir(), a.projectRepo(proj), job.SHA, path); err == nil {
+			if g := ci.ParseWorkflowGraph(body); g.Concurrency != nil {
+				out.Concurrency = &ciConcurrencyJSON{
+					Group:            g.Concurrency.Group,
+					CancelInProgress: g.Concurrency.CancelInProgress,
+				}
+			}
+		}
+	}
+	return out, steps
+}
+
+func (a *App) ciJobStepsJSON(proj store.Project, job store.CiJob) []ciJobStepJSON {
+	if persisted := ci.ParseJobStepsJSON(job.JobsJSON); len(persisted) > 0 {
+		return jobStepsToJSON(persisted)
+	}
 	wf := strings.TrimSpace(job.Workflow)
 	if wf == "" {
 		wf = ciWorkflow
 	}
 	path := a.ciWorkflowPath(proj, job)
 	if path == "" || strings.HasSuffix(path, ".sh") {
-		return nil, nil
+		return nil
 	}
 	body, _, err := forge.ReadBlob(a.gitDir(), a.projectRepo(proj), job.SHA, path)
 	if err != nil || strings.TrimSpace(body) == "" {
-		return nil, nil
-	}
-	g := ci.ParseWorkflowGraph(body)
-	if len(g.Jobs) == 0 {
-		return nil, nil
+		return nil
 	}
 	logBody := a.ciJobLogBody(proj, job)
-	g = ci.ApplyRunStatus(g, string(job.Status))
-	g = ci.InferJobStatusesFromLog(g, logBody)
-	steps := make([]ciJobStepJSON, 0, len(g.Jobs))
-	for _, j := range g.Jobs {
-		st := j.Status
+	steps := ci.BuildJobSteps(body, logBody, string(job.Status))
+	if len(steps) == 0 {
+		return nil
+	}
+	return jobStepsToJSON(steps)
+}
+
+func jobStepsToJSON(steps []ci.JobStep) []ciJobStepJSON {
+	out := make([]ciJobStepJSON, 0, len(steps))
+	for _, j := range steps {
+		st := strings.TrimSpace(j.Status)
 		if st == "" {
 			st = "pending"
 		}
-		steps = append(steps, ciJobStepJSON{Name: j.Name, Status: st, Needs: j.Needs})
+		out = append(out, ciJobStepJSON{
+			ID: j.ID, Name: j.Name, Status: st, Needs: append([]string(nil), j.Needs...),
+		})
 	}
-	out := &ciGraphJSON{Jobs: steps}
-	if g.Concurrency != nil {
-		out.Concurrency = &ciConcurrencyJSON{
-			Group:            g.Concurrency.Group,
-			CancelInProgress: g.Concurrency.CancelInProgress,
+	return out
+}
+
+func (a *App) ciPersistJobSteps(proj store.Project, job *store.CiJob, logBody, runStatus string) {
+	path := a.ciWorkflowPath(proj, *job)
+	if path == "" || strings.HasSuffix(path, ".sh") {
+		return
+	}
+	body, _, err := forge.ReadBlob(a.gitDir(), a.projectRepo(proj), job.SHA, path)
+	if err != nil || strings.TrimSpace(body) == "" {
+		return
+	}
+	steps := ci.BuildJobSteps(body, logBody, runStatus)
+	job.JobsJSON = ci.MarshalJobSteps(steps)
+}
+
+func (a *App) ciRunSnapshots(proj store.Project, jobs []store.CiJob) []ci.RunSnapshot {
+	latest := map[string]store.CiJob{}
+	for _, j := range jobs {
+		wf := strings.TrimSpace(j.Workflow)
+		if wf == "" {
+			wf = ciWorkflow
+		}
+		if _, seen := latest[wf]; !seen {
+			latest[wf] = j
 		}
 	}
-	return out, steps
+	out := make([]ci.RunSnapshot, 0, len(latest))
+	for wf, j := range latest {
+		steps := a.ciJobStepsJSON(proj, j)
+		js := make([]ci.JobStep, 0, len(steps))
+		for _, s := range steps {
+			js = append(js, ci.JobStep{ID: s.ID, Name: s.Name, Status: s.Status, Needs: s.Needs})
+		}
+		out = append(out, ci.RunSnapshot{
+			Workflow: wf,
+			Status:   string(j.Status),
+			Steps:    js,
+		})
+	}
+	return out
 }
 
 func (a *App) ciWorkflowPath(proj store.Project, job store.CiJob) string {
@@ -1431,6 +1492,11 @@ func (a *App) handleCiFinish(c *gin.Context) {
 	job.Status = st
 	job.FinishedAt = &now
 	job.Error = redactCiSecrets(strings.TrimSpace(req.Error))
+	logBody := redactCiSecrets(req.Log)
+	if logBody == "" && job.LogRel != "" {
+		logBody = a.ciJobLogBody(proj, job)
+	}
+	a.ciPersistJobSteps(proj, &job, logBody, string(st))
 	if err := a.Store.DB.Save(&job).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return

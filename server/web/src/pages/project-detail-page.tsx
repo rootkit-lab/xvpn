@@ -533,12 +533,16 @@ export function GitCard({ org, slug, username, canWrite }: { org: string; slug: 
                     />
                   </div>
                   <div className="min-w-[12rem] flex-1 space-y-1">
-                    <Label>Status checks (workflows)</Label>
+                    <Label>Status checks (workflows or jobs)</Label>
                     <Input
                       name="checks"
                       defaultValue={(b.required_status_checks ?? []).join(', ')}
-                      placeholder="ci, release-please"
+                      placeholder="ci, server, web"
                     />
+                    <p className="text-xs text-muted-foreground">
+                      Workflow (<code className="text-[10px]">ci</code>) ou job GHA (
+                      <code className="text-[10px]">server</code>). Skipped = sucesso.
+                    </p>
                   </div>
                   <Button type="submit" size="sm" disabled={busy}>
                     Save rules

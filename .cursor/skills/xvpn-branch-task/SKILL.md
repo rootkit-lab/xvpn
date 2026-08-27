@@ -1,45 +1,63 @@
 ---
 name: xvpn-branch-task
 description: >-
-  Planeia trabalho antes de codificar: dedup issues XGIT, cria issue + branch,
-  nunca trabalhar em main. Use quando o usuário pedir criar task, nova branch,
-  ou "criar task".
+  Planeia trabalho antes de codificar: dedup issues, cria issue rica (wireframe,
+  riscos, escopo, como melhorar) + branch. Sincroniza issue quando o usuário
+  pedir alterações. Use para criar task, nova branch, refinar escopo, ou
+  "actualizar issue".
 ---
 
 # XVPN — issue XGIT + branch
 
-Cria issue no XGIT + branch **antes** de qualquer código. **Proibido trabalhar em `main`.**
+Cria issue **completa** + branch **antes** de código. **Proibido `main`.**
 
 Forge: `xcorp/xvpn` · board **Backlog** (#1) · milestone **2026-Q3** (#1).
+
+Template: [`docs/templates/issue-body.md`](../../docs/templates/issue-body.md)
 
 ## Regra absoluta
 
 | Proibido | Obrigatório |
 |----------|-------------|
-| Commit em `main` / `master` | Branch `feat/*`, `fix/*`, `chore/*`, `security/*`, `docs/*` |
-| Código sem issue | `xg issue create` com body (objectivo, escopo, critério) |
-| Progresso só local | `xg issue comment` após cada entrega |
+| Commit em `main` | Branch `feat/*`, `fix/*`, … |
+| Código sem issue | Issue com template completo |
+| Mudança de plano só no chat | `xg issue edit` **antes** de continuar a codificar |
+| Issue sem "Como melhorar?" | 1–3 quick wins em **toda** issue |
 
-## Fluxo (sempre nesta ordem)
+## Criar (ordem fixa)
 
-1. **Verificar branch:** `git branch --show-current` — se `main`, parar.
-2. `xg issue list --repo xcorp/xvpn --state open` — dedup por título.
-3. Escrever body em ficheiro temp; `xg issue create --repo xcorp/xvpn --title "<tipo>: …" --labels <tipo> --milestone 1 --body-file …`
-4. `git checkout main && git pull --ff-only && git checkout -b <prefixo>/<slug>`
-5. `xg project item add --repo xcorp/xvpn 1 --issue <N> --column Todo`
-6. Só então implementar.
+1. `git branch --show-current` — se `main`, parar.
+2. `xg issue list --repo xcorp/xvpn --state open` — dedup.
+3. Preencher [`docs/templates/issue-body.md`](../../docs/templates/issue-body.md) → `/tmp/issue-body.md`.
+   - UI: wireframe ASCII (rápido) ou mermaid (fluxo).
+   - Backend/ops: `Wireframe` → `_N/A — sem UI_`.
+   - Riscos: tabela com pelo menos 1 linha.
+   - **Como melhorar?**: 1–3 itens para o utilizador escolher e continuar.
+4. `xg issue create --repo xcorp/xvpn --title "<tipo>: …" --labels <tipo> --milestone 1 --body-file /tmp/issue-body.md`
+5. `git checkout main && git pull --ff-only && git checkout -b <prefixo>/<slug>`
+6. `xg project item add --repo xcorp/xvpn 1 --issue <N> --column Todo`
+
+## Quando o usuário pedir alterações
+
+**Não espere** `/actualizar-task` — faça proactivamente:
+
+1. Ler issue actual: `xg issue view N` (ou UI).
+2. Editar `/tmp/issue-body.md` com escopo/riscos/wireframe actualizados.
+3. `update-issue.sh body N /tmp/issue-body.md` ou `xg issue edit N --body-file …`
+4. Comment curto: `update-issue.sh comment N "Escopo actualizado: …"`
+5. Só então implementar.
 
 ## Durante implementação
 
-- `xg issue comment <N> --body "…"` para feito/erros.
-- `ship-pr` (com `Closes #N`) → `land-pr` → `encerrar-task` (`xg issue close`).
+- Entrega parcial → `update-issue.sh comment N "…"`
+- Novo quick win identificado → `update-issue.sh melhorar N "…"`
+- Board: `xg project item move 1 <id> --column "In Progress"`
 
-## Validação padrão
+## Fecho
 
-- Go: `gofmt`, `go test ./...` nos pacotes alterados
-- Frontend: eslint/prettier quando aplicável
-- ROADMAP.md: marcar checkboxes na mesma PR se a issue cobrir fase listada
+`ship-pr` (`Closes #N`) → `land-pr` → `encerrar-task`
 
 ## Referência
 
 - [docs/XGIT-WORKFLOW.md](../../docs/XGIT-WORKFLOW.md)
+- Skill **`tasks`** — sincronização detalhada

@@ -1,0 +1,44 @@
+---
+description: Sincronizar issue XGIT quando o plano ou escopo mudar
+alwaysApply: true
+---
+
+# Issues XGIT — manter actualizadas
+
+Forge: `xcorp/xvpn`. Template: `docs/templates/issue-body.md`.
+
+## Quando o usuário pedir alteração
+
+Se o pedido mudar **objectivo, escopo, UI, riscos ou critérios** — **actualizar a issue antes de codificar**:
+
+```bash
+# Reescrever body completo
+xg issue edit N --body-file /tmp/issue-body.md
+
+# Ou script
+.cursor/skills/tasks/scripts/update-issue.sh body N /tmp/issue-body.md
+```
+
+## Secção "Como melhorar?"
+
+Em **toda** issue (criação e revisões), incluir 1–3 quick wins accionáveis:
+
+```bash
+.cursor/skills/tasks/scripts/update-issue.sh melhorar N "item rápido 1" "item 2"
+```
+
+Permite ao utilizador continuar trabalhando sem replanejar do zero.
+
+## Wireframes
+
+- UI/UX: ASCII rápido no body ou mermaid para fluxos.
+- Só backend: `_N/A — sem UI_` na secção Wireframe.
+
+## Progresso vs replaneamento
+
+| Tipo | Comando |
+|------|---------|
+| Progresso / feito | `update-issue.sh comment N "…"` |
+| Mudança de plano | `update-issue.sh body N …` (edit completo) |
+
+Não deixar divergência entre chat, código e issue.

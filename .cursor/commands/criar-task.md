@@ -2,44 +2,35 @@
 
 Planeia trabalho **antes** de codificar. **Nunca em `main`.**
 
+Template completo: [`docs/templates/issue-body.md`](../../docs/templates/issue-body.md)
+
 ## Passos (ordem fixa)
 
-1. `git branch --show-current` — se `main`/`master`, **criar branch primeiro**
-2. `xg issue list --repo xcorp/xvpn --state open` — evitar duplicados
-3. Skill **xvpn-branch-task**
+1. `git branch --show-current` — se `main`/`master`, parar
+2. `xg issue list --repo xcorp/xvpn --state open` — dedup
+3. Copiar template → `/tmp/issue-body.md` e preencher **todas** as secções
 4. `xg issue create --repo xcorp/xvpn --title "<tipo>: <resumo>" --labels <tipo> --milestone 1 --body-file /tmp/issue-body.md`
-5. Anotar número da issue (`#N`)
-6. `git checkout main && git pull --ff-only`
-7. `git checkout -b <prefixo>/<slug>`
-8. `xg project item add --repo xcorp/xvpn 1 --issue N --column Todo`
+5. `git checkout main && git pull --ff-only && git checkout -b <prefixo>/<slug>`
+6. `xg project item add --repo xcorp/xvpn 1 --issue N --column Todo`
 
-**Não implementar** até issue criada e branch activa (salvo pedido explícito).
+**Não implementar** até issue + branch activas.
 
-## Template do body (`/tmp/issue-body.md`)
+## Checklist do body
 
-```markdown
-## Objetivo
-…
+- [ ] Objetivo (1 frase)
+- [ ] Detalhes (ficheiros, decisões)
+- [ ] Wireframe (ASCII/mermaid ou `_N/A — sem UI_`)
+- [ ] Escopo com checkboxes
+- [ ] Riscos (tabela)
+- [ ] Critério de aceite
+- [ ] **Como melhorar?** (1–3 quick wins)
 
-## Escopo
-- [ ] …
-
-## Critério de aceite
-…
-
-## Branch
-`<prefixo>/<slug>`
-
-## ROADMAP
-Fase X.Y (se aplicável)
-```
-
-## Prefixos válidos
+## Prefixos
 
 `feat/` · `fix/` · `chore/` · `docs/` · `security/` · `refactor/` · `test/`
 
 ## Relacionados
 
-- `/actualizar-task` — `xg issue comment`
-- `/ship-pr` — `xg pr create` (body: `Closes #N`)
-- `/encerrar-task` — `xg issue close`
+- `/actualizar-task` — progresso ou mudança de escopo
+- `/refinar-task` — reescrever body após alteração do usuário
+- `/ship-pr` · `/encerrar-task`

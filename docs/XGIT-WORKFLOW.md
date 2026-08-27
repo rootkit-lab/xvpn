@@ -15,15 +15,26 @@ git remote -v   # origin → git@xgit.corp.ihuull.com:xcorp/xvpn.git
 ## Ciclo por issue
 
 ```bash
-/criar-task          # xg issue create + branch
+/criar-task          # xg issue create (template rico) + branch
 # implementar + commits na branch
-/actualizar-task     # xg issue comment (progresso)
+/actualizar-task     # progresso rápido (comment)
+/refinar-task        # mudança de escopo → reescrever body
 /ship-pr             # git push + xg pr create (body: Closes #N)
 # review + CI verde
 /land-pr             # xg pr merge --squash --delete-branch
 /encerrar-task       # xg issue close N
 # deploy-xvpn-server se server/ alterado
 ```
+
+## Template de issues
+
+Modelo completo: [`docs/templates/issue-body.md`](templates/issue-body.md)
+
+Secções: Objetivo · Contexto · Detalhes · **Wireframe** (ASCII/mermaid ou N/A) · Escopo · Fora de escopo · **Riscos** · Critério de aceite · **Como melhorar?** (1–3 quick wins).
+
+Script rápido: `.cursor/skills/tasks/scripts/update-issue.sh` (`comment` | `body` | `melhorar`).
+
+**Regra:** quando o pedido mudar o plano, actualizar a issue (`/refinar-task` ou `update-issue.sh body`) **antes** de codificar.
 
 ## Comandos xg úteis
 

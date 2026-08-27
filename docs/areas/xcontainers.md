@@ -20,11 +20,12 @@ Instâncias Docker no host de produção com FQDN público `https://<nome>.conta
 | API | `/api/xcontainers` (JWE; dono ou viewer+/admin) |
 | CLI | repo separado `xa` (`xa container list\|create\|delete`) |
 | DNS público | Cloudflare `A *.container` → `66.29.147.100` (DNS only) |
-| Nginx | snippets `/etc/nginx/xvpn-containers.d/<nome>.conf` via `xc-apply` |
+| Nginx | site `xvpn-containers` + snippets `/etc/nginx/xvpn-containers.d/<nome>.conf` via `xc-apply` |
 
 ## Invariantes
 
 - Publish só loopback; **sem** porta nova no ufw (só 22/80/443/51820).
+- Nginx HTTP/HTTPS dos containers: **sempre** `listen 66.29.147.100:…`, nunca `0.0.0.0` — senão o reload falha e o SNI não actualiza.
 - Sem `docker.sock` / `--privileged` / `--network=host` no container.
 - Sem K8s / Compose multi-serviço neste MVP (Fase 72).
 - Multi-serviço de plataforma = Serviços gerenciados (`svc-*.corp`), não XCONTAINERS.

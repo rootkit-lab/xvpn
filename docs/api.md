@@ -127,7 +127,8 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | POST | `/api/orgs/:org/teams/:team/members` | owner/admin da org ou admin+ | `{user_id}` — `viewer` é só leitura |
 | DELETE | `/api/orgs/:org/teams/:team/members/:userID` | idem | remove do time |
 | GET | `/api/projects` | sessão | `?scope=all` (viewer+) lista todos; `?scope=mine` = ProjectMember ∪ OrgMember ∪ OrgTeamMember. `?org=&team=` filtra (`team=root` = sem time). `?cards=1` acrescenta language, last_commit, spark e stars. Member + `scope=all` → 403 |
-| GET | `/api/xgit/overview` | sessão | perfil, populares, heatmap (1 ano) e activity (commits, repos, MRs + comentários XCHAT) |
+| GET | `/api/xgit/overview` | sessão | perfil, populares, heatmap (1 ano) e activity do mês corrente (+ cursor para meses anteriores) |
+| GET | `/api/xgit/activity?month=YYYY-MM` | sessão | activity paginada por mês (até 1 ano); retorna `has_more` e `prev_month` |
 | GET | `/api/xgit/stars` | sessão | repositórios com estrela |
 | GET | `/api/ci/workflow-templates` | sessão | galeria New workflow (`?category=publish&q=`). Categorias + cards. Publish: npm/pypi/generic/maven/nuget/gem |
 | POST | `/api/projects/:org/:slug/workflows` | developer+ ou `forge` | `{template_id}` grava `.github/workflows/<name>.yml` (Fase 69) ou legado `.xvpn-ci.sh`. Placeholders `{{REPO}}` viram `<org>/<slug>`. Sem interpolar JWE |

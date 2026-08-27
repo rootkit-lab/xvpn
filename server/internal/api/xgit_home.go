@@ -13,12 +13,22 @@ import (
 )
 
 type xgitOverviewResponse struct {
-	Profile       socialProfileResponse `json:"profile"`
-	RepoCount     int                   `json:"repo_count"`
-	StarCount     int64                 `json:"star_count"`
-	Popular       []projectResponse     `json:"popular"`
-	Contributions xgitContributions     `json:"contributions"`
-	Activity      []xgitActivityItem    `json:"activity"`
+	Profile           socialProfileResponse `json:"profile"`
+	RepoCount         int                   `json:"repo_count"`
+	StarCount         int64                 `json:"star_count"`
+	Popular           []projectResponse     `json:"popular"`
+	Contributions     xgitContributions     `json:"contributions"`
+	Activity          []xgitActivityItem    `json:"activity"`
+	ActivityMonth     string                `json:"activity_month"`
+	ActivityHasMore   bool                  `json:"activity_has_more"`
+	ActivityPrevMonth string                `json:"activity_prev_month,omitempty"`
+}
+
+type xgitActivityResponse struct {
+	Month     string             `json:"month"`
+	Items     []xgitActivityItem `json:"items"`
+	HasMore   bool               `json:"has_more"`
+	PrevMonth string             `json:"prev_month,omitempty"`
 }
 
 type xgitContributions struct {
@@ -150,19 +160,82 @@ func (a *App) handleXgitOverview(c *gin.Context) {
 		days = append(days, xgitDayCount{Date: day, Count: n})
 	}
 
+	currentMonth := time.Now().UTC().Format("2006-01")
+	prevMonth := xgitPrevMonth(currentMonth)
 	c.JSON(http.StatusOK, xgitOverviewResponse{
-		Profile:       a.profileResponse(prof, user.Username, user.ID),
-		RepoCount:     len(rows),
-		StarCount:     starred,
-		Popular:       popular,
-		Contributions: xgitContributions{Total: total, Days: days},
-		Activity:      a.xgitActivity(user, rows, mrs),
+		Profile:           a.profileResponse(prof, user.Username, user.ID),
+		RepoCount:         len(rows),
+		StarCount:         starred,
+		Popular:           popular,
+		Contributions:     xgitContributions{Total: total, Days: days},
+		Activity:          a.xgitActivityForMonth(user, rows, mrs, currentMonth),
+		ActivityMonth:     currentMonth,
+		ActivityHasMore:   xgitActivityHasMore(prevMonth, since),
+		ActivityPrevMonth: prevMonth,
 	})
 }
 
-func (a *App) xgitActivity(user store.User, rows []store.Project, mrs []store.MergeRequest) []xgitActivityItem {
-	now := time.Now().UTC()
-	month := now.Format("2006-01")
+func (a *App) handleXgitActivity(c *gin.Context) {
+	month := strings.TrimSpace(c.Query("month"))
+	if month == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "month é obrigatório (YYYY-MM)"})
+		return
+	}
+	if _, err := time.Parse("2006-01", month); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "month inválido (use YYYY-MM)"})
+		return
+	}
+
+	var user store.User
+	if err := a.Store.DB.First(&user, callerUserID(c)).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "usuário não encontrado"})
+		return
+	}
+
+	rows := a.visibleProjects(user)
+	since := time.Now().UTC().AddDate(-1, 0, 0)
+	oldestMonth := since.Format("2006-01")
+	if month < oldestMonth || month > time.Now().UTC().Format("2006-01") {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "month fora da janela de atividade"})
+		return
+	}
+
+	var mrs []store.MergeRequest
+	if len(rows) > 0 {
+		ids := make([]uint, 0, len(rows))
+		for _, p := range rows {
+			ids = append(ids, p.ID)
+		}
+		_ = a.Store.DB.Where("author_id = ? AND project_id IN ? AND created_at >= ?", user.ID, ids, since).
+			Order("created_at desc").Find(&mrs).Error
+	}
+
+	prev := xgitPrevMonth(month)
+	c.JSON(http.StatusOK, xgitActivityResponse{
+		Month:     month,
+		Items:     a.xgitActivityForMonth(user, rows, mrs, month),
+		HasMore:   xgitActivityHasMore(prev, since),
+		PrevMonth: prev,
+	})
+}
+
+func xgitPrevMonth(month string) string {
+	t, err := time.Parse("2006-01", month)
+	if err != nil {
+		return ""
+	}
+	return t.AddDate(0, -1, 0).Format("2006-01")
+}
+
+func xgitActivityHasMore(month string, since time.Time) bool {
+	if month == "" {
+		return false
+	}
+	oldest := since.Format("2006-01")
+	return month >= oldest
+}
+
+func (a *App) xgitActivityForMonth(user store.User, rows []store.Project, mrs []store.MergeRequest, month string) []xgitActivityItem {
 	bySlug := map[uint]store.Project{}
 	for _, p := range rows {
 		bySlug[p.ID] = p
@@ -171,7 +244,8 @@ func (a *App) xgitActivity(user store.User, rows []store.Project, mrs []store.Me
 	commitRepos := map[string]int{}
 	commitTotal := 0
 	root := a.gitDir()
-	sinceMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	monthStart, _ := time.Parse("2006-01", month)
+	sinceMonth := time.Date(monthStart.Year(), monthStart.Month(), 1, 0, 0, 0, 0, time.UTC)
 	for _, p := range rows {
 		n := 0
 		for day, c := range forge.AuthorDayCounts(root, a.projectRepo(p), user.Username, sinceMonth) {
@@ -198,7 +272,7 @@ func (a *App) xgitActivity(user store.User, rows []store.Project, mrs []store.Me
 			Count:     commitTotal,
 			RepoCount: len(repos),
 			Repos:     repos,
-			CreatedAt: now,
+			CreatedAt: sinceMonth,
 		})
 	}
 

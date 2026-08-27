@@ -402,6 +402,7 @@ func NewRouter(app *App) *gin.Engine {
 			authed.GET("/projects/:org/:slug/compare", app.handleCompareBranches)
 			authed.GET("/xgit/settings", app.handleGetForgeSettings)
 			authed.GET("/xgit/overview", app.handleXgitOverview)
+			authed.GET("/xgit/activity", app.handleXgitActivity)
 			authed.GET("/xgit/stars", app.handleXgitStars)
 			registry := authed.Group("")
 			registry.Use(app.RequireRegistryHost())

@@ -999,6 +999,16 @@ export interface XgitOverview {
   popular: Project[]
   contributions: { total: number; days: { date: string; count: number }[] }
   activity: XgitActivityItem[]
+  activity_month: string
+  activity_has_more: boolean
+  activity_prev_month?: string
+}
+
+export interface XgitActivityPage {
+  month: string
+  items: XgitActivityItem[]
+  has_more: boolean
+  prev_month?: string
 }
 
 export type ForgePackageKind = 'generic' | 'npm' | 'pypi' | 'maven' | 'nuget' | 'rubygems'
@@ -1625,6 +1635,8 @@ export const api = {
       { method: 'DELETE' },
     ),
   getXgitOverview: () => request<XgitOverview>('/xgit/overview'),
+  getXgitActivity: (month: string) =>
+    request<XgitActivityPage>(`/xgit/activity?month=${encodeURIComponent(month)}`),
   listXgitStars: () => request<{ items: Project[] }>('/xgit/stars'),
   listXgitPackages: () => request<{ items: ForgePackage[] }>('/xgit/packages'),
   listProjectPackages: (slug: string) =>

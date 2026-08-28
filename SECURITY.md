@@ -125,3 +125,18 @@ Se houver suspeita real de comprometimento do VPS:
 ## Reportando um problema de segurança
 
 Projeto pessoal/privado no momento — reportar diretamente ao mantenedor. Se/quando o projeto se tornar público, este documento será atualizado com um canal formal (e-mail dedicado ou `SECURITY.md` do GitHub com política de divulgação responsável).
+
+## Red-team / modo ofensivo (integral)
+
+O red-team / modo ofensivo é **parte indispensável** do XVPN/XGIT e participa de **todos** os processos de segurança: code scanning, review scanning, secret scanning, verificação de findings, swarms de agentes e resposta a incidentes. Não é opcional nem "fora de escopo". Metodologia consolidada em [`docs/areas/offensive-mode.md`](./docs/areas/offensive-mode.md); regra Cursor alwaysApply em [`.cursor/rules/offensive-mode.mdc`](./.cursor/rules/offensive-mode.mdc); épico [#35](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/35).
+
+**In-scope:** SAST/secret scan (Fase 62) como base; estágio **verify** ofensivo que confirma candidatos com probes autorizados contra alvos da allowlist; catalogação de findings verificados em `rootkit-lab/vulns`; swarms de agentes com workflows ofensivos autorizados (#20); reprodução de incidentes públicos como exercício autorizado.
+
+**Limites (invariantes — não negociáveis):**
+
+- **Só alvos com autorização explícita registrada.** Red-team integral ≠ ataques não autorizados. O critério é "está autorizado e dentro das invariantes?", não "é sensível?".
+- As invariantes de segurança deste documento (chave WG no cliente, Samba/Mongo/dnsmasq só em `wg0`/`lo`, firewall padrão-nega, sem secrets no git) **continuam valendo** para o red-team.
+- **Sandbox do codespace intacta**: red-team não autoriza escape de codespace, `docker.sock`, `--network=host`, shell no host, nem farm de containers sem cgroup documentado — são invariantes de isolamento, não de red-team.
+- Tokens de agente só do slug do membro; nunca cross-repo.
+
+O red-team também alimenta a resposta a incidentes (§ acima): reproduz e verifica o vetor após contenção, e findings verificados viram entradas auditáveis no catálogo.

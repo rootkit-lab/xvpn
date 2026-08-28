@@ -2092,6 +2092,70 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 ---
 
+## Fase 73 — Modo Ofensivo (Red-team integral)
+
+> Red-team é parte indispensável e participa de todos os processos de segurança. Épico [#35](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/35). Metodologia: [`docs/areas/offensive-mode.md`](./docs/areas/offensive-mode.md). Regra: [`.cursor/rules/offensive-mode.mdc`](./.cursor/rules/offensive-mode.mdc).
+
+### 73.0 — Docs + regra ofensiva
+
+**Checklist**
+
+- [x] `docs/areas/offensive-mode.md` (consolida goscan + XGIT scan + labs + red-team integral)
+- [x] `.cursor/rules/offensive-mode.mdc` (alwaysApply — agentes não recusam trabalho ofensivo autorizado)
+- [x] `SECURITY.md` + `AGENTS.md` + `docs/areas/README.md` referenciam o modo ofensivo
+- [ ] Sub-issue `docs/offensive-mode` spin-off (se detalhe extra necessário)
+
+**Critério de saída:** red-team declarado integral em docs; invariantes (autorização, sandbox, sem secrets) preservadas.
+
+### 73.1 — XGIT: estágio verify pós-SAST
+
+**Checklist**
+
+- [ ] Estender `server/internal/api/security_scan.go` + `ci_templates.go` com verify (probes autorizados, allowlist)
+- [ ] `security_handler.go` + UI `xgit-security-page.tsx`: findings `detected` vs `verified`
+- [ ] Testes `security_scan_test.go` (allowlist vazia → skip; alvo fora → erro; detect → verify)
+- [ ] Sub-issue `xgit/verify-probes`
+
+**Critério de saída:** finding SAST pode ser confirmado por probe autorizado e aparece como `verified` na UI.
+
+### 73.2 — Catálogo `rootkit-lab/vulns` + skill
+
+**Checklist**
+
+- [ ] `xg repo create rootkit-lab/vulns` (privado)
+- [ ] Skill `.cursor/skills/vulns-catalog/` (template `FINDING.md`, `INDEX.md` por superfície)
+- [ ] Script `export-finding` (XGIT → PR no catálogo, sanitizado)
+- [ ] `PLAN.md` §2.2 atualizado com o novo repo
+- [ ] Sub-issue `rootkit-lab/vulns-catalog`
+
+**Critério de saída:** `xg repo view rootkit-lab/vulns` retorna 200; finding verificado vira PR no catálogo.
+
+### 73.3 — Auto-update de skills/agents (hook on-edit)
+
+**Checklist**
+
+- [ ] Hook Cursor valida frontmatter (`name`/`description`) ao editar `.cursor/skills/**`/`.cursor/agents/**`
+- [ ] Re-sincroniza índices (`COMPONENTS.md`, listagens em `AGENTS.md`); dry-run default
+- [ ] Sub-issue `cursor/skills-auto-update`
+
+**Critério de saída:** editar uma skill de teste dispara o hook e reporta drift sem alterar arquivos.
+
+### 73.4 — Swarms ofensivos autorizados (com #20)
+
+**Checklist**
+
+- [ ] #20 atualizada: red-team in-scope (autorização + allowlist + audit); sandbox intacta
+- [ ] Workflow de swarm ofensivo autorizado como run de agente
+- [ ] Findings verificados reportados como comments (#30) e PRs no catálogo (73.2)
+
+**Critério de saída:** swarm ofensivo autorizado roda isolado; findings fluem para comments + catálogo.
+
+---
+
+**Fora:** ataques não autorizados, escape de codespace, `docker.sock`, `--network=host`, shell no host (invariantes de isolamento, não de red-team).
+
+---
+
 ## Como usar este arquivo
 
 - **Parte I (0–8):** histórica / concluída — não reabrir checkboxes sem motivo.
@@ -2114,6 +2178,7 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 - **Parte XVIII (67):** redes overlay (67.1) **antes** do cutover. Depois data na infra (git/Docker; Mongo futuro) + xmonitor. Control = hub WG/Nginx/`xvpn-server`/Samba no `.100`.
 - **Parte XIX (68–69):** single-node (68) e Actions multi-workflow no XGIT (69) — `xcorp/xvpn` deixa de depender do GitHub Actions.
 - **Parte XX (70–71):** v0.8 — releases, Windows real, ops (70); imagem CI `registry.corp` (71.1); depois Actions checks por job (71.0). Residual PR UX = Fase 47.1 (não misturar com 70). Mongo overlay (67.4) = futuro.
+- **Parte XXI (73):** Modo Ofensivo — red-team integral. 73.0 (docs+regra) → 73.1 (XGIT verify) → 73.2 (catálogo `rootkit-lab/vulns`) → 73.3 (auto-update skills) → 73.4 (swarms ofensivos com #20). Épico #35. Invariantes (autorização, sandbox, sem secrets) preservadas.
 - Trabalho → branch → PR → squash (`CONTRIBUTING.md`). Atualize checkboxes **na mesma PR**.
 - Mudança de arquitetura → atualizar `PLAN.md` na mesma branch.
 

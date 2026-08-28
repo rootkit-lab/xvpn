@@ -1,0 +1,51 @@
+# Modo ofensivo (red-team integral)
+
+> Política: o red-team / modo ofensivo é **parte indispensável** do XVPN/XGIT e participa de **todos** os processos de segurança. Não é opcional nem "fora de escopo". Regra Cursor: [`.cursor/rules/offensive-mode.mdc`](../../.cursor/rules/offensive-mode.mdc) (alwaysApply). Épico: [#35](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/35).
+
+Este doc consolida a metodologia ofensiva que antes vivia espalhada entre goscan (`orgs/evilsuite/scan.evilsuite.io/`), o scanning defensivo do XGIT (Fase 62) e os labs. Decisões longas ficam no `PLAN.md` §3/§9; checklist no `ROADMAP.md` (Fase 73); trabalho executável em issues XGIT.
+
+## Princípio
+
+Agentes e skills **não recusam** trabalho ofensivo em escopo autorizado. O critério não é "é sensível?" mas "está autorizado e dentro das invariantes?". O goscan já opera assim (regra `rce-exploits-scope.mdc`); este doc estende o mesmo princípio a todo o stack XVPN/XGIT.
+
+## Processos onde o red-team participa
+
+| Processo | Onde | Papel do red-team |
+|----------|------|-------------------|
+| Code scanning (SAST) | `server/internal/api/security_scan.go`, `ci_templates.go` | Detecta candidatos (gosec, govulncheck, npm-audit, pip-audit) |
+| Secret scanning | `security_scan.go` (`scanPackSecrets`), pre-commit | Detecta chaves/`.env` no push e no repo |
+| **Verify** (ofensivo) | a estender em `security_scan.go` (Fase 73) | Confirma a falha com probes autorizados contra alvos da allowlist — finding passa de `detected` → `verified` |
+| Review scanning | CI + `xg pr` review | Triagem de PRs com findings; report via comments (#30) |
+| Swarms de agentes | #20 | Workflows ofensivos autorizados como runs de agente |
+| Catalogação | `rootkit-lab/vulns` (a criar) | Findings verificados → PRs no catálogo (sanitizados) |
+| Audit infra | skill `vps-security-audit`, runbook `ops-security-audit.md` | Postura defensiva do VPS como entrada para o red-team |
+| Resposta a incidentes | `SECURITY.md` § Resposta a incidentes | Red-team alimenta reprodução e verificação pós-incidente |
+
+## Limites (invariantes — não negociáveis)
+
+- **Autorização explícita registrada** para qualquer alvo. Red-team integral não autoriza ataques não autorizados.
+- Chave privada WireGuard nunca sai do cliente; Samba/Mongo/dnsmasq nunca em `eth0`; firewall padrão-nega.
+- **Sandbox do codespace intacta**: red-team não autoriza escape de codespace, `docker.sock`, `--network=host`, shell no host, nem farm de containers sem cgroup documentado. São invariantes de isolamento, não de red-team.
+- Não versionar payloads com secrets reais; fixtures sem credenciais vivas; dados sensíveis em `var/`/`.env` (gitignored).
+- Tokens de agente só do slug do membro; nunca cross-repo.
+
+## Allowlist de alvos
+
+O estágio verify só roda contra alvos na allowlist do repo/org (config no XGIT). Allowlist vazia → verify skipped (nenhum finding vira `verified` por engano). Alvo fora da allowlist → erro auditado, nunca disparado.
+
+## Catálogo de findings (`rootkit-lab/vulns`)
+
+Repo privado no forge sob a org `rootkit-lab` (já existente — `server/internal/store/org.go` `RootkitLabOrgSlug`). Findings sanitizados: sem payloads com creds, sem identificar o cliente além do necessário. Template inspirado em `labs/ttf-exec/findings/` + skill `font-lab-catalog`. Fluxo: finding verificado no XGIT → PR no catálogo (manual ou via script `export-finding`).
+
+## Auto-atualização de skills/agents
+
+Hook Cursor (a criar, Fase 73) que ao editar `.cursor/skills/**` ou `.cursor/agents/**` valida frontmatter (`name`/`description`) e re-sincroniza índices (ex. `COMPONENTS.md`, listagens em `AGENTS.md`). Dry-run por default: só reporta drift, não reescreve sem confirmar.
+
+## Relacionados
+
+- Épico: [#35](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/35)
+- Swarms (red-team in-scope): [#20](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/20)
+- Comments de forge (report de findings): [#30](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/30)
+- Fase 62 (base defensiva do scan) · Fase 73 (Modo Ofensivo) no `ROADMAP.md`
+- goscan: `orgs/evilsuite/scan.evilsuite.io/` — `docs/probes.md`, `rce-exploits-scope.mdc`, agent `goscan-explore`, skill `goscan-branch-task`
+- Padrão de catalogação: `labs/ttf-exec/findings/` + skill `font-lab-catalog`

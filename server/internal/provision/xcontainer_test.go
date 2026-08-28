@@ -117,6 +117,9 @@ func TestApplyXContainerCreate(t *testing.T) {
 	if !strings.Contains(joined, "--memory 512m") {
 		t.Fatalf("mem: %s", joined)
 	}
+	if !strings.Contains(joined, "--dns 10.66.66.1") {
+		t.Fatalf("dns malha ausente: %s", joined)
+	}
 	conf := filepath.Join(nginx, "hello.conf")
 	body, ok := r.files[conf]
 	if !ok || !strings.Contains(body, "hello.container.ihuull.com") {
@@ -141,6 +144,35 @@ func TestApplyXContainerCreate(t *testing.T) {
 	}
 	if !strings.Contains(tb, "listen 10.66.66.1:443") {
 		t.Fatalf("ttyd deve escutar só wg0: %q", tb)
+	}
+}
+
+func TestApplyXContainerEnvAndUpgrade(t *testing.T) {
+	r := &fakeXcRunner{}
+	dir := t.TempDir()
+	spec := XcSpec{
+		Action: "create", Name: "app", Image: "nginx:alpine", HostPort: 20020,
+		TtydPort: 20120, CPULimit: "1", MemLimit: "1g",
+		Env: map[string]string{"PORT": "80", "DATABASE_URL": "mongodb://u:p@svc-x.corp:27018/db"},
+	}
+	raw, _ := json.Marshal(spec)
+	if err := ApplyXContainer(r, bytes.NewReader(raw), filepath.Join(dir, "nginx"), filepath.Join(dir, "data")); err != nil {
+		t.Fatal(err)
+	}
+	run := r.dockerCalls[len(r.dockerCalls)-1]
+	joined := strings.Join(run, " ")
+	if !strings.Contains(joined, "-e DATABASE_URL=mongodb://u:p@svc-x.corp:27018/db") {
+		t.Fatalf("env ausente: %s", joined)
+	}
+	if !strings.Contains(joined, "-e PORT=80") {
+		t.Fatalf("PORT ausente: %s", joined)
+	}
+	body := r.files[filepath.Join(dir, "nginx", "app.conf")]
+	if !strings.Contains(body, `proxy_set_header Upgrade $http_upgrade`) {
+		t.Fatalf("Upgrade header: %q", body)
+	}
+	if !strings.Contains(body, `Connection "upgrade"`) {
+		t.Fatalf("Connection upgrade: %q", body)
 	}
 }
 

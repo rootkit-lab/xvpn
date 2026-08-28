@@ -33,6 +33,8 @@ Instâncias Docker no host de produção com FQDN público `https://<nome>.conta
 - Sem HTTP na `:80`: Nginx `error_page 502/503/504` → `/var/www/xcontainers-default/index.html`.
 - Deploy forge: `static` (git archive → `nginx:alpine`) ou `image` (`registry.corp…/org/slug:tag`).
   Pull no host: tenta `registry.corp`; se 401, fallback `127.0.0.1:5000` (registry:2 local, publish sem JWE).
+- Env: até 32 vars; `docker run -e` + `--dns 10.66.66.1` (resolve `svc-*.corp`). API `PUT /api/xcontainers/:name/env` (opcional `mem_limit`).
+- Nginx dos FQDN públicos: headers `Upgrade` / `Connection "upgrade"` (WebSocket / Socket.IO).
 - Sem `docker.sock` / `--privileged` / `--network=host` no container.
 - Sem K8s / Compose multi-serviço neste MVP (Fase 72).
 - Multi-serviço de plataforma = Serviços gerenciados (`svc-*.corp`), não XCONTAINERS.

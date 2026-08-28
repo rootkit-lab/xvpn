@@ -450,6 +450,7 @@ func NewRouter(app *App) *gin.Engine {
 			authed.POST("/xcontainers/:name/start", app.handleStartXContainer)
 			authed.POST("/xcontainers/:name/stop", app.handleStopXContainer)
 			authed.POST("/xcontainers/:name/deploy", app.handleDeployXContainer)
+			authed.PUT("/xcontainers/:name/env", app.handlePatchXContainerEnv)
 			authed.POST("/xcontainers/:name/ports", app.handleAddXContainerPort)
 			authed.DELETE("/xcontainers/:name/ports/:port", app.handleDeleteXContainerPort)
 			authed.DELETE("/xcontainers/:name", app.handleDeleteXContainer)

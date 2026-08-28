@@ -84,6 +84,7 @@ export function XContainersPage() {
       cell: (c) => (
         <div className="flex gap-1 justify-end items-center flex-wrap">
           {canWrite && c.status === 'running' ? <DeployControl name={c.name} onDone={reload} /> : null}
+          {canWrite ? <EnvControl name={c.name} env={c.env} onDone={reload} /> : null}
           {canWrite && c.status === 'running' ? <AddPortControl name={c.name} used={c.extra_ports ?? []} onDone={reload} /> : null}
           {canWrite && c.status === 'running' && (c.extra_ports ?? []).length > 0 ? (
             <Button
@@ -201,6 +202,94 @@ export function XContainersPage() {
         total={data?.items.length ?? 0}
         onPageChange={() => undefined}
       />
+    </div>
+  )
+}
+
+function EnvControl({
+  name,
+  env,
+  onDone,
+}: {
+  name: string
+  env?: Record<string, string>
+  onDone: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    const lines = Object.entries(env ?? {})
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${k}=${v}`)
+    setText(lines.join('\n'))
+  }, [open, env])
+
+  if (!open) {
+    return (
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        aria-label="Env"
+        title="Variáveis de ambiente"
+        onClick={(e) => {
+          e.stopPropagation()
+          setOpen(true)
+        }}
+      >
+        env
+      </Button>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-1 min-w-[16rem]" onClick={(e) => e.stopPropagation()}>
+      <textarea
+        className="min-h-[6rem] w-full rounded-md border bg-background px-2 py-1 font-mono text-xs"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={'KEY=value\nPORT=80'}
+        spellCheck={false}
+      />
+      <div className="flex gap-1 justify-end">
+        <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+          Cancelar
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          disabled={busy}
+          onClick={async () => {
+            const next: Record<string, string> = {}
+            for (const line of text.split('\n')) {
+              const trimmed = line.trim()
+              if (!trimmed || trimmed.startsWith('#')) continue
+              const i = trimmed.indexOf('=')
+              if (i <= 0) {
+                toast.error(`Linha inválida: ${trimmed}`)
+                return
+              }
+              next[trimmed.slice(0, i).trim()] = trimmed.slice(i + 1)
+            }
+            setBusy(true)
+            try {
+              await api.setXContainerEnv(name, { env: next })
+              toast.success('Env aplicado (container reiniciado)')
+              setOpen(false)
+              onDone()
+            } catch (err) {
+              toast.error(err instanceof ApiError ? err.message : 'Falha no env')
+            } finally {
+              setBusy(false)
+            }
+          }}
+        >
+          Salvar
+        </Button>
+      </div>
     </div>
   )
 }

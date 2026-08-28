@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -27,6 +28,8 @@ const (
 	MaxXContainersPerUser   = 3
 	MaxXContainersTotal     = 16
 	MaxXContainerExtraPorts = 2
+	MaxXContainerEnvVars    = 32
+	MaxXContainerEnvValue   = 4096
 )
 
 // XContainerPortMin/Max — publish HTTP só 127.0.0.1 (PLAN.md §5). Não no ufw.
@@ -43,6 +46,7 @@ const (
 
 var (
 	xcontainerNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}[a-z0-9]$`)
+	xcontainerEnvKey = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,63}$`)
 	// Allowed container ports for public extras (nome-PORT.container).
 	xcontainerExtraPortAllow = map[int]struct{}{
 		3000: {}, 3001: {}, 5000: {}, 8000: {}, 8080: {}, 8443: {},
@@ -94,11 +98,37 @@ type XContainer struct {
 	DeployOrg  string
 	DeploySlug string
 	DeployRef  string
+	Env        map[string]string `gorm:"serializer:json"` // docker -e; secrets só no VPS
 	Error      string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 
 	User User `gorm:"foreignKey:UserID"`
+}
+
+// NormalizeXContainerEnv valida e copia o mapa de env (nil → nil).
+func NormalizeXContainerEnv(in map[string]string) (map[string]string, error) {
+	if len(in) == 0 {
+		return nil, nil
+	}
+	if len(in) > MaxXContainerEnvVars {
+		return nil, fmt.Errorf("máximo %d variáveis de ambiente", MaxXContainerEnvVars)
+	}
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		k = strings.TrimSpace(k)
+		if !xcontainerEnvKey.MatchString(k) {
+			return nil, fmt.Errorf("env key inválida: %q", k)
+		}
+		if len(v) > MaxXContainerEnvValue {
+			return nil, fmt.Errorf("env %s: valor demasiado longo", k)
+		}
+		if strings.ContainsRune(v, 0) {
+			return nil, fmt.Errorf("env %s: valor inválido", k)
+		}
+		out[k] = v
+	}
+	return out, nil
 }
 
 // XContainerFQDN devolve o hostname público HTTPS (porta 80 do container).

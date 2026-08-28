@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -43,6 +44,8 @@ type xcontainerJSON struct {
 	DeployOrg  string                `json:"deploy_org,omitempty"`
 	DeploySlug string                `json:"deploy_slug,omitempty"`
 	DeployRef  string                `json:"deploy_ref,omitempty"`
+	Env        map[string]string     `json:"env,omitempty"`
+	EnvKeys    []string              `json:"env_keys,omitempty"`
 	Owner      string                `json:"owner,omitempty"`
 	Error      string                `json:"error,omitempty"`
 	CreatedAt  time.Time             `json:"created_at"`
@@ -50,11 +53,12 @@ type xcontainerJSON struct {
 }
 
 type createXContainerRequest struct {
-	Name     string `json:"name"`
-	Image    string `json:"image"`
-	Network  string `json:"network"`
-	CPULimit string `json:"cpu_limit"`
-	MemLimit string `json:"mem_limit"`
+	Name     string            `json:"name"`
+	Image    string            `json:"image"`
+	Network  string            `json:"network"`
+	CPULimit string            `json:"cpu_limit"`
+	MemLimit string            `json:"mem_limit"`
+	Env      map[string]string `json:"env"`
 }
 
 type addXContainerPortRequest struct {
@@ -62,13 +66,19 @@ type addXContainerPortRequest struct {
 }
 
 type deployXContainerRequest struct {
-	Org  string `json:"org"`
-	Slug string `json:"slug"`
-	Mode string `json:"mode"` // static | image
-	Ref  string `json:"ref"`
+	Org  string            `json:"org"`
+	Slug string            `json:"slug"`
+	Mode string            `json:"mode"` // static | image
+	Ref  string            `json:"ref"`
+	Env  map[string]string `json:"env"`
 }
 
-func (a *App) xcontainerJSON(row store.XContainer, owner string) xcontainerJSON {
+type patchXContainerEnvRequest struct {
+	Env      map[string]string `json:"env"`
+	MemLimit string            `json:"mem_limit"`
+}
+
+func (a *App) xcontainerJSON(row store.XContainer, owner string, revealEnv bool) xcontainerJSON {
 	extras := make([]xcontainerExtraJSON, 0, len(row.ExtraPorts))
 	for _, ep := range row.ExtraPorts {
 		extras = append(extras, xcontainerExtraJSON{
@@ -90,6 +100,17 @@ func (a *App) xcontainerJSON(row store.XContainer, owner string) xcontainerJSON 
 	}
 	if row.TtydPort > 0 {
 		out.ConsoleURL = store.XContainerConsoleURL(row.Name)
+	}
+	if len(row.Env) > 0 {
+		keys := make([]string, 0, len(row.Env))
+		for k := range row.Env {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		out.EnvKeys = keys
+		if revealEnv {
+			out.Env = row.Env
+		}
 	}
 	return out
 }
@@ -151,7 +172,8 @@ func (a *App) handleListXContainers(c *gin.Context) {
 				owners[row.UserID] = owner
 			}
 		}
-		items = append(items, a.xcontainerJSON(row, owner))
+		reveal := a.canWriteXContainer(user, row)
+		items = append(items, a.xcontainerJSON(row, owner, reveal))
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
@@ -168,7 +190,7 @@ func (a *App) handleGetXContainer(c *gin.Context) {
 			owner = u.Username
 		}
 	}
-	c.JSON(http.StatusOK, a.xcontainerJSON(row, owner))
+	c.JSON(http.StatusOK, a.xcontainerJSON(row, owner, a.canWriteXContainer(user, row)))
 }
 
 func (a *App) handleCreateXContainer(c *gin.Context) {
@@ -206,6 +228,11 @@ func (a *App) handleCreateXContainer(c *gin.Context) {
 	mem := strings.TrimSpace(req.MemLimit)
 	if mem == "" {
 		mem = "512m"
+	}
+	env, err := store.NormalizeXContainerEnv(req.Env)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
 	}
 
 	var userCount int64
@@ -251,7 +278,7 @@ func (a *App) handleCreateXContainer(c *gin.Context) {
 	row := store.XContainer{
 		Name: name, UserID: user.ID, Image: image, Status: store.XContainerStarting,
 		HostPort: port, TtydPort: ttydPort, Network: network, CPULimit: cpu, MemLimit: mem,
-		Container: "xvpn-xc-" + name, ExtraPorts: []store.XContainerExtraPort{},
+		Container: "xvpn-xc-" + name, ExtraPorts: []store.XContainerExtraPort{}, Env: env,
 	}
 	if err := a.Store.DB.Create(&row).Error; err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
@@ -272,7 +299,7 @@ func (a *App) handleCreateXContainer(c *gin.Context) {
 	row.Status = store.XContainerRunning
 	row.Error = ""
 	_ = a.Store.DB.Save(&row).Error
-	c.JSON(http.StatusCreated, a.xcontainerJSON(row, user.Username))
+	c.JSON(http.StatusCreated, a.xcontainerJSON(row, user.Username, true))
 }
 
 func (a *App) handleStartXContainer(c *gin.Context) {
@@ -297,7 +324,7 @@ func (a *App) handleStartXContainer(c *gin.Context) {
 	row.Status = store.XContainerRunning
 	row.Error = ""
 	_ = a.Store.DB.Save(&row).Error
-	c.JSON(http.StatusOK, a.xcontainerJSON(row, user.Username))
+	c.JSON(http.StatusOK, a.xcontainerJSON(row, user.Username, true))
 }
 
 func (a *App) handleStopXContainer(c *gin.Context) {
@@ -317,7 +344,7 @@ func (a *App) handleStopXContainer(c *gin.Context) {
 	row.Status = store.XContainerStopped
 	row.Error = ""
 	_ = a.Store.DB.Save(&row).Error
-	c.JSON(http.StatusOK, a.xcontainerJSON(row, user.Username))
+	c.JSON(http.StatusOK, a.xcontainerJSON(row, user.Username, true))
 }
 
 func (a *App) handleDeleteXContainer(c *gin.Context) {
@@ -366,6 +393,14 @@ func (a *App) handleDeployXContainer(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "mode deve ser static ou image"})
 		return
 	}
+	if req.Env != nil {
+		env, err := store.NormalizeXContainerEnv(req.Env)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		row.Env = env
+	}
 	proj, found := a.findProject(org, slug)
 	if !found {
 		c.JSON(http.StatusNotFound, gin.H{"error": "projecto não encontrado"})
@@ -408,7 +443,45 @@ func (a *App) handleDeployXContainer(c *gin.Context) {
 	row.Status = store.XContainerRunning
 	row.Error = ""
 	_ = a.Store.DB.Save(&row).Error
-	c.JSON(http.StatusOK, a.xcontainerJSON(row, user.Username))
+	c.JSON(http.StatusOK, a.xcontainerJSON(row, user.Username, true))
+}
+
+func (a *App) handlePatchXContainerEnv(c *gin.Context) {
+	user, row, ok := a.loadXContainer(c)
+	if !ok {
+		return
+	}
+	if !a.canWriteXContainer(user, row) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return
+	}
+	var req patchXContainerEnvRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "JSON inválido"})
+		return
+	}
+	env, err := store.NormalizeXContainerEnv(req.Env)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	row.Env = env
+	if mem := strings.TrimSpace(req.MemLimit); mem != "" {
+		row.MemLimit = mem
+	}
+	row.Status = store.XContainerStarting
+	_ = a.Store.DB.Save(&row).Error
+	if err := a.applyXContainer(c.Request.Context(), "start", row); err != nil {
+		row.Status = store.XContainerError
+		row.Error = err.Error()
+		_ = a.Store.DB.Save(&row).Error
+		c.JSON(http.StatusBadGateway, gin.H{"error": "falha ao aplicar env", "detail": err.Error()})
+		return
+	}
+	row.Status = store.XContainerRunning
+	row.Error = ""
+	_ = a.Store.DB.Save(&row).Error
+	c.JSON(http.StatusOK, a.xcontainerJSON(row, user.Username, true))
 }
 
 func (a *App) handleAddXContainerPort(c *gin.Context) {
@@ -464,7 +537,7 @@ func (a *App) handleAddXContainerPort(c *gin.Context) {
 	row.Status = store.XContainerRunning
 	row.Error = ""
 	_ = a.Store.DB.Save(&row).Error
-	c.JSON(http.StatusOK, a.xcontainerJSON(row, user.Username))
+	c.JSON(http.StatusOK, a.xcontainerJSON(row, user.Username, true))
 }
 
 func (a *App) handleDeleteXContainerPort(c *gin.Context) {
@@ -508,7 +581,7 @@ func (a *App) handleDeleteXContainerPort(c *gin.Context) {
 	row.Status = store.XContainerRunning
 	row.Error = ""
 	_ = a.Store.DB.Save(&row).Error
-	c.JSON(http.StatusOK, a.xcontainerJSON(row, user.Username))
+	c.JSON(http.StatusOK, a.xcontainerJSON(row, user.Username, true))
 }
 
 func (a *App) canWriteXContainer(user store.User, row store.XContainer) bool {
@@ -568,6 +641,7 @@ func (a *App) applyXContainer(ctx context.Context, action string, row store.XCon
 		CPULimit: row.CPULimit, MemLimit: row.MemLimit,
 		Container: row.Container,
 		MountWWW:  row.DeployMode == store.XContainerDeployStatic,
+		Env:       row.Env,
 	}
 	raw, err := json.Marshal(spec)
 	if err != nil {
@@ -596,6 +670,7 @@ func (a *App) applyXContainerDeploy(ctx context.Context, row store.XContainer, b
 		BarePath:   bare,
 		DeployRef:  row.DeployRef,
 		MountWWW:   row.DeployMode == store.XContainerDeployStatic,
+		Env:        row.Env,
 	}
 	raw, err := json.Marshal(spec)
 	if err != nil {

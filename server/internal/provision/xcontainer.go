@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -48,19 +49,20 @@ type XcExtraPort struct {
 
 // XcSpec é o JSON do subcomando xc-apply (stdin).
 type XcSpec struct {
-	Action     string        `json:"action"` // create | start | stop | delete | deploy
-	Name       string        `json:"name"`
-	Image      string        `json:"image,omitempty"`
-	HostPort   uint16        `json:"host_port,omitempty"`
-	ExtraPorts []XcExtraPort `json:"extra_ports,omitempty"`
-	TtydPort   uint16        `json:"ttyd_port,omitempty"`
-	CPULimit   string        `json:"cpu_limit,omitempty"`
-	MemLimit   string        `json:"mem_limit,omitempty"`
-	Container  string        `json:"container,omitempty"`
-	DeployMode string        `json:"deploy_mode,omitempty"` // static | image
-	BarePath   string        `json:"bare_path,omitempty"`
-	DeployRef  string        `json:"deploy_ref,omitempty"`
-	MountWWW   bool          `json:"mount_www,omitempty"`
+	Action     string            `json:"action"` // create | start | stop | delete | deploy
+	Name       string            `json:"name"`
+	Image      string            `json:"image,omitempty"`
+	HostPort   uint16            `json:"host_port,omitempty"`
+	ExtraPorts []XcExtraPort     `json:"extra_ports,omitempty"`
+	TtydPort   uint16            `json:"ttyd_port,omitempty"`
+	CPULimit   string            `json:"cpu_limit,omitempty"`
+	MemLimit   string            `json:"mem_limit,omitempty"`
+	Container  string            `json:"container,omitempty"`
+	DeployMode string            `json:"deploy_mode,omitempty"` // static | image
+	BarePath   string            `json:"bare_path,omitempty"`
+	DeployRef  string            `json:"deploy_ref,omitempty"`
+	MountWWW   bool              `json:"mount_www,omitempty"`
+	Env        map[string]string `json:"env,omitempty"`
 }
 
 // XcRunner isola docker/nginx/systemd/git para testes.
@@ -277,6 +279,11 @@ func validateXcSpec(spec XcSpec) (XcSpec, error) {
 		if !xcMemRe.MatchString(spec.MemLimit) {
 			return XcSpec{}, fmt.Errorf("mem_limit inválido")
 		}
+		env, err := store.NormalizeXContainerEnv(spec.Env)
+		if err != nil {
+			return XcSpec{}, err
+		}
+		spec.Env = env
 		if spec.Action == "deploy" {
 			mode := strings.TrimSpace(strings.ToLower(spec.DeployMode))
 			if mode != store.XContainerDeployStatic && mode != store.XContainerDeployImage {
@@ -375,6 +382,7 @@ func xcUpsert(r XcRunner, spec XcSpec, cname, nginxDir, ttydNginx, dataRoot stri
 		"--restart", "unless-stopped",
 		"--cpus", spec.CPULimit,
 		"--memory", spec.MemLimit,
+		"--dns", "10.66.66.1",
 		"--security-opt", "no-new-privileges:true",
 		"--cap-drop", "ALL",
 		"--cap-add", "CHOWN",
@@ -394,6 +402,16 @@ func xcUpsert(r XcRunner, spec XcSpec, cname, nginxDir, ttydNginx, dataRoot stri
 	}
 	for _, ep := range spec.ExtraPorts {
 		args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:%d", ep.HostPort, ep.ContainerPort))
+	}
+	if len(spec.Env) > 0 {
+		keys := make([]string, 0, len(spec.Env))
+		for k := range spec.Env {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			args = append(args, "-e", k+"="+spec.Env[k])
+		}
 	}
 	args = append(args, spec.Image)
 	if strings.HasPrefix(spec.Image, "ubuntu:") && !spec.MountWWW {
@@ -470,6 +488,8 @@ func xcPublicServerBlock(serverName string, hostPort uint16) string {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
         proxy_read_timeout 300s;
         proxy_send_timeout 300s;
         proxy_intercept_errors on;

@@ -357,6 +357,18 @@ Imagens Docker publicadas em `registry.corp.ihuull.com` aparecem nas listagens c
 
 Pull: `docker pull registry.corp.ihuull.com/<org>/<slug>:<tag>`. Runbook: [`runbooks/container-registry.md`](./runbooks/container-registry.md).
 
+## XCONTAINERS
+
+Instâncias Docker com FQDN `https://<nome>.container.ihuull.com`. Área: [`areas/xcontainers.md`](./areas/xcontainers.md).
+
+| Método | Path | Auth | Notas |
+|---|---|---|---|
+| GET | `/api/xcontainers` | sessão | lista (`?scope=all` admin/viewer) |
+| POST | `/api/xcontainers` | sessão | create; body opcional `env` |
+| GET | `/api/xcontainers/:name` | sessão | detalhe; `env` só se writer |
+| PUT | `/api/xcontainers/:name/env` | writer | `{ env, mem_limit? }` — reinicia com `-e` + `--dns 10.66.66.1` |
+| POST | `/api/xcontainers/:name/deploy` | writer | `static`\|`image`; `env` opcional |
+
 ## Superfícies que **não** são esta API
 
 - Samba `10.66.66.1:445`. XDriver web só em `xdriver.corp` (mesmo `xvpn-server`). `xdriver.ihuull.com` não serve o Drive. Sem FileBrowser.

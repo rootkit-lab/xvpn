@@ -781,6 +781,8 @@ export interface XContainer {
   deploy_org?: string
   deploy_slug?: string
   deploy_ref?: string
+  env?: Record<string, string>
+  env_keys?: string[]
   owner?: string
   error?: string
   created_at: string
@@ -2363,6 +2365,7 @@ export const api = {
     network?: 'public' | 'vpn'
     cpu_limit?: string
     mem_limit?: string
+    env?: Record<string, string>
   }) => request<XContainer>('/xcontainers', { method: 'POST', body: JSON.stringify(body) }),
   startXContainer: (name: string) =>
     request<XContainer>(`/xcontainers/${encodeURIComponent(name)}/start`, { method: 'POST' }),
@@ -2370,6 +2373,11 @@ export const api = {
     request<XContainer>(`/xcontainers/${encodeURIComponent(name)}/stop`, { method: 'POST' }),
   deleteXContainer: (name: string) =>
     request<void>(`/xcontainers/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  setXContainerEnv: (name: string, body: { env: Record<string, string>; mem_limit?: string }) =>
+    request<XContainer>(`/xcontainers/${encodeURIComponent(name)}/env`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
   addXContainerPort: (name: string, containerPort: number) =>
     request<XContainer>(`/xcontainers/${encodeURIComponent(name)}/ports`, {
       method: 'POST',
@@ -2382,7 +2390,7 @@ export const api = {
     ),
   deployXContainer: (
     name: string,
-    body: { org: string; slug: string; mode: 'static' | 'image'; ref?: string },
+    body: { org: string; slug: string; mode: 'static' | 'image'; ref?: string; env?: Record<string, string> },
   ) =>
     request<XContainer>(`/xcontainers/${encodeURIComponent(name)}/deploy`, {
       method: 'POST',

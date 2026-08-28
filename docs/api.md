@@ -232,6 +232,9 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | POST | `/api/xcodespaces/:id/commit` | developer+ | commit no worktree; branch protegida → nova branch + PR |
 | GET | `/api/xcodespaces/llm/models` | codespace/sessão | catálogo enabled (`LLMProvider`/`LLMModel`); fallback singleton Settings |
 | POST | `/api/xcodespaces/llm/chat` | codespace/sessão | proxy chat (key só no VPS) |
+| GET | `/api/services/llm/models` | service token (corp host) | mesmo catálogo do painel; para containers da intranet (ex.: intel-feed) |
+| POST | `/api/services/llm/chat` | service token (corp host) | completion reusando `completeLLMChat`; key nunca sai do VPS. Body `{messages, model?, max_tokens?, system?}` |
+| POST | `/api/config/xcodespaces/service-token` | core admin | rotaciona o service token (plaintext devolvido 1×; hash em `CodespaceSettings.ServiceTokenHash`) |
 | PUT | `/api/projects/:org/:slug/contents` | developer+ | commit no bare; branch protegida sem push → nova branch + PR |
 | GET | `/api/projects/:org/:slug/archive` | sessão + ACL | ZIP da ref (`?ref=`) |
 | POST | `/api/projects/:org/:slug/tags` | maintainer+ ou `forge` | cria tag leve sem sobrescrever; body `{name, ref}` |

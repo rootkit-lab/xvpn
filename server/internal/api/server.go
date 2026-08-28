@@ -299,6 +299,16 @@ func NewRouter(app *App) *gin.Engine {
 			llm.POST("/xcodespaces/llm/commit-message", rateLimit(app.llmLimiter), app.handleLLMCommitMessage)
 		}
 
+		// Service-LLM: libera o catálogo LLM do xadmin para containers da
+		// intranet (intel-feed e futuros) sem o host-gate do codespace.
+		// Host corp + service token (Bearer) validado por hash.
+		svcLLM := apiGroup.Group("")
+		svcLLM.Use(app.requireServiceLLMHost())
+		{
+			svcLLM.GET("/services/llm/models", app.requireServiceLLMToken(), app.handleServiceLLMModels)
+			svcLLM.POST("/services/llm/chat", rateLimit(app.llmLimiter), app.requireServiceLLMToken(), app.handleServiceLLMChat)
+		}
+
 		// authed: qualquer papel autenticado (inclusive member) — só
 		// identidade própria, sem telas de admin (ver PLAN.md §6.7,
 		// tabela de papéis: "member: sem telas de admin, portal
@@ -624,6 +634,7 @@ func NewRouter(app *App) *gin.Engine {
 				coreWrite.PATCH("/config", app.handleUpdateConfig)
 				coreWrite.PATCH("/config/xcodespaces", app.handlePatchCodespaceSettings)
 				coreWrite.POST("/config/xcodespaces/test", rateLimit(app.llmLimiter), app.handleTestCodespaceLLM)
+				coreWrite.POST("/config/xcodespaces/service-token", app.handleIssueServiceToken)
 				coreWrite.POST("/admin/llm/providers", app.handleCreateLLMProvider)
 				coreWrite.PATCH("/admin/llm/providers/:id", app.handlePatchLLMProvider)
 				coreWrite.DELETE("/admin/llm/providers/:id", app.handleDeleteLLMProvider)

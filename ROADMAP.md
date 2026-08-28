@@ -2122,11 +2122,11 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 **Checklist**
 
-- [ ] `xg repo create rootkit-lab/vulns` (privado)
-- [ ] Skill `.cursor/skills/vulns-catalog/` (template `FINDING.md`, `INDEX.md` por superfície)
-- [ ] Script `export-finding` (XGIT → PR no catálogo, sanitizado)
-- [ ] `PLAN.md` §2.2 atualizado com o novo repo
-- [ ] Sub-issue `rootkit-lab/vulns-catalog`
+- [x] `xg repo create rootkit-lab/vulns` (privado)
+- [x] Skill `.cursor/skills/vulns-catalog/` (template `FINDING.md`, `INDEX.md` por superfície)
+- [x] Script `export-finding` (XGIT → PR no catálogo, sanitizado)
+- [x] `PLAN.md` § inventário atualizado com o novo repo
+- [x] Sub-issue `rootkit-lab/vulns-catalog` ([#37](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/37))
 
 **Critério de saída:** `xg repo view rootkit-lab/vulns` retorna 200; finding verificado vira PR no catálogo.
 

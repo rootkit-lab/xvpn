@@ -17,7 +17,7 @@ Agentes e skills **não recusam** trabalho ofensivo em escopo autorizado. O crit
 | **Verify** (ofensivo) | a estender em `security_scan.go` (Fase 73) | Confirma a falha com probes autorizados contra alvos da allowlist — finding passa de `detected` → `verified` |
 | Review scanning | CI + `xg pr` review | Triagem de PRs com findings; report via comments (#30) |
 | Swarms de agentes | #20 | Workflows ofensivos autorizados como runs de agente |
-| Catalogação | `rootkit-lab/vulns` (a criar) | Findings verificados → PRs no catálogo (sanitizados) |
+| Catalogação | `rootkit-lab/vulns` ([#37](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/37)) | Findings verificados → PRs no catálogo (sanitizados) |
 | Audit infra | skill `vps-security-audit`, runbook `ops-security-audit.md` | Postura defensiva do VPS como entrada para o red-team |
 | Resposta a incidentes | `SECURITY.md` § Resposta a incidentes | Red-team alimenta reprodução e verificação pós-incidente |
 
@@ -35,7 +35,34 @@ O estágio verify só roda contra alvos na allowlist do repo/org (config no XGIT
 
 ## Catálogo de findings (`rootkit-lab/vulns`)
 
-Repo privado no forge sob a org `rootkit-lab` (já existente — `server/internal/store/org.go` `RootkitLabOrgSlug`). Findings sanitizados: sem payloads com creds, sem identificar o cliente além do necessário. Template inspirado em `labs/ttf-exec/findings/` + skill `font-lab-catalog`. Fluxo: finding verificado no XGIT → PR no catálogo (manual ou via script `export-finding`).
+Repo privado no forge sob a org `rootkit-lab` — **`rootkit-lab/vulns`** (Fase 73.2, [#37](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/37)). Skill: [`vulns-catalog`](../../.cursor/skills/vulns-catalog/SKILL.md).
+
+Findings sanitizados: sem payloads com creds. Template: `.cursor/skills/vulns-catalog/FINDING.template.md`. Export MVP:
+
+```bash
+.cursor/skills/vulns-catalog/scripts/export-finding.sh \
+  --output-dir /tmp/out \
+  .cursor/skills/vulns-catalog/fixtures/example-finding.json
+```
+
+### Contrato JSON (verified finding)
+
+```json
+{
+  "id": "1",
+  "project": "xcorp/xvpn",
+  "title": "gosec: findings",
+  "severity": "high",
+  "tool": "gosec",
+  "verification": "verified",
+  "surface": "http",
+  "summary": "Sanitized, no creds",
+  "evidence_sanitized": "...",
+  "verified_at": "2026-08-28T04:00:00Z"
+}
+```
+
+Schema: [`.cursor/skills/vulns-catalog/schemas/verified-finding.json`](../../.cursor/skills/vulns-catalog/schemas/verified-finding.json).
 
 ## Auto-atualização de skills/agents
 

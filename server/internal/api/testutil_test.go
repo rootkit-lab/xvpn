@@ -115,6 +115,7 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 		&store.SocialPost{}, &store.SocialPostStar{}, &store.SocialPostComment{},
 		&store.ForgeOrganization{}, &store.OrgMember{}, &store.OrgTeam{}, &store.OrgTeamMember{},
 		&store.Project{}, &store.ProjectMember{}, &store.ProjectStar{}, &store.ProtectedBranch{}, &store.ProjectEnv{}, &store.ProjectEnvironment{}, &store.ProjectWebhook{}, &store.WebhookDelivery{}, &store.ProjectDeployKey{}, &store.MergeRequest{}, &store.MergeRequestReview{}, &store.Issue{}, &store.Milestone{}, &store.ProjectRelease{}, &store.ProjectReleaseAsset{}, &store.WorkProject{}, &store.WorkItem{}, &store.CodeSpace{}, &store.CiJob{}, &store.CiAnnotation{},
+		&store.AgentSwarm{}, &store.AgentSwarmMember{}, &store.AgentSwarmRun{},
 		&store.SecAlert{},
 		&store.ProjectSecTarget{},
 		&store.ForgePackage{}, &store.ForgePackageVersion{},

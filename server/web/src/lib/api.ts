@@ -1410,6 +1410,62 @@ export interface Codespace {
   demo_url?: string
 }
 
+export interface AgentSwarmMemberInput {
+  org: string
+  slug: string
+  branch?: string
+  role?: string
+  initial_prompt?: string
+  issue_number?: number
+  provider?: string
+  model?: string
+}
+
+export interface AgentSwarmMember extends AgentSwarmMemberInput {
+  id?: number
+  sort?: number
+}
+
+export interface AgentSwarmRun {
+  member_id: number
+  codespace_public_id?: string
+  status: string
+  error?: string
+  started_at?: string
+  stopped_at?: string
+  open_url?: string
+  runtime_url?: string
+}
+
+export interface AgentSwarm {
+  id: string
+  name: string
+  status: string
+  max_concurrent: number
+  host_cap: number
+  members: AgentSwarmMember[]
+  runs?: AgentSwarmRun[]
+  last_error?: string
+  author: string
+  created_at: string
+  updated_at: string
+  started_at?: string
+  stopped_at?: string
+  can_write?: boolean
+}
+
+export interface CreateAgentSwarmInput {
+  name: string
+  max_concurrent?: number
+  members: AgentSwarmMemberInput[]
+}
+
+export interface PatchAgentSwarmInput {
+  name?: string
+  max_concurrent?: number
+  members?: AgentSwarmMemberInput[]
+}
+
 export interface WorkProject {
   number: number
   title: string
@@ -2214,6 +2270,22 @@ export const api = {
       projectAPI(repo, `/agents${q}`),
     )
   },
+  listProjectSwarms: (repo: string) =>
+    request<{ items: AgentSwarm[]; host_cap: number }>(projectAPI(repo, '/swarms')),
+  getProjectSwarm: (repo: string, id: string) => request<AgentSwarm>(projectAPI(repo, `/swarms/${encodeURIComponent(id)}`)),
+  createProjectSwarm: (repo: string, body: CreateAgentSwarmInput) =>
+    request<AgentSwarm>(projectAPI(repo, '/swarms'), { method: 'POST', body: JSON.stringify(body) }),
+  patchProjectSwarm: (repo: string, id: string, body: PatchAgentSwarmInput) =>
+    request<AgentSwarm>(projectAPI(repo, `/swarms/${encodeURIComponent(id)}`), {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  deleteProjectSwarm: (repo: string, id: string) =>
+    request<void>(projectAPI(repo, `/swarms/${encodeURIComponent(id)}`), { method: 'DELETE' }),
+  startProjectSwarm: (repo: string, id: string) =>
+    request<AgentSwarm>(projectAPI(repo, `/swarms/${encodeURIComponent(id)}/start`), { method: 'POST' }),
+  stopProjectSwarm: (repo: string, id: string) =>
+    request<AgentSwarm>(projectAPI(repo, `/swarms/${encodeURIComponent(id)}/stop`), { method: 'POST' }),
   listCodespaces: (repo?: string) => {
     if (!repo) return request<{ items: Codespace[] }>('/xcodespaces')
     const [org, slug] = repo.split('/')

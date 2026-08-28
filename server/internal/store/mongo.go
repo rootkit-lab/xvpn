@@ -40,6 +40,7 @@ func allModels() []any {
 		&SocialPost{}, &SocialPostStar{}, &SocialPostComment{},
 		&ForgeOrganization{}, &OrgMember{}, &OrgTeam{}, &OrgTeamMember{},
 		&Project{}, &ProjectMember{}, &ProjectStar{}, &ProtectedBranch{}, &ProjectEnv{}, &ProjectEnvironment{}, &ProjectWebhook{}, &WebhookDelivery{}, &ProjectDeployKey{}, &MergeRequest{}, &MergeRequestReview{}, &Issue{}, &Milestone{}, &ProjectRelease{}, &ProjectReleaseAsset{}, &WorkProject{}, &WorkItem{}, &CodeSpace{}, &CiJob{}, &CiAnnotation{},
+		&AgentSwarm{}, &AgentSwarmMember{}, &AgentSwarmRun{},
 		&SecAlert{},
 		&ProjectSecTarget{},
 		&ForgePackage{}, &ForgePackageVersion{},

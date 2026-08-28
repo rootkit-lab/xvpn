@@ -528,6 +528,13 @@ func NewRouter(app *App) *gin.Engine {
 			authed.PUT("/projects/:org/:slug/security/targets", app.handlePutProjectSecTargets)
 			authed.POST("/projects/:org/:slug/security/report", app.handleCreateSecurityReport)
 			authed.GET("/projects/:org/:slug/agents", app.handleListProjectAgents)
+			authed.GET("/projects/:org/:slug/swarms", app.handleListProjectSwarms)
+			authed.POST("/projects/:org/:slug/swarms", app.handleCreateSwarm)
+			authed.GET("/projects/:org/:slug/swarms/:id", app.handleGetSwarm)
+			authed.PATCH("/projects/:org/:slug/swarms/:id", app.handlePatchSwarm)
+			authed.DELETE("/projects/:org/:slug/swarms/:id", app.handleDeleteSwarm)
+			authed.POST("/projects/:org/:slug/swarms/:id/start", app.handleStartSwarm)
+			authed.POST("/projects/:org/:slug/swarms/:id/stop", app.handleStopSwarm)
 
 			driver := authed.Group("/driver")
 			driver.Use(app.RequireDriverHost())

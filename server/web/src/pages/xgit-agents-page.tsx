@@ -1,24 +1,36 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { api } from '@/lib/api'
+import { toast } from 'sonner'
+import { api, ApiError, type AgentSwarm, type AgentSwarmMemberInput } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { codespaceOpenHref } from '@/lib/product-host'
 import { xgitRepoPath } from '@/lib/xgit'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Textarea } from '@/components/ui/textarea'
 
 type Filter = 'all' | 'mine' | 'attention' | 'active' | 'completed'
+type Tab = 'sessions' | 'swarms'
 
 export function XgitAgentsPage() {
   const { org = '', slug = '' } = useParams()
   const repo = `${org}/${slug}`
+  const [tab, setTab] = useState<Tab>('sessions')
   const [filter, setFilter] = useState<Filter>('all')
   const fetchAgents = useCallback(
     () => api.listProjectAgents(repo, filter === 'all' ? undefined : filter),
     [repo, filter],
   )
-  const { data, loading, error } = usePollingData(fetchAgents, 15_000)
+  const fetchSwarms = useCallback(() => api.listProjectSwarms(repo), [repo])
+  const { data, loading, error } = usePollingData(fetchAgents, 15_000, tab === 'sessions')
+  const {
+    data: swarms,
+    loading: swarmsLoading,
+    error: swarmsError,
+    reload: reloadSwarms,
+  } = usePollingData(fetchSwarms, 15_000, tab === 'swarms')
   const items = data?.items ?? []
   const settings = xgitRepoPath(org, slug, 'settings/secrets')
 
@@ -34,41 +46,219 @@ export function XgitAgentsPage() {
     [data?.mine, data?.attention],
   )
 
-  if (loading && !data) {
+  if (tab === 'sessions' && loading && !data) {
     return error ? <p className="text-sm text-destructive">{error}</p> : <Skeleton className="h-48 w-full" />
   }
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2">
-        {filters.map((f) => (
-          <Button key={f.id} size="sm" variant={filter === f.id ? 'default' : 'outline'} onClick={() => setFilter(f.id)}>
-            {f.label}
-          </Button>
-        ))}
+        <Button size="sm" variant={tab === 'sessions' ? 'default' : 'outline'} onClick={() => setTab('sessions')}>
+          Sessions
+        </Button>
+        <Button size="sm" variant={tab === 'swarms' ? 'default' : 'outline'} onClick={() => setTab('swarms')}>
+          Swarms
+        </Button>
       </div>
-      {items.length === 0 ? (
-        <div className="rounded-md border border-dashed border-border/70 px-4 py-8 text-sm text-muted-foreground">
-          <p>Nenhuma sessão de agente neste repositório.</p>
-          <p className="mt-2">
-            Configure secrets em <Link to={settings}>Settings → Secrets and variables</Link>.
-          </p>
-        </div>
+
+      {tab === 'swarms' ? (
+        <SwarmsPanel
+          org={org}
+          slug={slug}
+          repo={repo}
+          items={swarms?.items ?? []}
+          hostCap={swarms?.host_cap ?? 1}
+          loading={swarmsLoading && !swarms}
+          error={swarmsError}
+          onReload={() => void reloadSwarms()}
+        />
       ) : (
-        <ul className="flex flex-col gap-2">
-          {items.map((cs) => (
-            <li key={cs.id} className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-3 py-2">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">
-                  {cs.author} · {cs.branch}
-                </p>
-                <p className="text-xs text-muted-foreground">{cs.kind}</p>
+        <>
+          <div className="flex flex-wrap gap-2">
+            {filters.map((f) => (
+              <Button key={f.id} size="sm" variant={filter === f.id ? 'default' : 'outline'} onClick={() => setFilter(f.id)}>
+                {f.label}
+              </Button>
+            ))}
+          </div>
+          {items.length === 0 ? (
+            <div className="rounded-md border border-dashed border-border/70 px-4 py-8 text-sm text-muted-foreground">
+              <p>Nenhuma sessão de agente neste repositório.</p>
+              <p className="mt-2">
+                Configure secrets em <Link to={settings}>Settings → Secrets and variables</Link>.
+              </p>
+            </div>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {items.map((cs) => (
+                <li key={cs.id} className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">
+                      {cs.author} · {cs.branch}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{cs.kind}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline">{cs.status}</Badge>
+                    <Button asChild size="sm">
+                      <a href={codespaceOpenHref({ id: cs.id, runtime_url: cs.runtime_url || cs.open_url })}>Abrir</a>
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+function SwarmsPanel({
+  org,
+  slug,
+  repo,
+  items,
+  hostCap,
+  loading,
+  error,
+  onReload,
+}: {
+  org: string
+  slug: string
+  repo: string
+  items: AgentSwarm[]
+  hostCap: number
+  loading: boolean
+  error: string | null
+  onReload: () => void
+}) {
+  const [showForm, setShowForm] = useState(false)
+  const [name, setName] = useState('')
+  const [prompt, setPrompt] = useState('')
+  const [branch, setBranch] = useState('main')
+  const [busy, setBusy] = useState(false)
+
+  async function createSwarm() {
+    const members: AgentSwarmMemberInput[] = [{ org, slug, branch, initial_prompt: prompt.trim() }]
+    setBusy(true)
+    try {
+      await api.createProjectSwarm(repo, { name: name.trim(), max_concurrent: 1, members })
+      setName('')
+      setPrompt('')
+      setBranch('main')
+      setShowForm(false)
+      toast.success('Swarm criado')
+      onReload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao criar swarm')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function startSwarm(id: string) {
+    setBusy(true)
+    try {
+      await api.startProjectSwarm(repo, id)
+      toast.success('Swarm iniciado')
+      onReload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao iniciar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function stopSwarm(id: string) {
+    setBusy(true)
+    try {
+      await api.stopProjectSwarm(repo, id)
+      toast.success('Swarm parado')
+      onReload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao parar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function deleteSwarm(id: string) {
+    setBusy(true)
+    try {
+      await api.deleteProjectSwarm(repo, id)
+      toast.success('Swarm removido')
+      onReload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao apagar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (loading) {
+    return error ? <p className="text-sm text-destructive">{error}</p> : <Skeleton className="h-48 w-full" />
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-xs text-muted-foreground">
+        Host cap: {hostCap} codespace remoto · quota org (#20) e models (#34) em breve
+      </p>
+      <div className="flex gap-2">
+        <Button size="sm" variant="outline" onClick={() => setShowForm((v) => !v)}>
+          {showForm ? 'Cancelar' : 'Novo swarm'}
+        </Button>
+      </div>
+      {showForm ? (
+        <div className="watch-complication flex flex-col gap-3 rounded-[18px] p-4">
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome do swarm" />
+          <Input value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="Branch" />
+          <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} placeholder="Prompt inicial" />
+          <Button size="sm" disabled={busy || !name.trim()} onClick={() => void createSwarm()}>
+            Criar
+          </Button>
+        </div>
+      ) : null}
+      {items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nenhum swarm neste repositório.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {items.map((swarm) => (
+            <li key={swarm.id} className="watch-complication rounded-[18px] p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="font-medium">{swarm.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {swarm.author} · {swarm.members.length} membro(s) · max {swarm.max_concurrent}
+                  </p>
+                </div>
+                <Badge variant="outline">{swarm.status}</Badge>
               </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="outline">{cs.status}</Badge>
-                <Button asChild size="sm">
-                  <a href={codespaceOpenHref({ id: cs.id, runtime_url: cs.runtime_url || cs.open_url })}>Abrir</a>
-                </Button>
+              {swarm.last_error ? <p className="mt-2 text-xs text-destructive">{swarm.last_error}</p> : null}
+              <ul className="mt-3 flex flex-col gap-1 text-xs text-muted-foreground">
+                {swarm.members.map((m) => (
+                  <li key={`${m.org}/${m.slug}@${m.branch}`}>
+                    {m.org}/{m.slug} · {m.branch}
+                    {m.initial_prompt ? ` · ${m.initial_prompt.slice(0, 60)}` : ''}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {swarm.status !== 'running' ? (
+                  <Button size="sm" disabled={busy || !swarm.can_write} onClick={() => void startSwarm(swarm.id)}>
+                    Start
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="outline" disabled={busy || !swarm.can_write} onClick={() => void stopSwarm(swarm.id)}>
+                    Stop
+                  </Button>
+                )}
+                {swarm.status !== 'running' ? (
+                  <Button size="sm" variant="ghost" disabled={busy || !swarm.can_write} onClick={() => void deleteSwarm(swarm.id)}>
+                    Apagar
+                  </Button>
+                ) : null}
               </div>
             </li>
           ))}

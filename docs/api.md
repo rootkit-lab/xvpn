@@ -160,6 +160,10 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | PUT | `/api/projects/:org/:slug/security/targets` | maintainer+ | body `{ "hosts": ["lab.example.com"] }` — allowlist verify (Fase 73.1) |
 | POST | `/api/projects/:org/:slug/security/report` | reporter+ | issue `restricted` (só maintainer + autor) |
 | GET | `/api/projects/:org/:slug/agents` | sessão + ACL | codespaces do repo; `filter=mine|attention|active|completed`. Maintainer vê todos |
+| GET/POST | `/api/projects/:org/:slug/swarms` | sessão + ACL / developer+ | lista e cria swarm (#20) |
+| GET/PATCH/DELETE | `/api/projects/:org/:slug/swarms/:id` | sessão + ACL / developer+ | detalhe, editar (swarm parado), apagar |
+| POST | `/api/projects/:org/:slug/swarms/:id/start` | developer+ | inicia codespaces remotos (cap `min(max_concurrent, host_cap=1)`) |
+| POST | `/api/projects/:org/:slug/swarms/:id/stop` | developer+ | para runs activos |
 | POST | `/api/projects/:org/:slug/star` | sessão + ACL | toggle da estrela |
 | POST | `/api/xgit/repos` | admin + `forge`, ou `member` se a flag permitir | `{org,slug,…}` — org obrigatória (`xcorp`). Sem path plano. |
 | POST | `/api/projects` | idem | `{org,slug}` obrigatórios |

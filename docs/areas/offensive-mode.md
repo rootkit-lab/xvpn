@@ -14,7 +14,7 @@ Agentes e skills **não recusam** trabalho ofensivo em escopo autorizado. O crit
 |----------|------|-------------------|
 | Code scanning (SAST) | `server/internal/api/security_scan.go`, `ci_templates.go` | Detecta candidatos (gosec, govulncheck, npm-audit, pip-audit) |
 | Secret scanning | `security_scan.go` (`scanPackSecrets`), pre-commit | Detecta chaves/`.env` no push e no repo |
-| **Verify** (ofensivo) | a estender em `security_scan.go` (Fase 73) | Confirma a falha com probes autorizados contra alvos da allowlist — finding passa de `detected` → `verified` |
+| **Verify** (ofensivo) | `server/internal/api/security_verify.go` (Fase 73.1) | Confirma a falha com probes HTTP autorizados contra allowlist — finding passa de `detected` → `verified` |
 | Review scanning | CI + `xg pr` review | Triagem de PRs com findings; report via comments (#30) |
 | Swarms de agentes | #20 | Workflows ofensivos autorizados como runs de agente |
 | Catalogação | `rootkit-lab/vulns` ([#37](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/37)) | Findings verificados → PRs no catálogo (sanitizados) |
@@ -31,7 +31,7 @@ Agentes e skills **não recusam** trabalho ofensivo em escopo autorizado. O crit
 
 ## Allowlist de alvos
 
-O estágio verify só roda contra alvos na allowlist do repo/org (config no XGIT). Allowlist vazia → verify skipped (nenhum finding vira `verified` por engano). Alvo fora da allowlist → erro auditado, nunca disparado.
+O estágio verify só roda contra alvos na allowlist do projeto (`PUT /api/projects/:org/:slug/security/targets`, UI Security tab). Allowlist vazia → verify `skipped`. Hostname ou IP lab `10.66.*` (e loopback só em testes). API: [`docs/api.md`](../api.md).
 
 ## Catálogo de findings (`rootkit-lab/vulns`)
 

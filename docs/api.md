@@ -156,7 +156,8 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | GET | `/api/projects/:org/:slug/pages` | sessão + ACL | `{url, published}` |
 | POST | `/api/projects/:org/:slug/pages` | developer+ ou JWE `aud=packages` | `source=docs\|public` ou multipart `file` (tar.gz/zip). Disco `/opt/xvpn/data/pages` |
 | GET | `https://pages.corp.ihuull.com/:org/:slug/` | só VPN | `index.html` estático. Sem A público |
-| GET | `/api/projects/:org/:slug/security` | sessão + ACL | findings (`SecAlert`) + policy `SECURITY.md` + empty states |
+| GET | `/api/projects/:org/:slug/security` | sessão + ACL | findings (`SecAlert`) + `verification` + `targets` allowlist + policy `SECURITY.md` + empty states |
+| PUT | `/api/projects/:org/:slug/security/targets` | maintainer+ | body `{ "hosts": ["lab.example.com"] }` — allowlist verify (Fase 73.1) |
 | POST | `/api/projects/:org/:slug/security/report` | reporter+ | issue `restricted` (só maintainer + autor) |
 | GET | `/api/projects/:org/:slug/agents` | sessão + ACL | codespaces do repo; `filter=mine|attention|active|completed`. Maintainer vê todos |
 | POST | `/api/projects/:org/:slug/star` | sessão + ACL | toggle da estrela |

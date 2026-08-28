@@ -1806,11 +1806,26 @@ export const api = {
     request<{ url: string; published: boolean }>(projectAPI(slug, `/pages`)),
   getProjectSecurity: (slug: string) =>
     request<{
-      alerts: { id: number; kind: string; severity: string; title: string; tool: string; status: string }[]
+      alerts: {
+        id: number
+        kind: string
+        severity: string
+        title: string
+        tool: string
+        status: string
+        verification: string
+      }[]
+      targets: string[]
       policy: string
       setup: Record<string, string>
       can_report: boolean
+      can_configure: boolean
     }>(projectAPI(slug, `/security`)),
+  putProjectSecTargets: (slug: string, hosts: string[]) =>
+    request<{ targets: string[] }>(projectAPI(slug, `/security/targets`), {
+      method: 'PUT',
+      body: JSON.stringify({ hosts }),
+    }),
   createSecurityReport: (slug: string, title: string, body: string) =>
     request<{ number: number }>(projectAPI(slug, `/security/report`), {
       method: 'POST',

@@ -33,7 +33,7 @@ func parseCiSecurityLog(log, toolHint string) []store.SecAlert {
 		if m := reNpmVuln.FindStringSubmatch(log); len(m) > 1 && m[1] != "0" {
 			out = append(out, store.SecAlert{
 				Kind: store.SecKindDeps, Severity: "high", Title: "npm audit: " + m[1] + " vulnerabilidades",
-				Tool: "npm-audit", Status: store.SecStatusOpen, Raw: clipRaw(log),
+				Tool: "npm-audit", Status: store.SecStatusOpen, Verification: store.SecVerificationDetected, Raw: clipRaw(log),
 			})
 		}
 	}
@@ -42,7 +42,7 @@ func parseCiSecurityLog(log, toolHint string) []store.SecAlert {
 		if n > 0 {
 			out = append(out, store.SecAlert{
 				Kind: store.SecKindCode, Severity: "high", Title: "govulncheck: findings",
-				Tool: "govulncheck", Status: store.SecStatusOpen, Raw: clipRaw(log),
+				Tool: "govulncheck", Status: store.SecStatusOpen, Verification: store.SecVerificationDetected, Raw: clipRaw(log),
 			})
 		}
 	}
@@ -50,14 +50,14 @@ func parseCiSecurityLog(log, toolHint string) []store.SecAlert {
 		if reGosec.MatchString(log) {
 			out = append(out, store.SecAlert{
 				Kind: store.SecKindCode, Severity: "high", Title: "gosec: findings",
-				Tool: "gosec", Status: store.SecStatusOpen, Raw: clipRaw(log),
+				Tool: "gosec", Status: store.SecStatusOpen, Verification: store.SecVerificationDetected, Raw: clipRaw(log),
 			})
 		}
 	}
 	if m := rePipAudit.FindStringSubmatch(log); len(m) > 1 && m[1] != "0" {
 		out = append(out, store.SecAlert{
 			Kind: store.SecKindDeps, Severity: "moderate", Title: "pip-audit: " + m[1] + " vulnerabilidades",
-			Tool: "pip-audit", Status: store.SecStatusOpen, Raw: clipRaw(log),
+			Tool: "pip-audit", Status: store.SecStatusOpen, Verification: store.SecVerificationDetected, Raw: clipRaw(log),
 		})
 	}
 	_ = toolHint

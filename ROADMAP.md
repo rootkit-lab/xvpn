@@ -2111,10 +2111,10 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 **Checklist**
 
-- [ ] Estender `server/internal/api/security_scan.go` + `ci_templates.go` com verify (probes autorizados, allowlist)
-- [ ] `security_handler.go` + UI `xgit-security-page.tsx`: findings `detected` vs `verified`
-- [ ] Testes `security_scan_test.go` (allowlist vazia → skip; alvo fora → erro; detect → verify)
-- [ ] Sub-issue `xgit/verify-probes`
+- [x] Estender `server/internal/api/security_scan.go` + `security_verify.go` com verify (probes autorizados, allowlist)
+- [x] `security_handler.go` + UI `xgit-security-page.tsx`: findings `detected` vs `verified`
+- [x] Testes `security_verify_test.go` + `security_handler_test.go`
+- [x] Sub-issue `xgit/verify-probes` ([#36](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/36))
 
 **Critério de saída:** finding SAST pode ser confirmado por probe autorizado e aparece como `verified` na UI.
 

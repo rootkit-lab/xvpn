@@ -524,6 +524,7 @@ func NewRouter(app *App) *gin.Engine {
 			authed.GET("/projects/:org/:slug/pages", app.handleGetPagesStatus)
 			authed.POST("/projects/:org/:slug/pages", app.handlePublishPages)
 			authed.GET("/projects/:org/:slug/security", app.handleGetProjectSecurity)
+			authed.PUT("/projects/:org/:slug/security/targets", app.handlePutProjectSecTargets)
 			authed.POST("/projects/:org/:slug/security/report", app.handleCreateSecurityReport)
 			authed.GET("/projects/:org/:slug/agents", app.handleListProjectAgents)
 

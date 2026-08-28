@@ -31,6 +31,20 @@
 - openvscode exige connection token; o proxy injeta o cookie `vscode-tkn` (não `?tkn=` — isso 302-loop) e remove `ihuull_session`/`Authorization` antes do container
 - Token Git do codespace vale só para o slug daquele workspace e some no stop/idle-stop
 
+### Imagem em falta (503 no create / swarm start)
+
+Sintoma: toast «não foi possível iniciar…» ou mensagem «imagem ihuull/codespace em falta».
+
+```bash
+docker image inspect ihuull/codespace:1.98.2
+# se falhar:
+cd /caminho/do/clone/xvpn
+docker pull gitpod/openvscode-server:1.98.2   # base
+docker build -f server/deploy/codespace/Dockerfile -t ihuull/codespace:1.98.2 .
+```
+
+A imagem **não** está no Docker Hub; é local (ou futura `registry.corp`). Deploy do `xvpn-server` **não** reconstrói a imagem DX.
+
 ## Demo ports (Fase 56)
 
 O botão **Ports → Forward a Port** do OpenVSCode tenta túnel Microsoft (internet). Não use.

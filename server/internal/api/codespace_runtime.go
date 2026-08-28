@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -296,7 +298,41 @@ func (a *App) applyCodespace(ctx context.Context, cs *store.CodeSpace, action st
 	if err != nil {
 		return err
 	}
-	return a.UserProvisioner.ApplyCodespace(ctx, string(raw))
+	if err := a.UserProvisioner.ApplyCodespace(ctx, string(raw)); err != nil {
+		slog.Error("codespace apply falhou", "action", action, "id", cs.PublicID, "err", err)
+		return err
+	}
+	return nil
 }
 
 var errCodespaceProvision = fmt.Errorf("provisionador de codespace indisponível")
+
+// codespacePublicError maps cs-apply failures to a short UI message without
+// leaking tokens, absolute paths, or full docker stderr.
+func codespacePublicError(err error) string {
+	if err == nil {
+		return "não foi possível iniciar o codespace"
+	}
+	if errors.Is(err, errCodespaceProvision) {
+		return "provisionador de codespace indisponível"
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "unable to find image") ||
+		strings.Contains(msg, "pull access denied") ||
+		strings.Contains(msg, "ihuull/codespace"):
+		return "imagem ihuull/codespace em falta no host — rebuild (docs/runbooks/codespaces.md)"
+	case strings.Contains(msg, "nginx") || strings.Contains(msg, "unknown directive"):
+		return "falha ao aplicar nginx demo do codespace"
+	case strings.Contains(msg, "clone_url"):
+		return "clone_url do codespace inválida"
+	case strings.Contains(msg, "bare"):
+		return "repositório bare inacessível"
+	case strings.Contains(msg, "porta fora") || strings.Contains(msg, "sem porta"):
+		return "sem porta livre para codespace"
+	case strings.Contains(msg, "docker não encontrado"):
+		return "docker indisponível no host"
+	default:
+		return "não foi possível iniciar o codespace"
+	}
+}

@@ -729,7 +729,7 @@ func (a *App) spawnRemoteCodespace(c *gin.Context, user store.User, proj store.P
 	cloneURL := a.projectCloneURL(proj)
 	if err := a.applyCodespace(c.Request.Context(), &cs, "create", port, tok, cloneURL); err != nil {
 		_ = a.Store.DB.Delete(&cs)
-		return store.CodeSpace{}, fmt.Errorf("não foi possível iniciar o codespace")
+		return store.CodeSpace{}, fmt.Errorf("%s", codespacePublicError(err))
 	}
 	now := time.Now()
 	cs.Status = store.CodespaceRunning

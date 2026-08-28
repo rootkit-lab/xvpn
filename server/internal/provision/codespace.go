@@ -473,7 +473,11 @@ func csCreate(r CsRunner, spec CsSpec) error {
 	if err := r.Docker(args...); err != nil {
 		return err
 	}
-	return applyDemoForward(r, spec)
+	if err := applyDemoForward(r, spec); err != nil {
+		_ = r.Docker("rm", "-f", containerName(spec.ID))
+		return err
+	}
+	return nil
 }
 
 func csWriteGitCreds(r CsRunner, spec CsSpec) error {

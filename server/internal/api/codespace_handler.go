@@ -283,7 +283,7 @@ func (a *App) handleCreateCodespace(c *gin.Context) {
 		cloneURL := a.projectCloneURL(proj)
 		if err := a.applyCodespace(c.Request.Context(), &cs, "create", port, tok, cloneURL); err != nil {
 			_ = a.Store.DB.Delete(&cs)
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "não foi possível iniciar o codespace"})
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": codespacePublicError(err)})
 			return
 		}
 		now := time.Now()
@@ -356,7 +356,7 @@ func (a *App) handleStartCodespace(c *gin.Context) {
 	cloneURL := a.projectCloneURL(proj)
 	if err := a.applyCodespace(c.Request.Context(), &cs, "start", port, tok, cloneURL); err != nil {
 		if err := a.applyCodespace(c.Request.Context(), &cs, "create", port, tok, cloneURL); err != nil {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "não foi possível iniciar o codespace"})
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": codespacePublicError(err)})
 			return
 		}
 	}

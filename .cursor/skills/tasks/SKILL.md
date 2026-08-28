@@ -26,6 +26,13 @@ Template canónico: [`docs/templates/issue-body.md`](../../../docs/templates/iss
 
 **Nunca** implemente sem comentário na issue. **Nunca** deixe board desalinhado (Todo enquanto trabalha; Done só após aceite).
 
+### Threat-intel (intel-feed)
+
+Ao pedir **melhorias** / refinar escopo / catalogar vulns: consultar MCP
+`intel-feed` (`https://intel-feed.container.ihuull.com/mcp`) via skill
+`intel-feed` — `search_news` / `related_vulns` — **antes** de propor.
+Fail-soft se MCP down.
+
 ### Board Backlog (#1)
 
 | Momento | Comando |

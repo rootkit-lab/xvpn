@@ -68,6 +68,9 @@ func (f *fakeSvcRunner) Run(name string, args ...string) (string, error) {
 	if strings.Contains(joined, "network inspect") {
 		return "", os.ErrNotExist
 	}
+	if strings.Contains(joined, "inspect") && strings.Contains(joined, "State.Running") {
+		return "true", nil
+	}
 	return "{ ok: 1 }", nil
 }
 

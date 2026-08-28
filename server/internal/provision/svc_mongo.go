@@ -63,6 +63,20 @@ func authMarkerPath(slug string) string {
 	return filepath.Join(svcDir(slug), ".auth-ok")
 }
 
+func mongoVolumeInitialized(r SvcRunner, slug string) (bool, error) {
+	data := filepath.Join(svcDir(slug), "data")
+	for _, name := range []string{"WiredTiger", "storage.bson", "journal"} {
+		ok, err := r.FileExists(filepath.Join(data, name))
+		if err != nil {
+			return false, err
+		}
+		if ok {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func ensureMongoDockerNet(r SvcRunner) error {
 	if _, err := r.LookPath("docker"); err != nil {
 		return fmt.Errorf("docker não encontrado (mongo gerenciado usa %s)", mongoDockerImage)
@@ -132,7 +146,24 @@ func startMongoContainer(r SvcRunner, spec SvcSpec, withAuth bool) error {
 	if _, err := r.Run("docker", args...); err != nil {
 		return fmt.Errorf("docker run mongo: %w", err)
 	}
-	return nil
+	return waitMongoContainer(r, cname, 30*time.Second)
+}
+
+func waitMongoContainer(r SvcRunner, cname string, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	var last error
+	for time.Now().Before(deadline) {
+		out, err := r.Run("docker", "inspect", "-f", "{{.State.Running}}", cname)
+		if err == nil && strings.TrimSpace(out) == "true" {
+			return nil
+		}
+		last = err
+		time.Sleep(500 * time.Millisecond)
+	}
+	if last == nil {
+		last = fmt.Errorf("timeout")
+	}
+	return fmt.Errorf("container %s não ficou running: %w", cname, last)
 }
 
 func stopMongoDocker(r SvcRunner, spec SvcSpec) error {
@@ -158,6 +189,14 @@ func bootstrapMongoRoot(r SvcRunner, spec SvcSpec) error {
 	}
 	if err := waitMongoReady(r, spec, false, 30*time.Second); err != nil {
 		return err
+	}
+	// Volume reutilizado (reaplicar após falha parcial): root já existe.
+	if init, err := mongoVolumeInitialized(r, spec.Slug); err != nil {
+		return err
+	} else if init {
+		if err := waitMongoReady(r, spec, true, 10*time.Second); err == nil {
+			return r.WriteFile(marker, "ok\n", 0o640)
+		}
 	}
 	eval := fmt.Sprintf(
 		`db.getSiblingDB("admin").createUser({user:"root",pwd:%s,roles:[{role:"root",db:"admin"}]})`,

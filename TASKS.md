@@ -1,14 +1,15 @@
 # TASKS — XMONITOR
 
-> Em curso: branch `feat/xmonitor-v1` — [#26](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/26) · [#27](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/27) · [#28](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/28)
+> Fechado: [#26](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/26) · [#27](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/27) · [#28](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/28) via PR [#88](https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/88) (+ prune [#89](https://xgit.corp.ihuull.com/xcorp/xvpn/pulls/89))
 
-## Escopo desta entrega
+## Entrega
 
-- [x] Probes single-node (registry loopback, WG warn, pages 404=ok)
+- [x] Probes single-node + prune órfãos
 - [x] Self-report do control + seed mesh
-- [x] Dashboard UX (KPI, grupos, expand, stale)
-- [ ] PR + deploy + ops inventário WG/registry
+- [x] Dashboard UX
+- [x] Deploy produção
 
-## Outras abertas (fora desta PR)
+## Residual ops (manual)
 
-- [#19](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/19) backup · [#20](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/20) swarms
+- [ ] Revogar peers WG sem handshake se confirmados mortos (`.2` mesh fantasma / enrolls idle)
+- [ ] Agent token + report nos nós mesh/external ainda stale

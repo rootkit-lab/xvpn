@@ -3,6 +3,7 @@ package monitor
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -77,7 +78,9 @@ func (r *Runner) RunAll(ctx context.Context) ([]Result, error) {
 
 func (r *Runner) persist(results []Result) error {
 	now := time.Now()
+	slugs := make([]string, 0, len(results))
 	for _, res := range results {
+		slugs = append(slugs, res.Slug)
 		row := store.MonitorCheck{
 			Slug: res.Slug, Name: res.Name, Status: res.Status,
 			Summary: res.Summary, Detail: res.Detail, CheckedAt: now,
@@ -91,14 +94,19 @@ func (r *Runner) persist(results []Result) error {
 			}
 			continue
 		}
-		if err != gorm.ErrRecordNotFound {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
 		if err := r.DB.Create(&row).Error; err != nil {
 			return err
 		}
 	}
-	return nil
+	// Drop probes that no longer exist (e.g. removed WG peers) so criticals
+	// from a previous topology do not stick forever.
+	if len(slugs) == 0 {
+		return nil
+	}
+	return r.DB.Where("slug NOT IN ?", slugs).Delete(&store.MonitorCheck{}).Error
 }
 
 func (r *Runner) checkCorpHTTP(ctx context.Context) []Result {

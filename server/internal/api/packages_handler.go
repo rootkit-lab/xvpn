@@ -135,6 +135,7 @@ func (a *App) handleListForgePackages(c *gin.Context) {
 		}
 		items = append(items, a.forgePackageJSON(user, proj, pkg, true))
 	}
+	items = mergeForgePackageItems(items, a.containerForgePackages(c.Request.Context(), user, ""))
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 
@@ -152,6 +153,8 @@ func (a *App) handleListProjectPackages(c *gin.Context) {
 	for _, pkg := range rows {
 		items = append(items, a.forgePackageJSON(user, proj, pkg, true))
 	}
+	repoSlug := strings.ToLower(a.projectRepo(proj))
+	items = mergeForgePackageItems(items, a.containerForgePackages(c.Request.Context(), user, repoSlug))
 	c.JSON(http.StatusOK, gin.H{
 		"items":       items,
 		"can_publish": a.canAccessProjectFiles(user, proj, true),
@@ -393,6 +396,8 @@ func (a *App) forgePackageJSON(user store.User, proj store.Project, pkg store.Fo
 		out.RegistryURL = gitCloneHost + "/api/packages/" + repo + "/nuget/index.json"
 	case store.ForgePackageKindRubyGems:
 		out.RegistryURL = gitCloneHost + "/api/packages/" + repo + "/rubygems"
+	case store.ForgePackageKindContainer:
+		out.RegistryURL = "https://" + containerRegistryHost + "/" + repo
 	}
 	if !withVersions {
 		return out

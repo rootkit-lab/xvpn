@@ -346,6 +346,17 @@ Dashboard: `xmonitor.corp.ihuull.com` (JWE `aud=xmonitor`, VPN). Contrato do age
 | POST | `/api/xmonitor/refresh` | admin + `compute` | reexecuta probes |
 | POST | `/api/xmonitor/report` | VPN + agent token | métricas do peer (load/disco/CPU/MEM/uptime/rede) |
 
+## Container packages (registry.corp)
+
+Imagens Docker publicadas em `registry.corp.ihuull.com` aparecem nas listagens com `kind: container` (catálogo `registry:2` + ACL do projecto):
+
+| Método | Path | Notas |
+|---|---|---|
+| GET | `/api/xgit/packages` | merge Forge + containers visíveis |
+| GET | `/api/projects/:org/:slug/packages` | idem, filtrado ao repo |
+
+Pull: `docker pull registry.corp.ihuull.com/<org>/<slug>:<tag>`. Runbook: [`runbooks/container-registry.md`](./runbooks/container-registry.md).
+
 ## Superfícies que **não** são esta API
 
 - Samba `10.66.66.1:445`. XDriver web só em `xdriver.corp` (mesmo `xvpn-server`). `xdriver.ihuull.com` não serve o Drive. Sem FileBrowser.

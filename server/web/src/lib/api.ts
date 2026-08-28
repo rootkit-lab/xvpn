@@ -1056,7 +1056,7 @@ export interface XgitActivityPage {
   prev_month?: string
 }
 
-export type ForgePackageKind = 'generic' | 'npm' | 'pypi' | 'maven' | 'nuget' | 'rubygems'
+export type ForgePackageKind = 'generic' | 'npm' | 'pypi' | 'maven' | 'nuget' | 'rubygems' | 'container'
 
 export interface ForgePackageVersion {
   id: number

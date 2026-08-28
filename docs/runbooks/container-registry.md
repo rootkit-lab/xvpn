@@ -26,6 +26,17 @@ nginx -t && systemctl reload nginx
 
 Auth: `docker login registry.corp.ihuull.com` com usuário + JWE. Scope `repository:<org>/<slug>:pull|push` amarra na ACL do Project (`canSeeProject` / developer+).
 
+## Listagem na UI (`/packages`)
+
+Imagens pushed para `registry.corp` aparecem no XGIT com `kind: container`:
+
+- `GET /api/xgit/packages` — home; merge catálogo Docker + packages Forge (SQLite)
+- `GET /api/projects/:org/:slug/packages` — aba Packages do repo
+
+Leitura interna: `GET http://127.0.0.1:5000/v2/_catalog` e `/v2/<org>/<slug>/tags/list` (override `XVPN_REGISTRY_INTERNAL_URL`). Se o registry estiver down, a API devolve só os packages Forge.
+
+Exemplo pull: `docker pull registry.corp.ihuull.com/wiz/xkingchess-io:latest`
+
 O Nginx valida via `auth_request` (`/api/registry/auth`) e **não** repassa `Authorization` ao `registry:2` local — o backend não entende JWE; repassar o header causa `401` no push/pull.
 
 ## Imagem CI (Fase 71.1)

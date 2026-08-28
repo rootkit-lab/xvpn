@@ -1,16 +1,14 @@
-# TASKS — XCONTAINERS
+# TASKS — XMONITOR
 
-> Fechado: [#16](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/16) · [#18](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/18)  
-> Em curso: [#21](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/21) — 72.2 default page + deploy forge
+> Em curso: branch `feat/xmonitor-v1` — [#26](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/26) · [#27](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/27) · [#28](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/28)
 
-## Feito
+## Escopo desta entrega
 
-- [x] 72.0 MVP + cert + `xa`
-- [x] 72.1 portas extras + ttyd VPN
+- [x] Probes single-node (registry loopback, WG warn, pages 404=ok)
+- [x] Self-report do control + seed mesh
+- [x] Dashboard UX (KPI, grupos, expand, stale)
+- [ ] PR + deploy + ops inventário WG/registry
 
-## 72.2
+## Outras abertas (fora desta PR)
 
-- [x] Página default (Nginx error_page)
-- [x] Deploy static/image a partir do projecto forge
-- [ ] Deploy VPS (HTML default + provision + smoke)
-- [ ] Land `fix/xcontainers-deploy-errors` (detail no toast, pull 401 claro, placeholder static)
+- [#19](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/19) backup · [#20](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/20) swarms

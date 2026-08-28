@@ -42,3 +42,34 @@ func TestCheckMongoData_skippedWhenDown(t *testing.T) {
 		t.Fatalf("status = %q, want skipped", res.Status)
 	}
 }
+
+func TestRegistryProbeURL_default(t *testing.T) {
+	t.Setenv("XVPN_REGISTRY_INTERNAL_URL", "")
+	if got := registryProbeURL(); got != defaultRegistryProbeURL {
+		t.Fatalf("got %q want %q", got, defaultRegistryProbeURL)
+	}
+}
+
+func TestRegistryProbeURL_env(t *testing.T) {
+	t.Setenv("XVPN_REGISTRY_INTERNAL_URL", "http://127.0.0.1:5000")
+	if got := registryProbeURL(); got != "http://127.0.0.1:5000/v2/" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestIsPagesCorpHost(t *testing.T) {
+	if !isPagesCorpHost("pages.corp.ihuull.com") {
+		t.Fatal("expected pages host")
+	}
+	if isPagesCorpHost("xgit.corp.ihuull.com") {
+		t.Fatal("xgit is not pages")
+	}
+}
+
+func TestCheckWireGuard_nilWG(t *testing.T) {
+	r := &Runner{}
+	res := r.checkWireGuard()
+	if len(res) != 1 || res[0].Status != StatusSkipped {
+		t.Fatalf("got %+v", res)
+	}
+}

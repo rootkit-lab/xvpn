@@ -2,7 +2,14 @@
 
 Agentes na malha (peer `mesh` / `runner` com token) enviam o último snapshot de métricas do nó. O dashboard em `xmonitor.corp.ihuull.com` lê via `GET /api/xmonitor/dashboard`.
 
-## Auth e rede
+## Control self-report (hub)
+
+O **control** (`role=control`, `10.66.66.1`) **não** usa agent token. O `xvpn-server` escreve métricas do próprio host in-process no poller (~2 min) via `CollectHostMetrics` → `MonitorNodeMetric`.
+
+- Seed no boot: `SeedControlPlaneServer` (hostname `control`).
+- Sem HTTP público; peers externos continuam no endpoint abaixo.
+
+## Auth e rede (peers mesh/runner)
 
 | Item | Valor |
 |------|--------|
@@ -12,7 +19,7 @@ Agentes na malha (peer `mesh` / `runner` com token) enviam o último snapshot de
 | Origem | IP WireGuard do peer cadastrado (mesmo token que `xvpn-svc-agent`) |
 | Gate | `RequireVPN` — sem túnel → 403 |
 
-Token: Compute → detalhe do servidor → emitir agent token (uma vez). Hash fica no control-plane; plaintext só na resposta da emissão.
+Token: Compute → detalhe do servidor → emitir agent token (uma vez). Hash fica no control-plane; plaintext só na resposta da emissão. **Só** roles `mesh` / `runner`.
 
 ## Corpo JSON
 
@@ -34,9 +41,12 @@ Resposta sucesso: `{"ok":true}`.
 
 Erros: `401` token inválido · `403` IP fora do peer · `400` JSON inválido.
 
-## Exemplo
+## Exemplo (peer mesh)
 
 ```bash
+# Compute → servidor → emitir agent token (uma vez)
+export AGENT_TOKEN='…'
+
 curl -sS -X POST http://10.66.66.1:8080/api/xmonitor/report \
   -H "Authorization: Bearer $AGENT_TOKEN" \
   -H "Content-Type: application/json" \
@@ -53,12 +63,19 @@ curl -sS -X POST http://10.66.66.1:8080/api/xmonitor/report \
   }'
 ```
 
+Cron sugerido no peer (≤5 min):
+
+```bash
+*/2 * * * * root /usr/local/bin/xmonitor-report.sh
+```
+
 ## Stale
 
-Se `reported_at` tiver mais de **10 minutos** (ou nunca houve report), o dashboard marca o nó como **stale**. Cadência sugerida do agente: ≤ 2–5 min.
+Se `reported_at` tiver mais de **10 minutos** (ou nunca houve report), o dashboard marca o nó como **stale**. Cadência sugerida do agente: ≤ 2–5 min. Control: poller 2 min.
 
 ## Relacionado
 
 - UI: `server/web/src/pages/xmonitor-page.tsx`
 - Handler: `server/internal/api/xmonitor_handler.go`
+- Coletor hub: `server/internal/monitor/host_metrics.go`
 - Probes (checks HTTP/WG): poller no control-plane — **não** usam este endpoint

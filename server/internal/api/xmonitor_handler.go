@@ -126,6 +126,7 @@ func (a *App) handleXmonitorRefresh(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
+	_ = monitor.UpsertControlNodeMetric(a.Store.DB)
 	_ = a.Store.LogAudit(callerUsername(c), "xmonitor.refresh", "")
 	a.handleXmonitorDashboard(c)
 }
@@ -186,8 +187,9 @@ func (a *App) startMonitorPoller() {
 			defer cancel()
 			if _, err := runner.RunAll(ctx); err != nil {
 				// best-effort — painel mostra último estado bom
-				return
 			}
+			// Control self-report (in-process; control cannot use agent tokens).
+			_ = monitor.UpsertControlNodeMetric(a.Store.DB)
 		}
 		run()
 		for range ticker.C {

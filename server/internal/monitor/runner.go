@@ -22,6 +22,12 @@ const (
 	StatusWarn     = "warn"
 	StatusCritical = "critical"
 	StatusSkipped  = "skipped"
+
+	// handshakeStaleAfter: peers with a recent-enough handshake stay OK;
+	// older than this → warn (notebooks idle overnight are not an outage).
+	handshakeStaleAfter = 30 * time.Minute
+
+	defaultRegistryProbeURL = "http://127.0.0.1:5000/v2/"
 )
 
 // Result é um probe individual antes de persistir.
@@ -97,45 +103,85 @@ func (r *Runner) persist(results []Result) error {
 
 func (r *Runner) checkCorpHTTP(ctx context.Context) []Result {
 	var hosts []store.DNSRecord
-	if err := r.DB.Where("enabled = ?", true).Order("hostname ASC").Find(&hosts).Error; err != nil || len(hosts) == 0 {
+	if r.DB != nil {
+		if err := r.DB.Where("enabled = ?", true).Order("hostname ASC").Find(&hosts).Error; err != nil || len(hosts) == 0 {
+			hosts = store.DefaultIntranetHosts
+		}
+	} else {
 		hosts = store.DefaultIntranetHosts
-	}
-	// data.corp pode existir só no arquivo hosts do dnsmasq.
-	seen := map[string]struct{}{}
-	for _, h := range hosts {
-		seen[h.Hostname] = struct{}{}
-	}
-	if _, ok := seen["data.corp.ihuull.com"]; !ok {
-		hosts = append(hosts, store.DNSRecord{Hostname: "data.corp.ihuull.com", IPv4: "10.66.66.2"})
 	}
 
 	out := make([]Result, 0, len(hosts))
 	for _, rec := range hosts {
-		slug := "corp-http-" + strings.ReplaceAll(rec.Hostname, ".", "-")
-		name := "HTTP " + rec.Hostname
+		host := strings.TrimSpace(rec.Hostname)
+		if host == "" {
+			continue
+		}
+		// Single-node: data.corp apuntava ao peer .2 — não injectar nem
+		// tratar dial "sem rota" como critical de produto.
+		if host == "data.corp.ihuull.com" {
+			out = append(out, Result{
+				Slug: "corp-http-" + strings.ReplaceAll(host, ".", "-"),
+				Name: "HTTP " + host, Status: StatusSkipped,
+				Summary: "single-node — sem peer data dedicado",
+			})
+			continue
+		}
+		slug := "corp-http-" + strings.ReplaceAll(host, ".", "-")
+		name := "HTTP " + host
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://10.66.66.1/", nil)
 		if err != nil {
 			sum, detail := NormalizeProbeErr(err)
 			out = append(out, Result{Slug: slug, Name: name, Status: StatusCritical, Summary: sum, Detail: detail})
 			continue
 		}
-		req.Host = rec.Hostname
+		req.Host = host
 		res, err := r.HTTPClient.Do(req)
 		if err != nil {
 			sum, detail := NormalizeProbeErr(err)
-			out = append(out, Result{Slug: slug, Name: name, Status: StatusCritical, Summary: sum, Detail: detail})
+			status := StatusCritical
+			if strings.Contains(strings.ToLower(detail), "no route to host") ||
+				strings.Contains(strings.ToLower(detail), "network is unreachable") {
+				status = StatusSkipped
+			}
+			out = append(out, Result{Slug: slug, Name: name, Status: status, Summary: sum, Detail: detail})
 			continue
 		}
 		_, _ = io.Copy(io.Discard, res.Body)
 		_ = res.Body.Close()
 		status := StatusOK
 		summary := fmt.Sprintf("HTTP %d", res.StatusCode)
-		if res.StatusCode >= 500 {
+		// pages.corp: index `/` is 404 by design (content under /org/slug).
+		if isPagesCorpHost(host) && res.StatusCode == http.StatusNotFound {
+			status = StatusOK
+			summary = "index só em /org/slug (HTTP 404)"
+		} else if res.StatusCode >= 500 {
 			status = StatusCritical
 		} else if res.StatusCode >= 400 {
 			status = StatusWarn
 		}
 		out = append(out, Result{Slug: slug, Name: name, Status: status, Summary: summary})
+	}
+	return out
+}
+
+func isPagesCorpHost(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	return h == "pages.corp.ihuull.com" || strings.HasPrefix(h, "pages.corp.")
+}
+
+func (r *Runner) devicePublicKeys() map[string]struct{} {
+	out := map[string]struct{}{}
+	if r.DB == nil {
+		return out
+	}
+	var keys []string
+	_ = r.DB.Model(&store.Device{}).Pluck("public_key", &keys).Error
+	for _, k := range keys {
+		k = strings.TrimSpace(k)
+		if k != "" {
+			out[k] = struct{}{}
+		}
 	}
 	return out
 }
@@ -152,23 +198,37 @@ func (r *Runner) checkWireGuard() []Result {
 	if len(peers) == 0 {
 		return []Result{{Slug: "wg-peers", Name: "WireGuard peers", Status: StatusWarn, Summary: "nenhum peer"}}
 	}
+	known := r.devicePublicKeys()
 	out := make([]Result, 0, len(peers))
 	worst := StatusOK
+	tracked := 0
 	for _, p := range peers {
-		slug := "wg-peer-" + p.PublicKey[:8]
+		keyPrefix := p.PublicKey
+		if len(keyPrefix) > 8 {
+			keyPrefix = keyPrefix[:8]
+		}
+		slug := "wg-peer-" + keyPrefix
 		ip := ""
 		if len(p.AllowedIPs) > 0 {
 			ip = p.AllowedIPs[0]
 		}
 		name := "WG " + ip
+		_, inStore := known[p.PublicKey]
 		status := StatusOK
 		summary := "handshake recente"
-		if p.LastHandshake == nil {
-			status = StatusCritical
+		if !inStore {
+			status = StatusWarn
+			summary = "órfão no kernel (sem Device)"
+		} else if p.LastHandshake == nil {
+			// Enrolled but never connected — warn, not hub outage.
+			status = StatusWarn
 			summary = "sem handshake"
-		} else if time.Since(*p.LastHandshake) > 3*time.Minute {
+		} else if time.Since(*p.LastHandshake) > handshakeStaleAfter {
 			status = StatusWarn
 			summary = fmt.Sprintf("handshake há %s", time.Since(*p.LastHandshake).Round(time.Second))
+		}
+		if inStore {
+			tracked++
 		}
 		if status == StatusCritical {
 			worst = StatusCritical
@@ -177,7 +237,10 @@ func (r *Runner) checkWireGuard() []Result {
 		}
 		out = append(out, Result{Slug: slug, Name: name, Status: status, Summary: summary})
 	}
-	out = append([]Result{{Slug: "wg-peers", Name: "WireGuard peers", Status: worst, Summary: fmt.Sprintf("%d peer(s)", len(peers))}}, out...)
+	out = append([]Result{{
+		Slug: "wg-peers", Name: "WireGuard peers", Status: worst,
+		Summary: fmt.Sprintf("%d peer(s) · %d no painel", len(peers), tracked),
+	}}, out...)
 	return out
 }
 
@@ -191,24 +254,39 @@ func (r *Runner) checkMongoData() Result {
 	return Result{Slug: slug, Name: "Mongo no data", Status: StatusOK, Summary: "porta 27017 aberta na infra"}
 }
 
+func registryProbeURL() string {
+	base := strings.TrimSpace(os.Getenv("XVPN_REGISTRY_INTERNAL_URL"))
+	if base == "" {
+		return defaultRegistryProbeURL
+	}
+	base = strings.TrimRight(base, "/")
+	if strings.HasSuffix(base, "/v2") {
+		return base + "/"
+	}
+	return base + "/v2/"
+}
+
 func (r *Runner) checkRegistryData() Result {
 	const slug = "registry-data"
-	req, err := http.NewRequest(http.MethodGet, "http://10.66.66.2:5000/v2/", nil)
+	const name = "Registry local"
+	url := registryProbeURL()
+	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		sum, detail := NormalizeProbeErr(err)
-		return Result{Slug: slug, Name: "Registry no data", Status: StatusCritical, Summary: sum, Detail: detail}
+		return Result{Slug: slug, Name: name, Status: StatusSkipped, Summary: sum, Detail: detail}
 	}
 	res, err := r.HTTPClient.Do(req)
 	if err != nil {
 		sum, detail := NormalizeProbeErr(err)
-		return Result{Slug: slug, Name: "Registry no data", Status: StatusCritical, Summary: sum, Detail: detail}
+		// Single-node: registry down locally is ops warn/skip, not "data offline".
+		return Result{Slug: slug, Name: name, Status: StatusSkipped, Summary: sum, Detail: detail}
 	}
 	_, _ = io.Copy(io.Discard, res.Body)
 	_ = res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return Result{Slug: slug, Name: "Registry no data", Status: StatusCritical, Summary: fmt.Sprintf("HTTP %d", res.StatusCode)}
+		return Result{Slug: slug, Name: name, Status: StatusWarn, Summary: fmt.Sprintf("HTTP %d", res.StatusCode)}
 	}
-	return Result{Slug: slug, Name: "Registry no data", Status: StatusOK, Summary: "registry:2 responde"}
+	return Result{Slug: slug, Name: name, Status: StatusOK, Summary: "registry:2 em loopback"}
 }
 
 func (r *Runner) checkGitMount() Result {

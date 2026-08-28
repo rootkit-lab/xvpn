@@ -23,6 +23,7 @@ const (
 	defaultXContainerUnitDir      = "/etc/systemd/system"
 	defaultXContainerEmptyHTMLDir = "/var/www/xcontainers-default"
 	defaultXContainerGitRoot      = "/opt/xvpn/data/git"
+	defaultXContainerDockerNet    = "xvpn-apps"
 )
 
 var (
@@ -376,13 +377,15 @@ func xcUpsert(r XcRunner, spec XcSpec, cname, nginxDir, ttydNginx, dataRoot stri
 		}
 	}
 	_ = r.Docker("rm", "-f", cname)
+	_ = r.Docker("network", "create", defaultXContainerDockerNet)
 	args := []string{
 		"run", "-d",
 		"--name", cname,
 		"--restart", "unless-stopped",
+		"--network", defaultXContainerDockerNet,
+		"--add-host", "host.docker.internal:host-gateway",
 		"--cpus", spec.CPULimit,
 		"--memory", spec.MemLimit,
-		"--dns", "10.66.66.1",
 		"--security-opt", "no-new-privileges:true",
 		"--cap-drop", "ALL",
 		"--cap-add", "CHOWN",

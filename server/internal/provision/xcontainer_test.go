@@ -117,8 +117,11 @@ func TestApplyXContainerCreate(t *testing.T) {
 	if !strings.Contains(joined, "--memory 512m") {
 		t.Fatalf("mem: %s", joined)
 	}
-	if !strings.Contains(joined, "--dns 10.66.66.1") {
-		t.Fatalf("dns malha ausente: %s", joined)
+	if !strings.Contains(joined, "--network xvpn-apps") {
+		t.Fatalf("rede xvpn-apps ausente: %s", joined)
+	}
+	if !strings.Contains(joined, "host.docker.internal:host-gateway") {
+		t.Fatalf("host-gateway ausente: %s", joined)
 	}
 	conf := filepath.Join(nginx, "hello.conf")
 	body, ok := r.files[conf]

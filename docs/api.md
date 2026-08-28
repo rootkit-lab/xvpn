@@ -366,7 +366,7 @@ Instâncias Docker com FQDN `https://<nome>.container.ihuull.com`. Área: [`area
 | GET | `/api/xcontainers` | sessão | lista (`?scope=all` admin/viewer) |
 | POST | `/api/xcontainers` | sessão | create; body opcional `env` |
 | GET | `/api/xcontainers/:name` | sessão | detalhe; `env` só se writer |
-| PUT | `/api/xcontainers/:name/env` | writer | `{ env, mem_limit? }` — reinicia com `-e` + `--dns 10.66.66.1` |
+| PUT | `/api/xcontainers/:name/env` | writer | `{ env, mem_limit? }` — reinicia com `-e`, rede `xvpn-apps`, `host.docker.internal` |
 | POST | `/api/xcontainers/:name/deploy` | writer | `static`\|`image`; `env` opcional |
 
 ## Superfícies que **não** são esta API

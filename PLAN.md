@@ -875,6 +875,7 @@ O xadmin **orquestra** bancos e filas no **node local** (este VPS) **e** nos ser
 - `ServiceInstance`: kind, projeto dono, host (`local` ou peer), bind **só `wg0`** (ou `127.0.0.1` se o consumidor for o próprio host), DNS `svc-<slug>.corp.ihuull.com`.
 - Local: `sudo xvpn-user-provision svc-apply` (mesmo sudoers da Fase 13). Malha: `xvpn-svc-agent` + token em Compute → detalhe do peer (`role=mesh` ou `runner`).
 - Mongo do **control-plane** (`127.0.0.1:27017`) é outra instância — a UI de serviços não o edita nem o publica. Gerenciado default `27018`.
+- **Database Access (Atlas-like):** no detalhe `kind=mongo`, abas Databases + Database Users. Roles nativos (`read` / `readWrite` / `dbAdmin`). Autorização: produto `managed` **ou** `ProjectMember` developer+ no projeto dono. Senha só na criação (nunca no GET). Apply via `svc-apply` action `mongo-admin` + `mongosh` no host (MVP: só `host=local`). Auth root bootstrapped no primeiro apply.
 - **Redis/Rabbit gerenciados ≠ hub do XCHAT.** §6.11 rejeitou broker para o messenger (hub in-process). Isso **não reabre**. Estes serviços são para *outros* projetos (cache, fila, dados).
 - Sem 27017 / 6379 / 5672 na `eth0` / ufw público. Bind validado: só `127.0.0.1` ou `10.66.66.0/24`.
 - LB: Nginx isolado na unit `xvpn-svc-<slug>`; porta pública nova só com linha no §5.

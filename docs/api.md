@@ -247,6 +247,11 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | POST | `/api/ci/jobs/:id/artifact` | VPN + token | multipart `file` |
 | GET | `/api/services` | viewer+ | lista; `?project=` |
 | GET | `/api/services/:slug` | viewer+ | sem senha |
+| GET | `/api/services/:slug/mongo/databases` | viewer+ (ou ProjectMember) | só `kind=mongo` |
+| POST | `/api/services/:slug/mongo/databases` | admin + (`managed` \| ProjectMember developer+) | host local; nome DB |
+| GET | `/api/services/:slug/mongo/users` | viewer+ (ou ProjectMember) | sem senha; `uri_hint` template |
+| POST | `/api/services/:slug/mongo/users` | admin + (`managed` \| ProjectMember developer+) | senha uma vez; roles `read`/`readWrite`/`dbAdmin` |
+| DELETE | `/api/services/:slug/mongo/users/:username` | admin + (`managed` \| ProjectMember developer+) | dropUser |
 | POST | `/api/services` | admin + `managed` | senha uma vez; DNS `svc-<slug>.corp` se bind wg0 |
 | POST | `/api/services/:slug/apply` | admin + `managed` | reaplica (local) ou marca pending (malha) |
 | POST | `/api/services/:slug/stop` | admin + `managed` | |

@@ -118,7 +118,7 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 		&store.SecAlert{},
 		&store.ForgePackage{}, &store.ForgePackageVersion{},
 		&store.MeshServer{}, &store.ServerGroup{}, &store.ServerAccess{}, &store.BitLaunchAccount{},
-		&store.ServiceInstance{},
+		&store.ServiceInstance{}, &store.ServiceMongoDatabase{}, &store.ServiceMongoUser{},
 		&store.XContainer{},
 		&store.OverlayNetwork{}, &store.NetworkMember{}, &store.NetworkRule{},
 		&store.BackupSettings{}, &store.BackupDestination{}, &store.BackupJob{},

@@ -200,11 +200,12 @@ func (n *noopSvcRunner) WriteFile(path, content string, _ os.FileMode) error {
 	n.writes[path] = content
 	return nil
 }
-func (n *noopSvcRunner) MkdirAll(string, os.FileMode) error { return nil }
-func (n *noopSvcRunner) Chmod(string, os.FileMode) error    { return nil }
-func (n *noopSvcRunner) FileExists(string) (bool, error)    { return false, nil }
-func (n *noopSvcRunner) RemoveFile(string) error            { return nil }
-func (n *noopSvcRunner) Systemctl(...string) error          { return nil }
+func (n *noopSvcRunner) MkdirAll(string, os.FileMode) error    { return nil }
+func (n *noopSvcRunner) Chmod(string, os.FileMode) error       { return nil }
+func (n *noopSvcRunner) FileExists(string) (bool, error)       { return false, nil }
+func (n *noopSvcRunner) RemoveFile(string) error               { return nil }
+func (n *noopSvcRunner) Systemctl(...string) error             { return nil }
+func (n *noopSvcRunner) Run(string, ...string) (string, error) { return "", nil }
 
 func TestRun_SvcApplyDispatches(t *testing.T) {
 	r := &noopSvcRunner{}

@@ -570,6 +570,8 @@ func NewRouter(app *App) *gin.Engine {
 			viewerUp.GET("/compute/settings", app.handleGetComputeSettings)
 			viewerUp.GET("/services", app.handleListServices)
 			viewerUp.GET("/services/:slug", app.handleGetService)
+			viewerUp.GET("/services/:slug/mongo/databases", app.handleListMongoDatabases)
+			viewerUp.GET("/services/:slug/mongo/users", app.handleListMongoUsers)
 			viewerUp.GET("/backups/settings", app.handleGetBackupSettings)
 			viewerUp.GET("/backups/destinations", app.handleListBackupDestinations)
 			viewerUp.GET("/backups/jobs", app.handleListBackupJobs)
@@ -701,6 +703,10 @@ func NewRouter(app *App) *gin.Engine {
 				managedWrite.POST("/services/:slug/rotate", app.handleRotateServiceSecret)
 				managedWrite.DELETE("/services/:slug", app.handleDeleteService)
 			}
+			// Database Access Mongo (43.x): managed OU ProjectMember developer+.
+			adminOnly.POST("/services/:slug/mongo/databases", app.handleCreateMongoDatabase)
+			adminOnly.POST("/services/:slug/mongo/users", app.handleCreateMongoUser)
+			adminOnly.DELETE("/services/:slug/mongo/users/:username", app.handleDeleteMongoUser)
 		}
 
 		// Sync do catálogo a partir de apps/*/marketplace.yaml (Fase 16).

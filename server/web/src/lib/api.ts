@@ -754,6 +754,26 @@ export interface ManagedService {
   password?: string
 }
 
+export type MongoDBRole = 'read' | 'readWrite' | 'dbAdmin'
+
+export interface ServiceMongoRoleGrant {
+  role: MongoDBRole
+  db: string
+}
+
+export interface ServiceMongoDatabase {
+  name: string
+  created_at?: string
+}
+
+export interface ServiceMongoUser {
+  username: string
+  roles: ServiceMongoRoleGrant[]
+  uri_hint?: string
+  password?: string
+  created_at?: string
+}
+
 export type XContainerStatus = 'stopped' | 'starting' | 'running' | 'error'
 
 export interface XContainerExtraPort {
@@ -2354,6 +2374,28 @@ export const api = {
   rotateService: (slug: string) =>
     request<ManagedService>(`/services/${encodeURIComponent(slug)}/rotate`, { method: 'POST' }),
   deleteService: (slug: string) => request<{ ok: boolean }>(`/services/${encodeURIComponent(slug)}`, { method: 'DELETE' }),
+  listServiceMongoDatabases: (slug: string) =>
+    request<{ items: ServiceMongoDatabase[] }>(`/services/${encodeURIComponent(slug)}/mongo/databases`),
+  createServiceMongoDatabase: (slug: string, name: string) =>
+    request<ServiceMongoDatabase>(`/services/${encodeURIComponent(slug)}/mongo/databases`, {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  listServiceMongoUsers: (slug: string) =>
+    request<{ items: ServiceMongoUser[] }>(`/services/${encodeURIComponent(slug)}/mongo/users`),
+  createServiceMongoUser: (
+    slug: string,
+    body: { username: string; password: string; roles: ServiceMongoRoleGrant[] },
+  ) =>
+    request<ServiceMongoUser>(`/services/${encodeURIComponent(slug)}/mongo/users`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  deleteServiceMongoUser: (slug: string, username: string) =>
+    request<{ ok: boolean }>(
+      `/services/${encodeURIComponent(slug)}/mongo/users/${encodeURIComponent(username)}`,
+      { method: 'DELETE' },
+    ),
   listProjectServices: (slug: string) =>
     request<{ items: ManagedService[] }>(projectAPI(slug, `/services`)),
   listXContainers: (scope?: 'all' | 'mine') =>

@@ -43,7 +43,7 @@ func allModels() []any {
 		&SecAlert{},
 		&ForgePackage{}, &ForgePackageVersion{},
 		&MeshServer{}, &ServerGroup{}, &ServerAccess{}, &BitLaunchAccount{},
-		&ServiceInstance{},
+		&ServiceInstance{}, &ServiceMongoDatabase{}, &ServiceMongoUser{},
 		&XContainer{},
 		&OverlayNetwork{}, &NetworkMember{}, &NetworkRule{},
 		&BackupSettings{}, &BackupDestination{}, &BackupJob{},

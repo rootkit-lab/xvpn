@@ -42,6 +42,12 @@ type SvcSpec struct {
 	Port     uint16   `json:"port"`
 	Password string   `json:"password"`
 	Backends []string `json:"backends,omitempty"`
+	// Mongo admin (Atlas-like) — action=mongo-admin.
+	Op           string          `json:"op,omitempty"`
+	Username     string          `json:"username,omitempty"`
+	UserPassword string          `json:"user_password,omitempty"`
+	Database     string          `json:"database,omitempty"`
+	Roles        []MongoRoleSpec `json:"roles,omitempty"`
 }
 
 // SvcRunner isola apt/systemctl/arquivos para ApplyService ser testável
@@ -55,6 +61,7 @@ type SvcRunner interface {
 	FileExists(path string) (bool, error)
 	RemoveFile(path string) error
 	Systemctl(args ...string) error
+	Run(name string, args ...string) (string, error)
 }
 
 type osSvcRunner struct{}
@@ -113,6 +120,15 @@ func (osSvcRunner) Systemctl(args ...string) error {
 	return nil
 }
 
+func (osSvcRunner) Run(name string, args ...string) (string, error) {
+	cmd := exec.Command(name, args...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return string(out), fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(string(out)))
+	}
+	return string(out), nil
+}
+
 func validPkgName(pkg string) bool {
 	if pkg == "" || len(pkg) > 64 {
 		return false
@@ -136,8 +152,11 @@ func ParseSvcSpec(raw []byte) (SvcSpec, error) {
 	spec.Slug = strings.ToLower(strings.TrimSpace(spec.Slug))
 	spec.Kind = strings.ToLower(strings.TrimSpace(spec.Kind))
 	spec.Bind = strings.TrimSpace(spec.Bind)
-	if spec.Action != "apply" && spec.Action != "stop" {
-		return SvcSpec{}, fmt.Errorf("action deve ser apply ou stop")
+	spec.Op = strings.ToLower(strings.TrimSpace(spec.Op))
+	switch spec.Action {
+	case "apply", "stop", "mongo-admin":
+	default:
+		return SvcSpec{}, fmt.Errorf("action deve ser apply, stop ou mongo-admin")
 	}
 	if !validSvcSlug(spec.Slug) {
 		return SvcSpec{}, fmt.Errorf("slug inválido")
@@ -158,6 +177,16 @@ func ParseSvcSpec(raw []byte) (SvcSpec, error) {
 	}
 	if spec.Kind == "mongo" && spec.Port == 27017 {
 		return SvcSpec{}, fmt.Errorf("mongo gerenciado não usa 27017 (control-plane)")
+	}
+	if spec.Action == "mongo-admin" {
+		if spec.Kind != "mongo" {
+			return SvcSpec{}, fmt.Errorf("mongo-admin só para kind=mongo")
+		}
+		switch spec.Op {
+		case "ensure-db", "create-user", "drop-user":
+		default:
+			return SvcSpec{}, fmt.Errorf("op mongo-admin inválida")
+		}
 	}
 	if spec.Kind == "lb" && spec.Action == "apply" {
 		if len(spec.Backends) == 0 {
@@ -240,10 +269,14 @@ func ApplyService(r SvcRunner, stdin io.Reader) error {
 	if err != nil {
 		return err
 	}
-	if spec.Action == "stop" {
+	switch spec.Action {
+	case "stop":
 		return stopService(r, spec)
+	case "mongo-admin":
+		return applyMongoAdmin(r, spec)
+	default:
+		return applyService(r, spec)
 	}
-	return applyService(r, spec)
 }
 
 func svcDir(slug string) string {
@@ -263,7 +296,24 @@ func applyService(r SvcRunner, spec SvcSpec) error {
 	if err := r.MkdirAll(filepath.Join(dir, "data"), 0o750); err != nil {
 		return fmt.Errorf("criando dir do serviço: %w", err)
 	}
-	bin, conf, unit, pkg, err := renderKind(spec, dir)
+	needBootstrap := spec.Kind == "mongo" && spec.Password != ""
+	markerOK := false
+	if needBootstrap {
+		ok, err := r.FileExists(authMarkerPath(spec.Slug))
+		if err != nil {
+			return err
+		}
+		markerOK = ok
+	}
+	var bin string
+	var conf svcFile
+	var unit, pkg string
+	var err error
+	if needBootstrap && !markerOK {
+		bin, conf, unit, pkg, err = renderMongoNoAuth(spec, dir)
+	} else {
+		bin, conf, unit, pkg, err = renderKind(spec, dir)
+	}
 	if err != nil {
 		return err
 	}
@@ -289,6 +339,9 @@ func applyService(r SvcRunner, spec SvcSpec) error {
 	}
 	if err := r.Systemctl("enable", "--now", unitName(spec.Slug)); err != nil {
 		return err
+	}
+	if needBootstrap && !markerOK {
+		return bootstrapMongoRoot(r, spec)
 	}
 	return nil
 }
@@ -349,36 +402,6 @@ RestartSec=3
 WantedBy=multi-user.target
 `, spec.Slug, filepath.Join(dir, "redis.conf"))
 	return "redis-server", svcFile{name: "redis.conf", body: body}, unit, "redis-server", nil
-}
-
-func renderMongo(spec SvcSpec, dir string) (string, svcFile, string, string, error) {
-	if spec.Port == 27017 {
-		return "", svcFile{}, "", "", fmt.Errorf("mongo gerenciado não usa 27017")
-	}
-	body := fmt.Sprintf(`# Gerado por xvpn-user-provision svc-apply. Não edite.
-storage:
-  dbPath: %s
-net:
-  bindIp: %s
-  port: %d
-processManagement:
-  fork: false
-`, filepath.Join(dir, "data"), spec.Bind, spec.Port)
-	unit := fmt.Sprintf(`[Unit]
-Description=xvpn managed mongo (%s)
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-ExecStart={{BIN}} --config %s
-Restart=on-failure
-RestartSec=3
-
-[Install]
-WantedBy=multi-user.target
-`, spec.Slug, filepath.Join(dir, "mongod.conf"))
-	return "mongod", svcFile{name: "mongod.conf", body: body}, unit, "mongodb", nil
 }
 
 func renderRabbit(spec SvcSpec, dir string) (string, svcFile, string, string, error) {

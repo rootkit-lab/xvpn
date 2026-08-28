@@ -35,6 +35,7 @@ func (f *fakeSvcRunner) InstallPackage(pkg string) error {
 	}
 	if pkg == "mongodb" {
 		f.bins["mongod"] = "/usr/bin/mongod"
+		f.bins["mongosh"] = "/usr/bin/mongosh"
 	}
 	if pkg == "rabbitmq-server" {
 		f.bins["rabbitmq-server"] = "/usr/sbin/rabbitmq-server"
@@ -64,6 +65,10 @@ func (f *fakeSvcRunner) RemoveFile(path string) error {
 func (f *fakeSvcRunner) Systemctl(args ...string) error {
 	f.syscalls = append(f.syscalls, strings.Join(args, " "))
 	return nil
+}
+func (f *fakeSvcRunner) Run(name string, args ...string) (string, error) {
+	f.syscalls = append(f.syscalls, name+" "+strings.Join(args, " "))
+	return "{ ok: 1 }", nil
 }
 
 func TestParseSvcSpec_RejectsUnsafeBindAndReservedPort(t *testing.T) {
@@ -128,6 +133,40 @@ func TestApplyService_MongoNever27017(t *testing.T) {
 	}
 	if !strings.Contains(conf, "bindIp: 10.66.66.1") {
 		t.Fatalf("bind: %s", conf)
+	}
+}
+
+func TestApplyService_MongoBootstrapsRootAuth(t *testing.T) {
+	f := newFakeSvc()
+	f.bins["mongod"] = "/usr/bin/mongod"
+	f.bins["mongosh"] = "/usr/bin/mongosh"
+	raw := `{"action":"apply","slug":"appdb","kind":"mongo","bind":"10.66.66.1","port":27018,"password":"root-secret-ok"}`
+	if err := ApplyService(f, strings.NewReader(raw)); err != nil {
+		t.Fatal(err)
+	}
+	conf := f.writes["/opt/xvpn/data/svc/appdb/mongod.conf"]
+	if !strings.Contains(conf, "authorization: enabled") {
+		t.Fatalf("auth ausente: %s", conf)
+	}
+	if _, ok := f.writes["/opt/xvpn/data/svc/appdb/.auth-ok"]; !ok {
+		t.Fatal("marker .auth-ok ausente")
+	}
+	joined := strings.Join(f.syscalls, "\n")
+	if !strings.Contains(joined, "createUser") {
+		t.Fatalf("bootstrap createUser ausente: %s", joined)
+	}
+}
+
+func TestApplyService_MongoAdminCreateUser(t *testing.T) {
+	f := newFakeSvc()
+	f.bins["mongosh"] = "/usr/bin/mongosh"
+	raw := `{"action":"mongo-admin","op":"create-user","slug":"appdb","kind":"mongo","bind":"10.66.66.1","port":27018,"password":"root-secret-ok","username":"app","user_password":"app-secret-ok","roles":[{"role":"readWrite","db":"appdata"}]}`
+	if err := ApplyService(f, strings.NewReader(raw)); err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(f.syscalls, "\n")
+	if !strings.Contains(joined, "createUser") || !strings.Contains(joined, "appdata") {
+		t.Fatalf("create-user: %s", joined)
 	}
 }
 

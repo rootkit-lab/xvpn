@@ -280,6 +280,11 @@ var rbacRouteCases = []rbacRouteCase{
 
 	{"list-services", http.MethodGet, "/api/services", nil, "viewerUp"},
 	{"get-service", http.MethodGet, "/api/services/missing", nil, "viewerUp"},
+	{"list-mongo-dbs", http.MethodGet, "/api/services/missing/mongo/databases", nil, "viewerUp"},
+	{"list-mongo-users", http.MethodGet, "/api/services/missing/mongo/users", nil, "viewerUp"},
+	{"create-mongo-db", http.MethodPost, "/api/services/missing/mongo/databases", createMongoDBRequest{Name: "app"}, "adminOnly"},
+	{"create-mongo-user", http.MethodPost, "/api/services/missing/mongo/users", createMongoUserRequest{Username: "app", Password: "password1", Roles: []store.ServiceMongoRoleGrant{{Role: store.MongoRoleReadWrite, DB: "app"}}}, "adminOnly"},
+	{"delete-mongo-user", http.MethodDelete, "/api/services/missing/mongo/users/app", nil, "adminOnly"},
 	{"create-service", http.MethodPost, "/api/services", createServiceRequest{Slug: "rbac", Kind: "redis"}, "adminOnly"},
 	{"apply-service", http.MethodPost, "/api/services/missing/apply", nil, "adminOnly"},
 	{"stop-service", http.MethodPost, "/api/services/missing/stop", nil, "adminOnly"},

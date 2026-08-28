@@ -404,6 +404,8 @@ func (a *App) handleDeleteService(c *gin.Context) {
 		a.applyLocalService(c.Request.Context(), &row, "stop")
 	}
 	_ = a.removeServiceDNS(c.Request.Context(), row)
+	_ = a.Store.DB.Where("service_id = ?", row.ID).Delete(&store.ServiceMongoUser{}).Error
+	_ = a.Store.DB.Where("service_id = ?", row.ID).Delete(&store.ServiceMongoDatabase{}).Error
 	if err := a.Store.DB.Delete(&row).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return

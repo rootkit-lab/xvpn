@@ -1300,6 +1300,20 @@ xadmin instala e opera **no node local e nos VPS da malha**. Kinds: `mongo`, `re
 
 ---
 
+## Fase 43.x — Mongo Database Access (Atlas-like)
+
+Painel operacional no detalhe `kind=mongo` (`/admin/services/:slug`): Databases + Database Users.
+
+- [x] Store `ServiceMongoDatabase` / `ServiceMongoUser` (sem senha no GET).
+- [x] API list/create DB + create/list/delete users com roles nativos.
+- [x] Auth: produto `managed` **ou** `ProjectMember` developer+; CP `27017` intocável.
+- [x] `svc-apply` `mongo-admin` + bootstrap root/auth no primeiro apply (host local).
+- [x] UI abas Overview / Databases / Database Users + `uri_hint`.
+
+**Critério de saída:** criar DB user `readWrite` na UI; senha once; GET sem senha; `mongosh` com user funciona na VPN; user revogado falha.
+
+---
+
 ## Fase 43.1 — Console XGIT (GitLab-like no xadmin)
 
 O forge deixa de se chamar **Projetos**. A UI no `xadmin.corp` é o **XGIT** — mesma superfície de um GitHub/GitLab (lista, Code, MRs, Actions, Settings), sem instalar GitLab CE. Mapeamento das features: `PLAN.md` §6.15.

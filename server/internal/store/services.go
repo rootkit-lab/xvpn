@@ -1,6 +1,9 @@
 package store
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // ServiceKind é o tipo de instância orquestrada (Fase 43 — PLAN.md §6.18).
 type ServiceKind string
@@ -109,4 +112,84 @@ func ServiceHostname(slug string) string {
 // ValidServiceSlug reusa a chave do forge (2–20, [a-z0-9-]).
 func ValidServiceSlug(s string) bool {
 	return ValidProjectSlug(s)
+}
+
+// MongoDBRole é um role nativo Mongo (Atlas-like Database Access).
+type MongoDBRole string
+
+const (
+	MongoRoleRead      MongoDBRole = "read"
+	MongoRoleReadWrite MongoDBRole = "readWrite"
+	MongoRoleDBAdmin   MongoDBRole = "dbAdmin"
+)
+
+func (r MongoDBRole) Valid() bool {
+	switch r {
+	case MongoRoleRead, MongoRoleReadWrite, MongoRoleDBAdmin:
+		return true
+	}
+	return false
+}
+
+// ServiceMongoRoleGrant é role+db atribuído a um database user.
+type ServiceMongoRoleGrant struct {
+	Role MongoDBRole `json:"role"`
+	DB   string      `json:"db"`
+}
+
+// ServiceMongoDatabase regista um DB criado/gerido na UI (Fase 43.x).
+// A senha nunca fica aqui — só o nome.
+type ServiceMongoDatabase struct {
+	ID        uint   `gorm:"primaryKey"`
+	ServiceID uint   `gorm:"uniqueIndex:idx_svc_mongo_db;not null;index"`
+	Name      string `gorm:"uniqueIndex:idx_svc_mongo_db;not null"`
+	CreatedAt time.Time
+	UpdatedAt time.Time
+
+	Service *ServiceInstance `gorm:"foreignKey:ServiceID"`
+}
+
+// ServiceMongoUser é um database user Mongo (metadado no CP; senha só once).
+type ServiceMongoUser struct {
+	ID        uint                    `gorm:"primaryKey"`
+	ServiceID uint                    `gorm:"uniqueIndex:idx_svc_mongo_user;not null;index"`
+	Username  string                  `gorm:"uniqueIndex:idx_svc_mongo_user;not null"`
+	Roles     []ServiceMongoRoleGrant `gorm:"serializer:json"`
+	CreatedAt time.Time
+	UpdatedAt time.Time
+
+	Service *ServiceInstance `gorm:"foreignKey:ServiceID"`
+}
+
+// ValidMongoDBName: 1–63, [a-zA-Z0-9_-], sem system.*.
+func ValidMongoDBName(s string) bool {
+	if len(s) < 1 || len(s) > 63 {
+		return false
+	}
+	if strings.HasPrefix(strings.ToLower(s), "system.") {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// ValidMongoUsername: 2–64, [a-zA-Z0-9_-].
+func ValidMongoUsername(s string) bool {
+	if len(s) < 2 || len(s) > 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' {
+			continue
+		}
+		return false
+	}
+	return true
 }

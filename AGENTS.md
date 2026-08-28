@@ -8,7 +8,7 @@ VPN privada própria com exit node via VPS + painel web de administração + cli
 
 ## Prioridade atual (pós-69.4)
 
-**Prioridade atual (pós-70.3):** Ciclo **v0.8** — residual **Windows E2E (70.2)**; 70.3 ops fechada (runbook `docs/runbooks/ops-security-audit.md`); 70.4 opcional cancelada. Fases 71.0–71.3 Actions entregues. Mongo no data (67.4) = futuro.
+**Prioridade atual (pós-Fase 73):** Épico [#35](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/35) **fechado** (73.0–73.4). **70.2 Windows E2E** = **backlog** (não P0). 70.3 ops fechada; 70.4 cancelada. Fases 71.0–71.3 Actions entregues. Mongo no data (67.4) = futuro. Open: [#19](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/19) backup, [#31](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/31)/[#32](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/32) Mongo services.
 
 ## Fatos que não mudam (não redescubra, não contradiga sem justificar)
 

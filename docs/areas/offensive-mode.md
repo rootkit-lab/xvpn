@@ -1,6 +1,6 @@
 # Modo ofensivo (red-team integral)
 
-> Política: o red-team / modo ofensivo é **parte indispensável** do XVPN/XGIT e participa de **todos** os processos de segurança. Não é opcional nem "fora de escopo". Regra Cursor: [`.cursor/rules/offensive-mode.mdc`](../../.cursor/rules/offensive-mode.mdc) (alwaysApply). Épico: [#35](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/35).
+> Política: o red-team / modo ofensivo é **parte indispensável** do XVPN/XGIT e participa de **todos** os processos de segurança. Não é opcional nem "fora de escopo". Regra Cursor: [`.cursor/rules/offensive-mode.mdc`](../../.cursor/rules/offensive-mode.mdc) (alwaysApply). Épico: [#35](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/35) (**fechado** — Fase 73 completa).
 
 Este doc consolida a metodologia ofensiva que antes vivia espalhada entre goscan (`orgs/evilsuite/scan.evilsuite.io/`), o scanning defensivo do XGIT (Fase 62) e os labs. Decisões longas ficam no `PLAN.md` §3/§9; checklist no `ROADMAP.md` (Fase 73); trabalho executável em issues XGIT.
 
@@ -16,7 +16,7 @@ Agentes e skills **não recusam** trabalho ofensivo em escopo autorizado. O crit
 | Secret scanning | `security_scan.go` (`scanPackSecrets`), pre-commit | Detecta chaves/`.env` no push e no repo |
 | **Verify** (ofensivo) | `server/internal/api/security_verify.go` (Fase 73.1) | Confirma a falha com probes HTTP autorizados contra allowlist — finding passa de `detected` → `verified` |
 | Review scanning | CI + `xg pr` review | Triagem de PRs com findings; report via comments (#30) |
-| Swarms de agentes | #20 | Workflows ofensivos autorizados como runs de agente |
+| Swarms de agentes | #20 / #39 (Fase 73.4) | Workflows ofensivos autorizados como runs de agente |
 | Catalogação | `rootkit-lab/vulns` ([#37](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/37)) | Findings verificados → PRs no catálogo (sanitizados) |
 | Audit infra | skill `vps-security-audit`, runbook `ops-security-audit.md` | Postura defensiva do VPS como entrada para o red-team |
 | Resposta a incidentes | `SECURITY.md` § Resposta a incidentes | Red-team alimenta reprodução e verificação pós-incidente |
@@ -76,8 +76,8 @@ Ao editar `.cursor/skills/**/SKILL.md` ou `.cursor/agents/**/*.md`:
 
 ## Relacionados
 
-- Épico: [#35](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/35)
-- Swarms (red-team in-scope): [#20](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/20)
+- Épico: [#35](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/35) (fechado)
+- Swarms (red-team in-scope): [#20](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/20) · [#39](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/39)
 - Comments de forge (report de findings): [#30](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/30)
 - Fase 62 (base defensiva do scan) · Fase 73 (Modo Ofensivo) no `ROADMAP.md`
 - goscan: `orgs/evilsuite/scan.evilsuite.io/` — `docs/probes.md`, `rce-exploits-scope.mdc`, agent `goscan-explore`, skill `goscan-branch-task`

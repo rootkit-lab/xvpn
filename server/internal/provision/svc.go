@@ -292,28 +292,14 @@ func unitPath(slug string) string {
 }
 
 func applyService(r SvcRunner, spec SvcSpec) error {
+	if spec.Kind == "mongo" {
+		return applyMongoDocker(r, spec)
+	}
 	dir := svcDir(spec.Slug)
 	if err := r.MkdirAll(filepath.Join(dir, "data"), 0o750); err != nil {
 		return fmt.Errorf("criando dir do serviço: %w", err)
 	}
-	needBootstrap := spec.Kind == "mongo" && spec.Password != ""
-	markerOK := false
-	if needBootstrap {
-		ok, err := r.FileExists(authMarkerPath(spec.Slug))
-		if err != nil {
-			return err
-		}
-		markerOK = ok
-	}
-	var bin string
-	var conf svcFile
-	var unit, pkg string
-	var err error
-	if needBootstrap && !markerOK {
-		bin, conf, unit, pkg, err = renderMongoNoAuth(spec, dir)
-	} else {
-		bin, conf, unit, pkg, err = renderKind(spec, dir)
-	}
+	bin, conf, unit, pkg, err := renderKind(spec, dir)
 	if err != nil {
 		return err
 	}
@@ -340,13 +326,13 @@ func applyService(r SvcRunner, spec SvcSpec) error {
 	if err := r.Systemctl("enable", "--now", unitName(spec.Slug)); err != nil {
 		return err
 	}
-	if needBootstrap && !markerOK {
-		return bootstrapMongoRoot(r, spec)
-	}
 	return nil
 }
 
 func stopService(r SvcRunner, spec SvcSpec) error {
+	if spec.Kind == "mongo" {
+		return stopMongoDocker(r, spec)
+	}
 	_ = r.Systemctl("disable", "--now", unitName(spec.Slug))
 	_ = r.RemoveFile(unitPath(spec.Slug))
 	_ = r.Systemctl("daemon-reload")
@@ -363,7 +349,7 @@ func renderKind(spec SvcSpec, dir string) (bin string, conf svcFile, unit, pkg s
 	case "redis":
 		return renderRedis(spec, dir)
 	case "mongo":
-		return renderMongo(spec, dir)
+		return "", svcFile{}, "", "", fmt.Errorf("mongo gerenciado usa Docker (applyMongoDocker)")
 	case "rabbitmq":
 		return renderRabbit(spec, dir)
 	case "lb":

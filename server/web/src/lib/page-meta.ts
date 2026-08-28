@@ -203,8 +203,9 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     prefix: '/admin/services',
     meta: {
       kicker: 'Serviços',
-      title: 'Instâncias',
-      description: 'Mongo, Redis, Rabbit e LB no local ou na malha. Bind só wg0/loopback. Sem 27017 do control-plane.',
+      title: 'MongoDB · Redis · Rabbit · Load Balancer',
+      description:
+        'Bancos e filas orquestrados no local ou na malha. LB = Load Balancer (Nginx intranet). Bind só wg0/loopback. Sem 27017 do control-plane.',
     },
   },
   {

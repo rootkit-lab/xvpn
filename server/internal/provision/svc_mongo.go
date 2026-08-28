@@ -11,6 +11,11 @@ import (
 	"time"
 )
 
+const (
+	mongoDockerImage = "mongo:7"
+	mongoDockerNet   = "xvpn-apps"
+)
+
 // MongoRoleSpec is a native MongoDB role grant (Atlas-like).
 type MongoRoleSpec struct {
 	Role string `json:"role"`
@@ -23,14 +28,27 @@ func validMongoIdent(s string) bool {
 	return mongoIdentRe.MatchString(s) && !strings.HasPrefix(strings.ToLower(s), "system.")
 }
 
-func (spec SvcSpec) mongoURI(auth bool) string {
+func mongoContainerName(slug string) string {
+	return "xvpn-svc-" + slug + "-mongo"
+}
+
+func mongoHostname(slug string) string {
+	return "svc-" + slug + ".corp.ihuull.com"
+}
+
+func (spec SvcSpec) mongoURIHost(auth bool) string {
 	host := net.JoinHostPort(spec.Bind, strconv.Itoa(int(spec.Port)))
 	if !auth || spec.Password == "" {
 		return "mongodb://" + host + "/admin"
 	}
-	user := "root"
-	pass := escapeMongoURI(spec.Password)
-	return "mongodb://" + user + ":" + pass + "@" + host + "/admin?authSource=admin"
+	return "mongodb://root:" + escapeMongoURI(spec.Password) + "@" + host + "/admin?authSource=admin"
+}
+
+func (spec SvcSpec) mongoURIInContainer(auth bool) string {
+	if !auth || spec.Password == "" {
+		return "mongodb://127.0.0.1:27017/admin"
+	}
+	return "mongodb://root:" + escapeMongoURI(spec.Password) + "@127.0.0.1:27017/admin?authSource=admin"
 }
 
 func escapeMongoURI(s string) string {
@@ -41,48 +59,89 @@ func escapeMongoURI(s string) string {
 	return r.Replace(s)
 }
 
-func renderMongo(spec SvcSpec, dir string) (string, svcFile, string, string, error) {
-	if spec.Port == 27017 {
-		return "", svcFile{}, "", "", fmt.Errorf("mongo gerenciado não usa 27017")
-	}
-	auth := ""
-	if spec.Password != "" {
-		auth = "security:\n  authorization: enabled\n"
-	}
-	body := fmt.Sprintf(`# Gerado por xvpn-user-provision svc-apply. Não edite.
-storage:
-  dbPath: %s
-net:
-  bindIp: %s
-  port: %d
-processManagement:
-  fork: false
-%s`, filepath.Join(dir, "data"), spec.Bind, spec.Port, auth)
-	unit := fmt.Sprintf(`[Unit]
-Description=xvpn managed mongo (%s)
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-ExecStart={{BIN}} --config %s
-Restart=on-failure
-RestartSec=3
-
-[Install]
-WantedBy=multi-user.target
-`, spec.Slug, filepath.Join(dir, "mongod.conf"))
-	return "mongod", svcFile{name: "mongod.conf", body: body}, unit, "mongodb", nil
-}
-
-func renderMongoNoAuth(spec SvcSpec, dir string) (string, svcFile, string, string, error) {
-	noPass := spec
-	noPass.Password = ""
-	return renderMongo(noPass, dir)
-}
-
 func authMarkerPath(slug string) string {
 	return filepath.Join(svcDir(slug), ".auth-ok")
+}
+
+func ensureMongoDockerNet(r SvcRunner) error {
+	if _, err := r.LookPath("docker"); err != nil {
+		return fmt.Errorf("docker não encontrado (mongo gerenciado usa %s)", mongoDockerImage)
+	}
+	out, err := r.Run("docker", "network", "inspect", mongoDockerNet)
+	if err == nil && strings.TrimSpace(out) != "" {
+		return nil
+	}
+	_, err = r.Run("docker", "network", "create", mongoDockerNet)
+	if err != nil && !strings.Contains(err.Error(), "already exists") {
+		return fmt.Errorf("rede %s: %w", mongoDockerNet, err)
+	}
+	return nil
+}
+
+// applyMongoDocker sobe mongo:7 (Ubuntu 24.04 não tem apt `mongodb`).
+func applyMongoDocker(r SvcRunner, spec SvcSpec) error {
+	if spec.Port == 27017 {
+		return fmt.Errorf("mongo gerenciado não usa 27017")
+	}
+	if err := ensureMongoDockerNet(r); err != nil {
+		return err
+	}
+	dir := svcDir(spec.Slug)
+	if err := r.MkdirAll(filepath.Join(dir, "data"), 0o750); err != nil {
+		return fmt.Errorf("criando dir do serviço: %w", err)
+	}
+	needBootstrap := spec.Password != ""
+	markerOK := false
+	if needBootstrap {
+		ok, err := r.FileExists(authMarkerPath(spec.Slug))
+		if err != nil {
+			return err
+		}
+		markerOK = ok
+	}
+	withAuth := needBootstrap && markerOK
+	if err := startMongoContainer(r, spec, withAuth); err != nil {
+		return err
+	}
+	if needBootstrap && !markerOK {
+		return bootstrapMongoRoot(r, spec)
+	}
+	return nil
+}
+
+func startMongoContainer(r SvcRunner, spec SvcSpec, withAuth bool) error {
+	cname := mongoContainerName(spec.Slug)
+	_, _ = r.Run("docker", "rm", "-f", cname)
+	if _, err := r.Run("docker", "pull", mongoDockerImage); err != nil {
+		return fmt.Errorf("pull %s: %w", mongoDockerImage, err)
+	}
+	data := filepath.Join(svcDir(spec.Slug), "data")
+	args := []string{
+		"run", "-d",
+		"--name", cname,
+		"--network", mongoDockerNet,
+		"--network-alias", mongoHostname(spec.Slug),
+		"--restart", "unless-stopped",
+		"-v", data + ":/data/db",
+		"-p", fmt.Sprintf("%s:%d:27017", spec.Bind, spec.Port),
+		mongoDockerImage,
+	}
+	if withAuth {
+		args = append(args, "--auth")
+	}
+	if _, err := r.Run("docker", args...); err != nil {
+		return fmt.Errorf("docker run mongo: %w", err)
+	}
+	return nil
+}
+
+func stopMongoDocker(r SvcRunner, spec SvcSpec) error {
+	if _, err := r.LookPath("docker"); err != nil {
+		return nil
+	}
+	cname := mongoContainerName(spec.Slug)
+	_, _ = r.Run("docker", "rm", "-f", cname)
+	return nil
 }
 
 func bootstrapMongoRoot(r SvcRunner, spec SvcSpec) error {
@@ -97,31 +156,22 @@ func bootstrapMongoRoot(r SvcRunner, spec SvcSpec) error {
 	if ok {
 		return nil
 	}
-	dir := svcDir(spec.Slug)
-	if err := waitMongoReady(r, spec, false, 20*time.Second); err != nil {
+	if err := waitMongoReady(r, spec, false, 30*time.Second); err != nil {
 		return err
 	}
 	eval := fmt.Sprintf(
 		`db.getSiblingDB("admin").createUser({user:"root",pwd:%s,roles:[{role:"root",db:"admin"}]})`,
 		jsonQuote(spec.Password),
 	)
-	if _, err := runMongosh(r, spec.mongoURI(false), eval); err != nil {
-		// User may already exist from a previous partial bootstrap.
+	if _, err := runMongosh(r, spec, false, eval); err != nil {
 		if !strings.Contains(err.Error(), "already exists") && !strings.Contains(err.Error(), "DuplicateKey") {
 			return fmt.Errorf("bootstrap root mongo: %w", err)
 		}
 	}
-	_, confAuth, _, _, err := renderMongo(spec, dir)
-	if err != nil {
+	if err := startMongoContainer(r, spec, true); err != nil {
 		return err
 	}
-	if err := r.WriteFile(filepath.Join(dir, confAuth.name), confAuth.body, 0o640); err != nil {
-		return err
-	}
-	if err := r.Systemctl("restart", unitName(spec.Slug)); err != nil {
-		return err
-	}
-	if err := waitMongoReady(r, spec, true, 20*time.Second); err != nil {
+	if err := waitMongoReady(r, spec, true, 30*time.Second); err != nil {
 		return err
 	}
 	return r.WriteFile(marker, "ok\n", 0o640)
@@ -131,7 +181,7 @@ func waitMongoReady(r SvcRunner, spec SvcSpec, auth bool, timeout time.Duration)
 	deadline := time.Now().Add(timeout)
 	var last error
 	for time.Now().Before(deadline) {
-		_, err := runMongosh(r, spec.mongoURI(auth), `db.runCommand({ping:1})`)
+		_, err := runMongosh(r, spec, auth, `db.runCommand({ping:1})`)
 		if err == nil {
 			return nil
 		}
@@ -144,15 +194,24 @@ func waitMongoReady(r SvcRunner, spec SvcSpec, auth bool, timeout time.Duration)
 	return fmt.Errorf("mongo não respondeu: %w", last)
 }
 
-func runMongosh(r SvcRunner, uri, eval string) (string, error) {
+func runMongosh(r SvcRunner, spec SvcSpec, auth bool, eval string) (string, error) {
+	cname := mongoContainerName(spec.Slug)
+	uri := spec.mongoURIInContainer(auth)
+	if _, err := r.LookPath("docker"); err == nil {
+		out, err := r.Run("docker", "exec", cname, "mongosh", "--quiet", uri, "--eval", eval)
+		if err == nil {
+			return out, nil
+		}
+		// Container may still be starting — fall through to host URI.
+	}
 	bin, err := r.LookPath("mongosh")
 	if err != nil {
 		bin, err = r.LookPath("mongo")
 		if err != nil {
-			return "", fmt.Errorf("mongosh/mongo não encontrado")
+			return "", fmt.Errorf("mongosh/mongo não encontrado (nem via docker exec)")
 		}
 	}
-	return r.Run(bin, "--quiet", uri, "--eval", eval)
+	return r.Run(bin, "--quiet", spec.mongoURIHost(auth), "--eval", eval)
 }
 
 func jsonQuote(s string) string {
@@ -186,7 +245,7 @@ func mongoEnsureDB(r SvcRunner, spec SvcSpec) error {
 		return fmt.Errorf("nome de database inválido")
 	}
 	eval := fmt.Sprintf(`db.getSiblingDB(%s).createCollection("_xvpn")`, jsonQuote(name))
-	_, err := runMongosh(r, spec.mongoURI(true), eval)
+	_, err := runMongosh(r, spec, true, eval)
 	return err
 }
 
@@ -220,7 +279,7 @@ func mongoCreateUser(r SvcRunner, spec SvcSpec) error {
 		`db.getSiblingDB("admin").createUser({user:%s,pwd:%s,roles:[%s]})`,
 		jsonQuote(user), jsonQuote(pass), strings.Join(roles, ","),
 	)
-	_, err := runMongosh(r, spec.mongoURI(true), eval)
+	_, err := runMongosh(r, spec, true, eval)
 	return err
 }
 
@@ -230,6 +289,6 @@ func mongoDropUser(r SvcRunner, spec SvcSpec) error {
 		return fmt.Errorf("username Mongo inválido")
 	}
 	eval := fmt.Sprintf(`db.getSiblingDB("admin").dropUser(%s)`, jsonQuote(user))
-	_, err := runMongosh(r, spec.mongoURI(true), eval)
+	_, err := runMongosh(r, spec, true, eval)
 	return err
 }

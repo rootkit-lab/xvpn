@@ -113,8 +113,8 @@ function CreateServiceForm({ onCreated }: { onCreated: () => void }) {
       <CardHeader>
         <CardTitle className="text-base">Novo serviço</CardTitle>
         <CardDescription>
-          Bind só em wg0 ou loopback. Mongo do control-plane (127.0.0.1:27017) não entra aqui. Redis/Rabbit não são o
-          hub do XCHAT.
+          Bind só em wg0 ou loopback. Mongo via Docker (`mongo:7`). Redis/Rabbit não são o hub do XCHAT. LB = Load
+          Balancer.
         </CardDescription>
       </CardHeader>
       <CardContent>

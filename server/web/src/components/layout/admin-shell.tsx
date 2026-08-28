@@ -79,7 +79,7 @@ const ADMIN_NAV: { id: string; label: string; product?: Product; items: AdminNav
     id: 'managed',
     label: 'Serviços',
     product: 'managed',
-    items: [{ to: '/admin/services', label: 'Instâncias', icon: Boxes, roles: VIEWER_UP_ROLES, product: 'managed' }],
+    items: [{ to: '/admin/services', label: 'Mongo · Redis · Rabbit · LB', icon: Boxes, roles: VIEWER_UP_ROLES, product: 'managed' }],
   },
   {
     id: 'containers',

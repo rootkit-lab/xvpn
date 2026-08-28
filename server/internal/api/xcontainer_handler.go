@@ -235,13 +235,18 @@ func (a *App) handleCreateXContainer(c *gin.Context) {
 		return
 	}
 
+	perUserLimit := store.MaxXContainersForRole(user.Role)
 	var userCount int64
 	if err := a.Store.DB.Model(&store.XContainer{}).Where("user_id = ?", user.ID).Count(&userCount).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
-	if userCount >= store.MaxXContainersPerUser {
-		c.JSON(http.StatusConflict, gin.H{"error": "teto por usuário atingido"})
+	if userCount >= int64(perUserLimit) {
+		c.JSON(http.StatusConflict, gin.H{
+			"error": "teto por usuário atingido",
+			"used":  userCount,
+			"limit": perUserLimit,
+		})
 		return
 	}
 	var total int64
@@ -250,7 +255,11 @@ func (a *App) handleCreateXContainer(c *gin.Context) {
 		return
 	}
 	if total >= store.MaxXContainersTotal {
-		c.JSON(http.StatusConflict, gin.H{"error": "teto global atingido"})
+		c.JSON(http.StatusConflict, gin.H{
+			"error": "teto global atingido",
+			"used":  total,
+			"limit": store.MaxXContainersTotal,
+		})
 		return
 	}
 

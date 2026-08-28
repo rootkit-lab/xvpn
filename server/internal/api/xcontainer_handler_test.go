@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -66,6 +67,50 @@ func TestXContainerRejectsBadName(t *testing.T) {
 		createXContainerRequest{Name: "Bad_Name"}, tok)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestXContainerQuotaMemberVsSuperAdmin(t *testing.T) {
+	fp := &fakeUserProvisioner{}
+	app, _ := withProvisioner(t, fp)
+	createTestUserWithRole(t, app, "admin", "senha-admin-ok", store.RoleSuperAdmin)
+	createTestUserWithRole(t, app, "alice", "senha-alice-ok", store.RoleMember)
+	router := NewRouter(app)
+
+	memberTok := loginAndGetToken(t, app, router, "alice", "senha-alice-ok")
+	for i := 1; i <= store.MaxXContainersPerUser; i++ {
+		name := fmt.Sprintf("m-app-%d", i)
+		rec := doJSON(t, router, http.MethodPost, "/api/xcontainers",
+			createXContainerRequest{Name: name, Image: "ubuntu:24.04"}, memberTok)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("member create #%d: %d %s", i, rec.Code, rec.Body.String())
+		}
+	}
+	rec := doJSON(t, router, http.MethodPost, "/api/xcontainers",
+		createXContainerRequest{Name: "m-app-overflow", Image: "ubuntu:24.04"}, memberTok)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("member overflow: got %d %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["error"] != "teto por usuário atingido" {
+		t.Fatalf("error field: %v", body["error"])
+	}
+	if int(body["limit"].(float64)) != store.MaxXContainersPerUser {
+		t.Fatalf("limit: %v", body["limit"])
+	}
+
+	superTok := loginAndGetToken(t, app, router, "admin", "senha-admin-ok")
+	// Já existem 3 do member; super cria até ao 4.º próprio (além do teto default).
+	for i := 1; i <= store.MaxXContainersPerUser+1; i++ {
+		name := fmt.Sprintf("s-app-%d", i)
+		rec := doJSON(t, router, http.MethodPost, "/api/xcontainers",
+			createXContainerRequest{Name: name, Image: "ubuntu:24.04"}, superTok)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("super create #%d: %d %s", i, rec.Code, rec.Body.String())
+		}
 	}
 }
 

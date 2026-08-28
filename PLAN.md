@@ -226,7 +226,7 @@ Hostnames de produto: ihuull / ihuu / `*.corp`.
 | Marketing xchat | `xchat.ihuull.com` | Landing “conecte a VPN / abra o app”. **Não** é o WebSocket nem a API do messenger |
 | Marketing xgroup | `xgroup.ihuull.com` | Landing + perfil amigável `/:username` (JWE). **Sem WS.** Feed/explorar/grupos continuam em `xgroup.corp` / `/social`. Nginx: `server/deploy/nginx/xgroup.conf` |
 | SSO | `xauth.ihuull.com` | **DNS only**. A → `66.29.147.100`. Backend `127.0.0.1:8080`. Login único; cookie `Domain=.ihuull.com` (Secure, HttpOnly, SameSite=Lax). Sem WS. Nginx: `server/deploy/nginx/xauth.conf`. Enroll continua em `xvpn.ihuull.com` |
-| XCONTAINERS (público) | `*.container.ihuull.com` | **DNS only**. A wildcard `*.container` → `66.29.147.100`. Cert DNS-01 `*.container.ihuull.com`. Nginx SNI → `127.0.0.1:20000–20063` (primary `:80` + extras `nome-PORT`). Sem porta no ufw. Fase 72 |
+| XCONTAINERS (público) | `*.container.ihuull.com` | **DNS only**. A wildcard `*.container` → `66.29.147.100`. Cert DNS-01 `*.container.ihuull.com`. Nginx SNI → `127.0.0.1:20000–20095` (primary `:80` + extras `nome-PORT`). Sem porta no ufw. Fase 72 |
 
 **Não criar** A/AAAA públicos para `corp.ihuull.com`, `*.corp.ihuull.com`, `xchat.corp`, `xgroup.corp`, `xdriver.corp`, `xgit.corp`, `xcodespaces.corp`, `xmonitor.corp`, `xcontainers.corp`, `cs-*.corp`, `demo-*.corp`. Wildcard `*.ihuull.com` casa `corp.ihuull.com` (um rótulo) — se o wildcard A existir, crie `corp` **sem** A (TXT `intranet-only`) para o nome não resolver fora do túnel. Wildcard **não** cobre `xchat.corp.ihuull.com` (dois rótulos). `nome.container.ihuull.com` **não** casa `*.ihuull.com` — precisa `A *.container`. `cs-<id>.corp.ihuull.com` casa o cert `*.corp.ihuull.com`; **não** usar `<id>.xcodespaces.corp.ihuull.com` (dois rótulos — o wildcard `*.corp` não cobre).
 
@@ -272,7 +272,7 @@ Resolvem **somente** no DNS interno (`10.66.66.1:53`). Nginx: `listen 10.66.66.1
 | XCODESPACES (editor rápido) | Disco `/opt/xvpn/data/codespaces/<user>/<slug>/<id>/` | Worktree do forge. Só VPN. Fora do bare. Sem shell no host. Fase 49 |
 | XCODESPACES (runtime) | Docker + volume `/opt/xvpn/data/codespaces/<user>/<slug>/<id>/workspace` → `/home/workspace/project` · openvscode-server `127.0.0.1:19000–19007` | Clone ≠ HOME do IDE. Shell **só** no container. Sem `docker.sock` no container. Sem `--network=host`. Sem porta no ufw. Egress git/LLM: `--add-host` `*.corp`→`10.66.66.1`; Nginx `xgit`/`xcodespaces`/`cs-*` também `allow 172.17.0.0/16` (docker0). Sem allow em xadmin/xchat. Fases 50–51 |
 | XCODESPACES (demo ports) | VIP `10.66.66.254/32` em `wg0` · dnsmasq `demo-<nome>.corp` → `.254` · iptables DNAT `10.66.66.0/24`→IP do container | `:*` no VIP, não em `10.66.66.1`. Processo no container precisa escutar `0.0.0.0` (não só `127.0.0.1`). Helper `cs-apply`. Fase 56 |
-| XCONTAINERS (runtime) | Docker + volume `/opt/xvpn/data/xcontainers/<nome>` · publish `127.0.0.1:20000–20063` → `:80` + extras · ttyd `127.0.0.1:20100–20163` · Nginx `/etc/nginx/xvpn-containers.d/` + `/etc/nginx/xvpn-containers-ttyd.d/` | FQDN `nome.container` / `nome-PORT.container`; console `xc-nome.corp` (só VPN). Sem sock/privileged/host-net. Sem porta no ufw. Helper `xc-apply`. Fase 72 |
+| XCONTAINERS (runtime) | Docker + volume `/opt/xvpn/data/xcontainers/<nome>` · publish `127.0.0.1:20000–20095` → `:80` + extras · ttyd `127.0.0.1:20100–20163` · Nginx `/etc/nginx/xvpn-containers.d/` + `/etc/nginx/xvpn-containers-ttyd.d/` | FQDN `nome.container` / `nome-PORT.container`; console `xc-nome.corp` (só VPN). Quotas: 3/user · 50/`super_admin` · 64 global. Sem sock/privileged/host-net. Sem porta no ufw. Helper `xc-apply`. Fase 72 |
 | Forge (arquivos de projeto) | Disco `/opt/xvpn/data/projects/<slug>` · XDRIVER `root=project:<slug>` | Só VPN. Sem FileBrowser. Samba `[project-*]` fica para depois. Fase 37 |
 | Serviços gerenciados | Mongo/Redis/Rabbit/LB no host alvo · bind **só `wg0`** (ou `127.0.0.1` se local-only) | xadmin orquestra (§6.18). **Não** é o Mongo `127.0.0.1:27017` do control-plane. Sem 6379/5672/27017 na `eth0` |
 | WebSocket xchat | `wss://xchat.corp.ihuull.com/api/ws` → `127.0.0.1:8080` | Upgrade **só** neste path. Auth no primeiro frame. App desktop não abre listener |
@@ -903,7 +903,7 @@ O que entra no job (opt-in): Mongo control-plane, blobs do marketplace, git do f
 
 **Problema:** Compute/Servers inventaria VPS; XCODESPACES é IDE. Falta “minha instância Ubuntu” com URL estável num único IP.
 
-**Decisão:** produto `containers` (escopo admin) + API `/api/xcontainers` + UI `/admin/xcontainers`. Runtime = **um container Docker por nome** no host `control`. FQDN `https://<nome>.container.ihuull.com` via Cloudflare `A *.container` + Nginx SNI → `127.0.0.1:20000–20063` (faixa §5). Helper `xc-apply` (mesmo padrão `cs-apply`). CLI **`xa`** em repo separado (`xcorp/xa`).
+**Decisão:** produto `containers` (escopo admin) + API `/api/xcontainers` + UI `/admin/xcontainers`. Runtime = **um container Docker por nome** no host `control`. FQDN `https://<nome>.container.ihuull.com` via Cloudflare `A *.container` + Nginx SNI → `127.0.0.1:20000–20095` (faixa §5). Quotas: 3 por user · 50 para `super_admin` · 64 global. Helper `xc-apply` (mesmo padrão `cs-apply`). CLI **`xa`** em repo separado (`xcorp/xa`).
 
 | Item | Regra |
 |---|---|

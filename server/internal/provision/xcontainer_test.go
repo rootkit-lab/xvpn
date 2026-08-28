@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rootkit-lab/xvpn/server/internal/store"
 )
 
 type fakeXcRunner struct {
@@ -80,8 +82,8 @@ func TestAllocateXContainerPort(t *testing.T) {
 	if err != nil || p != 20002 {
 		t.Fatalf("got %d %v", p, err)
 	}
-	used := make([]int, 0, 64)
-	for i := 20000; i <= 20063; i++ {
+	used := make([]int, 0, store.XContainerPortMax-store.XContainerPortMin+1)
+	for i := store.XContainerPortMin; i <= store.XContainerPortMax; i++ {
 		used = append(used, i)
 	}
 	if _, err := AllocateXContainerPort(used); err == nil {

@@ -9,10 +9,20 @@ Instâncias Docker no host de produção com FQDN público `https://<nome>.conta
 |---|---|
 | `name` | slug `[a-z][a-z0-9-]{1,30}[a-z0-9]` → FQDN |
 | `image` | allowlist: `ubuntu:24.04`, `ubuntu:22.04`, `nginx:alpine` |
-| `host_port` | `127.0.0.1:20000–20063` → container `:80` |
+| `host_port` | `127.0.0.1:20000–20095` → container `:80` |
 | `extra_ports` | até 2; allowlist 3000/3001/5000/8000/8080/8443 → `nome-PORT.container` |
 | `ttyd_port` | `127.0.0.1:20100–20163` → console `xc-nome.corp` (VPN) |
 | `network` | `public` (HTTPS internet) ou `vpn` (futuro) |
+
+## Quotas
+
+| Teto | Valor |
+|---|---|
+| Por utilizador (default) | `3` (`MaxXContainersPerUser`) |
+| Por utilizador `super_admin` | `50` (`MaxXContainersPerUserSuper`) |
+| Global no host | `64` (`MaxXContainersTotal`) |
+
+HTTP primary e extras partilham o pool `20000–20095` (96 slots). ttyd tem 64 slots (`20100–20163`). Create devolve `409` com `used`/`limit` quando o teto é atingido.
 
 ## Superfícies
 

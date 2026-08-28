@@ -24,18 +24,23 @@ const (
 	XContainerDeployStatic = "static"
 	XContainerDeployImage  = "image"
 
-	DefaultXContainerImage  = "ubuntu:24.04"
-	MaxXContainersPerUser   = 3
-	MaxXContainersTotal     = 16
+	DefaultXContainerImage = "ubuntu:24.04"
+	// MaxXContainersPerUser — teto default (member/admin/viewer).
+	MaxXContainersPerUser = 3
+	// MaxXContainersPerUserSuper — teto para RoleSuperAdmin (ops/frota labs).
+	MaxXContainersPerUserSuper = 50
+	// MaxXContainersTotal — teto global no host (coerente com pool de portas).
+	MaxXContainersTotal     = 64
 	MaxXContainerExtraPorts = 2
 	MaxXContainerEnvVars    = 32
 	MaxXContainerEnvValue   = 4096
 )
 
 // XContainerPortMin/Max — publish HTTP só 127.0.0.1 (PLAN.md §5). Não no ufw.
+// 96 slots: até 64 primary + headroom para extras (partilham o mesmo pool).
 const (
 	XContainerPortMin = 20000
-	XContainerPortMax = 20063
+	XContainerPortMax = 20095
 )
 
 // XContainerTtydPortMin/Max — ttyd no host (loopback); Nginx corp em 10.66.66.1.
@@ -43,6 +48,14 @@ const (
 	XContainerTtydPortMin = 20100
 	XContainerTtydPortMax = 20163
 )
+
+// MaxXContainersForRole devolve o teto por utilizador conforme o papel.
+func MaxXContainersForRole(role Role) int {
+	if role == RoleSuperAdmin {
+		return MaxXContainersPerUserSuper
+	}
+	return MaxXContainersPerUser
+}
 
 var (
 	xcontainerNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}[a-z0-9]$`)

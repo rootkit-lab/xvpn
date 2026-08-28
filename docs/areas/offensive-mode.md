@@ -39,7 +39,13 @@ Repo privado no forge sob a org `rootkit-lab` (já existente — `server/interna
 
 ## Auto-atualização de skills/agents
 
-Hook Cursor (a criar, Fase 73) que ao editar `.cursor/skills/**` ou `.cursor/agents/**` valida frontmatter (`name`/`description`) e re-sincroniza índices (ex. `COMPONENTS.md`, listagens em `AGENTS.md`). Dry-run por default: só reporta drift, não reescreve sem confirmar.
+Hook Cursor **implementado** (Fase 73.3, issue [#38](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/38)): [`.cursor/hooks/validate-skills-agents.sh`](../../.cursor/hooks/validate-skills-agents.sh), registado em [`.cursor/hooks.json`](../../.cursor/hooks.json) (`afterFileEdit`).
+
+Ao editar `.cursor/skills/**/SKILL.md` ou `.cursor/agents/**/*.md`:
+
+- Valida frontmatter YAML: `name` (kebab-case) e `description` obrigatórios.
+- **Drift check (dry-run):** reporta se `name` não aparece em `AGENTS.md` — nunca reescreve ficheiros automaticamente.
+- Saída em stderr: `[skills-auto-update] OK:` ou `DRIFT:` / `WARN:`.
 
 ## Relacionados
 

@@ -2134,9 +2134,9 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 **Checklist**
 
-- [ ] Hook Cursor valida frontmatter (`name`/`description`) ao editar `.cursor/skills/**`/`.cursor/agents/**`
-- [ ] Re-sincroniza índices (`COMPONENTS.md`, listagens em `AGENTS.md`); dry-run default
-- [ ] Sub-issue `cursor/skills-auto-update`
+- [x] Hook Cursor valida frontmatter (`name`/`description`) ao editar `.cursor/skills/**`/`.cursor/agents/**`
+- [x] Re-sincroniza índices (`COMPONENTS.md`, listagens em `AGENTS.md`); dry-run default
+- [x] Sub-issue `cursor/skills-auto-update` ([#38](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/38))
 
 **Critério de saída:** editar uma skill de teste dispara o hook e reporta drift sem alterar arquivos.
 

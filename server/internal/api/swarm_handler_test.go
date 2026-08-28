@@ -91,3 +91,64 @@ func TestSwarmCRUDAndHostCap(t *testing.T) {
 		t.Fatalf("delete: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestSwarmOffensiveRequiresAllowlist(t *testing.T) {
+	app, _ := newTestApp(t)
+	router := NewRouter(app)
+	adminTok, aliceTok, alice := seedLabWithAlice(t, app, router, store.ProjectRoleDeveloper)
+	var admin store.User
+	if err := app.Store.DB.Where("username = ?", "admin").First(&admin).Error; err != nil {
+		t.Fatal(err)
+	}
+	rec := doJSON(t, router, http.MethodPut, "/api/projects/xcorp/lab/members", setProjectMembersRequest{
+		Members: []projectMemberIn{
+			{UserID: admin.ID, Role: store.ProjectRoleOwner},
+			{UserID: alice.ID, Role: store.ProjectRoleDeveloper},
+		},
+	}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("members: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/swarms", createSwarmRequest{
+		Name: "red team", Mode: store.SwarmModeOffensive, AllowlistRef: store.SwarmAllowlistProject,
+		Members: []swarmMemberJSON{{Org: "xcorp", Slug: "lab", Branch: "main"}},
+	}, aliceTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create offensive: %d %s", rec.Code, rec.Body.String())
+	}
+	var created swarmJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.Mode != store.SwarmModeOffensive || created.AllowlistRef != store.SwarmAllowlistProject {
+		t.Fatalf("mode: %+v", created)
+	}
+
+	path := "/api/projects/xcorp/lab/swarms/" + created.ID
+	rec = doJSON(t, router, http.MethodPost, path+"/start", nil, aliceTok)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("start without allowlist: %d %s", rec.Code, rec.Body.String())
+	}
+
+	var lab store.Project
+	if err := app.Store.DB.Where("slug = ?", "lab").First(&lab).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Store.DB.Create(&store.ProjectSecTarget{
+		ProjectID: lab.ID, Host: "127.0.0.1",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	// still blocked by host concurrent cap once allowlist OK — seed a running remote
+	if err := app.Store.DB.Create(&store.CodeSpace{
+		PublicID: "running2222222", UserID: admin.ID, ProjectID: lab.ID, Branch: "main",
+		RelPath: "x", Kind: store.CodespaceKindRemote, Status: store.CodespaceRunning, HostPort: 20002,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	rec = doJSON(t, router, http.MethodPost, path+"/start", nil, aliceTok)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("start with allowlist+quota: %d %s", rec.Code, rec.Body.String())
+	}
+}

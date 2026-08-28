@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { api, ApiError, type AgentSwarm, type AgentSwarmMemberInput } from '@/lib/api'
+import { api, ApiError, type AgentSwarm, type AgentSwarmMemberInput, type CodespaceLLMSettings } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { codespaceOpenHref } from '@/lib/product-host'
 import { xgitRepoPath } from '@/lib/xgit'
@@ -10,6 +10,9 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 type Filter = 'all' | 'mine' | 'attention' | 'active' | 'completed'
 type Tab = 'sessions' | 'swarms'
@@ -68,6 +71,7 @@ export function XgitAgentsPage() {
           repo={repo}
           items={swarms?.items ?? []}
           hostCap={swarms?.host_cap ?? 1}
+          orgCap={swarms?.org_cap ?? 1}
           loading={swarmsLoading && !swarms}
           error={swarmsError}
           onReload={() => void reloadSwarms()}
@@ -120,6 +124,7 @@ function SwarmsPanel({
   repo,
   items,
   hostCap,
+  orgCap,
   loading,
   error,
   onReload,
@@ -129,6 +134,7 @@ function SwarmsPanel({
   repo: string
   items: AgentSwarm[]
   hostCap: number
+  orgCap: number
   loading: boolean
   error: string | null
   onReload: () => void
@@ -137,16 +143,53 @@ function SwarmsPanel({
   const [name, setName] = useState('')
   const [prompt, setPrompt] = useState('')
   const [branch, setBranch] = useState('main')
+  const [issueNumber, setIssueNumber] = useState('')
+  const [offensive, setOffensive] = useState(false)
+  const [provider, setProvider] = useState('')
+  const [model, setModel] = useState('')
+  const [catalog, setCatalog] = useState<CodespaceLLMSettings['catalog']>()
   const [busy, setBusy] = useState(false)
 
+  useEffect(() => {
+    void api
+      .getCodespaceLLMSettings()
+      .then((s) => {
+        setCatalog(s.catalog)
+        if (s.provider) setProvider(s.provider)
+        if (s.model) setModel(s.model)
+      })
+      .catch(() => undefined)
+  }, [])
+
+  const providers = useMemo(() => Object.keys(catalog ?? {}), [catalog])
+  const models = catalog?.[provider] ?? []
+
   async function createSwarm() {
-    const members: AgentSwarmMemberInput[] = [{ org, slug, branch, initial_prompt: prompt.trim() }]
+    const members: AgentSwarmMemberInput[] = [
+      {
+        org,
+        slug,
+        branch,
+        initial_prompt: prompt.trim(),
+        provider: provider || undefined,
+        model: model || undefined,
+        issue_number: issueNumber.trim() ? Number(issueNumber) : undefined,
+      },
+    ]
     setBusy(true)
     try {
-      await api.createProjectSwarm(repo, { name: name.trim(), max_concurrent: 1, members })
+      await api.createProjectSwarm(repo, {
+        name: name.trim(),
+        max_concurrent: 1,
+        mode: offensive ? 'offensive' : 'standard',
+        allowlist_ref: offensive ? 'project' : undefined,
+        members,
+      })
       setName('')
       setPrompt('')
       setBranch('main')
+      setIssueNumber('')
+      setOffensive(false)
       setShowForm(false)
       toast.success('Swarm criado')
       onReload()
@@ -203,7 +246,7 @@ function SwarmsPanel({
   return (
     <div className="flex flex-col gap-4">
       <p className="text-xs text-muted-foreground">
-        Host cap: {hostCap} codespace remoto · quota org (#20) e models (#34) em breve
+        Cap host={hostCap} · org={orgCap} (XGIT Settings) · mode ofensivo exige allowlist em Security → targets
       </p>
       <div className="flex gap-2">
         <Button size="sm" variant="outline" onClick={() => setShowForm((v) => !v)}>
@@ -214,7 +257,57 @@ function SwarmsPanel({
         <div className="watch-complication flex flex-col gap-3 rounded-[18px] p-4">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome do swarm" />
           <Input value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="Branch" />
+          <Input
+            value={issueNumber}
+            onChange={(e) => setIssueNumber(e.target.value.replace(/\D/g, ''))}
+            placeholder="Issue # (opcional — comentário no start)"
+          />
           <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} placeholder="Prompt inicial" />
+          {providers.length > 0 ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label className="text-xs">Provider</Label>
+                <Select
+                  value={provider}
+                  onValueChange={(v) => {
+                    setProvider(v)
+                    const next = catalog?.[v]?.[0]?.id ?? ''
+                    setModel(next)
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Provider" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {providers.map((p) => (
+                      <SelectItem key={p} value={p}>
+                        {p}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Model</Label>
+                <Select value={model} onValueChange={setModel}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Model" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {models.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.label || m.id}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          ) : null}
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={offensive} onCheckedChange={(v) => setOffensive(v === true)} />
+            Mode ofensivo (allowlist do projeto)
+          </label>
           <Button size="sm" disabled={busy || !name.trim()} onClick={() => void createSwarm()}>
             Criar
           </Button>
@@ -230,16 +323,21 @@ function SwarmsPanel({
                 <div>
                   <p className="font-medium">{swarm.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {swarm.author} · {swarm.members.length} membro(s) · max {swarm.max_concurrent}
+                    {swarm.author} · {swarm.members.length} membro(s) · max {swarm.max_concurrent} · {swarm.mode || 'standard'}
                   </p>
                 </div>
-                <Badge variant="outline">{swarm.status}</Badge>
+                <div className="flex gap-2">
+                  {swarm.mode === 'offensive' ? <Badge variant="destructive">offensive</Badge> : null}
+                  <Badge variant="outline">{swarm.status}</Badge>
+                </div>
               </div>
               {swarm.last_error ? <p className="mt-2 text-xs text-destructive">{swarm.last_error}</p> : null}
               <ul className="mt-3 flex flex-col gap-1 text-xs text-muted-foreground">
                 {swarm.members.map((m) => (
                   <li key={`${m.org}/${m.slug}@${m.branch}`}>
                     {m.org}/{m.slug} · {m.branch}
+                    {m.provider ? ` · ${m.provider}/${m.model}` : ''}
+                    {m.issue_number ? ` · #${m.issue_number}` : ''}
                     {m.initial_prompt ? ` · ${m.initial_prompt.slice(0, 60)}` : ''}
                   </li>
                 ))}

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -49,8 +50,11 @@ type swarmJSON struct {
 	ID            string            `json:"id"`
 	Name          string            `json:"name"`
 	Status        string            `json:"status"`
+	Mode          string            `json:"mode"`
+	AllowlistRef  string            `json:"allowlist_ref,omitempty"`
 	MaxConcurrent int               `json:"max_concurrent"`
 	HostCap       int               `json:"host_cap"`
+	OrgCap        int               `json:"org_cap"`
 	Members       []swarmMemberJSON `json:"members"`
 	Runs          []swarmRunJSON    `json:"runs,omitempty"`
 	LastError     string            `json:"last_error,omitempty"`
@@ -65,12 +69,16 @@ type swarmJSON struct {
 type createSwarmRequest struct {
 	Name          string            `json:"name"`
 	MaxConcurrent int               `json:"max_concurrent"`
+	Mode          string            `json:"mode"`
+	AllowlistRef  string            `json:"allowlist_ref"`
 	Members       []swarmMemberJSON `json:"members"`
 }
 
 type patchSwarmRequest struct {
 	Name          *string            `json:"name"`
 	MaxConcurrent *int               `json:"max_concurrent"`
+	Mode          *string            `json:"mode"`
+	AllowlistRef  *string            `json:"allowlist_ref"`
 	Members       *[]swarmMemberJSON `json:"members"`
 }
 
@@ -90,7 +98,10 @@ func (a *App) handleListProjectSwarms(c *gin.Context) {
 	for _, row := range rows {
 		items = append(items, a.swarmJSON(user, proj, row, false))
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items, "host_cap": swarmHostConcurrentCap})
+	c.JSON(http.StatusOK, gin.H{
+		"items": items, "host_cap": swarmHostConcurrentCap,
+		"org_cap": a.loadForgeSettings().AgentsMaxConcurrent,
+	})
 }
 
 func (a *App) handleCreateSwarm(c *gin.Context) {
@@ -124,6 +135,11 @@ func (a *App) handleCreateSwarm(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	mode, allowRef, err := normalizeSwarmMode(req.Mode, req.AllowlistRef)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	raw := make([]byte, 8)
 	if _, err := rand.Read(raw); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
@@ -134,6 +150,8 @@ func (a *App) handleCreateSwarm(c *gin.Context) {
 		ProjectID:     proj.ID,
 		Name:          name,
 		MaxConcurrent: maxConc,
+		Mode:          mode,
+		AllowlistRef:  allowRef,
 		Status:        store.SwarmStatusDraft,
 		CreatedBy:     user.ID,
 	}
@@ -202,6 +220,23 @@ func (a *App) handlePatchSwarm(c *gin.Context) {
 			maxConc = store.MaxSwarmMembers
 		}
 		updates["max_concurrent"] = maxConc
+	}
+	if req.Mode != nil || req.AllowlistRef != nil {
+		mode := swarm.Mode
+		allow := swarm.AllowlistRef
+		if req.Mode != nil {
+			mode = *req.Mode
+		}
+		if req.AllowlistRef != nil {
+			allow = *req.AllowlistRef
+		}
+		m, ar, err := normalizeSwarmMode(mode, allow)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		updates["mode"] = m
+		updates["allowlist_ref"] = ar
 	}
 	if err := a.Store.DB.Transaction(func(tx *gorm.DB) error {
 		if len(updates) > 0 {
@@ -282,11 +317,25 @@ func (a *App) handleStartSwarm(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "swarm sem membros"})
 		return
 	}
-	cap := swarmEffectiveCap(swarm.MaxConcurrent)
-	if a.runningCodespaceCount() >= int64(swarmHostConcurrentCap) {
-		c.JSON(http.StatusConflict, gin.H{"error": "teto do host atingido — pare outro codespace remoto"})
+	forge := a.loadForgeSettings()
+	orgCap := forge.AgentsMaxConcurrent
+	if orgCap <= 0 {
+		orgCap = 1
+	}
+	if a.runningCodespaceCount() >= int64(orgCap) || a.runningCodespaceCount() >= int64(swarmHostConcurrentCap) {
+		c.JSON(http.StatusConflict, gin.H{"error": "quota org/host atingida — pare outro codespace remoto"})
 		return
 	}
+	if swarm.Mode == store.SwarmModeOffensive {
+		targets := loadSecTargets(a.Store.DB, proj.ID)
+		if len(targets) == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "swarm ofensivo exige allowlist em Security → targets"})
+			return
+		}
+		_ = a.Store.LogAudit(callerUsername(c), "project.swarm.start.offensive",
+			fmt.Sprintf("%s %s targets=%d", proj.Slug, swarm.PublicID, len(targets)))
+	}
+	cap := swarmEffectiveCap(swarm.MaxConcurrent, orgCap)
 	started := 0
 	var lastErr error
 	for _, member := range swarm.Members {
@@ -317,6 +366,17 @@ func (a *App) handleStartSwarm(c *gin.Context) {
 		}
 		_ = a.Store.DB.Where("swarm_id = ? AND member_id = ?", swarm.ID, member.ID).Delete(&store.AgentSwarmRun{}).Error
 		_ = a.Store.DB.Create(&run).Error
+		if member.IssueNumber != nil && *member.IssueNumber > 0 {
+			summary := fmt.Sprintf("Swarm **%s** started on `%s/%s@%s` (mode=%s).",
+				swarm.Name, member.Org, member.Slug, member.Branch, swarm.Mode)
+			if swarm.Mode == store.SwarmModeOffensive {
+				summary += "\n\nOffensive run authorized against project Security allowlist."
+			}
+			if strings.TrimSpace(member.InitialPrompt) != "" {
+				summary += "\n\nPrompt: " + truncateRunes(member.InitialPrompt, 500)
+			}
+			_ = a.postIssueCommentByNumber(memberProj, user, *member.IssueNumber, summary)
+		}
 		started++
 	}
 	now := time.Now()
@@ -338,6 +398,7 @@ func (a *App) handleStartSwarm(c *gin.Context) {
 	}).Preload("CreatedByUser").First(&swarm, swarm.ID)
 	if started > 0 {
 		_ = a.Store.LogAudit(callerUsername(c), "project.swarm.start", fmt.Sprintf("%s %s", proj.Slug, swarm.PublicID))
+		a.notifySwarmAttentionDebounced(proj, swarm)
 		c.JSON(http.StatusOK, a.swarmJSON(user, proj, swarm, true))
 		return
 	}
@@ -420,11 +481,16 @@ func (a *App) swarmJSON(user store.User, proj store.Project, swarm store.AgentSw
 	}
 	out := swarmJSON{
 		ID: swarm.PublicID, Name: swarm.Name, Status: swarm.Status,
+		Mode: swarm.Mode, AllowlistRef: swarm.AllowlistRef,
 		MaxConcurrent: swarm.MaxConcurrent, HostCap: swarmHostConcurrentCap,
+		OrgCap:  a.loadForgeSettings().AgentsMaxConcurrent,
 		Members: members, LastError: swarm.LastError,
 		CreatedAt: swarm.CreatedAt, UpdatedAt: swarm.UpdatedAt,
 		StartedAt: swarm.StartedAt, StoppedAt: swarm.StoppedAt,
 		CanWrite: a.canGitPush(user, proj),
+	}
+	if out.Mode == "" {
+		out.Mode = store.SwarmModeStandard
 	}
 	if swarm.CreatedByUser.Username != "" {
 		out.Author = swarm.CreatedByUser.Username
@@ -478,7 +544,7 @@ func (a *App) normalizeSwarmMembers(in []swarmMemberJSON) ([]store.AgentSwarmMem
 		}
 		provider := strings.ToLower(strings.TrimSpace(m.Provider))
 		model := strings.TrimSpace(m.Model)
-		if err := validateSwarmModel(provider, model); err != nil {
+		if err := validateSwarmModelDB(a.Store.DB, provider, model); err != nil {
 			return nil, fmt.Errorf("membro %d: %w", i+1, err)
 		}
 		out = append(out, store.AgentSwarmMember{
@@ -489,29 +555,137 @@ func (a *App) normalizeSwarmMembers(in []swarmMemberJSON) ([]store.AgentSwarmMem
 	return out, nil
 }
 
-func validateSwarmModel(provider, model string) error {
+func validateSwarmModelDB(db *gorm.DB, provider, model string) error {
 	if provider == "" && model == "" {
 		return nil
 	}
 	if provider == "" || model == "" {
 		return fmt.Errorf("provider e model devem vir juntos ou vazios")
 	}
-	for _, opt := range llmModelCatalog()[provider] {
-		if opt.ID == model {
-			return nil
-		}
+	_ = store.EnsureLLMCatalog(db)
+	var p store.LLMProvider
+	if err := db.Where("slug = ? AND enabled = ?", provider, true).First(&p).Error; err != nil {
+		return fmt.Errorf("provider inválido ou disabled")
 	}
-	return fmt.Errorf("model inválido para o provider")
+	var m store.LLMModel
+	if err := db.Where("provider_id = ? AND external_id = ? AND enabled = ?", p.ID, model, true).First(&m).Error; err != nil {
+		return fmt.Errorf("model inválido para o provider")
+	}
+	return nil
 }
 
-func swarmEffectiveCap(maxConcurrent int) int {
+func swarmEffectiveCap(maxConcurrent, orgCap int) int {
 	if maxConcurrent <= 0 {
 		maxConcurrent = 1
 	}
-	if maxConcurrent > swarmHostConcurrentCap {
-		maxConcurrent = swarmHostConcurrentCap
+	if orgCap <= 0 {
+		orgCap = 1
 	}
-	return maxConcurrent
+	cap := maxConcurrent
+	if orgCap < cap {
+		cap = orgCap
+	}
+	if swarmHostConcurrentCap < cap {
+		cap = swarmHostConcurrentCap
+	}
+	return cap
+}
+
+func normalizeSwarmMode(mode, allowRef string) (string, string, error) {
+	m := strings.ToLower(strings.TrimSpace(mode))
+	if m == "" {
+		m = store.SwarmModeStandard
+	}
+	switch m {
+	case store.SwarmModeStandard:
+		return m, "", nil
+	case store.SwarmModeOffensive:
+		ref := strings.ToLower(strings.TrimSpace(allowRef))
+		if ref == "" {
+			ref = store.SwarmAllowlistProject
+		}
+		if ref != store.SwarmAllowlistProject {
+			return "", "", fmt.Errorf("allowlist_ref inválido (use project)")
+		}
+		return m, ref, nil
+	default:
+		return "", "", fmt.Errorf("mode inválido")
+	}
+}
+
+func (a *App) postIssueCommentByNumber(proj store.Project, author store.User, number uint, body string) error {
+	body = strings.TrimSpace(body)
+	if body == "" || number == 0 {
+		return nil
+	}
+	var issue store.Issue
+	if err := a.Store.DB.Where("project_id = ? AND number = ?", proj.ID, number).First(&issue).Error; err != nil {
+		return err
+	}
+	if issue.ThreadID == 0 {
+		return fmt.Errorf("issue sem thread")
+	}
+	msg := store.Message{
+		ThreadKind: store.ThreadKindDM,
+		ThreadID:   issue.ThreadID,
+		AuthorID:   author.ID,
+		Kind:       "text",
+		Body:       body,
+	}
+	if err := a.Store.DB.Create(&msg).Error; err != nil {
+		return err
+	}
+	_ = a.Store.LogAudit(author.Username, "project.issue.comment", fmt.Sprintf("%s#%d", proj.Slug, issue.Number))
+	return nil
+}
+
+var (
+	swarmAttentionMu sync.Mutex
+	swarmAttentionAt = map[string]time.Time{}
+)
+
+func (a *App) notifySwarmAttentionDebounced(proj store.Project, swarm store.AgentSwarm) {
+	key := swarm.PublicID
+	swarmAttentionMu.Lock()
+	if t, ok := swarmAttentionAt[key]; ok && time.Since(t) < 5*time.Minute {
+		swarmAttentionMu.Unlock()
+		return
+	}
+	swarmAttentionAt[key] = time.Now()
+	swarmAttentionMu.Unlock()
+	body := fmt.Sprintf("Swarm **%s** em `%s/%s` iniciou (mode=%s). Precisa atenção no XGIT Agents.",
+		swarm.Name, a.projectOrgSlug(proj), proj.Slug, swarm.Mode)
+	_ = a.broadcastSystemMessage(body, "Sistema")
+}
+
+func (a *App) broadcastSystemMessage(body, groupName string) error {
+	body = strings.TrimSpace(body)
+	if body == "" || len(body) > 4000 {
+		return fmt.Errorf("mensagem inválida")
+	}
+	if groupName == "" {
+		groupName = "Sistema"
+	}
+	bot, err := a.ensureXbotUser()
+	if err != nil {
+		return err
+	}
+	g, err := a.ensureSystemGroup(bot.ID, groupName)
+	if err != nil {
+		return err
+	}
+	if err := a.ensureAllMembersInGroup(g.ID, bot.ID); err != nil {
+		return err
+	}
+	msg := store.Message{ThreadKind: "group", ThreadID: g.ID, AuthorID: bot.ID, Kind: "text", Body: body}
+	if err := a.Store.DB.Create(&msg).Error; err != nil {
+		return err
+	}
+	_ = a.Store.LogAudit("xbot", "social.broadcast", groupName)
+	if a.Hub != nil {
+		a.Hub.sendToMany(a.threadMemberIDs("group", g.ID), wsEvent{Type: "message.new", Payload: a.messageResponse(msg)})
+	}
+	return nil
 }
 
 func (a *App) recordSwarmRunError(swarmID, memberID uint, msg string) {

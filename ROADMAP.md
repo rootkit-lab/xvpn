@@ -2157,9 +2157,9 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 **Checklist**
 
-- [ ] #20 atualizada: red-team in-scope (autorização + allowlist + audit); sandbox intacta
-- [ ] Workflow de swarm ofensivo autorizado como run de agente
-- [ ] Findings verificados reportados como comments (#30 ✅) e PRs no catálogo (73.2)
+- [x] #20 atualizada: red-team in-scope (autorização + allowlist + audit); sandbox intacta
+- [x] Workflow de swarm ofensivo autorizado como run de agente
+- [x] Findings verificados reportados como comments (#30 ✅) e PRs no catálogo (73.2)
 
 **Critério de saída:** swarm ofensivo autorizado roda isolado; findings fluem para comments + catálogo.
 

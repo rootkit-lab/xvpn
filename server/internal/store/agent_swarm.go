@@ -13,6 +13,11 @@ const (
 	SwarmRunStopped = "stopped"
 	SwarmRunError   = "error"
 
+	SwarmModeStandard  = "standard"
+	SwarmModeOffensive = "offensive"
+
+	SwarmAllowlistProject = "project"
+
 	MaxSwarmMembers     = 8
 	MaxSwarmNameRunes   = 80
 	MaxSwarmPromptRunes = 4000
@@ -25,6 +30,8 @@ type AgentSwarm struct {
 	ProjectID     uint   `gorm:"index;not null"`
 	Name          string `gorm:"not null"`
 	MaxConcurrent int    `gorm:"not null;default:1"`
+	Mode          string `gorm:"not null;default:standard"` // standard | offensive (#39)
+	AllowlistRef  string `gorm:"not null;default:''"`       // project → ProjectSecTarget
 	Status        string `gorm:"not null;default:draft"`
 	CreatedBy     uint   `gorm:"index;not null"`
 	LastError     string `gorm:"not null;default:''"`

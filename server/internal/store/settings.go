@@ -14,10 +14,11 @@ type PanelSettings struct {
 
 // ForgeSettings é a linha singleton (ID=1) do XGIT (Fase 43 — UI GitLab).
 type ForgeSettings struct {
-	ID                uint          `gorm:"primaryKey"`
-	DefaultVisibility AppVisibility `gorm:"not null;default:global"`
-	DefaultNetwork    AppNetwork    `gorm:"not null;default:vpn"`
-	AllowMemberCreate bool          `gorm:"not null;default:false"`
+	ID                  uint          `gorm:"primaryKey"`
+	DefaultVisibility   AppVisibility `gorm:"not null;default:global"`
+	DefaultNetwork      AppNetwork    `gorm:"not null;default:vpn"`
+	AllowMemberCreate   bool          `gorm:"not null;default:false"`
+	AgentsMaxConcurrent int           `gorm:"not null;default:1"` // #20 org/host policy for swarms
 }
 
 // CodespaceSettings é a linha singleton (ID=1) do assistente XCODESPACES

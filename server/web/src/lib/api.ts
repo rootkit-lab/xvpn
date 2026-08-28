@@ -1465,8 +1465,11 @@ export interface AgentSwarm {
   id: string
   name: string
   status: string
+  mode: string
+  allowlist_ref?: string
   max_concurrent: number
   host_cap: number
+  org_cap: number
   members: AgentSwarmMember[]
   runs?: AgentSwarmRun[]
   last_error?: string
@@ -1481,12 +1484,16 @@ export interface AgentSwarm {
 export interface CreateAgentSwarmInput {
   name: string
   max_concurrent?: number
+  mode?: string
+  allowlist_ref?: string
   members: AgentSwarmMemberInput[]
 }
 
 export interface PatchAgentSwarmInput {
   name?: string
   max_concurrent?: number
+  mode?: string
+  allowlist_ref?: string
   members?: AgentSwarmMemberInput[]
 }
 
@@ -1865,17 +1872,20 @@ export const api = {
       default_visibility: MarketplaceVisibility
       default_network: MarketplaceNetwork
       allow_member_create: boolean
+      agents_max_concurrent: number
       clone_host: string
     }>('/xgit/settings'),
   updateXgitSettings: (body: {
     default_visibility?: MarketplaceVisibility
     default_network?: MarketplaceNetwork
     allow_member_create?: boolean
+    agents_max_concurrent?: number
   }) =>
     request<{
       default_visibility: MarketplaceVisibility
       default_network: MarketplaceNetwork
       allow_member_create: boolean
+      agents_max_concurrent: number
       clone_host: string
     }>('/xgit/settings', { method: 'PATCH', body: JSON.stringify(body) }),
   listProjectTree: (slug: string, ref?: string, path?: string) => {
@@ -2327,7 +2337,7 @@ export const api = {
     )
   },
   listProjectSwarms: (repo: string) =>
-    request<{ items: AgentSwarm[]; host_cap: number }>(projectAPI(repo, '/swarms')),
+    request<{ items: AgentSwarm[]; host_cap: number; org_cap: number }>(projectAPI(repo, '/swarms')),
   getProjectSwarm: (repo: string, id: string) => request<AgentSwarm>(projectAPI(repo, `/swarms/${encodeURIComponent(id)}`)),
   createProjectSwarm: (repo: string, body: CreateAgentSwarmInput) =>
     request<AgentSwarm>(projectAPI(repo, '/swarms'), { method: 'POST', body: JSON.stringify(body) }),

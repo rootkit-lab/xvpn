@@ -15,16 +15,18 @@ import (
 )
 
 type forgeSettingsJSON struct {
-	DefaultVisibility store.AppVisibility `json:"default_visibility"`
-	DefaultNetwork    store.AppNetwork    `json:"default_network"`
-	AllowMemberCreate bool                `json:"allow_member_create"`
-	CloneHost         string              `json:"clone_host"`
+	DefaultVisibility   store.AppVisibility `json:"default_visibility"`
+	DefaultNetwork      store.AppNetwork    `json:"default_network"`
+	AllowMemberCreate   bool                `json:"allow_member_create"`
+	AgentsMaxConcurrent int                 `json:"agents_max_concurrent"`
+	CloneHost           string              `json:"clone_host"`
 }
 
 type updateForgeSettingsRequest struct {
-	DefaultVisibility *store.AppVisibility `json:"default_visibility"`
-	DefaultNetwork    *store.AppNetwork    `json:"default_network"`
-	AllowMemberCreate *bool                `json:"allow_member_create"`
+	DefaultVisibility   *store.AppVisibility `json:"default_visibility"`
+	DefaultNetwork      *store.AppNetwork    `json:"default_network"`
+	AllowMemberCreate   *bool                `json:"allow_member_create"`
+	AgentsMaxConcurrent *int                 `json:"agents_max_concurrent"`
 }
 
 func (a *App) loadForgeSettings() store.ForgeSettings {
@@ -32,9 +34,12 @@ func (a *App) loadForgeSettings() store.ForgeSettings {
 	if err := a.Store.DB.First(&s, 1).Error; err != nil {
 		s = store.ForgeSettings{
 			ID: 1, DefaultVisibility: store.AppVisibilityGlobal,
-			DefaultNetwork: store.AppNetworkVPN,
+			DefaultNetwork: store.AppNetworkVPN, AgentsMaxConcurrent: 1,
 		}
 		_ = a.Store.DB.Create(&s).Error
+	}
+	if s.AgentsMaxConcurrent <= 0 {
+		s.AgentsMaxConcurrent = 1
 	}
 	return s
 }
@@ -42,10 +47,11 @@ func (a *App) loadForgeSettings() store.ForgeSettings {
 func (a *App) handleGetForgeSettings(c *gin.Context) {
 	s := a.loadForgeSettings()
 	c.JSON(http.StatusOK, forgeSettingsJSON{
-		DefaultVisibility: s.DefaultVisibility,
-		DefaultNetwork:    s.DefaultNetwork,
-		AllowMemberCreate: s.AllowMemberCreate,
-		CloneHost:         gitCloneHost,
+		DefaultVisibility:   s.DefaultVisibility,
+		DefaultNetwork:      s.DefaultNetwork,
+		AllowMemberCreate:   s.AllowMemberCreate,
+		AgentsMaxConcurrent: s.AgentsMaxConcurrent,
+		CloneHost:           gitCloneHost,
 	})
 }
 
@@ -72,6 +78,16 @@ func (a *App) handleUpdateForgeSettings(c *gin.Context) {
 	}
 	if req.AllowMemberCreate != nil {
 		s.AllowMemberCreate = *req.AllowMemberCreate
+	}
+	if req.AgentsMaxConcurrent != nil {
+		n := *req.AgentsMaxConcurrent
+		if n < 1 {
+			n = 1
+		}
+		if n > store.MaxSwarmMembers {
+			n = store.MaxSwarmMembers
+		}
+		s.AgentsMaxConcurrent = n
 	}
 	if err := a.Store.DB.Save(&s).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})

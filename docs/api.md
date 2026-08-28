@@ -120,8 +120,8 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 
 | Método | Path | Auth | Notas |
 |---|---|---|---|
-| GET | `/api/xgit/settings` | sessão | defaults do forge + `clone_host` |
-| PATCH | `/api/xgit/settings` | admin + `forge` | visibility/network padrão, `allow_member_create` |
+| GET | `/api/xgit/settings` | sessão | defaults do forge + `clone_host` + `agents_max_concurrent` |
+| PATCH | `/api/xgit/settings` | admin + `forge` | visibility/network padrão, `allow_member_create`, `agents_max_concurrent` |
 | GET | `/api/orgs/:org` | sessão | home da org: times, repos visíveis (ACL), templates abertos no time `workflows` |
 | GET | `/api/orgs/:org/teams/:team/members` | viewer+, OrgMember ou membro do time/pai | 404 se o caller não vê o time |
 | POST | `/api/orgs/:org/teams/:team/members` | owner/admin da org ou admin+ | `{user_id}` — `viewer` é só leitura |
@@ -160,9 +160,9 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | PUT | `/api/projects/:org/:slug/security/targets` | maintainer+ | body `{ "hosts": ["lab.example.com"] }` — allowlist verify (Fase 73.1) |
 | POST | `/api/projects/:org/:slug/security/report` | reporter+ | issue `restricted` (só maintainer + autor) |
 | GET | `/api/projects/:org/:slug/agents` | sessão + ACL | codespaces do repo; `filter=mine|attention|active|completed`. Maintainer vê todos |
-| GET/POST | `/api/projects/:org/:slug/swarms` | sessão + ACL / developer+ | lista e cria swarm (#20) |
+| GET/POST | `/api/projects/:org/:slug/swarms` | sessão + ACL / developer+ | lista e cria swarm (#20/#39); body opcional `mode` (`standard`\|`offensive`), `allowlist_ref=project` |
 | GET/PATCH/DELETE | `/api/projects/:org/:slug/swarms/:id` | sessão + ACL / developer+ | detalhe, editar (swarm parado), apagar |
-| POST | `/api/projects/:org/:slug/swarms/:id/start` | developer+ | inicia codespaces remotos (cap `min(max_concurrent, host_cap=1)`) |
+| POST | `/api/projects/:org/:slug/swarms/:id/start` | developer+ | inicia codespaces remotos (`min(max_concurrent, org_cap, host_cap=1)`); ofensivo exige Security targets; comenta na issue do membro; xbot Sistema (debounce 5m) |
 | POST | `/api/projects/:org/:slug/swarms/:id/stop` | developer+ | para runs activos |
 | POST | `/api/projects/:org/:slug/star` | sessão + ACL | toggle da estrela |
 | POST | `/api/xgit/repos` | admin + `forge`, ou `member` se a flag permitir | `{org,slug,…}` — org obrigatória (`xcorp`). Sem path plano. |

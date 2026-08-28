@@ -218,8 +218,11 @@ function CodespaceLLMCard({ canEdit }: { canEdit: boolean }) {
       <CardHeader>
         <CardTitle className="text-base">Assistente XCODESPACES</CardTitle>
         <CardDescription>
-          GLM / OpenAI-compatível / Anthropic. A key fica só no VPS — o GET nunca devolve plaintext.
-          Chat e generate commit no codespace passam pelo proxy. Sem Copilot, sem Continue.
+          Legado (singleton). Preferir o catálogo em{' '}
+          <Link to="/admin/models" className="underline underline-offset-4">
+            /admin/models
+          </Link>
+          . Keys só no VPS — GET nunca devolve plaintext.
         </CardDescription>
       </CardHeader>
       <CardContent>

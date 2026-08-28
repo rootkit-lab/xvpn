@@ -36,6 +36,7 @@ const SharesPage = lazy(() => import('@/pages/shares-page').then((m) => ({ defau
 const WaitlistPage = lazy(() => import('@/pages/waitlist-page').then((m) => ({ default: m.WaitlistPage })))
 const MarketplacePage = lazy(() => import('@/pages/marketplace-page').then((m) => ({ default: m.MarketplacePage })))
 const SettingsPage = lazy(() => import('@/pages/settings-page').then((m) => ({ default: m.SettingsPage })))
+const ModelsPage = lazy(() => import('@/pages/models-page').then((m) => ({ default: m.ModelsPage })))
 const BackupsPage = lazy(() => import('@/pages/backups-page').then((m) => ({ default: m.BackupsPage })))
 const DNSPage = lazy(() => import('@/pages/dns-page').then((m) => ({ default: m.DNSPage })))
 const PublicDNSPage = lazy(() => import('@/pages/public-dns-page').then((m) => ({ default: m.PublicDNSPage })))
@@ -514,6 +515,7 @@ function XAdminCorpApp() {
               <Route path="services/:slug" element={<ServiceDetailPage />} />
               <Route path="xcontainers" element={<XContainersPage />} />
               <Route path="settings" element={<SettingsPage />} />
+              <Route path="models" element={<ModelsPage />} />
               <Route path="backups" element={<BackupsPage />} />
               <Route path="dns/settings" element={<DNSSettingsPage />} />
               <Route path="dns/public/:id" element={<PublicDNSZonePage />} />

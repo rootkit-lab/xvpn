@@ -107,6 +107,7 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 		&store.User{}, &store.Device{}, &store.ForgeSSHKey{}, &store.InviteToken{}, &store.AuditLog{}, &store.WaitlistEntry{},
 		&store.App{}, &store.AppVersion{}, &store.AppAsset{}, &store.AppAccess{},
 		&store.PanelSettings{}, &store.ForgeSettings{}, &store.CodespaceSettings{},
+		&store.LLMProvider{}, &store.LLMModel{},
 		&store.DNSSettings{}, &store.DNSRecord{},
 		&store.CloudflareAccount{}, &store.PublicZone{}, &store.PublicRecord{},
 		&store.SocialProfile{}, &store.Follow{}, &store.SocialGroup{}, &store.SocialGroupMember{},

@@ -387,6 +387,30 @@ export interface CodespaceLLMSettings {
   catalog?: Record<string, CodespaceLLMModelOption[]>
 }
 
+export type LLMProtocol = 'openai_compat' | 'anthropic' | 'google' | string
+
+export interface LLMModelAdmin {
+  id: number
+  provider_id: number
+  external_id: string
+  label: string
+  enabled: boolean
+  is_default: boolean
+  sort: number
+}
+
+export interface LLMProviderAdmin {
+  id: number
+  slug: string
+  display_name: string
+  protocol: LLMProtocol
+  base_url: string
+  has_key: boolean
+  enabled: boolean
+  sort: number
+  models?: LLMModelAdmin[]
+}
+
 export type BackupKind = 'sftp' | 'b2' | 's3' | 'webdav' | 'drive' | 'xdriver'
 
 export interface BackupSettings {
@@ -1648,6 +1672,38 @@ export const api = {
     model?: string
     api_key?: string
   }) => request<CodespaceLLMSettings>('/config/xcodespaces', { method: 'PATCH', body: JSON.stringify(body) }),
+  listLLMProviders: () => request<{ items: LLMProviderAdmin[] }>('/admin/llm/providers'),
+  createLLMProvider: (body: {
+    slug: string
+    display_name?: string
+    protocol: string
+    base_url?: string
+    api_key?: string
+    enabled?: boolean
+  }) => request<LLMProviderAdmin>('/admin/llm/providers', { method: 'POST', body: JSON.stringify(body) }),
+  patchLLMProvider: (
+    id: number,
+    body: { display_name?: string; protocol?: string; base_url?: string; api_key?: string; enabled?: boolean },
+  ) => request<LLMProviderAdmin>(`/admin/llm/providers/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteLLMProvider: (id: number) => request<void>(`/admin/llm/providers/${id}`, { method: 'DELETE' }),
+  testLLMProvider: (id: number, body?: { model?: string; api_key?: string }) =>
+    request<{ ok: boolean; model: string; text: string }>(`/admin/llm/providers/${id}/test`, {
+      method: 'POST',
+      body: JSON.stringify(body ?? {}),
+    }),
+  createLLMModel: (
+    providerId: number,
+    body: { external_id: string; label?: string; enabled?: boolean; is_default?: boolean },
+  ) =>
+    request<LLMModelAdmin>(`/admin/llm/providers/${providerId}/models`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  patchLLMModel: (
+    id: number,
+    body: { external_id?: string; label?: string; enabled?: boolean; is_default?: boolean },
+  ) => request<LLMModelAdmin>(`/admin/llm/models/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteLLMModel: (id: number) => request<void>(`/admin/llm/models/${id}`, { method: 'DELETE' }),
   testCodespaceLLM: (body: {
     provider?: CodespaceLLMProvider
     base_url?: string

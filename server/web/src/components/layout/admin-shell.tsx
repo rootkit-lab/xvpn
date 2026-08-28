@@ -17,6 +17,7 @@ import {
   Archive,
   Network,
   Container,
+  Brain,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/lib/auth-context'
@@ -44,6 +45,7 @@ const ADMIN_NAV: { id: string; label: string; product?: Product; items: AdminNav
       { to: '/admin/networks', label: 'Redes', icon: Network, roles: VIEWER_UP_ROLES, product: 'core' },
       { to: '/admin/waitlist', label: 'Lista de espera', icon: ListChecks, roles: VIEWER_UP_ROLES, product: 'core' },
       { to: '/admin/settings', label: 'Gerais', icon: Settings, roles: VIEWER_UP_ROLES, product: 'core' },
+      { to: '/admin/models', label: 'Models', icon: Brain, roles: VIEWER_UP_ROLES, product: 'core' },
       { to: '/admin/backups', label: 'Backups', icon: Archive, roles: VIEWER_UP_ROLES, product: 'core' },
     ],
   },

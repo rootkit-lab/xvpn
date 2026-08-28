@@ -265,6 +265,14 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
+    prefix: '/admin/models',
+    meta: {
+      kicker: 'Core VPN',
+      title: 'Models',
+      description: 'Catálogo multi-provedor de APIs LLM. Keys só no VPS.',
+    },
+  },
+  {
     prefix: '/admin/settings',
     meta: {
       kicker: 'Core VPN',

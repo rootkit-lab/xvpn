@@ -32,6 +32,7 @@ func allModels() []any {
 		&User{}, &Device{}, &ForgeSSHKey{}, &InviteToken{}, &AuditLog{}, &WaitlistEntry{},
 		&App{}, &AppVersion{}, &AppAsset{}, &AppAccess{},
 		&PanelSettings{}, &ForgeSettings{}, &CodespaceSettings{},
+		&LLMProvider{}, &LLMModel{},
 		&DNSSettings{}, &DNSRecord{},
 		&CloudflareAccount{}, &PublicZone{}, &PublicRecord{},
 		&SocialProfile{}, &Follow{}, &SocialGroup{}, &SocialGroupMember{},

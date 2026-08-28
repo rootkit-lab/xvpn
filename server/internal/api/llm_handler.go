@@ -36,11 +36,14 @@ const (
 )
 
 var allowedLLMHosts = map[string]struct{}{
-	"open.bigmodel.cn":  {},
-	"api.z.ai":          {},
-	"api.openai.com":    {},
-	"api.anthropic.com": {},
-	"api.groq.com":      {},
+	"open.bigmodel.cn":                  {},
+	"api.z.ai":                          {},
+	"api.openai.com":                    {},
+	"api.anthropic.com":                 {},
+	"api.groq.com":                      {},
+	"openrouter.ai":                     {},
+	"api.deepseek.com":                  {},
+	"generativelanguage.googleapis.com": {},
 }
 
 type codespaceSettingsJSON struct {
@@ -251,6 +254,10 @@ func (a *App) handleTestCodespaceLLM(c *gin.Context) {
 }
 
 func (a *App) handleLLMModels(c *gin.Context) {
+	if payload, ok, err := a.dbLLMModelsPayload(callerUsername(c)); err == nil && ok {
+		c.JSON(http.StatusOK, payload)
+		return
+	}
 	row, err := a.loadOrInitCodespaceSettings()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "falha ao ler settings"})

@@ -230,6 +230,8 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | GET | `/api/xcodespaces/:id/blob` | dono | `?path=` teto 2 MiB |
 | PUT | `/api/xcodespaces/:id/contents` | developer+ | grava arquivo no worktree |
 | POST | `/api/xcodespaces/:id/commit` | developer+ | commit no worktree; branch protegida → nova branch + PR |
+| GET | `/api/xcodespaces/llm/models` | codespace/sessão | catálogo enabled (`LLMProvider`/`LLMModel`); fallback singleton Settings |
+| POST | `/api/xcodespaces/llm/chat` | codespace/sessão | proxy chat (key só no VPS) |
 | PUT | `/api/projects/:org/:slug/contents` | developer+ | commit no bare; branch protegida sem push → nova branch + PR |
 | GET | `/api/projects/:org/:slug/archive` | sessão + ACL | ZIP da ref (`?ref=`) |
 | POST | `/api/projects/:org/:slug/tags` | maintainer+ ou `forge` | cria tag leve sem sobrescrever; body `{name, ref}` |
@@ -270,6 +272,19 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | POST | `/api/svc/:id/status` | VPN + token | `ready` / `error` / `stopped` |
 
 Outro `Host` nas rotas smart HTTP → 404.
+
+## Models LLM (xadmin, #34)
+
+| Método | Path | Auth | Notas |
+|---|---|---|---|
+| GET | `/api/admin/llm/providers` | viewer+ `core` | lista providers + models; `has_key` sem plaintext |
+| POST | `/api/admin/llm/providers` | admin `core` | cria provider (`slug`, `protocol`, `base_url`, `api_key` write-only) |
+| GET/PATCH/DELETE | `/api/admin/llm/providers/:id` | viewer+/admin `core` | detalhe / editar / apagar |
+| POST | `/api/admin/llm/providers/:id/test` | admin `core` | ping “ok” no model default |
+| POST | `/api/admin/llm/providers/:id/models` | admin `core` | cria model |
+| PATCH/DELETE | `/api/admin/llm/models/:id` | admin `core` | editar / apagar model |
+
+UI: `/admin/models`. Seed: glm, openai, anthropic, groq, openrouter, deepseek, gemini, compatible. Migra key do singleton `CodespaceSettings` na 1ª listagem.
 
 ## Marketplace (`marketplace.ihuull.com`)
 

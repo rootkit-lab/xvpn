@@ -126,12 +126,13 @@ func (a *App) handleGetCodespaceSettings(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "falha ao ler settings"})
 		return
 	}
+	xc, _ := a.loadOrInitXContainerSettings()
 	c.JSON(http.StatusOK, codespaceSettingsJSON{
 		Provider:        displayLLMProvider(row.Provider),
 		BaseURL:         displayLLMBaseURL(row.BaseURL, row.Provider),
 		Model:           displayLLMModel(row.Model, row.Provider),
 		HasKey:          strings.TrimSpace(row.APIKey) != "",
-		HasServiceToken: strings.TrimSpace(row.ServiceTokenHash) != "",
+		HasServiceToken: strings.TrimSpace(xc.ServiceTokenHash) != "",
 		Catalog:         llmModelCatalog(),
 	})
 }

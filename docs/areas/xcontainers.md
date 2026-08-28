@@ -28,12 +28,22 @@ HTTP primary e extras partilham o pool `20000–20095` (96 slots). ttyd tem 64 s
 
 | Superfície | Path / host |
 |---|---|
-| Console painel | `xadmin.corp` → `/admin/xcontainers` (produto `containers`) |
+| Console painel | `xadmin.corp` → `/admin/xcontainers` (Instâncias) + `/admin/xcontainers/settings` |
 | Console shell | `https://xc-<nome>.corp.ihuull.com` (ttyd; só overlay) |
-| API | `/api/xcontainers` (+ `…/ports`) |
+| API | `/api/xcontainers` (+ `…/ports`, `…/env`, `…/deploy`) |
+| Settings API | `GET /api/xcontainers/settings` · `POST …/settings/service-token` |
 | CLI | repo separado `xa` |
 | DNS público | Cloudflare `A *.container` → `66.29.147.100` (DNS only) |
 | Nginx | `xvpn-containers` + `xvpn-containers.d/` + `xvpn-containers-ttyd.d/` |
+
+## Settings vs runtime
+
+| Camada | Onde | Exemplo |
+|---|---|---|
+| Política do produto | `/admin/xcontainers/settings` · singleton `XContainerSettings` | quotas (display), allowlist imagens/portas, service token LLM |
+| Runtime da instância | lista/detalhe · `XContainer` | `Env`, portas extra, deploy forge, start/stop |
+
+Service token Bearer autentica `/api/services/llm/*` para apps em `*.container` (ex. intel-feed). Catálogo/keys LLM ficam em **Core → Models** (não no XC). Alias legado: `POST /api/config/xcodespaces/service-token` → mesmo handler.
 
 ## Invariantes
 

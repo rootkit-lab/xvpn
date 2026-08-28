@@ -9,12 +9,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/rootkit-lab/xvpn/server/internal/auth"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 )
 
 func issueServiceToken(t *testing.T, router http.Handler, adminTok string) string {
 	t.Helper()
-	rec := doJSON(t, router, http.MethodPost, "/api/config/xcodespaces/service-token", nil, adminTok)
+	rec := doJSON(t, router, http.MethodPost, "/api/xcontainers/settings/service-token", nil, adminTok)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("issue service-token: %d %s", rec.Code, rec.Body.String())
 	}
@@ -163,9 +164,56 @@ func TestServiceLLM_IssueTokenRequiresAdmin(t *testing.T) {
 	router := NewRouter(app)
 	viewerTok := loginAndGetToken(t, app, router, "viewer", "senha-viewer-ok")
 
-	rec := doJSON(t, router, http.MethodPost, "/api/config/xcodespaces/service-token", nil, viewerTok)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("viewer não pode emitir service token: %d %s", rec.Code, rec.Body.String())
+	for _, path := range []string{
+		"/api/xcontainers/settings/service-token",
+		"/api/config/xcodespaces/service-token",
+	} {
+		rec := doJSON(t, router, http.MethodPost, path, nil, viewerTok)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("viewer não pode emitir service token em %s: %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestXContainerSettings_GetAndMigrateToken(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	app, router, adminTok := setupGitApp(t)
+
+	// Seed legado em CodespaceSettings.
+	hash, err := auth.HashPassword("legacy-token-value-ok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Store.DB.Save(&store.CodespaceSettings{
+		ID: 1, Provider: "glm", ServiceTokenHash: hash,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := app.loadOrInitXContainerSettings(); err != nil {
+		t.Fatalf("loadOrInit: %v", err)
+	}
+
+	rec := doJSON(t, router, http.MethodGet, "/api/xcontainers/settings", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET settings: %d %s", rec.Code, rec.Body.String())
+	}
+	var got xcontainerSettingsJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.HasServiceToken {
+		t.Fatal("esperava has_service_token após migrate do codespace")
+	}
+	if got.MaxPerUser != store.MaxXContainersPerUser || len(got.Images) == 0 {
+		t.Fatalf("quotas/images incompletos: %+v", got)
+	}
+
+	// Rotate via novo endpoint; legado ainda funciona.
+	_ = issueServiceToken(t, router, adminTok)
+	rec = doJSON(t, router, http.MethodPost, "/api/config/xcodespaces/service-token", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("alias legado: %d %s", rec.Code, rec.Body.String())
 	}
 }
 

@@ -456,6 +456,8 @@ func NewRouter(app *App) *gin.Engine {
 			authed.DELETE("/xcodespaces/:id", app.handleDeleteCodespace)
 			authed.GET("/xcontainers", app.handleListXContainers)
 			authed.POST("/xcontainers", app.handleCreateXContainer)
+			// settings antes de :name — senão "settings" casa como nome.
+			authed.GET("/xcontainers/settings", app.handleGetXContainerSettings)
 			authed.GET("/xcontainers/:name", app.handleGetXContainer)
 			authed.POST("/xcontainers/:name/start", app.handleStartXContainer)
 			authed.POST("/xcontainers/:name/stop", app.handleStopXContainer)
@@ -731,6 +733,12 @@ func NewRouter(app *App) *gin.Engine {
 				managedWrite.POST("/services/:slug/stop", app.handleStopService)
 				managedWrite.POST("/services/:slug/rotate", app.handleRotateServiceSecret)
 				managedWrite.DELETE("/services/:slug", app.handleDeleteService)
+			}
+			// XCONTAINERS — política do produto (service token LLM).
+			containersWrite := adminOnly.Group("")
+			containersWrite.Use(auth.RequireProduct(store.ProductContainers))
+			{
+				containersWrite.POST("/xcontainers/settings/service-token", app.handleIssueXContainerServiceToken)
 			}
 			// Database Access Mongo (43.x): managed OU ProjectMember developer+.
 			adminOnly.POST("/services/:slug/mongo/databases", app.handleCreateMongoDatabase)

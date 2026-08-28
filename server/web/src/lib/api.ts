@@ -800,6 +800,15 @@ export interface ServiceMongoUser {
 
 export type XContainerStatus = 'stopped' | 'starting' | 'running' | 'error'
 
+export interface XContainerSettings {
+  max_per_user: number
+  max_per_user_super: number
+  max_total: number
+  images: string[]
+  extra_ports: number[]
+  has_service_token: boolean
+}
+
 export interface XContainerExtraPort {
   container_port: number
   host_port: number
@@ -2568,6 +2577,12 @@ export const api = {
     request<{ items: ManagedService[] }>(projectAPI(slug, `/services`)),
   listXContainers: (scope?: 'all' | 'mine') =>
     request<{ items: XContainer[] }>(scope === 'all' ? '/xcontainers?scope=all' : '/xcontainers'),
+  getXContainerSettings: () => request<XContainerSettings>('/xcontainers/settings'),
+  issueXContainerServiceToken: () =>
+    request<{ service_token: string; chat_url: string; models_url: string }>(
+      '/xcontainers/settings/service-token',
+      { method: 'POST' },
+    ),
   getXContainer: (name: string) => request<XContainer>(`/xcontainers/${encodeURIComponent(name)}`),
   createXContainer: (body: {
     name: string

@@ -36,8 +36,6 @@ const SharesPage = lazy(() => import('@/pages/shares-page').then((m) => ({ defau
 const WaitlistPage = lazy(() => import('@/pages/waitlist-page').then((m) => ({ default: m.WaitlistPage })))
 const MarketplacePage = lazy(() => import('@/pages/marketplace-page').then((m) => ({ default: m.MarketplacePage })))
 const SettingsPage = lazy(() => import('@/pages/settings-page').then((m) => ({ default: m.SettingsPage })))
-const ModelsPage = lazy(() => import('@/pages/models-page').then((m) => ({ default: m.ModelsPage })))
-const BackupsPage = lazy(() => import('@/pages/backups-page').then((m) => ({ default: m.BackupsPage })))
 const DNSPage = lazy(() => import('@/pages/dns-page').then((m) => ({ default: m.DNSPage })))
 const PublicDNSPage = lazy(() => import('@/pages/public-dns-page').then((m) => ({ default: m.PublicDNSPage })))
 const PublicDNSZonePage = lazy(() =>
@@ -160,6 +158,9 @@ const ServiceDetailPage = lazy(() =>
 )
 const XContainersPage = lazy(() =>
   import('@/pages/xcontainers-page').then((m) => ({ default: m.XContainersPage })),
+)
+const XContainersSettingsPage = lazy(() =>
+  import('@/pages/xcontainers-settings-page').then((m) => ({ default: m.XContainersSettingsPage })),
 )
 const SocialFeedPage = lazy(() => import('@/pages/social-feed-page').then((m) => ({ default: m.SocialFeedPage })))
 const SocialDirectoryPage = lazy(() =>
@@ -513,10 +514,11 @@ function XAdminCorpApp() {
               <Route path="compute/settings" element={<ComputeSettingsPage />} />
               <Route path="services" element={<ServicesPage />} />
               <Route path="services/:slug" element={<ServiceDetailPage />} />
+              <Route path="xcontainers/settings" element={<XContainersSettingsPage />} />
               <Route path="xcontainers" element={<XContainersPage />} />
               <Route path="settings" element={<SettingsPage />} />
-              <Route path="models" element={<ModelsPage />} />
-              <Route path="backups" element={<BackupsPage />} />
+              <Route path="models" element={<Navigate to="/admin/settings?tab=models" replace />} />
+              <Route path="backups" element={<Navigate to="/admin/settings?tab=backups" replace />} />
               <Route path="dns/settings" element={<DNSSettingsPage />} />
               <Route path="dns/public/:id" element={<PublicDNSZonePage />} />
               <Route path="dns/public" element={<PublicDNSPage />} />

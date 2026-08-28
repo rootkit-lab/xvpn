@@ -106,7 +106,7 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 	if err := db.AutoMigrate(
 		&store.User{}, &store.Device{}, &store.ForgeSSHKey{}, &store.InviteToken{}, &store.AuditLog{}, &store.WaitlistEntry{},
 		&store.App{}, &store.AppVersion{}, &store.AppAsset{}, &store.AppAccess{},
-		&store.PanelSettings{}, &store.ForgeSettings{}, &store.CodespaceSettings{},
+		&store.PanelSettings{}, &store.ForgeSettings{}, &store.CodespaceSettings{}, &store.XContainerSettings{},
 		&store.LLMProvider{}, &store.LLMModel{},
 		&store.DNSSettings{}, &store.DNSRecord{},
 		&store.CloudflareAccount{}, &store.PublicZone{}, &store.PublicRecord{},

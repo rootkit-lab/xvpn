@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { api, ApiError, type CodespaceLLMProvider, type ConfigResponse } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
@@ -11,10 +11,64 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProgressBar } from '@/components/ui/progress-bar'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ModelsPage } from '@/pages/models-page'
+import { BackupsPage } from '@/pages/backups-page'
+
+const CORE_TABS = ['gerais', 'models', 'backups', 'assistente'] as const
+type CoreTab = (typeof CORE_TABS)[number]
+
+function parseTab(raw: string | null): CoreTab {
+  if (raw && (CORE_TABS as readonly string[]).includes(raw)) return raw as CoreTab
+  return 'gerais'
+}
 
 export function SettingsPage() {
   const { user: caller } = useAuth()
   const canEdit = isAdminRole(caller?.role) && canWriteAdminProduct(caller?.role, caller?.products, 'core')
+  const [params, setParams] = useSearchParams()
+  const tab = useMemo(() => parseTab(params.get('tab')), [params])
+
+  function setTab(next: string) {
+    const t = parseTab(next)
+    setParams(t === 'gerais' ? {} : { tab: t }, { replace: true })
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <p className="hud-label text-muted-foreground/70">Core VPN</p>
+        <h2 className="font-display text-2xl font-semibold tracking-tight">Configurações</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Política do produto core: rede, catálogo LLM, backups e assistente XCODESPACES.
+        </p>
+      </div>
+
+      <Tabs value={tab} onValueChange={setTab} className="gap-4">
+        <TabsList variant="line">
+          <TabsTrigger value="gerais">Gerais</TabsTrigger>
+          <TabsTrigger value="models">Models</TabsTrigger>
+          <TabsTrigger value="backups">Backups</TabsTrigger>
+          <TabsTrigger value="assistente">Assistente</TabsTrigger>
+        </TabsList>
+        <TabsContent value="gerais">
+          <GeraisPanel canEdit={canEdit} />
+        </TabsContent>
+        <TabsContent value="models">
+          <ModelsPage />
+        </TabsContent>
+        <TabsContent value="backups">
+          <BackupsPage />
+        </TabsContent>
+        <TabsContent value="assistente">
+          <CodespaceLLMCard canEdit={canEdit} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}
+
+function GeraisPanel({ canEdit }: { canEdit: boolean }) {
   const fetchConfig = useCallback(() => api.getConfig(), [])
   const { data: config, loading, error, reload } = usePollingData(fetchConfig, 60_000)
 
@@ -54,13 +108,10 @@ export function SettingsPage() {
             <Link to="/admin/dns" className="underline underline-offset-4">
               /admin/dns
             </Link>{' '}
-            (forwarders, registros A, apply no dnsmasq). Bind fixo em{' '}
-            <code>10.66.66.1:53</code>.
+            (forwarders, registros A, apply no dnsmasq). Bind fixo em <code>10.66.66.1:53</code>.
           </CardDescription>
         </CardHeader>
       </Card>
-
-      <CodespaceLLMCard canEdit={canEdit} />
 
       <Card>
         <CardHeader>
@@ -219,10 +270,14 @@ function CodespaceLLMCard({ canEdit }: { canEdit: boolean }) {
         <CardTitle className="text-base">Assistente XCODESPACES</CardTitle>
         <CardDescription>
           Legado (singleton). Preferir o catálogo em{' '}
-          <Link to="/admin/models" className="underline underline-offset-4">
-            /admin/models
+          <Link to="/admin/settings?tab=models" className="underline underline-offset-4">
+            Models
           </Link>
-          . Keys só no VPS — GET nunca devolve plaintext.
+          . Keys só no VPS — GET nunca devolve plaintext. Service token de containers vive em{' '}
+          <Link to="/admin/xcontainers/settings" className="underline underline-offset-4">
+            XCONTAINERS → Configurações
+          </Link>
+          .
         </CardDescription>
       </CardHeader>
       <CardContent>

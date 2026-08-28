@@ -323,7 +323,7 @@ Hardcode de IP no app **não** substitui (1)+(2). `/etc/hosts` sozinho também n
 | `PATCH /api/dns` / `POST /api/dns/records` / `POST /api/dns/apply` | Admin+ com escopo `core` (Fase 35+: `dns`). Apply recarrega dnsmasq via provisioner. Zona pública (§6.17) é outra API |
 
 ### 6.3 Painel Web (React + Tailwind + shadcn/ui)
-Páginas (Fase 35+ no host `xadmin.corp`): **Login**, **Dashboard**, **Usuários**, **Dispositivos**, **Compartilhamentos**, **Gerais**, **DNS** (intranet + público), **Marketplace** (Catálogo ≠ ACL), **XGIT** (repositórios + settings), **Compute**, **Serviços**, **Backups**, **Auditoria**. O `AdminShell` vive só em `xadmin.corp`; `xvpn.ihuull.com/admin` redireciona. Telas de forge/compute/serviços/backups entram nas Fases 36–44; Issues/PRs/editor/XCODESPACES nas 46–51.
+Páginas (Fase 35+ no host `xadmin.corp`): **Login**, **Dashboard**, **Usuários**, **Dispositivos**, **Compartilhamentos**, **Configurações** (Core: Gerais/Models/Backups/Assistente), **DNS** (intranet + público + settings), **Marketplace** (Catálogo ≠ ACL), **XGIT** (repositórios + settings), **Compute**, **Serviços**, **XCONTAINERS** (instâncias + settings), **Auditoria**. O `AdminShell` vive só em `xadmin.corp`; `xvpn.ihuull.com/admin` redireciona. Telas de forge/compute/serviços/backups entram nas Fases 36–44; Issues/PRs/editor/XCODESPACES nas 46–51.
 
 **Visual:** o mesmo design system dos apps desktop (`shared/ui`, SASS) — inclusive a landing `/`. Preto profundo, `watch-face`, cards `watch-complication`, `icon-well`, `field-glass`, Outfit, acento `--safe` / `power-safe`. Não há paleta navy/Workspace nem marketing paralela. Ver [§6.12](#612-design-system-e-color-system).
 
@@ -731,16 +731,17 @@ Fonte: `shared/ui/react/products.ts`. Header autenticado: waffle de apps **sempr
 
 **Decisão:** produto `xadmin`, host `xadmin.corp.ihuull.com`, Nginx `listen 10.66.66.1:443` + `allow 10.66.66.0/24; deny all`. JWE `aud=xadmin`. Cookie `.ihuull.com` (xauth já cobre `*.corp`). Sem A público. Sem binário novo.
 
-Sidebar (escopos entre parênteses):
+Sidebar (escopos entre parênteses) — padrão **recursos + Configurações** por produto:
 
-- Core VPN (`core`) — dashboard, devices, waitlist, gerais. DNS **sai** daqui.
-- Marketplace (`marketplace`) — **Catálogo** e **ACL** (duas rotas).
-- XGIT (`forge`) — §6.15. No xadmin: **todos** os repositórios + configurações. O app de sistema mora em `xgit.corp` (waffle **Seus apps**). Tile só com `ProjectMember` ou ACL do app `xgit` no Marketplace — papel viewer+ não libera o app.
-- Compute (`compute`) — §6.16.
-- DNS (`dns`) — intranet (dnsmasq) + público (Route 53-like).
-- Serviços (`managed`) — §6.18.
-- Settings — gerais + backups externos (§6.19).
-- XGROUP / XDRIVER / IAM — iguais à Fase 33.
+- Core VPN (`core`) — dashboard, devices, redes, waitlist; **Configurações** (tabs: Gerais · Models · Backups · Assistente). Redirects `/admin/models` e `/admin/backups` → tabs.
+- DNS (`dns`) — Intranet · Zonas · Configurações.
+- XGIT (`forge`) — Repositórios · Configurações. App de sistema em `xgit.corp`.
+- Compute (`compute`) — Servidores · Configurações.
+- Serviços (`managed`) — Instâncias (`svc-*.corp`).
+- XCONTAINERS (`containers`) — Instâncias · Configurações (quotas/allowlist/service token LLM). Env por instância ≠ settings do produto.
+- Marketplace / XGROUP / XDRIVER / IAM — sem inventar settings vazios.
+
+Regra: **Configurações = política do produto**; lista/ops = recursos; runtime (env/portas) no detalhe da instância. Não centralizar BitLaunch/CF/Forge dentro de XCONTAINERS.
 
 Mark em `shared/ui/brand/`. Skill `new-intranet-app` + linha no §5 **antes** do Nginx.
 
@@ -903,17 +904,18 @@ O que entra no job (opt-in): Mongo control-plane, blobs do marketplace, git do f
 
 **Problema:** Compute/Servers inventaria VPS; XCODESPACES é IDE. Falta “minha instância Ubuntu” com URL estável num único IP.
 
-**Decisão:** produto `containers` (escopo admin) + API `/api/xcontainers` + UI `/admin/xcontainers`. Runtime = **um container Docker por nome** no host `control`. FQDN `https://<nome>.container.ihuull.com` via Cloudflare `A *.container` + Nginx SNI → `127.0.0.1:20000–20095` (faixa §5). Quotas: 3 por user · 50 para `super_admin` · 64 global. Helper `xc-apply` (mesmo padrão `cs-apply`). CLI **`xa`** em repo separado (`xcorp/xa`).
+**Decisão:** produto `containers` (escopo admin) + API `/api/xcontainers` + UI `/admin/xcontainers` (Instâncias) + `/admin/xcontainers/settings` (política). Runtime = **um container Docker por nome** no host `control`. FQDN `https://<nome>.container.ihuull.com` via Cloudflare `A *.container` + Nginx SNI → `127.0.0.1:20000–20095` (faixa §5). Quotas: 3 por user · 50 para `super_admin` · 64 global. Helper `xc-apply` (mesmo padrão `cs-apply`). CLI **`xa`** em repo separado (`xcorp/xa`).
 
 | Item | Regra |
 |---|---|
 | Imagens | allowlist: `ubuntu:24.04`, `ubuntu:22.04`, `nginx:alpine` |
 | Publish | só `127.0.0.1`; sem ufw novo; sem `--network=host` / `--privileged` / `docker.sock` |
-| Tetos | 3 por usuário / 16 no host (MVP) |
+| Tetos | 3/user · 50/`super_admin` · 64 global |
 | Portas extras | `nome-3000.container…` (um rótulo); allowlist 3000/3001/5000/8000/8080/8443; máx. 2; **não** `host:porta` na eth0 |
 | Console | ttyd em `xc-<nome>.corp.ihuull.com` (Nginx `10.66.66.1`, allow overlay); binário `/opt/xvpn/bin/ttyd` |
 | Página default | Nginx `error_page 502/503/504` → `/var/www/xcontainers-default/index.html` quando `:80` não responde |
 | Deploy forge | `static` (git archive do bare → `nginx:alpine`) ou `image` (`registry.corp…/org/slug:tag`); UI selecciona projecto |
+| Settings | singleton `XContainerSettings` (service token LLM); env/portas na instância |
 | Fora de escopo | K8s, Compose multi-serviço livre, SSH público, multi-host |
 
 Doc: [`docs/areas/xcontainers.md`](./docs/areas/xcontainers.md). Nginx ref: `server/deploy/nginx/containers.conf`.

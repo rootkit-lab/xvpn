@@ -24,16 +24,21 @@ type ForgeSettings struct {
 // CodespaceSettings é a linha singleton (ID=1) do assistente XCODESPACES
 // (Fase 51.4). A key fica só no VPS — GET nunca devolve plaintext.
 //
-// ServiceTokenHash é o hash bcrypt do token de serviço do endpoint
-// /api/services/llm/* (intel-feed e futuros containers que reusam o
-// catálogo LLM do xadmin sem passar pelo host-gate do codespace). O
-// plaintext é mostrado uma só vez na rotação, no mesmo padrão do token
-// de runner (Fase 43) e do AuthSecret de serviços.
+// ServiceTokenHash legado: preferir XContainerSettings.ServiceTokenHash.
+// Mantido para migração one-shot no load do settings de containers.
 type CodespaceSettings struct {
 	ID               uint   `gorm:"primaryKey"`
 	Provider         string `gorm:"not null;default:'glm'"`
 	BaseURL          string `gorm:"not null;default:''"`
 	Model            string `gorm:"not null;default:''"`
 	APIKey           string `gorm:"type:text" json:"-"`
+	ServiceTokenHash string `gorm:"type:text" json:"-"`
+}
+
+// XContainerSettings é a linha singleton (ID=1) da política do produto
+// XCONTAINERS (quotas/allowlist/service token LLM para apps em
+// *.container). Env por instância continua em XContainer.Env.
+type XContainerSettings struct {
+	ID               uint   `gorm:"primaryKey"`
 	ServiceTokenHash string `gorm:"type:text" json:"-"`
 }

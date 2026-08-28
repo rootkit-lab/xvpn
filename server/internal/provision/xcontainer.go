@@ -42,6 +42,16 @@ var allowedXContainerImages = map[string]struct{}{
 	"nginx:alpine": {},
 }
 
+// AllowedXContainerImages devolve a allowlist ordenada (UI/settings).
+func AllowedXContainerImages() []string {
+	out := make([]string, 0, len(allowedXContainerImages))
+	for img := range allowedXContainerImages {
+		out = append(out, img)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // XcExtraPort is a container→host publish for extras.
 type XcExtraPort struct {
 	ContainerPort uint16 `json:"container_port"`

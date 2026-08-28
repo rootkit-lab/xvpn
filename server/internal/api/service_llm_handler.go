@@ -23,9 +23,9 @@ import (
 //	POST /api/services/llm/chat    — completion reusando completeLLMChat
 //
 // Auth: host corp (intranet) + service token (Bearer), validado por hash
-// contra CodespaceSettings.ServiceTokenHash. O token é rotacionado pelo
-// admin em POST /admin/config/xcodespaces/service-token (plaintext uma
-// só vez, padrão runner token).
+// contra XContainerSettings.ServiceTokenHash. O token é rotacionado pelo
+// admin em POST /api/xcontainers/settings/service-token (plaintext uma
+// só vez). Alias legado: POST /api/config/xcodespaces/service-token.
 
 const (
 	serviceLLMMaxMessages     = 40
@@ -90,7 +90,7 @@ func (a *App) requireServiceLLMToken() gin.HandlerFunc {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "service token ausente"})
 			return
 		}
-		row, err := a.loadOrInitCodespaceSettings()
+		row, err := a.loadOrInitXContainerSettings()
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 			return
@@ -279,34 +279,7 @@ func sanitizeServiceLLMMessages(in []serviceLLMMessage, system string) ([]llmMes
 	return out, nil
 }
 
-// handleIssueServiceToken rotaciona o service token do endpoint
-// /api/services/llm/*. O plaintext é devolvido uma só vez; só o hash
-// bcrypt fica em CodespaceSettings.ServiceTokenHash.
+// handleIssueServiceToken é o alias legado de handleIssueXContainerServiceToken.
 func (a *App) handleIssueServiceToken(c *gin.Context) {
-	plain, err := auth.GenerateRandomPassword()
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
-		return
-	}
-	hash, err := auth.HashPassword(plain)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
-		return
-	}
-	row, err := a.loadOrInitCodespaceSettings()
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
-		return
-	}
-	row.ServiceTokenHash = hash
-	if err := a.Store.DB.Save(&row).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
-		return
-	}
-	_ = a.Store.LogAudit(callerUsername(c), "xcodespaces.service-token", "rotate")
-	c.JSON(http.StatusOK, gin.H{
-		"service_token": plain,
-		"chat_url":      "https://xadmin.corp.ihuull.com/api/services/llm/chat",
-		"models_url":    "https://xadmin.corp.ihuull.com/api/services/llm/models",
-	})
+	a.handleIssueXContainerServiceToken(c)
 }

@@ -106,11 +106,16 @@ func packagesForwardedFromMesh(c *gin.Context) bool {
 	if ip.IsLoopback() {
 		return true
 	}
-	_, wg, err := net.ParseCIDR("10.66.66.0/24")
-	if err != nil {
-		return false
+	for _, cidr := range []string{"10.66.66.0/24", "10.66.80.0/20"} {
+		_, netw, err := net.ParseCIDR(cidr)
+		if err != nil {
+			continue
+		}
+		if netw.Contains(ip) {
+			return true
+		}
 	}
-	return wg.Contains(ip)
+	return false
 }
 
 func (a *App) handleListForgePackages(c *gin.Context) {

@@ -370,6 +370,15 @@ func TestForgePackages_PublicXFFRejected(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("XFF wg0 deveria passar, veio %d: %s", rec.Code, rec.Body.String())
 	}
+	req = httptest.NewRequest(http.MethodGet, "/api/xgit/packages", nil)
+	req.Host = "xgit.corp.ihuull.com"
+	req.Header.Set("Authorization", "Bearer "+aliceTok)
+	req.Header.Set("X-Forwarded-For", "10.66.80.2")
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("XFF users wg0 deveria passar, veio %d: %s", rec.Code, rec.Body.String())
+	}
 }
 
 func TestForgePackages_BasicJWE(t *testing.T) {

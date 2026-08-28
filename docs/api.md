@@ -188,8 +188,10 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | PATCH | `/api/v3/repos/:owner/:repo` | maintainer+ | compat GitHub: `default_branch`, `description`, `name` |
 | GET | `/api/projects/:org/:slug/branches` | sessão + ACL do projeto | heads do bare; `?sort=recent&n=` → `{name,date}[]` |
 | GET | `/api/projects/:org/:slug/issues` | sessão + ACL | `?status=&q=&author=&assignee=&label=&mentioned=&milestone=&sort=` (`me` em author/assignee/mentioned). Resposta: `items`, `open_count`, `closed_count` |
-| POST | `/api/projects/:org/:slug/issues` | reporter+ ou `forge` | abre issue + thread XCHAT + post XGROUP. `milestone` = número |
+| POST | `/api/projects/:org/:slug/issues` | reporter+ ou `forge` | abre issue + thread interna + post XGROUP. `milestone` = número |
 | GET | `/api/projects/:org/:slug/issues/:n` | sessão + ACL | |
+| GET | `/api/projects/:org/:slug/issues/:n/comments` | sessão + ACL | timeline paginada (`author`, `body`, `created_at`); exclui mensagem bootstrap da thread |
+| POST | `/api/projects/:org/:slug/issues/:n/comments` | reporter+ ou `forge` | comentário na issue (mesmo contrato do `xg issue comment`) |
 | PATCH | `/api/projects/:org/:slug/issues/:n` | autor, maintainer+ ou `forge` | título, corpo, labels, assignees, milestone, open/closed |
 | GET | `/api/projects/:org/:slug/labels` | sessão + ACL | labels distintas das issues |
 | GET | `/api/projects/:org/:slug/milestones` | sessão + ACL | `?status=open\|closed` |

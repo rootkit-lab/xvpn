@@ -677,6 +677,67 @@ type issueCommentJSON struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+func issueOpenBootstrapBody(number uint) string {
+	return fmt.Sprintf("Issue #%d aberta", number)
+}
+
+func (a *App) handleListIssueComments(c *gin.Context) {
+	proj, _, issue, ok := a.loadIssue(c)
+	if !ok {
+		return
+	}
+	_ = proj
+	if issue.ThreadID == 0 {
+		writePage(c, []issueCommentJSON{}, 0, parsePage(c))
+		return
+	}
+	p := parsePage(c)
+	bootstrap := issueOpenBootstrapBody(issue.Number)
+	q := a.Store.DB.Model(&store.Message{}).
+		Where("thread_kind = ? AND thread_id = ?", store.ThreadKindDM, issue.ThreadID).
+		Where("body <> ?", bootstrap)
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	var msgs []store.Message
+	if err := p.apply(q.Order("id asc")).Find(&msgs).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	writePage(c, a.issueCommentsFromMessages(msgs), total, p)
+}
+
+func (a *App) issueCommentsFromMessages(msgs []store.Message) []issueCommentJSON {
+	if len(msgs) == 0 {
+		return []issueCommentJSON{}
+	}
+	seen := map[uint]struct{}{}
+	ids := make([]uint, 0, len(msgs))
+	for _, m := range msgs {
+		if _, ok := seen[m.AuthorID]; ok {
+			continue
+		}
+		seen[m.AuthorID] = struct{}{}
+		ids = append(ids, m.AuthorID)
+	}
+	names := map[uint]string{}
+	var users []store.User
+	_ = a.Store.DB.Where("id IN ?", ids).Find(&users).Error
+	for _, u := range users {
+		names[u.ID] = u.Username
+	}
+	items := make([]issueCommentJSON, 0, len(msgs))
+	for _, m := range msgs {
+		items = append(items, issueCommentJSON{
+			ID: m.ID, Body: m.Body, AuthorID: m.AuthorID,
+			Author: names[m.AuthorID], CreatedAt: m.CreatedAt,
+		})
+	}
+	return items
+}
+
 func (a *App) handleCreateIssueComment(c *gin.Context) {
 	proj, user, issue, ok := a.loadIssue(c)
 	if !ok {

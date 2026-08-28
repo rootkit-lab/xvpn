@@ -1,15 +1,15 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { toast } from 'sonner'
-import { openChat } from '@chat/messenger/open-chat'
-import { api, ApiError, type Issue, type IssueStatus } from '@/lib/api'
+import { api, ApiError, type Issue, type IssueComment, type IssueStatus } from '@/lib/api'
 import { formatRelativeTime } from '@/lib/format'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { xgitPath } from '@/lib/xgit'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Textarea } from '@/components/ui/textarea'
 import { MarkdownPreview } from '@/components/markdown-doc'
 import { cn } from '@/lib/utils'
 
@@ -199,10 +199,8 @@ export function IssueDetailPanel({ org, slug, issueNumber, variant = 'page', onC
         <div className={cn('watch-complication rounded-[18px] p-5', isPane && 'p-4')}>
           {data.body ? <MarkdownPreview text={data.body} /> : <p className="text-sm text-muted-foreground">Sem descrição.</p>}
         </div>
+        <IssueCommentSection org={org} slug={slug} issueNumber={data.number} />
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size={isPane ? 'sm' : 'default'} onClick={() => openChat({ dmId: data.thread_id, title: `#${data.number} ${data.title}` })}>
-            XCHAT
-          </Button>
           {data.can_close ? (
             <Button type="button" variant="outline" size={isPane ? 'sm' : 'default'} disabled={busy} onClick={() => void setStatus('closed')}>
               Fechar
@@ -217,5 +215,98 @@ export function IssueDetailPanel({ org, slug, issueNumber, variant = 'page', onC
       </div>
       <IssueMetadataSidebar org={org} slug={slug} data={data} />
     </div>
+  )
+}
+
+function IssueCommentSection({ org, slug, issueNumber }: { org: string; slug: string; issueNumber: number }) {
+  const [items, setItems] = useState<IssueComment[] | null>(null)
+  const [loadError, setLoadError] = useState('')
+  const [tab, setTab] = useState<'write' | 'preview'>('write')
+  const [body, setBody] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const loadComments = useCallback(async () => {
+    try {
+      const page = await api.listIssueComments(`${org}/${slug}`, issueNumber, { page: 1, per_page: 100 })
+      setItems(page.items)
+      setLoadError('')
+    } catch (err) {
+      setLoadError(err instanceof ApiError ? err.message : 'Falha ao carregar comentários')
+    }
+  }, [org, slug, issueNumber])
+
+  useEffect(() => {
+    void loadComments()
+  }, [loadComments])
+
+  async function submitComment() {
+    const text = body.trim()
+    if (!text) {
+      return
+    }
+    setBusy(true)
+    try {
+      await api.createIssueComment(`${org}/${slug}`, issueNumber, text)
+      setBody('')
+      setTab('write')
+      toast.success('Comentário publicado')
+      await loadComments()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao comentar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-4">
+      <h3 className="text-sm font-medium text-muted-foreground">Conversation</h3>
+      {loadError ? <p className="text-sm text-destructive">{loadError}</p> : null}
+      {items === null ? (
+        <Skeleton className="h-24 w-full" />
+      ) : items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nenhum comentário ainda.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {items.map((item) => (
+            <li key={item.id} className="watch-complication rounded-[18px] px-4 py-3 text-sm">
+              <p className="font-medium">
+                {item.author}{' '}
+                <span className="font-normal text-muted-foreground">· {formatRelativeTime(item.created_at)}</span>
+              </p>
+              <div className="mt-2">
+                <MarkdownPreview text={item.body} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="watch-complication flex flex-col gap-3 rounded-[18px] p-4">
+        <div className="flex flex-wrap items-center gap-1 border-b border-border/60 pb-2">
+          <Button type="button" size="sm" variant={tab === 'write' ? 'default' : 'ghost'} onClick={() => setTab('write')}>
+            Write
+          </Button>
+          <Button type="button" size="sm" variant={tab === 'preview' ? 'default' : 'ghost'} onClick={() => setTab('preview')}>
+            Preview
+          </Button>
+        </div>
+        {tab === 'write' ? (
+          <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} placeholder="Leave a comment" />
+        ) : (
+          <div className="min-h-24 rounded-md border border-border/40 p-3">
+            {body.trim() ? (
+              <MarkdownPreview text={body} />
+            ) : (
+              <p className="text-sm text-muted-foreground">Nothing to preview</p>
+            )}
+          </div>
+        )}
+        <div>
+          <Button type="button" size="sm" disabled={busy || !body.trim()} onClick={() => void submitComment()}>
+            Comment
+          </Button>
+        </div>
+      </div>
+    </section>
   )
 }

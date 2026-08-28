@@ -122,15 +122,18 @@ func TestMergeRequestLifecycleAndDMIsolation(t *testing.T) {
 	}
 	var sawMR, sawDM bool
 	for _, item := range listed.Items {
-		if item.ID == mr.ThreadID && item.Title != "" && item.Title != "admin" {
+		if item.ID == mr.ThreadID {
 			sawMR = true
 		}
 		if item.ID == dm.ID {
 			sawDM = true
 		}
 	}
-	if !sawMR || !sawDM {
-		t.Fatalf("lista deveria ter MR e DM: %+v", listed.Items)
+	if sawMR {
+		t.Fatalf("thread do MR não deve aparecer no messenger: %+v", listed.Items)
+	}
+	if !sawDM {
+		t.Fatalf("lista deveria ter DM: %+v", listed.Items)
 	}
 }
 

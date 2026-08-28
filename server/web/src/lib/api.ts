@@ -1325,6 +1325,14 @@ export interface Issue {
   can_update?: boolean
 }
 
+export interface IssueComment {
+  id: number
+  body: string
+  author_id: number
+  author: string
+  created_at: string
+}
+
 export interface IssueList {
   items: Issue[]
   open_count: number
@@ -2081,6 +2089,13 @@ export const api = {
   },
   getIssue: (slug: string, n: number) =>
     request<Issue>(projectAPI(slug, `/issues/${n}`)),
+  listIssueComments: (slug: string, n: number, params?: PageParams) =>
+    request<PageEnvelope<IssueComment>>(withQuery(projectAPI(slug, `/issues/${n}/comments`), params)),
+  createIssueComment: (slug: string, n: number, body: string) =>
+    request<IssueComment>(projectAPI(slug, `/issues/${n}/comments`), {
+      method: 'POST',
+      body: JSON.stringify({ body }),
+    }),
   createIssue: (
     slug: string,
     body: {

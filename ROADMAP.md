@@ -1423,6 +1423,19 @@ A Fase 46 entregou o tracker. A lista ainda é um formulário no mesmo ecrã. O 
 
 ---
 
+## Fase 46.2 — Comentários na issue (sem XCHAT)
+
+Discussão de issue na própria página do forge (estilo Conversation do PR). XCHAT permanece para DM e grupos internos — threads `Kind=issue` não aparecem no messenger.
+
+- [x] `GET/POST /api/projects/:org/:slug/issues/:n/comments` (+ testes; bootstrap da thread excluído da timeline)
+- [x] Timeline + Write/Preview no detalhe da issue; botão XCHAT removido
+- [x] `GET /api/social/threads` oculta threads `Kind=issue` e `Kind=mr`
+- [x] `docs/api.md` + `PLAN.md` § Issues
+
+**Critério de saída:** membro abre `#N`, comenta na página; `xg issue comment N` aparece na timeline; thread da issue não surge como DM no XCHAT.
+
+---
+
 ## Fase 47 — Pull requests (paridade GitHub)
 
 A página de MR hoje é um card (título, branches, merge/close). Precisa da superfície de um PR do GitHub para o review valer o fluxo (diff → checks → merge).
@@ -2146,7 +2159,7 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 - [ ] #20 atualizada: red-team in-scope (autorização + allowlist + audit); sandbox intacta
 - [ ] Workflow de swarm ofensivo autorizado como run de agente
-- [ ] Findings verificados reportados como comments (#30) e PRs no catálogo (73.2)
+- [ ] Findings verificados reportados como comments (#30 ✅) e PRs no catálogo (73.2)
 
 **Critério de saída:** swarm ofensivo autorizado roda isolado; findings fluem para comments + catálogo.
 

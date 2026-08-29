@@ -125,6 +125,7 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 		&store.XContainer{},
 		&store.OverlayNetwork{}, &store.NetworkMember{}, &store.NetworkRule{},
 		&store.BackupSettings{}, &store.BackupDestination{}, &store.BackupJob{},
+		&store.Client{}, &store.ClientMember{}, &store.Plan{}, &store.Subscription{},
 	); err != nil {
 		t.Fatalf("erro migrando schema: %v", err)
 	}
@@ -136,6 +137,12 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 	}
 	if err := store.SeedOverlayNetworks(db); err != nil {
 		t.Fatalf("erro semeando overlay: %v", err)
+	}
+	if err := store.SeedPlans(db); err != nil {
+		t.Fatalf("erro semeando planos: %v", err)
+	}
+	if err := store.SeedLegacyClient(db); err != nil {
+		t.Fatalf("erro semeando cliente legado: %v", err)
 	}
 
 	fakeWG := newFakePeerManager()

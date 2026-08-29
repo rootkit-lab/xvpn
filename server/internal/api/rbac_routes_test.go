@@ -132,11 +132,15 @@ var rbacRouteCases = []rbacRouteCase{
 	{"list-waitlist", http.MethodGet, "/api/waitlist", nil, "viewerUp"},
 	{"list-audit", http.MethodGet, "/api/audit", nil, "viewerUp"},
 	{"get-config", http.MethodGet, "/api/config", nil, "viewerUp"},
+	{"list-admin-clients", http.MethodGet, "/api/admin/clients", nil, "viewerUp"},
+	{"list-admin-plans", http.MethodGet, "/api/admin/plans", nil, "viewerUp"},
 	{"get-xcodespaces-settings", http.MethodGet, "/api/config/xcodespaces", nil, "viewerUp"},
 	{"get-dns", http.MethodGet, "/api/dns", nil, "viewerUp"},
 	{"marketplace-stats", http.MethodGet, "/api/marketplace/stats", nil, "viewerUp"},
 
 	{"create-user", http.MethodPost, "/api/users", createUserRequest{Username: "gerado-pelo-teste", Password: "senha-valida-123", Role: store.RoleMember}, "adminOnly"},
+	{"create-admin-client", http.MethodPost, "/api/admin/clients", createClientRequest{Slug: "rbac-cli", DisplayName: "RBAC"}, "adminOnly"},
+	{"create-admin-plan", http.MethodPost, "/api/admin/plans", createPlanRequest{Slug: "rbac-plan", Name: "RBAC"}, "adminOnly"},
 	{"update-user", http.MethodPatch, "/api/users/{user}", updateUserRequest{Username: strPtr("renomeado-pelo-teste")}, "adminOnly"},
 	{"delete-user", http.MethodDelete, "/api/users/{user}", nil, "adminOnly"},
 	{"create-invite", http.MethodPost, "/api/users/{user}/invite", nil, "adminOnly"},
@@ -158,6 +162,7 @@ var rbacRouteCases = []rbacRouteCase{
 	{"create-public-zone", http.MethodPost, "/api/dns/public/zones", createPublicZoneRequest{Name: "rbac.ihuull.com"}, "adminOnly"},
 	{"create-cf-account", http.MethodPost, "/api/dns/public/settings/accounts", upsertCFAccountRequest{Name: "rbac", Email: "cf@ihuull.com", Token: "token-rbac-16chars"}, "adminOnly"},
 	{"me-dns-suffixes", http.MethodGet, "/api/me/dns-suffixes", nil, "any"},
+	{"me-client", http.MethodGet, "/api/me/client", nil, "any"},
 
 	{"list-marketplace-apps", http.MethodGet, "/api/marketplace/apps", nil, "any"},
 	{"download-marketplace-asset", http.MethodGet, "/api/marketplace/assets/{marketAsset}/download", nil, "any"},

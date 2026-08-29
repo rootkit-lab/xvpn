@@ -51,6 +51,7 @@ func allModels() []any {
 		&OverlayNetwork{}, &NetworkMember{}, &NetworkRule{},
 		&BackupSettings{}, &BackupDestination{}, &BackupJob{},
 		&MonitorCheck{}, &MonitorNodeMetric{},
+		&Client{}, &ClientMember{}, &Plan{}, &Subscription{},
 	}
 }
 
@@ -132,6 +133,12 @@ func openSQLite(path string, readOnly bool) (*Store, error) {
 	if err := SeedOverlayNetworks(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando redes overlay: %w", err)
 	}
+	if err := SeedPlans(st.DB); err != nil {
+		return nil, fmt.Errorf("semeando planos: %w", err)
+	}
+	if err := SeedLegacyClient(st.DB); err != nil {
+		return nil, fmt.Errorf("semeando cliente legado: %w", err)
+	}
 	return st, nil
 }
 
@@ -197,6 +204,12 @@ func OpenMongo(uri, sqlitePath string) (*Store, error) {
 	}
 	if err := SeedOverlayNetworks(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando redes overlay: %w", err)
+	}
+	if err := SeedPlans(st.DB); err != nil {
+		return nil, fmt.Errorf("semeando planos: %w", err)
+	}
+	if err := SeedLegacyClient(st.DB); err != nil {
+		return nil, fmt.Errorf("semeando cliente legado: %w", err)
 	}
 	return st, nil
 }

@@ -123,7 +123,7 @@ func (a *App) handleDeviceEnroll(c *gin.Context) {
 		return
 	}
 
-	if err := a.WG.AddPeer(wireguard.PeerSpec{PublicKey: device.PublicKey, AllowedIP: device.AllowedIP}); err != nil {
+	if err := a.WG.AddPeer(devicePeerSpec(device)); err != nil {
 		// Reverte tanto o dispositivo quanto o consumo do convite — sem
 		// isso, o convite ficava "queimado" (used_at preenchido) mesmo
 		// com o enrollment tendo falhado, impedindo o cliente de tentar
@@ -374,7 +374,7 @@ func (a *App) revokeDevice(c *gin.Context, device store.Device, actor string) bo
 		// ReconcilePeers só com o que sobrou no banco (que ainda inclui
 		// este device) e o peer "ressuscitaria" sozinho, sem que o
 		// admin tenha pedido isso (ver ROADMAP.md Fase 9).
-		if addErr := a.WG.AddPeer(wireguard.PeerSpec{PublicKey: device.PublicKey, AllowedIP: device.AllowedIP}); addErr != nil {
+		if addErr := a.WG.AddPeer(devicePeerSpec(device)); addErr != nil {
 			slog.Error("falha ao compensar remoção de peer após erro de banco", "device_id", device.ID, "err", addErr)
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
@@ -401,4 +401,12 @@ func (a *App) revokeDevice(c *gin.Context, device store.Device, actor string) bo
 
 	_ = a.Store.LogAudit(actor, "device.revoke", "device_id="+strconv.FormatUint(uint64(device.ID), 10))
 	return true
+}
+
+func devicePeerSpec(d store.Device) wireguard.PeerSpec {
+	return wireguard.PeerSpec{
+		PublicKey:       d.PublicKey,
+		AllowedIP:       d.AllowedIP,
+		ExtraAllowedIPs: store.DeviceExtraTunnelIPs(d),
+	}
 }

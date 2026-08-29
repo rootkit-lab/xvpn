@@ -138,7 +138,12 @@ type Device struct {
 	NetworkID uint `gorm:"index;default:0"`
 	// AllowedIP é o /32 na NetworkID, ex.: "10.66.80.5/32".
 	AllowedIP string `gorm:"uniqueIndex;not null"`
-	CreatedAt time.Time
+	// PreviousAllowedIP is the /32 before RehomeDevices moved the peer.
+	// WireGuard must keep accepting it until the client refreshes config —
+	// otherwise handshake works and all tunneled traffic (including
+	// internet exit) is dropped as a source-IP mismatch.
+	PreviousAllowedIP string `gorm:"not null;default:''"`
+	CreatedAt         time.Time
 
 	// SSHPublicKey é a chave pública SSH que este dispositivo registrou
 	// sozinho ao conectar (Fase 14 — PLAN.md §6.9). Por dispositivo, e não

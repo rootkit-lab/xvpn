@@ -165,6 +165,21 @@ func (m *Manager) ensureReturnRoutes(cidrs []string) error {
 	return nil
 }
 
+func (m *Manager) ensurePeerRoutes(spec PeerSpec) error {
+	if err := m.ensurePeerRoute(spec.AllowedIP); err != nil {
+		return err
+	}
+	for _, extra := range spec.ExtraAllowedIPs {
+		if extra == "" || extra == spec.AllowedIP {
+			continue
+		}
+		if err := m.ensurePeerRoute(extra); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (m *Manager) ensurePeerRoute(allowedIP string) error {
 	link, err := netlink.LinkByName(m.ifaceName)
 	if err != nil {
@@ -189,6 +204,10 @@ func (m *Manager) ensurePeerRoute(allowedIP string) error {
 type PeerSpec struct {
 	PublicKey string
 	AllowedIP string // ex.: "10.66.66.5/32"
+	// ExtraAllowedIPs are additional /32s the kernel must accept (stale
+	// address after a rehome). Same pubkey, two sources, until the client
+	// applies the new AssignedIP.
+	ExtraAllowedIPs []string
 }
 
 // ReconcilePeers substitui o conjunto de peers da interface pelo conjunto
@@ -213,7 +232,7 @@ func (m *Manager) ReconcilePeers(specs []PeerSpec) error {
 		return err
 	}
 	for _, spec := range specs {
-		if err := m.ensurePeerRoute(spec.AllowedIP); err != nil {
+		if err := m.ensurePeerRoutes(spec); err != nil {
 			return err
 		}
 	}
@@ -231,7 +250,7 @@ func (m *Manager) AddPeer(spec PeerSpec) error {
 	}); err != nil {
 		return err
 	}
-	return m.ensurePeerRoute(spec.AllowedIP)
+	return m.ensurePeerRoutes(spec)
 }
 
 // RemovePeer revoga um peer imediatamente (o dispositivo para de conseguir
@@ -286,14 +305,40 @@ func buildPeerConfig(spec PeerSpec) (wgtypes.PeerConfig, error) {
 	if err != nil {
 		return wgtypes.PeerConfig{}, fmt.Errorf("chave pública %q inválida: %w", spec.PublicKey, err)
 	}
-	ip, ipNet, err := net.ParseCIDR(spec.AllowedIP)
+	allowed, err := parsePeerAllowedIPs(spec)
 	if err != nil {
-		return wgtypes.PeerConfig{}, fmt.Errorf("allowed-ip %q inválido: %w", spec.AllowedIP, err)
+		return wgtypes.PeerConfig{}, err
 	}
-	ipNet.IP = ip
 	return wgtypes.PeerConfig{
 		PublicKey:         key,
 		ReplaceAllowedIPs: true,
-		AllowedIPs:        []net.IPNet{*ipNet},
+		AllowedIPs:        allowed,
 	}, nil
+}
+
+func parsePeerAllowedIPs(spec PeerSpec) ([]net.IPNet, error) {
+	raw := append([]string{spec.AllowedIP}, spec.ExtraAllowedIPs...)
+	out := make([]net.IPNet, 0, len(raw))
+	seen := map[string]struct{}{}
+	for _, cidr := range raw {
+		cidr = strings.TrimSpace(cidr)
+		if cidr == "" {
+			continue
+		}
+		ip, ipNet, err := net.ParseCIDR(cidr)
+		if err != nil {
+			return nil, fmt.Errorf("allowed-ip %q inválido: %w", cidr, err)
+		}
+		ipNet.IP = ip
+		key := ipNet.String()
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, *ipNet)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("allowed-ip vazio")
+	}
+	return out, nil
 }

@@ -169,6 +169,71 @@ func TestOverlayContainsIP(t *testing.T) {
 	}
 }
 
+func TestDeviceExtraTunnelIPs(t *testing.T) {
+	if got := DeviceExtraTunnelIPs(Device{AllowedIP: "10.66.81.4/32"}); got != nil {
+		t.Fatalf("sem previous: %v", got)
+	}
+	if got := DeviceExtraTunnelIPs(Device{AllowedIP: "10.66.81.4/32", PreviousAllowedIP: "10.66.81.4/32"}); got != nil {
+		t.Fatalf("igual ao actual: %v", got)
+	}
+	got := DeviceExtraTunnelIPs(Device{AllowedIP: "10.66.81.4/32", PreviousAllowedIP: "10.66.80.2/32"})
+	if len(got) != 1 || got[0] != "10.66.80.2/32" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestRehomeDevices_KeepsPreviousAllowedIP(t *testing.T) {
+	db := overlayTestDB(t)
+	if err := db.AutoMigrate(&User{}, &Client{}, &ClientMember{}, &Plan{}, &Subscription{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedOverlayNetworks(db); err != nil {
+		t.Fatal(err)
+	}
+	users, err := NetworkByKind(db, NetworkKindUsers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := User{Username: "rehome-prev", PasswordHash: "x", Role: RoleMember}
+	if err := db.Create(&u).Error; err != nil {
+		t.Fatal(err)
+	}
+	d := Device{UserID: u.ID, Name: "desk", PublicKey: "pk-rehome-prev", NetworkID: users.ID, AllowedIP: "10.66.80.2/32"}
+	if err := db.Create(&d).Error; err != nil {
+		t.Fatal(err)
+	}
+	c := Client{Slug: "acme-rehome", DisplayName: "Acme", Status: ClientStatusActive}
+	if err := db.Create(&c).Error; err != nil {
+		t.Fatal(err)
+	}
+	net, err := EnsureClientOverlayNetwork(db, &c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&ClientMember{ClientID: c.ID, UserID: u.ID, Role: ClientMemberMember}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := RehomeDevices(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.First(&d, d.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if d.NetworkID != net.ID {
+		t.Fatalf("network %d want %d", d.NetworkID, net.ID)
+	}
+	if d.AllowedIP == "10.66.80.2/32" {
+		t.Fatal("deveria ter novo IP na /26 do cliente")
+	}
+	if d.PreviousAllowedIP != "10.66.80.2/32" {
+		t.Fatalf("previous=%q", d.PreviousAllowedIP)
+	}
+	extra := DeviceExtraTunnelIPs(d)
+	if len(extra) != 1 || extra[0] != "10.66.80.2/32" {
+		t.Fatalf("extra %v", extra)
+	}
+}
+
 func TestForwardAllowed_UserCannotReachMongo(t *testing.T) {
 	db := overlayTestDB(t)
 	if err := SeedOverlayNetworks(db); err != nil {

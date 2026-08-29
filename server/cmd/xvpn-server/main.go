@@ -232,7 +232,11 @@ func reconcilePeersFromDB(db *store.Store, wg *wireguard.Manager) error {
 	}
 	specs := make([]wireguard.PeerSpec, 0, len(devices))
 	for _, d := range devices {
-		specs = append(specs, wireguard.PeerSpec{PublicKey: d.PublicKey, AllowedIP: d.AllowedIP})
+		specs = append(specs, wireguard.PeerSpec{
+			PublicKey:       d.PublicKey,
+			AllowedIP:       d.AllowedIP,
+			ExtraAllowedIPs: store.DeviceExtraTunnelIPs(d),
+		})
 	}
 	if err := wg.ReconcilePeers(specs); err != nil {
 		return err

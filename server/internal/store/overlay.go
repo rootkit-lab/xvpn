@@ -486,6 +486,9 @@ func RehomeDevices(db *gorm.DB) error {
 				return err
 			}
 			used = append(used, ip)
+			if oldIP != "" && oldIP != ip {
+				devices[i].PreviousAllowedIP = oldIP
+			}
 			devices[i].AllowedIP = ip
 		}
 		devices[i].NetworkID = target.ID
@@ -656,4 +659,14 @@ func ForwardAllowed(rules []NetworkRule, srcID, dstID uint, proto string, port i
 		}
 	}
 	return false
+}
+
+// DeviceExtraTunnelIPs are stale /32s the hub must still accept after a
+// rehome. Empty when the client already uses AllowedIP.
+func DeviceExtraTunnelIPs(d Device) []string {
+	prev := strings.TrimSpace(d.PreviousAllowedIP)
+	if prev == "" || prev == d.AllowedIP {
+		return nil
+	}
+	return []string{prev}
 }

@@ -18,7 +18,6 @@ import (
 	"github.com/rootkit-lab/xvpn/server/internal/bitlaunch"
 	"github.com/rootkit-lab/xvpn/server/internal/corpdns"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
-	"github.com/rootkit-lab/xvpn/server/internal/wireguard"
 )
 
 const (
@@ -716,7 +715,7 @@ func (a *App) handleMeshServerEnroll(c *gin.Context) {
 		return
 	}
 	_ = store.EnsureDeviceMember(a.Store.DB, infraNet.ID, dev.ID, ownerID)
-	if err := a.WG.AddPeer(wireguard.PeerSpec{PublicKey: dev.PublicKey, AllowedIP: dev.AllowedIP}); err != nil {
+	if err := a.WG.AddPeer(devicePeerSpec(dev)); err != nil {
 		_ = a.Store.DB.Delete(&dev).Error
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return

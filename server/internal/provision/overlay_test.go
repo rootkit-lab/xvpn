@@ -1,6 +1,8 @@
 package provision
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -70,6 +72,25 @@ func TestRenderOverlayNft_ClientNetsNoSamba(t *testing.T) {
 	// cross-client chain exists and ends in drop
 	if !strings.Contains(script, "xvpn-x-2-3") || !strings.Contains(script, "drop") {
 		t.Fatal(script)
+	}
+
+	goldenPath := filepath.Join("testdata", "overlay_two_clients.nft")
+	if os.Getenv("UPDATE_GOLDEN") == "1" {
+		if err := os.MkdirAll(filepath.Dir(goldenPath), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(goldenPath, []byte(script), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Log("golden actualizado:", goldenPath)
+		return
+	}
+	want, err := os.ReadFile(goldenPath)
+	if err != nil {
+		t.Fatalf("leia %s (ou UPDATE_GOLDEN=1): %v", goldenPath, err)
+	}
+	if script != string(want) {
+		t.Fatalf("overlay.nft divergiu do golden %s — regenere com UPDATE_GOLDEN=1 se a mudança for intencional", goldenPath)
 	}
 }
 

@@ -265,3 +265,33 @@ func TestEnsureClientOverlayNetwork_NoSamba445(t *testing.T) {
 		t.Fatal("idempotente:", err)
 	}
 }
+
+func TestClientRequiresDedicatedOverlayNetwork(t *testing.T) {
+	db := overlayTestDB(t)
+	if err := db.AutoMigrate(&User{}, &Client{}, &ClientMember{}, &Plan{}, &Subscription{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedOverlayNetworks(db); err != nil {
+		t.Fatal(err)
+	}
+	c := Client{Slug: "needs-net", DisplayName: "Needs", Status: ClientStatusActive}
+	if err := db.Create(&c).Error; err != nil {
+		t.Fatal(err)
+	}
+	if c.NetworkID != nil {
+		t.Fatal("antes de Ensure não deve ter NetworkID")
+	}
+	n, err := EnsureClientOverlayNetwork(db, &c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.First(&c, c.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if c.NetworkID == nil || *c.NetworkID != n.ID {
+		t.Fatalf("NetworkID=%v want %d", c.NetworkID, n.ID)
+	}
+	if n.Kind != NetworkKindCustom {
+		t.Fatalf("kind=%s", n.Kind)
+	}
+}

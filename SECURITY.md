@@ -107,6 +107,24 @@ Use a skill `vps-security-audit` (`.cursor/skills/vps-security-audit/`) para rev
 
 **Se a ameaça voltar a ser inaceitável:** reintroduzir `valid users = <username>` + senha Samba por usuário (reabre a superfície de credencial descartada na Fase 5). *Não implementado hoje.*
 
+### Isolamento multi-tenant (Client / overlay /26 — #48/#50/#56)
+
+**Modelo:** cada `Client` comercial recebe uma `OverlayNetwork` dedicada (`/26` no pool `10.66.80.0/20`). O hub aplica `nftables` (`xvpn-overlay`) com **default-drop** entre CIDRs distintos; só regras `NetworkRule` explícitas (sistema) abrem portas do cliente → infra (HTTPS/DNS/API) e infra → cliente (ops).
+
+**Samba / XDriver e redes de cliente:**
+
+- Redes de cliente **não** recebem regra `445/tcp`. Samba continua só no CIDR `users`/`infra` (`10.66.66.0/24` + bind `wg0`), nunca nas `/26` de tenant.
+- XDriver (`xdriver.corp`) continua no hub (`10.66.66.1:443`); acesso a partir de peers de cliente passa pelas allows de overlay (443), **não** por share Samba na rede do tenant.
+- Consequência alinhada à decisão Fase 13: isolamento *entre utilizadores* no Samba (guest) permanece; o isolamento *entre clientes comerciais* é L3/nft + `ClientID` na API — não partilha L2 docker (`xvpn-cli-<slug>`) nem CIDR overlay.
+
+**API:**
+
+- Portal (`/api/me/*`): só recursos com `ClientID` do chamador.
+- Console (`viewerUp` / admin): visão global.
+- `super_admin` não está sujeito a tetos de entitlement.
+
+**Prova automatizada:** golden `server/internal/provision/testdata/overlay_two_clients.nft` (sem `445`, chains `drop` cross-cliente); `ForwardAllowed` + matriz em `tenancy_isolation_test.go`. Verificação host: `nft list ruleset`, `ss -tulnp`, skill `vps-security-audit`.
+
 ## Rotação e revogação de chaves
 
 - **Dispositivo perdido/comprometido**: revogar imediatamente pelo painel (remove o peer do `wg0`). Não é necessário rotacionar a chave do servidor nesse caso — só a chave pública daquele dispositivo específico é invalidada.

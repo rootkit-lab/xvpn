@@ -234,6 +234,12 @@ const XPortalAccountPage = lazy(() =>
 const XPortalBillingStub = lazy(() =>
   import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalBillingStub })),
 )
+const XPortalServicesPage = lazy(() =>
+  import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalServicesPage })),
+)
+const XPortalXContainersPage = lazy(() =>
+  import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalXContainersPage })),
+)
 const SocialFeedPage = lazy(() => import('@/pages/social-feed-page').then((m) => ({ default: m.SocialFeedPage })))
 const SocialDirectoryPage = lazy(() =>
   import('@/pages/social-directory-page').then((m) => ({ default: m.SocialDirectoryPage })),
@@ -771,6 +777,8 @@ function XPortalApp() {
           <Route path="/" element={<XPortalShell />}>
             <Route index element={<XPortalDashboardPage />} />
             <Route path="devices" element={<PortalPage />} />
+            <Route path="services" element={<XPortalServicesPage />} />
+            <Route path="xcontainers" element={<XPortalXContainersPage />} />
             <Route path="account" element={<XPortalAccountPage />} />
             <Route path="billing" element={<XPortalBillingStub />} />
           </Route>

@@ -1,10 +1,23 @@
-import { useCallback } from 'react'
-import { Link } from 'react-router-dom'
-import { api, type PortalDashboard } from '@/lib/api'
+import { useCallback, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { api, type PortalDashboard, type PortalUsage, type ManagedService, type XContainer } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { useAuth } from '@/lib/auth-context'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+
+const PRODUCT_LABEL: Record<string, string> = {
+  xvpn: 'XVPN',
+  xgit: 'XGIT',
+  xcontainers: 'XCONTAINERS',
+  xmongodb: 'XMONGODB',
+  xredis: 'XREDIS',
+  xmq: 'XMQ',
+  xlb: 'XLB',
+}
 
 export function XPortalDashboardPage() {
   const { user } = useAuth()
@@ -29,6 +42,41 @@ export function XPortalDashboardPage() {
   return <PortalDashboardView data={data} username={user?.username} />
 }
 
+function ProductCard({ u }: { u: PortalUsage }) {
+  const label = PRODUCT_LABEL[u.product] ?? u.product.toUpperCase()
+  const limitLabel = !u.entitled ? '—' : u.limit < 0 ? '∞' : String(u.limit)
+  const inner = (
+    <Card className="border-white/5 bg-card/60 h-full transition-colors hover:border-primary/30">
+      <CardHeader className="pb-2">
+        <CardDescription className="hud-label flex items-center justify-between gap-2">
+          {label}
+          {!u.entitled && <Badge variant="outline">fora do plano</Badge>}
+        </CardDescription>
+        <CardTitle className="font-mono text-2xl">
+          {u.entitled ? u.used : '—'}
+          <span className="text-base text-muted-foreground">/{limitLabel}</span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="text-xs text-muted-foreground">
+        {u.entitled ? 'uso vs limite do plano' : 'Upgrade necessário'}
+      </CardContent>
+    </Card>
+  )
+  if (!u.href) return inner
+  if (u.href.startsWith('http')) {
+    return (
+      <a href={u.href} className="block" target="_blank" rel="noreferrer">
+        {inner}
+      </a>
+    )
+  }
+  return (
+    <Link to={u.href} className="block">
+      {inner}
+    </Link>
+  )
+}
+
 function PortalDashboardView({ data, username }: { data: PortalDashboard; username?: string }) {
   return (
     <div className="flex flex-col gap-6">
@@ -43,18 +91,7 @@ function PortalDashboardView({ data, username }: { data: PortalDashboard; userna
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {data.usage.map((u) => (
-          <Card key={u.product} className="border-white/5 bg-card/60">
-            <CardHeader className="pb-2">
-              <CardDescription className="hud-label">{u.product}</CardDescription>
-              <CardTitle className="font-mono text-2xl">
-                {u.used}
-                <span className="text-base text-muted-foreground">
-                  /{u.limit < 0 ? '∞' : u.limit}
-                </span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">uso vs limite do plano</CardContent>
-          </Card>
+          <ProductCard key={u.product} u={u} />
         ))}
       </div>
 
@@ -98,25 +135,22 @@ export function XPortalAccountPage() {
       <div>
         <p className="hud-label text-muted-foreground/70">CONTA</p>
         <h1 className="font-display mt-1 text-2xl font-semibold">{data.client.display_name}</h1>
+        <p className="text-sm text-muted-foreground">
+          slug <span className="font-mono">{data.client.slug}</span> · papel{' '}
+          {data.client.member_role ?? '—'}
+        </p>
       </div>
       <Card className="border-white/5">
-        <CardContent className="flex flex-col gap-2 py-4 text-sm">
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Slug</span>
-            <span className="font-mono">{data.client.slug}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Status</span>
-            <span>{data.client.status}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Rede</span>
-            <span>{data.client.network_id ? `#${data.client.network_id}` : '—'}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Papel</span>
-            <span>{data.client.member_role ?? '—'}</span>
-          </div>
+        <CardHeader>
+          <CardTitle className="text-base">Plano</CardTitle>
+          <CardDescription>{data.plan?.name ?? 'Sem plano activo'}</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          {data.entitlements.map((e) => (
+            <Badge key={e.product} variant="secondary">
+              {e.product}:{e.limit < 0 ? '∞' : e.limit}
+            </Badge>
+          ))}
         </CardContent>
       </Card>
     </div>
@@ -130,11 +164,236 @@ export function XPortalBillingStub() {
         <p className="hud-label text-muted-foreground/70">FATURAS</p>
         <h1 className="font-display mt-1 text-2xl font-semibold">Billing</h1>
       </div>
-      <Card className="border-dashed border-white/15">
-        <CardContent className="py-10 text-center text-sm text-muted-foreground">
-          Sem faturas nesta versão — milestone 2027-Q1 (#57).
-        </CardContent>
-      </Card>
+      <p className="text-sm text-muted-foreground">
+        Checkout e faturas manuais chegam em 2027-Q1. Para upgrade de plano, contacte o suporte.
+      </p>
+      <Button asChild variant="outline">
+        <Link to="/">Voltar ao dashboard</Link>
+      </Button>
+    </div>
+  )
+}
+
+export function XPortalServicesPage() {
+  const [params] = useSearchParams()
+  const kindFilter = params.get('kind') ?? ''
+  const fetchPortal = useCallback(() => api.getMyPortal(), [])
+  const { data: portal } = usePollingData(fetchPortal, 60_000)
+  const fetchList = useCallback(() => api.listMyServices(), [])
+  const { data, error, loading, reload } = usePollingData(fetchList, 15_000)
+  const [slug, setSlug] = useState('')
+  const [kind, setKind] = useState(kindFilter || 'redis')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+
+  const entitled = useMemo(() => {
+    if (!portal) return true
+    const map: Record<string, string> = {
+      mongo: 'xmongodb',
+      redis: 'xredis',
+      rabbitmq: 'xmq',
+      lb: 'xlb',
+    }
+    const product = map[kind] ?? ''
+    const row = portal.usage.find((u) => u.product === product)
+    return row?.entitled ?? false
+  }, [portal, kind])
+
+  const items = (data?.items ?? []).filter((s) => !kindFilter || s.kind === kindFilter)
+
+  async function onCreate(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setMsg('')
+    try {
+      await api.createMyService({ slug, kind })
+      setSlug('')
+      await reload()
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onDelete(s: ManagedService) {
+    if (!confirm(`Apagar ${s.slug}?`)) return
+    setBusy(true)
+    try {
+      await api.deleteMyService(s.slug)
+      await reload()
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <p className="hud-label text-muted-foreground/70">SERVIÇOS</p>
+        <h1 className="font-display mt-1 text-2xl font-semibold">Serviços geridos</h1>
+        <p className="text-sm text-muted-foreground">Instâncias do seu cliente (só na malha VPN).</p>
+      </div>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      {msg && <p className="text-sm text-destructive">{msg}</p>}
+      {!entitled ? (
+        <Card className="border-white/5">
+          <CardHeader>
+            <CardTitle className="text-base">Fora do plano</CardTitle>
+            <CardDescription>Este produto não está no seu plano actual.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild>
+              <Link to="/billing">Ver upgrade</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <form onSubmit={onCreate} className="flex flex-wrap items-end gap-3">
+          <div className="space-y-1">
+            <Label htmlFor="svc-slug">Slug</Label>
+            <Input id="svc-slug" value={slug} onChange={(e) => setSlug(e.target.value)} required />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="svc-kind">Kind</Label>
+            <select
+              id="svc-kind"
+              className="flex h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+              value={kind}
+              onChange={(e) => setKind(e.target.value)}
+            >
+              <option value="mongo">mongo</option>
+              <option value="redis">redis</option>
+              <option value="rabbitmq">rabbitmq</option>
+              <option value="lb">lb</option>
+            </select>
+          </div>
+          <Button type="submit" disabled={busy || !slug}>
+            Criar
+          </Button>
+        </form>
+      )}
+      {loading && !data ? (
+        <p className="text-sm text-muted-foreground">A carregar…</p>
+      ) : (
+        <div className="grid gap-2">
+          {items.map((s) => (
+            <Card key={s.id} className="border-white/5">
+              <CardHeader className="flex flex-row items-center justify-between gap-2 py-3">
+                <div>
+                  <CardTitle className="font-mono text-base">{s.slug}</CardTitle>
+                  <CardDescription>
+                    {s.kind} · {s.status} · {s.endpoint || s.listen}
+                  </CardDescription>
+                </div>
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => onDelete(s)}>
+                  Apagar
+                </Button>
+              </CardHeader>
+            </Card>
+          ))}
+          {items.length === 0 && <p className="text-sm text-muted-foreground">Nenhum serviço.</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function XPortalXContainersPage() {
+  const fetchPortal = useCallback(() => api.getMyPortal(), [])
+  const { data: portal } = usePollingData(fetchPortal, 60_000)
+  const fetchList = useCallback(() => api.listMyXContainers(), [])
+  const { data, error, loading, reload } = usePollingData(fetchList, 15_000)
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const entitled = portal?.usage.find((u) => u.product === 'xcontainers')?.entitled ?? false
+
+  async function onCreate(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setMsg('')
+    try {
+      await api.createMyXContainer({ name })
+      setName('')
+      await reload()
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onDelete(row: XContainer) {
+    if (!confirm(`Apagar ${row.name}?`)) return
+    setBusy(true)
+    try {
+      await api.deleteMyXContainer(row.name)
+      await reload()
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <p className="hud-label text-muted-foreground/70">XCONTAINERS</p>
+        <h1 className="font-display mt-1 text-2xl font-semibold">Containers</h1>
+      </div>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      {msg && <p className="text-sm text-destructive">{msg}</p>}
+      {!entitled ? (
+        <Card className="border-white/5">
+          <CardHeader>
+            <CardTitle className="text-base">Fora do plano</CardTitle>
+            <CardDescription>XCONTAINERS não está no seu plano.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild>
+              <Link to="/billing">Ver upgrade</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <form onSubmit={onCreate} className="flex flex-wrap items-end gap-3">
+          <div className="space-y-1">
+            <Label htmlFor="xc-name">Nome</Label>
+            <Input id="xc-name" value={name} onChange={(e) => setName(e.target.value)} required />
+          </div>
+          <Button type="submit" disabled={busy || !name}>
+            Criar
+          </Button>
+        </form>
+      )}
+      {loading && !data ? (
+        <p className="text-sm text-muted-foreground">A carregar…</p>
+      ) : (
+        <div className="grid gap-2">
+          {(data?.items ?? []).map((row) => (
+            <Card key={row.id} className="border-white/5">
+              <CardHeader className="flex flex-row items-center justify-between gap-2 py-3">
+                <div>
+                  <CardTitle className="font-mono text-base">{row.name}</CardTitle>
+                  <CardDescription>
+                    {row.status} · {row.url}
+                  </CardDescription>
+                </div>
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => onDelete(row)}>
+                  Apagar
+                </Button>
+              </CardHeader>
+            </Card>
+          ))}
+          {(data?.items ?? []).length === 0 && (
+            <p className="text-sm text-muted-foreground">Nenhum container.</p>
+          )}
+        </div>
+      )}
     </div>
   )
 }

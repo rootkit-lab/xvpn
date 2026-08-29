@@ -428,6 +428,8 @@ export interface PortalUsage {
   product: string
   used: number
   limit: number
+  entitled: boolean
+  href?: string
 }
 
 export interface PortalDashboard {
@@ -1736,6 +1738,19 @@ export const api = {
   // dispositivos, sem precisar das telas administrativas.
   listMyDevices: () => request<Device[]>('/me/devices'),
   getMyPortal: () => request<PortalDashboard>('/me/portal'),
+  listMyServices: () => request<{ items: ManagedService[] }>('/me/services'),
+  createMyService: (body: { slug: string; kind: string; port?: number; backends?: string[] }) =>
+    request<ManagedService>('/me/services', { method: 'POST', body: JSON.stringify(body) }),
+  getMyService: (slug: string) => request<ManagedService>(`/me/services/${encodeURIComponent(slug)}`),
+  deleteMyService: (slug: string) =>
+    request<{ ok: boolean }>(`/me/services/${encodeURIComponent(slug)}`, { method: 'DELETE' }),
+  listMyXContainers: () => request<{ items: XContainer[] }>('/me/xcontainers'),
+  createMyXContainer: (body: { name: string; image?: string; network?: string }) =>
+    request<XContainer>('/me/xcontainers', { method: 'POST', body: JSON.stringify(body) }),
+  getMyXContainer: (name: string) =>
+    request<XContainer>(`/me/xcontainers/${encodeURIComponent(name)}`),
+  deleteMyXContainer: (name: string) =>
+    request<void>(`/me/xcontainers/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   createMyInvite: () => request<InviteResponse>('/me/invite', { method: 'POST' }),
   deleteMyDevice: (id: number) => request<void>(`/me/devices/${id}`, { method: 'DELETE' }),
   // Chave SSH manual no portal (Fase 15) — distinta das chaves automáticas

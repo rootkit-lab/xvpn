@@ -164,6 +164,9 @@ var rbacRouteCases = []rbacRouteCase{
 	{"create-cf-account", http.MethodPost, "/api/dns/public/settings/accounts", upsertCFAccountRequest{Name: "rbac", Email: "cf@ihuull.com", Token: "token-rbac-16chars"}, "adminOnly"},
 	{"me-dns-suffixes", http.MethodGet, "/api/me/dns-suffixes", nil, "any"},
 	{"me-client", http.MethodGet, "/api/me/client", nil, "any"},
+	{"me-portal", http.MethodGet, "/api/me/portal", nil, "any"},
+	{"me-list-services", http.MethodGet, "/api/me/services", nil, "any"},
+	{"me-list-xcontainers", http.MethodGet, "/api/me/xcontainers", nil, "any"},
 
 	{"list-marketplace-apps", http.MethodGet, "/api/marketplace/apps", nil, "any"},
 	{"download-marketplace-asset", http.MethodGet, "/api/marketplace/assets/{marketAsset}/download", nil, "any"},

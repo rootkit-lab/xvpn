@@ -333,6 +333,14 @@ func NewRouter(app *App) *gin.Engine {
 			authed.GET("/me/dns-suffixes", app.handleMeDNSSuffixes)
 			authed.GET("/me/client", app.handleMeClient)
 			authed.GET("/me/portal", app.handleMePortal)
+			authed.GET("/me/services", app.handleMeListServices)
+			authed.POST("/me/services", app.handleMeCreateService)
+			authed.GET("/me/services/:slug", app.handleMeGetService)
+			authed.DELETE("/me/services/:slug", app.handleMeDeleteService)
+			authed.GET("/me/xcontainers", app.handleMeListXContainers)
+			authed.POST("/me/xcontainers", app.handleMeCreateXContainer)
+			authed.GET("/me/xcontainers/:name", app.handleMeGetXContainer)
+			authed.DELETE("/me/xcontainers/:name", app.handleMeDeleteXContainer)
 
 			// Marketplace (Fase 11, PLAN.md §6.8): catálogo e download são
 			// liberados a qualquer papel autenticado (inclusive member) —

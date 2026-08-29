@@ -1,9 +1,16 @@
+import { useCallback } from 'react'
 import { NavLink } from 'react-router-dom'
-import { CreditCard, Home, Laptop, UserRound } from 'lucide-react'
+import { Box, CreditCard, Home, Laptop, Server, UserRound } from 'lucide-react'
 import { SystemChrome } from '@/components/layout/system-chrome'
 import { cn } from '@/lib/utils'
+import { api } from '@/lib/api'
+import { usePollingData } from '@/hooks/use-polling-data'
 
 export function XPortalShell() {
+  const fetchPortal = useCallback(() => api.getMyPortal(), [])
+  const { data } = usePollingData(fetchPortal, 60_000)
+  const entitled = (product: string) => data?.usage.find((u) => u.product === product)?.entitled
+
   return (
     <SystemChrome
       variant="user"
@@ -14,10 +21,27 @@ export function XPortalShell() {
             <Home className="size-4" />
             Dashboard
           </NavLink>
-          <NavLink to="/devices" className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}>
-            <Laptop className="size-4" />
-            Dispositivos
-          </NavLink>
+          {entitled('xvpn') !== false && (
+            <NavLink to="/devices" className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}>
+              <Laptop className="size-4" />
+              Dispositivos
+            </NavLink>
+          )}
+          {entitled('xcontainers') && (
+            <NavLink
+              to="/xcontainers"
+              className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}
+            >
+              <Box className="size-4" />
+              Containers
+            </NavLink>
+          )}
+          {(entitled('xmongodb') || entitled('xredis') || entitled('xmq') || entitled('xlb')) && (
+            <NavLink to="/services" className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}>
+              <Server className="size-4" />
+              Serviços
+            </NavLink>
+          )}
           <NavLink to="/account" className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}>
             <UserRound className="size-4" />
             Conta

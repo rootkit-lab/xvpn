@@ -136,9 +136,11 @@ func (a *App) handleMeClient(c *gin.Context) {
 }
 
 type portalUsageCounter struct {
-	Product string `json:"product"`
-	Used    int64  `json:"used"`
-	Limit   int    `json:"limit"`
+	Product  string `json:"product"`
+	Used     int64  `json:"used"`
+	Limit    int    `json:"limit"`
+	Entitled bool   `json:"entitled"`
+	Href     string `json:"href,omitempty"`
 }
 
 type portalResponse struct {
@@ -179,16 +181,42 @@ func (a *App) handleMePortal(c *gin.Context) {
 		}
 	}
 
-	var deviceCount int64
-	_ = a.Store.DB.Model(&store.Device{}).Where("user_id = ?", uid).Count(&deviceCount).Error
-	xvpnLimit, _ := store.EffectiveLimit(callerRole(c), planModel, store.EntitlementXVPN)
-	usage := []portalUsageCounter{
-		{Product: string(store.EntitlementXVPN), Used: deviceCount, Limit: xvpnLimit},
-	}
-	if lim, ok := store.HasEntitlement(planModel, store.EntitlementXGIT); ok {
-		var repoCount int64
-		_ = a.Store.DB.Model(&store.ProjectMember{}).Where("user_id = ?", uid).Count(&repoCount).Error
-		usage = append(usage, portalUsageCounter{Product: string(store.EntitlementXGIT), Used: repoCount, Limit: lim})
+	role := callerRole(c)
+	usage := make([]portalUsageCounter, 0, len(store.AllEntitlementProducts))
+	for _, product := range store.AllEntitlementProducts {
+		lim, entitled := store.EffectiveLimit(role, planModel, product)
+		var used int64
+		href := ""
+		switch product {
+		case store.EntitlementXVPN:
+			_ = a.Store.DB.Model(&store.Device{}).Where("user_id = ?", uid).Count(&used).Error
+			href = "/devices"
+		case store.EntitlementXGIT:
+			_ = a.Store.DB.Model(&store.ProjectMember{}).Where("user_id = ?", uid).Count(&used).Error
+			href = "https://xgit.corp.ihuull.com"
+		case store.EntitlementXContainers:
+			_ = a.Store.DB.Model(&store.XContainer{}).Where("client_id = ?", client.ID).Count(&used).Error
+			href = "/xcontainers"
+		case store.EntitlementXMongoDB:
+			_ = a.Store.DB.Model(&store.ServiceInstance{}).Where("client_id = ? AND kind = ?", client.ID, store.ServiceKindMongo).Count(&used).Error
+			href = "/services?kind=mongo"
+		case store.EntitlementXRedis:
+			_ = a.Store.DB.Model(&store.ServiceInstance{}).Where("client_id = ? AND kind = ?", client.ID, store.ServiceKindRedis).Count(&used).Error
+			href = "/services?kind=redis"
+		case store.EntitlementXMQ:
+			_ = a.Store.DB.Model(&store.ServiceInstance{}).Where("client_id = ? AND kind = ?", client.ID, store.ServiceKindRabbit).Count(&used).Error
+			href = "/services?kind=rabbitmq"
+		case store.EntitlementXLB:
+			_ = a.Store.DB.Model(&store.ServiceInstance{}).Where("client_id = ? AND kind = ?", client.ID, store.ServiceKindLB).Count(&used).Error
+			href = "/services?kind=lb"
+		}
+		if !entitled {
+			lim = 0
+			href = "/billing"
+		}
+		usage = append(usage, portalUsageCounter{
+			Product: string(product), Used: used, Limit: lim, Entitled: entitled, Href: href,
+		})
 	}
 
 	c.JSON(http.StatusOK, portalResponse{

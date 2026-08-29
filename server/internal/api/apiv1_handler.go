@@ -140,6 +140,14 @@ func (a *App) handleCreateServiceAccount(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "nome obrigatório"})
 		return
 	}
+	if err := store.AssertServiceAccountQuota(a.Store.DB, callerRole(c), req.ClientID); err != nil {
+		if errors.Is(err, store.ErrQuotaExceeded) {
+			c.JSON(http.StatusForbidden, store.QuotaExceededJSON(store.EntitlementServiceAccounts))
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro verificando quota"})
+		return
+	}
 	sa, err := store.CreateServiceAccount(a.Store.DB, req.Name, callerUserID(c), req.ClientID)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

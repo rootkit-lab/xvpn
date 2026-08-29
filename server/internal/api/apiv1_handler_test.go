@@ -187,3 +187,55 @@ func TestAPIv1_ResourceTags(t *testing.T) {
 		t.Fatalf("esperado 404, got %d", rec.Code)
 	}
 }
+
+func TestAPIv1_ServiceAccountQuota(t *testing.T) {
+	app, _ := newTestApp(t)
+	createTestUserWithRole(t, app, "admin", "senha-forte-123", store.RoleAdmin)
+	router := NewRouter(app)
+
+	var plan store.Plan
+	if err := app.Store.DB.Where("slug = ?", store.InternalPlanSlug).First(&plan).Error; err != nil {
+		t.Fatal(err)
+	}
+	ents := append([]store.Entitlement(nil), plan.Entitlements...)
+	for i := range ents {
+		if ents[i].Product == store.EntitlementServiceAccounts {
+			ents[i].Limit = 1
+		}
+	}
+	plan.Entitlements = ents
+	if err := app.Store.DB.Save(&plan).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	client := store.Client{Slug: "quota-co", DisplayName: "Quota Co", Status: store.ClientStatusActive}
+	if err := app.Store.DB.Create(&client).Error; err != nil {
+		t.Fatal(err)
+	}
+	sub := store.Subscription{
+		ClientID:  client.ID,
+		PlanID:    plan.ID,
+		Status:    store.SubscriptionActive,
+		StartedAt: time.Now(),
+	}
+	if err := app.Store.DB.Create(&sub).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	login := doJSON(t, router, http.MethodPost, "/api/auth/login", loginRequest{Username: "admin", Password: "senha-forte-123"}, "")
+	var lr loginResponse
+	_ = json.Unmarshal(login.Body.Bytes(), &lr)
+
+	cid := client.ID
+	rec := doJSON(t, router, http.MethodPost, "/api/v1/service-accounts", createSARequest{Name: "one", ClientID: &cid}, lr.Token)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("first %d: %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, router, http.MethodPost, "/api/v1/service-accounts", createSARequest{Name: "two", ClientID: &cid}, lr.Token)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("esperado 403, got %d %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "quota_exceeded") {
+		t.Fatalf("body: %s", rec.Body.String())
+	}
+}

@@ -209,6 +209,10 @@ func (a *App) handleMePortal(c *gin.Context) {
 		case store.EntitlementXLB:
 			_ = a.Store.DB.Model(&store.ServiceInstance{}).Where("client_id = ? AND kind = ?", client.ID, store.ServiceKindLB).Count(&used).Error
 			href = "/services?kind=lb"
+		case store.EntitlementServiceAccounts:
+			cid := client.ID
+			_ = a.Store.DB.Model(&store.ServiceAccount{}).Where("client_id = ? AND disabled = ?", cid, false).Count(&used).Error
+			href = "/admin" // IAM surface TBD
 		}
 		if !entitled {
 			lim = 0

@@ -13,26 +13,29 @@ import (
 type EntitlementProduct string
 
 const (
-	EntitlementXVPN        EntitlementProduct = "xvpn"
-	EntitlementXGIT        EntitlementProduct = "xgit"
-	EntitlementXContainers EntitlementProduct = "xcontainers"
-	EntitlementXMongoDB    EntitlementProduct = "xmongodb"
-	EntitlementXRedis      EntitlementProduct = "xredis"
-	EntitlementXMQ         EntitlementProduct = "xmq"
-	EntitlementXLB         EntitlementProduct = "xlb"
+	EntitlementXVPN            EntitlementProduct = "xvpn"
+	EntitlementXGIT            EntitlementProduct = "xgit"
+	EntitlementXContainers     EntitlementProduct = "xcontainers"
+	EntitlementXMongoDB        EntitlementProduct = "xmongodb"
+	EntitlementXRedis          EntitlementProduct = "xredis"
+	EntitlementXMQ             EntitlementProduct = "xmq"
+	EntitlementXLB             EntitlementProduct = "xlb"
+	EntitlementServiceAccounts EntitlementProduct = "service_accounts"
 )
 
 // AllEntitlementProducts is the canonical commercial catalog.
 var AllEntitlementProducts = []EntitlementProduct{
 	EntitlementXVPN, EntitlementXGIT, EntitlementXContainers,
 	EntitlementXMongoDB, EntitlementXRedis, EntitlementXMQ, EntitlementXLB,
+	EntitlementServiceAccounts,
 }
 
 // Valid reports whether p is a known entitlement product id.
 func (p EntitlementProduct) Valid() bool {
 	switch p {
 	case EntitlementXVPN, EntitlementXGIT, EntitlementXContainers,
-		EntitlementXMongoDB, EntitlementXRedis, EntitlementXMQ, EntitlementXLB:
+		EntitlementXMongoDB, EntitlementXRedis, EntitlementXMQ, EntitlementXLB,
+		EntitlementServiceAccounts:
 		return true
 	default:
 		return false
@@ -265,7 +268,11 @@ func SeedPlans(db *gorm.DB) error {
 		Entitlements: ents,
 		Active:       true,
 	}
-	return db.Where("slug = ?", InternalPlanSlug).FirstOrCreate(&plan).Error
+	if err := db.Where("slug = ?", InternalPlanSlug).FirstOrCreate(&plan).Error; err != nil {
+		return err
+	}
+	// Repair older rows that predate new catalog products (e.g. service_accounts).
+	return EnsurePlanEntitlements(db, &plan)
 }
 
 // SeedLegacyClient creates Client "legacy" on the internal plan and enrolls

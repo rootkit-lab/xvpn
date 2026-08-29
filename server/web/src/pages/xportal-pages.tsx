@@ -17,6 +17,7 @@ const PRODUCT_LABEL: Record<string, string> = {
   xredis: 'XREDIS',
   xmq: 'XMQ',
   xlb: 'XLB',
+  service_accounts: 'Service accounts',
 }
 
 export function XPortalDashboardPage() {

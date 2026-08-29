@@ -378,6 +378,7 @@ export type EntitlementProduct =
   | 'xredis'
   | 'xmq'
   | 'xlb'
+  | 'service_accounts'
 
 export interface PlanEntitlement {
   product: EntitlementProduct

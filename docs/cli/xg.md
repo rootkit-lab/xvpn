@@ -7,9 +7,11 @@ Binário: `server/cmd/xg` · instalar: `server/deploy/install-xg.sh` → `~/.loc
 ## Autenticação
 
 ```bash
-xg auth login    # XAUTH no browser → JWE em ~/.config/xg/token (0600)
+xg auth login                              # XAUTH no browser → JWE em ~/.config/xg/token (0600)
+xg auth login --token 'xvpn_…'             # ApiKey de ServiceAccount (plataforma /api/v1)
+xg auth login --token-file -               # lê token do stdin (JWE ou xvpn_…)
 xg auth logout
-xg auth status   # não imprime token
+xg auth status                             # não imprime token; ApiKey valida via GET /api/v1/me
 ```
 
 | Exit | Significado |
@@ -17,7 +19,9 @@ xg auth status   # não imprime token
 | `0` | autenticado e provider acessível |
 | `3` | sem token, sessão inválida ou provider indisponível |
 
-Override de automação: `XGIT_TOKEN` (nunca commitado). Base URL: `XGIT_URL` (default `https://xgit.corp.ihuull.com`).
+Override de automação: `XGIT_TOKEN` (nunca commitado) — aceita JWE **ou** ApiKey `xvpn_…`. Base URL: `XGIT_URL` (default `https://xgit.corp.ihuull.com`).
+
+**Nota (Fase 77):** ApiKey autentica a superfície de plataforma (`/api/v1/…`). Comandos forge (`issue`, `pr`, `repo`, …) ainda exigem JWE humano até ACL de SA no forge (follow-up).
 
 ## Remote Git único (política)
 

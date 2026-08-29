@@ -268,22 +268,47 @@ func (c *client) requestText(method, path string, out *string) error {
 }
 
 func authCommand(args []string) error {
-	if len(args) == 1 && args[0] == "logout" {
+	if len(args) == 0 {
+		return errUsage
+	}
+	switch args[0] {
+	case "logout":
+		if len(args) != 1 {
+			return errUsage
+		}
 		if err := os.Remove(tokenPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		fmt.Println("XGIT desconectado")
 		return nil
-	}
-	if len(args) == 1 && args[0] == "login" {
-		return authLogin()
-	}
-	if len(args) != 1 || args[0] != "status" {
+	case "login":
+		return authLogin(args[1:])
+	case "status":
+		if len(args) != 1 {
+			return errUsage
+		}
+		return authStatus()
+	default:
 		return errUsage
 	}
+}
+
+func authStatus() error {
 	c, err := newClient()
 	if err != nil {
 		return exitWrap(3, err)
+	}
+	if isPlatformAPIKey(c.token) {
+		var me map[string]any
+		if err := c.request(http.MethodGet, "/v1/me", nil, &me); err != nil {
+			return exitWrap(3, err)
+		}
+		if sa, _ := me["service_account_id"].(string); strings.TrimSpace(sa) != "" {
+			fmt.Printf("XGIT conectado (api key · %s)\n", sa)
+		} else {
+			fmt.Println("XGIT conectado (api key)")
+		}
+		return nil
 	}
 	var out map[string]any
 	if err := c.request(http.MethodGet, "/status", nil, &out); err != nil {
@@ -293,7 +318,69 @@ func authCommand(args []string) error {
 	return nil
 }
 
-func authLogin() error {
+func authLogin(args []string) error {
+	fs := flag.NewFlagSet("auth login", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	tokenFlag := fs.String("token", "", "JWE ou ApiKey (xvpn_…) a gravar")
+	tokenFile := fs.String("token-file", "", "ficheiro com token (`-` = stdin)")
+	if err := fs.Parse(args); err != nil {
+		return errUsage
+	}
+	if fs.NArg() != 0 {
+		return errUsage
+	}
+	if *tokenFlag != "" && *tokenFile != "" {
+		return errors.New("use --token ou --token-file, não ambos")
+	}
+	if *tokenFlag != "" {
+		return installAuthToken(*tokenFlag)
+	}
+	if *tokenFile != "" {
+		raw, err := readTokenFile(*tokenFile)
+		if err != nil {
+			return err
+		}
+		return installAuthToken(raw)
+	}
+	return authLoginBrowser()
+}
+
+func readTokenFile(path string) (string, error) {
+	var data []byte
+	var err error
+	if path == "-" {
+		data, err = io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+	} else {
+		data, err = os.ReadFile(path)
+	}
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+func installAuthToken(raw string) error {
+	token := strings.TrimSpace(raw)
+	if token == "" {
+		return errors.New("token vazio")
+	}
+	if err := saveToken(token); err != nil {
+		return err
+	}
+	if isPlatformAPIKey(token) {
+		fmt.Println("XGIT autenticado (api key gravada)")
+	} else {
+		fmt.Println("XGIT autenticado (token gravado)")
+	}
+	return nil
+}
+
+// isPlatformAPIKey reports whether tok is a platform ServiceAccount secret.
+func isPlatformAPIKey(tok string) bool {
+	return strings.HasPrefix(strings.TrimSpace(tok), "xvpn_")
+}
+
+func authLoginBrowser() error {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
@@ -1253,7 +1340,8 @@ func usage() {
 	fmt.Fprintln(os.Stderr, `uso: xg <comando>
 
 auth:
-  xg auth login|logout|status
+  xg auth login [--token T | --token-file PATH|-]
+  xg auth logout|status
 
 org:
   xg org list

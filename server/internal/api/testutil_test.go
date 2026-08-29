@@ -126,6 +126,7 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 		&store.OverlayNetwork{}, &store.NetworkMember{}, &store.NetworkRule{},
 		&store.BackupSettings{}, &store.BackupDestination{}, &store.BackupJob{},
 		&store.Client{}, &store.ClientMember{}, &store.Plan{}, &store.Subscription{},
+		&store.ServiceAccount{}, &store.ApiKey{},
 	); err != nil {
 		t.Fatalf("erro migrando schema: %v", err)
 	}

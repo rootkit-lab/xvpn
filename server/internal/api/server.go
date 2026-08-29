@@ -840,6 +840,9 @@ func NewRouter(app *App) *gin.Engine {
 		git.POST("/:org/:slug/git-receive-pack", app.handleGitSmartHTTP)
 	}
 
+	// Plataforma /api/v1 (Fase 77): JWE ou API key; SA CRUD só JWE admin+.
+	app.mountAPIv1(r)
+
 	registerWebUI(r, app)
 
 	app.startMonitorPoller()

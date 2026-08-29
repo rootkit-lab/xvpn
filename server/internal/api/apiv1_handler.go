@@ -1,0 +1,232 @@
+package api
+
+import (
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/rootkit-lab/xvpn/server/internal/auth"
+	"github.com/rootkit-lab/xvpn/server/internal/ops"
+	"github.com/rootkit-lab/xvpn/server/internal/store"
+	"gorm.io/gorm"
+)
+
+// mountAPIv1 registers the stable platform surface (PLAN.md §6.0 / Fase 77).
+func (a *App) mountAPIv1(r *gin.Engine) {
+	v1 := r.Group("/api/v1")
+	{
+		v1.GET("/status", a.handleV1Status)
+
+		authed := v1.Group("")
+		authed.Use(auth.RequireJWEOrAPIKey(a.Tokens, a.Store.DB), a.refreshCallerFromDB())
+		{
+			authed.GET("/me", a.handleV1Me)
+
+			admin := authed.Group("")
+			admin.Use(auth.RequireJWEOnly(), auth.RequireRole(store.AdminRoles...))
+			{
+				admin.GET("/service-accounts", a.handleListServiceAccounts)
+				admin.POST("/service-accounts", a.handleCreateServiceAccount)
+				admin.DELETE("/service-accounts/:id", a.handleDeleteServiceAccount)
+				admin.POST("/service-accounts/:id/keys", a.handleCreateAPIKey)
+				admin.DELETE("/service-accounts/:id/keys/:keyId", a.handleRevokeAPIKey)
+			}
+		}
+	}
+}
+
+type v1StatusResponse struct {
+	APIVersion  int    `json:"api_version"`
+	APISurface  string `json:"api_surface"`
+	Maintenance bool   `json:"maintenance"`
+	Message     string `json:"maintenance_message,omitempty"`
+}
+
+func (a *App) handleV1Status(c *gin.Context) {
+	resp := v1StatusResponse{
+		APIVersion: APIVersion,
+		APISurface: "v1",
+	}
+	if a.Config != nil {
+		if flag, err := ops.ReadMaintenance(a.Config.MaintenanceFile); err == nil && flag.Active {
+			resp.Maintenance = true
+			resp.Message = flag.Message
+		}
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+type v1MeResponse struct {
+	AuthKind           string   `json:"auth_kind"`
+	UserID             uint     `json:"user_id,omitempty"`
+	Username           string   `json:"username,omitempty"`
+	Role               string   `json:"role,omitempty"`
+	ServiceAccountID   string   `json:"service_account_id,omitempty"`
+	ServiceAccountName string   `json:"service_account_name,omitempty"`
+	Scopes             []string `json:"scopes,omitempty"`
+	ClientID           *uint    `json:"client_id,omitempty"`
+}
+
+func (a *App) handleV1Me(c *gin.Context) {
+	kind := auth.AuthKindFromContext(c)
+	if kind == auth.AuthKindAPIKey {
+		pid, _ := c.Get(auth.ContextServiceAccountPID)
+		saPID, _ := pid.(string)
+		scopes, _ := c.Get(auth.ContextAPIKeyScopesKey)
+		sc, _ := scopes.([]string)
+		var sa store.ServiceAccount
+		_ = a.Store.DB.Where("public_id = ?", saPID).First(&sa).Error
+		c.JSON(http.StatusOK, v1MeResponse{
+			AuthKind:           kind,
+			ServiceAccountID:   saPID,
+			ServiceAccountName: sa.Name,
+			Scopes:             sc,
+			ClientID:           sa.ClientID,
+		})
+		return
+	}
+	c.JSON(http.StatusOK, v1MeResponse{
+		AuthKind: kind,
+		UserID:   callerUserID(c),
+		Username: callerUsername(c),
+		Role:     string(callerRole(c)),
+	})
+}
+
+type createSARequest struct {
+	Name     string `json:"name" binding:"required"`
+	ClientID *uint  `json:"client_id"`
+}
+
+type saResponse struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	ClientID  *uint     `json:"client_id,omitempty"`
+	Disabled  bool      `json:"disabled"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func saToResp(sa store.ServiceAccount) saResponse {
+	return saResponse{
+		ID:        sa.PublicID,
+		Name:      sa.Name,
+		ClientID:  sa.ClientID,
+		Disabled:  sa.Disabled,
+		CreatedAt: sa.CreatedAt,
+	}
+}
+
+func (a *App) handleListServiceAccounts(c *gin.Context) {
+	var list []store.ServiceAccount
+	if err := a.Store.DB.Order("id desc").Find(&list).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro listando service accounts"})
+		return
+	}
+	out := make([]saResponse, 0, len(list))
+	for _, sa := range list {
+		out = append(out, saToResp(sa))
+	}
+	c.JSON(http.StatusOK, gin.H{"items": out})
+}
+
+func (a *App) handleCreateServiceAccount(c *gin.Context) {
+	var req createSARequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "nome obrigatório"})
+		return
+	}
+	sa, err := store.CreateServiceAccount(a.Store.DB, req.Name, callerUserID(c), req.ClientID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	_ = a.Store.LogAudit(callerUsername(c), "service_account.create", "id="+sa.PublicID+" name="+sa.Name)
+	c.JSON(http.StatusCreated, saToResp(*sa))
+}
+
+func (a *App) handleDeleteServiceAccount(c *gin.Context) {
+	sa, err := a.findSA(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "service account não encontrada"})
+		return
+	}
+	if err := a.Store.DB.Model(&store.ApiKey{}).Where("service_account_id = ?", sa.ID).Update("disabled", true).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro revogando keys"})
+		return
+	}
+	if err := a.Store.DB.Model(sa).Update("disabled", true).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro desativando service account"})
+		return
+	}
+	_ = a.Store.LogAudit(callerUsername(c), "service_account.disable", "id="+sa.PublicID)
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+type createKeyRequest struct {
+	Scopes    []string   `json:"scopes"`
+	ExpiresAt *time.Time `json:"expires_at"`
+}
+
+type keyCreatedResponse struct {
+	ID        string     `json:"id"`
+	Prefix    string     `json:"prefix"`
+	Scopes    []string   `json:"scopes"`
+	Secret    string     `json:"secret"` // once
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+}
+
+func (a *App) handleCreateAPIKey(c *gin.Context) {
+	sa, err := a.findSA(c.Param("id"))
+	if err != nil || sa.Disabled {
+		c.JSON(http.StatusNotFound, gin.H{"error": "service account não encontrada"})
+		return
+	}
+	var req createKeyRequest
+	_ = c.ShouldBindJSON(&req)
+	key, secret, err := store.CreateAPIKeyForSA(a.Store.DB, sa.ID, req.Scopes, req.ExpiresAt)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro criando api key"})
+		return
+	}
+	_ = a.Store.LogAudit(callerUsername(c), "api_key.create", "id="+key.PublicID+" sa="+sa.PublicID+" prefix="+key.Prefix)
+	c.JSON(http.StatusCreated, keyCreatedResponse{
+		ID:        key.PublicID,
+		Prefix:    key.Prefix,
+		Scopes:    key.Scopes,
+		Secret:    secret,
+		ExpiresAt: key.ExpiresAt,
+	})
+}
+
+func (a *App) handleRevokeAPIKey(c *gin.Context) {
+	sa, err := a.findSA(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "service account não encontrada"})
+		return
+	}
+	keyID := strings.TrimSpace(c.Param("keyId"))
+	var key store.ApiKey
+	if err := a.Store.DB.Where("public_id = ? AND service_account_id = ?", keyID, sa.ID).First(&key).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "api key não encontrada"})
+		return
+	}
+	if err := a.Store.DB.Model(&key).Update("disabled", true).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro revogando api key"})
+		return
+	}
+	_ = a.Store.LogAudit(callerUsername(c), "api_key.revoke", "id="+key.PublicID+" sa="+sa.PublicID)
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+func (a *App) findSA(idOrPublic string) (*store.ServiceAccount, error) {
+	idOrPublic = strings.TrimSpace(idOrPublic)
+	if idOrPublic == "" {
+		return nil, gorm.ErrRecordNotFound
+	}
+	var sa store.ServiceAccount
+	if err := a.Store.DB.Where("public_id = ?", idOrPublic).First(&sa).Error; err != nil {
+		return nil, err
+	}
+	return &sa, nil
+}

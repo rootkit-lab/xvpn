@@ -52,7 +52,7 @@ func allModels() []any {
 		&BackupSettings{}, &BackupDestination{}, &BackupJob{},
 		&MonitorCheck{}, &MonitorNodeMetric{},
 		&Client{}, &ClientMember{}, &Plan{}, &Subscription{},
-		&ServiceAccount{}, &ApiKey{},
+		&ServiceAccount{}, &ApiKey{}, &ResourceTag{},
 	}
 }
 

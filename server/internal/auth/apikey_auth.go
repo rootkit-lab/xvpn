@@ -16,6 +16,7 @@ const (
 	ContextServiceAccountPID   = "xvpn_sa_public_id"
 	ContextAPIKeyScopesKey     = "xvpn_api_scopes"
 	ContextAPIKeyIDKey         = "xvpn_api_key_id"
+	ContextAPIKeyPID           = "xvpn_api_key_public_id"
 
 	AuthKindJWE    = "jwe"
 	AuthKindAPIKey = "apikey"
@@ -48,6 +49,7 @@ func RequireJWEOrAPIKey(tm *TokenManager, db *gorm.DB) gin.HandlerFunc {
 			c.Set(ContextServiceAccountIDKey, sa.ID)
 			c.Set(ContextServiceAccountPID, sa.PublicID)
 			c.Set(ContextAPIKeyIDKey, key.ID)
+			c.Set(ContextAPIKeyPID, key.PublicID)
 			c.Set(ContextAPIKeyScopesKey, key.Scopes)
 			// Synthetic identity for handlers that expect user fields.
 			c.Set(ContextUserIDKey, uint(0))

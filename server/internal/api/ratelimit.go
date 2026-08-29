@@ -2,10 +2,18 @@ package api
 
 import (
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/rootkit-lab/xvpn/server/internal/auth"
+)
+
+// Defaults for /api/v1 machine credentials (PLAN.md §6.0 / Fase 77).
+const (
+	apiKeyRateLimitMax    = 120
+	apiKeyRateLimitWindow = time.Minute
 )
 
 // ipRateLimiter é um limitador simples por IP (janela deslizante em
@@ -76,6 +84,40 @@ func rateLimit(limiter *ipRateLimiter) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !limiter.allow(c.ClientIP()) {
 			c.JSON(http.StatusTooManyRequests, gin.H{"error": "muitas tentativas, tente novamente mais tarde"})
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
+// rateLimitAPIKey aplica o limitador só a callers com auth_kind=apikey.
+// A chave é o PublicID da ApiKey (não o secret). Sessões JWE passam.
+func rateLimitAPIKey(limiter *ipRateLimiter) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if limiter == nil || auth.AuthKindFromContext(c) != auth.AuthKindAPIKey {
+			c.Next()
+			return
+		}
+		key := "apikey:"
+		if v, ok := c.Get(auth.ContextAPIKeyPID); ok {
+			if s, ok := v.(string); ok && s != "" {
+				key += s
+			}
+		}
+		if key == "apikey:" {
+			key += c.ClientIP()
+		}
+		if !limiter.allow(key) {
+			sec := int(limiter.window.Seconds())
+			if sec < 1 {
+				sec = 1
+			}
+			c.Header("Retry-After", strconv.Itoa(sec))
+			c.JSON(http.StatusTooManyRequests, gin.H{
+				"error": "rate limit exceeded",
+				"code":  "rate_limit_exceeded",
+			})
 			c.Abort()
 			return
 		}

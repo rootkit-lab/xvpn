@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 )
@@ -110,5 +111,79 @@ func TestAPIv1_MeUnauthorized(t *testing.T) {
 	rec := doJSON(t, router, http.MethodGet, "/api/v1/me", nil, "")
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("esperado 401, got %d", rec.Code)
+	}
+}
+
+func TestAPIv1_APIKeyRateLimit(t *testing.T) {
+	app, _ := newTestApp(t)
+	app.apiKeyLimiter = newIPRateLimiter(3, time.Minute)
+	createTestUser(t, app, "admin", "senha-forte-123")
+	router := NewRouter(app)
+
+	login := doJSON(t, router, http.MethodPost, "/api/auth/login", loginRequest{Username: "admin", Password: "senha-forte-123"}, "")
+	var lr loginResponse
+	_ = json.Unmarshal(login.Body.Bytes(), &lr)
+
+	rec := doJSON(t, router, http.MethodPost, "/api/v1/service-accounts", createSARequest{Name: "rl"}, lr.Token)
+	var sa saResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &sa)
+	rec = doJSON(t, router, http.MethodPost, "/api/v1/service-accounts/"+sa.ID+"/keys", createKeyRequest{Scopes: []string{"*"}}, lr.Token)
+	var created keyCreatedResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+
+	for i := 0; i < 3; i++ {
+		rec = doJSON(t, router, http.MethodGet, "/api/v1/me", nil, created.Secret)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("req %d: %d %s", i, rec.Code, rec.Body.String())
+		}
+	}
+	rec = doJSON(t, router, http.MethodGet, "/api/v1/me", nil, created.Secret)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("esperado 429, got %d", rec.Code)
+	}
+	if rec.Header().Get("Retry-After") == "" {
+		t.Fatal("faltou Retry-After")
+	}
+	// JWE not limited by apiKeyLimiter
+	rec = doJSON(t, router, http.MethodGet, "/api/v1/me", nil, lr.Token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("jwe blocked: %d", rec.Code)
+	}
+}
+
+func TestAPIv1_ResourceTags(t *testing.T) {
+	app, _ := newTestApp(t)
+	createTestUser(t, app, "admin", "senha-forte-123")
+	router := NewRouter(app)
+
+	login := doJSON(t, router, http.MethodPost, "/api/auth/login", loginRequest{Username: "admin", Password: "senha-forte-123"}, "")
+	var lr loginResponse
+	_ = json.Unmarshal(login.Body.Bytes(), &lr)
+
+	rec := doJSON(t, router, http.MethodPost, "/api/v1/service-accounts", createSARequest{Name: "tagged"}, lr.Token)
+	var sa saResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &sa)
+
+	rec = doJSON(t, router, http.MethodPut, "/api/v1/resources/sa/"+sa.ID+"/tags",
+		upsertTagsRequest{Tags: map[string]string{"env": "staging"}}, lr.Token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("put tags %d: %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/v1/resources/sa/"+sa.ID+"/tags", nil, lr.Token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get tags %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `"env":"staging"`) {
+		t.Fatalf("body: %s", rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodDelete, "/api/v1/resources/sa/"+sa.ID+"/tags/env", nil, lr.Token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("delete %d", rec.Code)
+	}
+	rec = doJSON(t, router, http.MethodGet, "/api/v1/resources/sa/sa-does-not-exist/tags", nil, lr.Token)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("esperado 404, got %d", rec.Code)
 	}
 }

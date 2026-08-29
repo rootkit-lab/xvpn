@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -19,9 +20,10 @@ func (a *App) mountAPIv1(r *gin.Engine) {
 		v1.GET("/status", a.handleV1Status)
 
 		authed := v1.Group("")
-		authed.Use(auth.RequireJWEOrAPIKey(a.Tokens, a.Store.DB), a.refreshCallerFromDB())
+		authed.Use(auth.RequireJWEOrAPIKey(a.Tokens, a.Store.DB), a.refreshCallerFromDB(), rateLimitAPIKey(a.apiKeyLimiter))
 		{
 			authed.GET("/me", a.handleV1Me)
+			authed.GET("/resources/:type/:id/tags", a.handleListResourceTags)
 
 			admin := authed.Group("")
 			admin.Use(auth.RequireJWEOnly(), auth.RequireRole(store.AdminRoles...))
@@ -31,6 +33,8 @@ func (a *App) mountAPIv1(r *gin.Engine) {
 				admin.DELETE("/service-accounts/:id", a.handleDeleteServiceAccount)
 				admin.POST("/service-accounts/:id/keys", a.handleCreateAPIKey)
 				admin.DELETE("/service-accounts/:id/keys/:keyId", a.handleRevokeAPIKey)
+				admin.PUT("/resources/:type/:id/tags", a.handleUpsertResourceTags)
+				admin.DELETE("/resources/:type/:id/tags/:key", a.handleDeleteResourceTag)
 			}
 		}
 	}
@@ -229,4 +233,55 @@ func (a *App) findSA(idOrPublic string) (*store.ServiceAccount, error) {
 		return nil, err
 	}
 	return &sa, nil
+}
+
+type upsertTagsRequest struct {
+	Tags map[string]string `json:"tags" binding:"required"`
+}
+
+func (a *App) handleListResourceTags(c *gin.Context) {
+	tags, err := store.ListResourceTags(a.Store.DB, c.Param("type"), c.Param("id"))
+	if err != nil {
+		writeResourceTagError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"tags": tags})
+}
+
+func (a *App) handleUpsertResourceTags(c *gin.Context) {
+	var req upsertTagsRequest
+	if err := c.ShouldBindJSON(&req); err != nil || len(req.Tags) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "tags obrigatórias"})
+		return
+	}
+	tags, err := store.UpsertResourceTags(a.Store.DB, c.Param("type"), c.Param("id"), req.Tags)
+	if err != nil {
+		writeResourceTagError(c, err)
+		return
+	}
+	_ = a.Store.LogAudit(callerUsername(c), "resource_tag.upsert",
+		"type="+c.Param("type")+" id="+c.Param("id"))
+	c.JSON(http.StatusOK, gin.H{"tags": tags})
+}
+
+func (a *App) handleDeleteResourceTag(c *gin.Context) {
+	err := store.DeleteResourceTag(a.Store.DB, c.Param("type"), c.Param("id"), c.Param("key"))
+	if err != nil {
+		writeResourceTagError(c, err)
+		return
+	}
+	_ = a.Store.LogAudit(callerUsername(c), "resource_tag.delete",
+		"type="+c.Param("type")+" id="+c.Param("id")+" key="+c.Param("key"))
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+func writeResourceTagError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, store.ErrResourceNotFound), errors.Is(err, gorm.ErrRecordNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "recurso ou tag não encontrado"})
+	case errors.Is(err, store.ErrUnsupportedResourceType):
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	}
 }

@@ -134,6 +134,10 @@ type App struct {
 	// autenticação) da API, POST /api/waitlist — ver ratelimit.go.
 	waitlistLimiter *ipRateLimiter
 
+	// apiKeyLimiter limita pedidos autenticados com ApiKey em /api/v1
+	// (chave = PublicID da key). JWE humano não passa por este teto.
+	apiKeyLimiter *ipRateLimiter
+
 	// loginLimiter/enrollLimiter protegem os outros dois endpoints sem
 	// JWT (login ainda não tem sessão; enroll usa só o código de
 	// convite) contra tentativas em loop — ver ratelimit.go.
@@ -212,6 +216,9 @@ func NewRouter(app *App) *gin.Engine {
 		// o suficiente para tornar spam/scraping automatizado pouco
 		// atrativo nesse endpoint público.
 		app.waitlistLimiter = newIPRateLimiter(5, 10*time.Minute)
+	}
+	if app.apiKeyLimiter == nil {
+		app.apiKeyLimiter = newIPRateLimiter(apiKeyRateLimitMax, apiKeyRateLimitWindow)
 	}
 	if app.loginLimiter == nil {
 		app.loginLimiter = newIPRateLimiter(loginRateLimitMax, loginRateLimitWindow)

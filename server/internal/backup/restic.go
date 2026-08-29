@@ -59,10 +59,12 @@ type Include struct {
 	MarketplaceDir string
 	GitDir         string
 	SocialDir      string
+	HostPaths      []string // nginx/samba/dns/units (#19)
 	Mongo          bool
 	Marketplace    bool
 	Git            bool
 	Social         bool
+	Host           bool
 }
 
 // Dest descreve o repositório (sem persistir o secret no log).
@@ -78,6 +80,18 @@ type Result struct {
 	SnapshotID string
 	Bytes      int64
 	Log        string
+}
+
+// DefaultHostPaths are stack configs for full-env (#19). Never include
+// WireGuard private keys — hub private key stays only on the VPS.
+func DefaultHostPaths() []string {
+	return []string{
+		"/etc/nginx",
+		"/etc/samba",
+		"/etc/dnsmasq.d",
+		"/etc/systemd/system",
+		"/opt/xvpn/deploy",
+	}
 }
 
 // Runner executa restic. LookPath pode ser sobrescrito nos testes.
@@ -117,8 +131,9 @@ func (r *Runner) Backup(ctx context.Context, dest Dest, inc Include, staging str
 	if err != nil {
 		return Result{}, err
 	}
-	if dest.Kind == "xdriver" {
-		return r.copyXDriver(ctx, dest, paths, dryRun)
+	switch dest.Kind {
+	case "xdriver", "shared", "host":
+		return r.copyLocalTree(ctx, dest, paths, dryRun)
 	}
 	bin, err := r.look("restic")
 	if err != nil {
@@ -176,6 +191,17 @@ func collectPaths(inc Include) ([]string, error) {
 	if inc.Mongo && inc.MongoURI != "" {
 		if dump, err := dumpMongo(inc.MongoURI); err == nil && dump != "" {
 			paths = append(paths, dump)
+		}
+	}
+	if inc.Host {
+		hostPaths := inc.HostPaths
+		if len(hostPaths) == 0 {
+			hostPaths = DefaultHostPaths()
+		}
+		for _, p := range hostPaths {
+			if st, err := os.Stat(p); err == nil && (st.IsDir() || st.Mode().IsRegular()) {
+				paths = append(paths, p)
+			}
 		}
 	}
 	if len(paths) == 0 {
@@ -289,6 +315,46 @@ func resticRepo(dest Dest, staging string) (string, []string, error) {
 	default:
 		return "", nil, ErrBadKind
 	}
+}
+
+func (r *Runner) copyLocalTree(ctx context.Context, dest Dest, paths []string, dryRun bool) (Result, error) {
+	return r.copyXDriver(ctx, dest, paths, dryRun)
+}
+
+// Restore brings a restic snapshot back into targetDir (dry-run = check only).
+func (r *Runner) Restore(ctx context.Context, dest Dest, snapshotID, targetDir string, dryRun bool) (Result, error) {
+	if snapshotID == "" {
+		return Result{}, errors.New("snapshot_id obrigatório")
+	}
+	if dest.Kind == "xdriver" || dest.Kind == "shared" || dest.Kind == "host" {
+		if dryRun {
+			return Result{SnapshotID: snapshotID, Log: "restore dry-run local → " + targetDir}, nil
+		}
+		return Result{}, errors.New("restore de destino local: use o runbook CLI (rsync inverso)")
+	}
+	bin, err := r.look("restic")
+	if err != nil {
+		return Result{}, ErrNoRestic
+	}
+	repo, env, err := resticRepo(dest, targetDir)
+	if err != nil {
+		return Result{}, err
+	}
+	if dest.Secret.Password == "" {
+		return Result{}, ErrNoPassword
+	}
+	env = append(env, "RESTIC_REPOSITORY="+repo, "RESTIC_PASSWORD="+dest.Secret.Password)
+	baseEnv := append(os.Environ(), env...)
+	args := []string{"restore", snapshotID, "--target", targetDir}
+	if dryRun {
+		args = append(args, "--dry-run")
+	}
+	out, err := r.run(ctx, bin, baseEnv, args...)
+	res := Result{SnapshotID: snapshotID, Log: strings.TrimSpace(string(out))}
+	if err != nil {
+		return res, fmt.Errorf("restic restore: %s", res.Log)
+	}
+	return res, nil
 }
 
 func (r *Runner) copyXDriver(ctx context.Context, dest Dest, paths []string, dryRun bool) (Result, error) {

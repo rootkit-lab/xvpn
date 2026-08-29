@@ -315,17 +315,19 @@ ACL admin: `PUT /api/marketplace/apps/:id/access` no xadmin (tela **ACL**, não 
 | POST | `/api/servers/enroll` | público + rate limit; só pubkey WG |
 | GET/PATCH/DELETE | `/api/servers/:id` | destroy não chama BitLaunch se `bitlaunch_id` for `manual-*` / `local-*`; nó `data` é protegido |
 
-## Backups externos (xadmin, Fase 44)
+## Backups full-env (xadmin, Fase 44 + #19)
 
-`viewer+` lê; escrita exige `admin+` e produto `core`. Secret do destino nunca volta no GET.
+Só **`super_admin`**. Secret do destino nunca volta no GET. Scheduler: VPN (handshake ≤5m + debounce) e cron diário UTC; falha auto → xbot Sistema.
 
 | Método | Path | Notas |
 |---|---|---|
-| GET/PATCH | `/api/backups/settings` | retenção, include mongo/marketplace/git/social |
-| GET/POST | `/api/backups/destinations` | `kind`: `sftp` `b2` `s3` `webdav` `drive` `xdriver` |
+| GET/PATCH | `/api/backups/settings` | includes + `include_host`, auto VPN, cron, `copy_shared_mongo` |
+| GET | `/api/backups/status` | presença do trigger, debounce, Drive OAuth, path shared |
+| GET/POST | `/api/backups/destinations` | `kind`: `sftp` `b2` `s3` `webdav` `drive` `xdriver` `shared` `host` |
 | PATCH/DELETE | `/api/backups/destinations/:id` | PATCH pode rotacionar `secret` |
-| GET | `/api/backups/jobs` | últimos 40 |
-| POST | `/api/backups/destinations/:id/run` | `{dry_run}`. restic no PATH; credenciais só no VPS |
+| GET | `/api/backups/jobs` | últimos 40 (`trigger`, `restore`) |
+| POST | `/api/backups/destinations/:id/run` | `{dry_run}` |
+| POST | `/api/backups/jobs/:id/restore` | `{dry_run}` ou `{confirm:true}`; alvo sob staging |
 
 Restore: [`docs/runbooks/backup-restore.md`](./runbooks/backup-restore.md). `backup.sh` local permanece.
 

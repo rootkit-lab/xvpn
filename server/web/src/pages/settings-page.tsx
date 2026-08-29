@@ -26,11 +26,16 @@ function parseTab(raw: string | null): CoreTab {
 export function SettingsPage() {
   const { user: caller } = useAuth()
   const canEdit = isAdminRole(caller?.role) && canWriteAdminProduct(caller?.role, caller?.products, 'core')
+  const isSuper = caller?.role === 'super_admin'
   const [params, setParams] = useSearchParams()
   const tab = useMemo(() => parseTab(params.get('tab')), [params])
 
   function setTab(next: string) {
     const t = parseTab(next)
+    if (t === 'backups' && !isSuper) {
+      setParams({}, { replace: true })
+      return
+    }
     setParams(t === 'gerais' ? {} : { tab: t }, { replace: true })
   }
 
@@ -40,15 +45,16 @@ export function SettingsPage() {
         <p className="hud-label text-muted-foreground/70">XVPN</p>
         <h2 className="font-display text-2xl font-semibold tracking-tight">Configurações</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Política do produto core: rede, catálogo LLM, backups e assistente XCODESPACES.
+          Política do produto core: rede, catálogo LLM
+          {isSuper ? ', backups' : ''} e assistente XCODESPACES.
         </p>
       </div>
 
-      <Tabs value={tab} onValueChange={setTab} className="gap-4">
+      <Tabs value={tab === 'backups' && !isSuper ? 'gerais' : tab} onValueChange={setTab} className="gap-4">
         <TabsList variant="line">
           <TabsTrigger value="gerais">Gerais</TabsTrigger>
           <TabsTrigger value="models">Models</TabsTrigger>
-          <TabsTrigger value="backups">Backups</TabsTrigger>
+          {isSuper ? <TabsTrigger value="backups">Backups</TabsTrigger> : null}
           <TabsTrigger value="assistente">Assistente</TabsTrigger>
         </TabsList>
         <TabsContent value="gerais">
@@ -57,9 +63,11 @@ export function SettingsPage() {
         <TabsContent value="models">
           <ModelsPage />
         </TabsContent>
-        <TabsContent value="backups">
-          <BackupsPage />
-        </TabsContent>
+        {isSuper ? (
+          <TabsContent value="backups">
+            <BackupsPage />
+          </TabsContent>
+        ) : null}
         <TabsContent value="assistente">
           <CodespaceLLMCard canEdit={canEdit} />
         </TabsContent>

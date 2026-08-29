@@ -14,18 +14,40 @@ import (
 	"github.com/rootkit-lab/xvpn/server/internal/backup"
 	"github.com/rootkit-lab/xvpn/server/internal/driver"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
+	"github.com/rootkit-lab/xvpn/server/internal/wireguard"
 )
 
 type backupEngine interface {
 	Backup(ctx context.Context, dest backup.Dest, inc backup.Include, staging string, dryRun bool) (backup.Result, error)
+	Restore(ctx context.Context, dest backup.Dest, snapshotID, targetDir string, dryRun bool) (backup.Result, error)
 }
 
 type backupSettingsJSON struct {
-	RetentionDays      int  `json:"retention_days"`
-	IncludeMongo       bool `json:"include_mongo"`
-	IncludeMarketplace bool `json:"include_marketplace"`
-	IncludeGit         bool `json:"include_git"`
-	IncludeSocial      bool `json:"include_social"`
+	RetentionDays      int    `json:"retention_days"`
+	IncludeMongo       bool   `json:"include_mongo"`
+	IncludeMarketplace bool   `json:"include_marketplace"`
+	IncludeGit         bool   `json:"include_git"`
+	IncludeSocial      bool   `json:"include_social"`
+	IncludeHost        bool   `json:"include_host"`
+	AutoVPNEnabled     bool   `json:"auto_vpn_enabled"`
+	TriggerUsername    string `json:"trigger_username"`
+	VPNDebounceMin     int    `json:"vpn_debounce_min"`
+	CronEnabled        bool   `json:"cron_enabled"`
+	CronHourUTC        int    `json:"cron_hour_utc"`
+	CopySharedMongo    bool   `json:"copy_shared_mongo"`
+}
+
+type backupStatusJSON struct {
+	TriggerUsername   string `json:"trigger_username"`
+	TriggerOnline     bool   `json:"trigger_online"`
+	LastHandshake     string `json:"last_handshake,omitempty"`
+	AutoVPNEnabled    bool   `json:"auto_vpn_enabled"`
+	LastAutoAt        string `json:"last_auto_at,omitempty"`
+	NextAutoAllowedAt string `json:"next_auto_allowed_at,omitempty"`
+	CronEnabled       bool   `json:"cron_enabled"`
+	CronHourUTC       int    `json:"cron_hour_utc"`
+	DriveOAuthOK      bool   `json:"drive_oauth_ok"`
+	SharedPath        string `json:"shared_path"`
 }
 
 type backupDestJSON struct {
@@ -65,15 +87,28 @@ type upsertBackupDestRequest struct {
 }
 
 type patchBackupSettingsRequest struct {
-	RetentionDays      *int  `json:"retention_days"`
-	IncludeMongo       *bool `json:"include_mongo"`
-	IncludeMarketplace *bool `json:"include_marketplace"`
-	IncludeGit         *bool `json:"include_git"`
-	IncludeSocial      *bool `json:"include_social"`
+	RetentionDays      *int    `json:"retention_days"`
+	IncludeMongo       *bool   `json:"include_mongo"`
+	IncludeMarketplace *bool   `json:"include_marketplace"`
+	IncludeGit         *bool   `json:"include_git"`
+	IncludeSocial      *bool   `json:"include_social"`
+	IncludeHost        *bool   `json:"include_host"`
+	AutoVPNEnabled     *bool   `json:"auto_vpn_enabled"`
+	TriggerUsername    *string `json:"trigger_username"`
+	VPNDebounceMin     *int    `json:"vpn_debounce_min"`
+	CronEnabled        *bool   `json:"cron_enabled"`
+	CronHourUTC        *int    `json:"cron_hour_utc"`
+	CopySharedMongo    *bool   `json:"copy_shared_mongo"`
 }
 
 type runBackupRequest struct {
 	DryRun bool `json:"dry_run"`
+}
+
+type restoreBackupRequest struct {
+	DryRun    bool   `json:"dry_run"`
+	Confirm   bool   `json:"confirm"`
+	TargetDir string `json:"target_dir"`
 }
 
 func (a *App) backupEngine() backupEngine {
@@ -128,6 +163,16 @@ func jobJSON(j store.BackupJob) backupJobJSON {
 	return out
 }
 
+type backupJobJSONExt struct {
+	backupJobJSON
+	Restore bool   `json:"restore"`
+	Trigger string `json:"trigger,omitempty"`
+}
+
+func jobJSONFull(j store.BackupJob) backupJobJSONExt {
+	return backupJobJSONExt{backupJobJSON: jobJSON(j), Restore: j.Restore, Trigger: j.Trigger}
+}
+
 func (a *App) loadBackupSettings() (store.BackupSettings, error) {
 	if err := store.SeedBackupSettings(a.Store.DB); err != nil {
 		return store.BackupSettings{}, err
@@ -137,19 +182,30 @@ func (a *App) loadBackupSettings() (store.BackupSettings, error) {
 	return row, err
 }
 
+func settingsJSON(row store.BackupSettings) backupSettingsJSON {
+	return backupSettingsJSON{
+		RetentionDays:      row.RetentionDays,
+		IncludeMongo:       row.IncludeMongo,
+		IncludeMarketplace: row.IncludeMarketplace,
+		IncludeGit:         row.IncludeGit,
+		IncludeSocial:      row.IncludeSocial,
+		IncludeHost:        row.IncludeHost,
+		AutoVPNEnabled:     row.AutoVPNEnabled,
+		TriggerUsername:    row.TriggerUsername,
+		VPNDebounceMin:     row.VPNDebounceMin,
+		CronEnabled:        row.CronEnabled,
+		CronHourUTC:        row.CronHourUTC,
+		CopySharedMongo:    row.CopySharedMongo,
+	}
+}
+
 func (a *App) handleGetBackupSettings(c *gin.Context) {
 	row, err := a.loadBackupSettings()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
-	c.JSON(http.StatusOK, backupSettingsJSON{
-		RetentionDays:      row.RetentionDays,
-		IncludeMongo:       row.IncludeMongo,
-		IncludeMarketplace: row.IncludeMarketplace,
-		IncludeGit:         row.IncludeGit,
-		IncludeSocial:      row.IncludeSocial,
-	})
+	c.JSON(http.StatusOK, settingsJSON(row))
 }
 
 func (a *App) handlePatchBackupSettings(c *gin.Context) {
@@ -182,12 +238,123 @@ func (a *App) handlePatchBackupSettings(c *gin.Context) {
 	if req.IncludeSocial != nil {
 		row.IncludeSocial = *req.IncludeSocial
 	}
+	if req.IncludeHost != nil {
+		row.IncludeHost = *req.IncludeHost
+	}
+	if req.AutoVPNEnabled != nil {
+		row.AutoVPNEnabled = *req.AutoVPNEnabled
+	}
+	if req.TriggerUsername != nil {
+		u := strings.TrimSpace(*req.TriggerUsername)
+		if u == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "trigger_username obrigatório"})
+			return
+		}
+		row.TriggerUsername = u
+	}
+	if req.VPNDebounceMin != nil {
+		if *req.VPNDebounceMin < 5 || *req.VPNDebounceMin > 7*24*60 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "vpn_debounce_min inválido (5–10080)"})
+			return
+		}
+		row.VPNDebounceMin = *req.VPNDebounceMin
+	}
+	if req.CronEnabled != nil {
+		row.CronEnabled = *req.CronEnabled
+	}
+	if req.CronHourUTC != nil {
+		if *req.CronHourUTC < 0 || *req.CronHourUTC > 23 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "cron_hour_utc inválido (0–23)"})
+			return
+		}
+		row.CronHourUTC = *req.CronHourUTC
+	}
+	if req.CopySharedMongo != nil {
+		row.CopySharedMongo = *req.CopySharedMongo
+	}
 	if err := a.Store.DB.Save(&row).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
 	_ = a.Store.LogAudit(callerUsername(c), "backup.settings", "")
-	a.handleGetBackupSettings(c)
+	c.JSON(http.StatusOK, settingsJSON(row))
+}
+
+func (a *App) handleBackupStatus(c *gin.Context) {
+	row, err := a.loadBackupSettings()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	out := backupStatusJSON{
+		TriggerUsername: row.TriggerUsername,
+		AutoVPNEnabled:  row.AutoVPNEnabled,
+		CronEnabled:     row.CronEnabled,
+		CronHourUTC:     row.CronHourUTC,
+		SharedPath:      a.sharedBackupsRoot(),
+		DriveOAuthOK:    a.driveOAuthConfigured(),
+	}
+	if row.LastAutoAt != nil {
+		out.LastAutoAt = row.LastAutoAt.UTC().Format(time.RFC3339)
+		next := row.LastAutoAt.Add(time.Duration(row.VPNDebounceMin) * time.Minute)
+		out.NextAutoAllowedAt = next.UTC().Format(time.RFC3339)
+	}
+	online, hs, ok := a.triggerPeerStatus(row.TriggerUsername)
+	if ok {
+		out.TriggerOnline = online
+		if !hs.IsZero() {
+			out.LastHandshake = hs.UTC().Format(time.RFC3339)
+		}
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+func (a *App) driveOAuthConfigured() bool {
+	if tok := strings.TrimSpace(os.Getenv("XVPN_RCLONE_DRIVE_TOKEN")); tok != "" {
+		return true
+	}
+	var n int64
+	_ = a.Store.DB.Model(&store.BackupDestination{}).
+		Where("kind = ? AND enabled = ? AND secret <> ''", store.BackupKindDrive, true).
+		Count(&n).Error
+	return n > 0
+}
+
+func (a *App) triggerPeerStatus(username string) (online bool, handshake time.Time, ok bool) {
+	if a.WG == nil || strings.TrimSpace(username) == "" {
+		return false, time.Time{}, false
+	}
+	var u store.User
+	if err := a.Store.DB.Where("username = ?", username).First(&u).Error; err != nil {
+		return false, time.Time{}, false
+	}
+	var devices []store.Device
+	if err := a.Store.DB.Where("user_id = ?", u.ID).Find(&devices).Error; err != nil {
+		return false, time.Time{}, false
+	}
+	live, err := a.WG.ListPeers()
+	if err != nil {
+		return false, time.Time{}, false
+	}
+	byPub := map[string]wireguard.PeerStatus{}
+	for _, p := range live {
+		byPub[p.PublicKey] = p
+	}
+	cutoff := time.Now().UTC().Add(-5 * time.Minute)
+	var best time.Time
+	for _, d := range devices {
+		info, found := byPub[d.PublicKey]
+		if !found || info.LastHandshake == nil || info.LastHandshake.IsZero() {
+			continue
+		}
+		if info.LastHandshake.After(best) {
+			best = *info.LastHandshake
+		}
+	}
+	if best.IsZero() {
+		return false, time.Time{}, true
+	}
+	return !best.Before(cutoff), best, true
 }
 
 func (a *App) handleListBackupDestinations(c *gin.Context) {
@@ -319,9 +486,9 @@ func (a *App) handleListBackupJobs(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
-	items := make([]backupJobJSON, 0, len(rows))
+	items := make([]backupJobJSONExt, 0, len(rows))
 	for _, j := range rows {
-		items = append(items, jobJSON(j))
+		items = append(items, jobJSONFull(j))
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
@@ -343,45 +510,139 @@ func (a *App) handleRunBackup(c *gin.Context) {
 	}
 	var req runBackupRequest
 	_ = c.ShouldBindJSON(&req)
-	settings, err := a.loadBackupSettings()
-	if err != nil {
+	job, runErr := a.executeBackupJob(c.Request.Context(), dest, req.DryRun, "manual", callerUsername(c))
+	if runErr != nil && job.ID == 0 {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
+	if runErr != nil {
+		c.JSON(http.StatusBadGateway, jobJSONFull(job))
+		return
+	}
+	c.JSON(http.StatusOK, jobJSONFull(job))
+}
+
+func (a *App) handleRestoreBackup(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id inválido"})
+		return
+	}
+	var src store.BackupJob
+	if err := a.Store.DB.Preload("Destination").First(&src, id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "job não encontrado"})
+		return
+	}
+	if src.SnapshotID == "" || src.Status != store.BackupJobOK {
+		c.JSON(http.StatusConflict, gin.H{"error": "job sem snapshot ok"})
+		return
+	}
+	if src.Destination == nil {
+		c.JSON(http.StatusConflict, gin.H{"error": "destino ausente"})
+		return
+	}
+	var req restoreBackupRequest
+	_ = c.ShouldBindJSON(&req)
+	if !req.DryRun && !req.Confirm {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "confirm obrigatório (ou dry_run)"})
+		return
+	}
+	target := strings.TrimSpace(req.TargetDir)
+	stagingAbs, _ := filepath.Abs(a.backupStaging())
+	if target == "" {
+		target = filepath.Join(stagingAbs, "restore")
+	}
+	cleanTarget, err := filepath.Abs(target)
+	if err != nil || (!req.DryRun && stagingAbs != "" && cleanTarget != stagingAbs && !strings.HasPrefix(cleanTarget, stagingAbs+string(os.PathSeparator))) {
+		if !req.DryRun {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "target_dir deve ficar sob o staging de backup"})
+			return
+		}
+		cleanTarget = filepath.Join(stagingAbs, "restore-dry")
+	}
+
+	now := time.Now()
+	job := store.BackupJob{
+		DestinationID: src.DestinationID,
+		DryRun:        req.DryRun,
+		Restore:       true,
+		Trigger:       "restore",
+		Status:        store.BackupJobRunning,
+		SnapshotID:    src.SnapshotID,
+		StartedAt:     &now,
+	}
+	if err := a.Store.DB.Create(&job).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	runDest := backup.Dest{
+		Kind:     string(src.Destination.Kind),
+		Endpoint: src.Destination.Endpoint,
+		Path:     src.Destination.Path,
+		Secret:   backup.ParseSecret(src.Destination.Secret),
+	}
+	if src.Destination.Kind == store.BackupKindXDriver {
+		runDest.Path = a.xdriverBackupPath(*src.Destination)
+	}
+	if src.Destination.Kind == store.BackupKindShared {
+		runDest.Path = a.sharedBackupPath(*src.Destination)
+	}
+	if src.Destination.Kind == store.BackupKindHost {
+		runDest.Path = a.hostBackupPath(*src.Destination)
+	}
+	res, runErr := a.backupEngine().Restore(c.Request.Context(), runDest, src.SnapshotID, cleanTarget, req.DryRun)
+	done := time.Now()
+	job.FinishedAt = &done
+	job.Bytes = res.Bytes
+	if runErr != nil {
+		job.Status = store.BackupJobError
+		job.Error = runErr.Error()
+	} else {
+		job.Status = store.BackupJobOK
+	}
+	_ = a.Store.DB.Save(&job)
+	job.Destination = src.Destination
+	_ = a.Store.LogAudit(callerUsername(c), "backup.restore", src.SnapshotID)
+	if runErr != nil {
+		c.JSON(http.StatusBadGateway, jobJSONFull(job))
+		return
+	}
+	c.JSON(http.StatusOK, jobJSONFull(job))
+}
+
+// executeBackupJob cria e corre um job (manual, vpn ou cron).
+func (a *App) executeBackupJob(ctx context.Context, dest store.BackupDestination, dryRun bool, trigger, actor string) (store.BackupJob, error) {
+	settings, err := a.loadBackupSettings()
+	if err != nil {
+		return store.BackupJob{}, err
+	}
 	job := store.BackupJob{
 		DestinationID: dest.ID,
-		DryRun:        req.DryRun,
+		DryRun:        dryRun,
+		Trigger:       trigger,
 		Status:        store.BackupJobRunning,
 	}
 	now := time.Now()
 	job.StartedAt = &now
 	if err := a.Store.DB.Create(&job).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
-		return
+		return store.BackupJob{}, err
 	}
-	inc := backup.Include{
-		Mongo:          settings.IncludeMongo,
-		Marketplace:    settings.IncludeMarketplace,
-		Git:            settings.IncludeGit,
-		Social:         settings.IncludeSocial,
-		MongoURI:       a.mongoURI(),
-		MarketplaceDir: a.marketplaceDir(),
-		GitDir:         a.gitDir(),
-		SocialDir:      a.socialDir(),
-	}
+	inc := a.buildBackupInclude(settings, dest.Kind)
 	runDest := backup.Dest{
 		Kind:     string(dest.Kind),
 		Endpoint: dest.Endpoint,
 		Path:     dest.Path,
 		Secret:   backup.ParseSecret(dest.Secret),
 	}
-	if dest.Kind == store.BackupKindXDriver {
-		// [shared] é guest ok — nunca copiar mongodump (hashes, secrets).
-		inc.Mongo = false
-		inc.MongoURI = ""
+	switch dest.Kind {
+	case store.BackupKindXDriver:
 		runDest.Path = a.xdriverBackupPath(dest)
+	case store.BackupKindShared:
+		runDest.Path = a.sharedBackupPath(dest)
+	case store.BackupKindHost:
+		runDest.Path = a.hostBackupPath(dest)
 	}
-	res, runErr := a.backupEngine().Backup(c.Request.Context(), runDest, inc, a.backupStaging(), req.DryRun)
+	res, runErr := a.backupEngine().Backup(ctx, runDest, inc, a.backupStaging(), dryRun)
 	done := time.Now()
 	job.FinishedAt = &done
 	job.SnapshotID = res.SnapshotID
@@ -394,36 +655,97 @@ func (a *App) handleRunBackup(c *gin.Context) {
 	}
 	_ = a.Store.DB.Save(&job)
 	job.Destination = &dest
-	_ = a.Store.LogAudit(callerUsername(c), "backup.run", dest.Name)
-	if runErr != nil {
-		c.JSON(http.StatusBadGateway, jobJSON(job))
-		return
+	if actor != "" {
+		_ = a.Store.LogAudit(actor, "backup.run", dest.Name+"/"+trigger)
 	}
-	c.JSON(http.StatusOK, jobJSON(job))
+	return job, runErr
+}
+
+func (a *App) buildBackupInclude(settings store.BackupSettings, kind store.BackupKind) backup.Include {
+	inc := backup.Include{
+		Mongo:          settings.IncludeMongo,
+		Marketplace:    settings.IncludeMarketplace,
+		Git:            settings.IncludeGit,
+		Social:         settings.IncludeSocial,
+		Host:           settings.IncludeHost,
+		HostPaths:      backup.DefaultHostPaths(),
+		MongoURI:       a.mongoURI(),
+		MarketplaceDir: a.marketplaceDir(),
+		GitDir:         a.gitDir(),
+		SocialDir:      a.socialDir(),
+	}
+	switch kind {
+	case store.BackupKindXDriver:
+		inc.Mongo = false
+		inc.MongoURI = ""
+	case store.BackupKindShared:
+		if !settings.CopySharedMongo {
+			inc.Mongo = false
+			inc.MongoURI = ""
+		}
+	case store.BackupKindHost:
+		inc.Host = true
+	}
+	return inc
 }
 
 func (a *App) validateBackupDest(d store.BackupDestination) error {
-	if d.Kind == store.BackupKindXDriver {
+	switch d.Kind {
+	case store.BackupKindXDriver:
 		if a.xdriverBackupPath(d) == "" {
 			return errBackupXDriverPath
+		}
+	case store.BackupKindShared:
+		if a.sharedBackupPath(d) == "" {
+			return errBackupSharedPath
+		}
+	case store.BackupKindHost:
+		if a.hostBackupPath(d) == "" {
+			return errBackupHostPath
 		}
 	}
 	return nil
 }
 
-var errBackupXDriverPath = errString("path XDRIVER inválido")
+var (
+	errBackupXDriverPath = errString("path XDRIVER inválido")
+	errBackupSharedPath  = errString("path shared inválido")
+	errBackupHostPath    = errString("path host inválido")
+)
 
 type errString string
 
 func (e errString) Error() string { return string(e) }
 
-func (a *App) xdriverBackupPath(d store.BackupDestination) string {
-	// Fora do [shared] guest — peers VPN não plantam symlink aqui.
-	root := a.backupStaging()
-	base := filepath.Join(root, "xdriver")
+func (a *App) sharedBackupsRoot() string {
+	root := "/srv/xvpn/shared"
+	if a.Config != nil && a.Config.DriverSharedDir != "" {
+		root = a.Config.DriverSharedDir
+	}
+	return filepath.Join(root, "backups")
+}
+
+func (a *App) sharedBackupPath(d store.BackupDestination) string {
+	base := a.sharedBackupsRoot()
 	name := sanitizePathPart(d.Name)
 	if d.Path != "" {
 		name = sanitizePathPart(d.Path)
+	}
+	return a.safeUnderBase(base, name)
+}
+
+func (a *App) hostBackupPath(d store.BackupDestination) string {
+	base := filepath.Join(a.backupStaging(), "host")
+	name := sanitizePathPart(d.Name)
+	if d.Path != "" {
+		name = sanitizePathPart(d.Path)
+	}
+	return a.safeUnderBase(base, name)
+}
+
+func (a *App) safeUnderBase(base, name string) string {
+	if name == "" {
+		name = "default"
 	}
 	full := filepath.Join(base, name)
 	cleanBase, err := filepath.Abs(base)
@@ -452,6 +774,16 @@ func (a *App) xdriverBackupPath(d store.BackupDestination) string {
 		return ""
 	}
 	return cleanFull
+}
+
+func (a *App) xdriverBackupPath(d store.BackupDestination) string {
+	// Fora do [shared] guest — peers VPN não plantam symlink aqui.
+	base := filepath.Join(a.backupStaging(), "xdriver")
+	name := sanitizePathPart(d.Name)
+	if d.Path != "" {
+		name = sanitizePathPart(d.Path)
+	}
+	return a.safeUnderBase(base, name)
 }
 
 func (a *App) mongoURI() string {

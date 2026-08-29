@@ -112,8 +112,11 @@ type App struct {
 	// cmd/xvpn-server/main.go junto com o restante do App.
 	UserProvisioner UserProvisioner
 
-	// Backup (Fase 44) roda restic/rclone. Nil = backup.Runner no PATH.
+	// Backup (Fase 44 / #19) roda restic/rclone. Nil = backup.Runner no PATH.
 	Backup backupEngine
+
+	backupSchedOnce sync.Once
+	backupSched     *backupSchedState
 
 	// ServerPublicKey é derivada da chave privada lida na inicialização
 	// (nunca a chave privada em si) e devolvida aos clientes no enrollment.
@@ -605,9 +608,6 @@ func NewRouter(app *App) *gin.Engine {
 			viewerUp.GET("/services/:slug", app.handleGetService)
 			viewerUp.GET("/services/:slug/mongo/databases", app.handleListMongoDatabases)
 			viewerUp.GET("/services/:slug/mongo/users", app.handleListMongoUsers)
-			viewerUp.GET("/backups/settings", app.handleGetBackupSettings)
-			viewerUp.GET("/backups/destinations", app.handleListBackupDestinations)
-			viewerUp.GET("/backups/jobs", app.handleListBackupJobs)
 			coreRead := viewerUp.Group("")
 			coreRead.Use(auth.RequireReadableProduct(store.ProductCore))
 			{
@@ -674,17 +674,28 @@ func NewRouter(app *App) *gin.Engine {
 				coreWrite.POST("/admin/llm/providers/:id/models", app.handleCreateLLMModel)
 				coreWrite.PATCH("/admin/llm/models/:id", app.handlePatchLLMModel)
 				coreWrite.DELETE("/admin/llm/models/:id", app.handleDeleteLLMModel)
-				coreWrite.PATCH("/backups/settings", app.handlePatchBackupSettings)
-				coreWrite.POST("/backups/destinations", app.handleCreateBackupDestination)
-				coreWrite.PATCH("/backups/destinations/:id", app.handlePatchBackupDestination)
-				coreWrite.DELETE("/backups/destinations/:id", app.handleDeleteBackupDestination)
-				coreWrite.POST("/backups/destinations/:id/run", app.handleRunBackup)
 				coreWrite.POST("/networks", app.handleCreateNetwork)
 				coreWrite.DELETE("/networks/:id", app.handleDeleteNetwork)
 				coreWrite.POST("/networks/:id/members", app.handleAddNetworkMember)
 				coreWrite.DELETE("/networks/:id/members/:mid", app.handleDeleteNetworkMember)
 				coreWrite.POST("/networks/rules", app.handleCreateNetworkRule)
 				coreWrite.DELETE("/networks/rules/:rid", app.handleDeleteNetworkRule)
+			}
+
+			// Backups (#19): só super_admin — snapshot full-env, restore, triggers.
+			superBackup := apiGroup.Group("")
+			superBackup.Use(auth.RequireAuth(app.Tokens), app.refreshCallerFromDB(), auth.RejectPackagesScopedToken(), auth.RequireRole(store.SuperAdminRoles...))
+			{
+				superBackup.GET("/backups/settings", app.handleGetBackupSettings)
+				superBackup.PATCH("/backups/settings", app.handlePatchBackupSettings)
+				superBackup.GET("/backups/status", app.handleBackupStatus)
+				superBackup.GET("/backups/destinations", app.handleListBackupDestinations)
+				superBackup.POST("/backups/destinations", app.handleCreateBackupDestination)
+				superBackup.PATCH("/backups/destinations/:id", app.handlePatchBackupDestination)
+				superBackup.DELETE("/backups/destinations/:id", app.handleDeleteBackupDestination)
+				superBackup.POST("/backups/destinations/:id/run", app.handleRunBackup)
+				superBackup.GET("/backups/jobs", app.handleListBackupJobs)
+				superBackup.POST("/backups/jobs/:id/restore", app.handleRestoreBackup)
 			}
 
 			// DNS intranet (Fase 35) + público do stack (Fase 39).

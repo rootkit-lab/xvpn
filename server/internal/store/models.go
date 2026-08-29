@@ -56,6 +56,9 @@ func (r Role) CanManage(target Role) bool {
 // (users/devices/waitlist/marketplace) — ver tabela em PLAN.md §6.7.
 var AdminRoles = []Role{RoleSuperAdmin, RoleAdmin}
 
+// SuperAdminRoles restringe operações de destruição / backup completo (#19).
+var SuperAdminRoles = []Role{RoleSuperAdmin}
+
 // ViewerUpRoles são os papéis com acesso de leitura ao painel administrativo
 // (inclui os de escrita, que também podem ler).
 var ViewerUpRoles = []Role{RoleSuperAdmin, RoleAdmin, RoleViewer}

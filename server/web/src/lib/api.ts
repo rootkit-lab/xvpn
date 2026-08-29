@@ -489,7 +489,7 @@ export interface LLMProviderAdmin {
   models?: LLMModelAdmin[]
 }
 
-export type BackupKind = 'sftp' | 'b2' | 's3' | 'webdav' | 'drive' | 'xdriver'
+export type BackupKind = 'sftp' | 'b2' | 's3' | 'webdav' | 'drive' | 'xdriver' | 'shared' | 'host'
 
 export interface BackupSettings {
   retention_days: number
@@ -497,6 +497,26 @@ export interface BackupSettings {
   include_marketplace: boolean
   include_git: boolean
   include_social: boolean
+  include_host: boolean
+  auto_vpn_enabled: boolean
+  trigger_username: string
+  vpn_debounce_min: number
+  cron_enabled: boolean
+  cron_hour_utc: number
+  copy_shared_mongo: boolean
+}
+
+export interface BackupStatus {
+  trigger_username: string
+  trigger_online: boolean
+  last_handshake?: string
+  auto_vpn_enabled: boolean
+  last_auto_at?: string
+  next_auto_allowed_at?: string
+  cron_enabled: boolean
+  cron_hour_utc: number
+  drive_oauth_ok: boolean
+  shared_path: string
 }
 
 export interface BackupDestination {
@@ -517,6 +537,8 @@ export interface BackupJob {
   destination_id: number
   destination: string
   dry_run: boolean
+  restore?: boolean
+  trigger?: string
   status: 'pending' | 'running' | 'ok' | 'error'
   snapshot_id?: string
   bytes: number
@@ -1834,6 +1856,7 @@ export const api = {
   getBackupSettings: () => request<BackupSettings>('/backups/settings'),
   updateBackupSettings: (body: Partial<BackupSettings>) =>
     request<BackupSettings>('/backups/settings', { method: 'PATCH', body: JSON.stringify(body) }),
+  getBackupStatus: () => request<BackupStatus>('/backups/status'),
   listBackupDestinations: () => request<{ items: BackupDestination[] }>('/backups/destinations'),
   createBackupDestination: (body: {
     name: string
@@ -1860,6 +1883,11 @@ export const api = {
     request<BackupJob>(`/backups/destinations/${id}/run`, {
       method: 'POST',
       body: JSON.stringify({ dry_run: dryRun }),
+    }),
+  restoreBackup: (id: number, body: { dry_run?: boolean; confirm?: boolean; target_dir?: string }) =>
+    request<BackupJob>(`/backups/jobs/${id}/restore`, {
+      method: 'POST',
+      body: JSON.stringify(body),
     }),
 
   getDNS: () => request<DNSResponse>('/dns'),

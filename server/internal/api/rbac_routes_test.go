@@ -278,14 +278,16 @@ var rbacRouteCases = []rbacRouteCase{
 	{"list-project-runners", http.MethodGet, "/api/projects/xcorp/missing/runners", nil, "any"},
 	{"issue-runner-token", http.MethodPost, "/api/servers/1/runner-token", nil, "adminOnly"},
 	{"issue-agent-token", http.MethodPost, "/api/servers/1/agent-token", nil, "adminOnly"},
-	{"get-backup-settings", http.MethodGet, "/api/backups/settings", nil, "viewerUp"},
-	{"list-backup-destinations", http.MethodGet, "/api/backups/destinations", nil, "viewerUp"},
-	{"list-backup-jobs", http.MethodGet, "/api/backups/jobs", nil, "viewerUp"},
-	{"patch-backup-settings", http.MethodPatch, "/api/backups/settings", patchBackupSettingsRequest{}, "adminOnly"},
-	{"create-backup-dest", http.MethodPost, "/api/backups/destinations", upsertBackupDestRequest{Name: "nas", Kind: store.BackupKindSFTP}, "adminOnly"},
-	{"patch-backup-dest", http.MethodPatch, "/api/backups/destinations/1", upsertBackupDestRequest{Name: "nas"}, "adminOnly"},
-	{"delete-backup-dest", http.MethodDelete, "/api/backups/destinations/1", nil, "adminOnly"},
-	{"run-backup", http.MethodPost, "/api/backups/destinations/1/run", runBackupRequest{DryRun: true}, "adminOnly"},
+	{"get-backup-settings", http.MethodGet, "/api/backups/settings", nil, "superOnly"},
+	{"get-backup-status", http.MethodGet, "/api/backups/status", nil, "superOnly"},
+	{"list-backup-destinations", http.MethodGet, "/api/backups/destinations", nil, "superOnly"},
+	{"list-backup-jobs", http.MethodGet, "/api/backups/jobs", nil, "superOnly"},
+	{"patch-backup-settings", http.MethodPatch, "/api/backups/settings", patchBackupSettingsRequest{}, "superOnly"},
+	{"create-backup-dest", http.MethodPost, "/api/backups/destinations", upsertBackupDestRequest{Name: "nas", Kind: store.BackupKindSFTP}, "superOnly"},
+	{"patch-backup-dest", http.MethodPatch, "/api/backups/destinations/1", upsertBackupDestRequest{Name: "nas"}, "superOnly"},
+	{"delete-backup-dest", http.MethodDelete, "/api/backups/destinations/1", nil, "superOnly"},
+	{"run-backup", http.MethodPost, "/api/backups/destinations/1/run", runBackupRequest{DryRun: true}, "superOnly"},
+	{"restore-backup", http.MethodPost, "/api/backups/jobs/1/restore", restoreBackupRequest{DryRun: true}, "superOnly"},
 
 	{"list-services", http.MethodGet, "/api/services", nil, "viewerUp"},
 	{"get-service", http.MethodGet, "/api/services/missing", nil, "viewerUp"},
@@ -354,6 +356,13 @@ func tierAllows(tier string, role store.Role) bool {
 		return false
 	case "adminOnly":
 		for _, r := range store.AdminRoles {
+			if r == role {
+				return true
+			}
+		}
+		return false
+	case "superOnly":
+		for _, r := range store.SuperAdminRoles {
 			if r == role {
 				return true
 			}

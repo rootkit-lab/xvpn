@@ -43,7 +43,7 @@ Ver checklist completo em [`ROADMAP.md` — Fase 0](./ROADMAP.md#fase-0--hardeni
 - SSH: apenas autenticação por chave (`PasswordAuthentication no`), `PermitRootLogin prohibit-password`.
 - `fail2ban` para proteção contra força bruta em SSH.
 - `unattended-upgrades` para patches de segurança automáticos do SO.
-- Backups regulares do banco de dados (`xvpn.db`) com rotação.
+- Backups full-env (#19): API/UI só `super_admin`; kinds off-site + `shared`/`host`; auto VPN + cron; falha → xbot Sistema. Com `copy_shared_mongo`, mongodump no `[shared]` guest é **risco aceite** (ver `docs/runbooks/backup-restore.md`) — preferir restic cifrado off-site. Nunca incluir chave privada WireGuard do hub no archive.
 
 ### Binário privilegiado `xvpn-user-provision` (Fase 13)
 

@@ -6,7 +6,17 @@ import { isProductAppHost, productKind, storeLoginPath } from '@/lib/product-hos
 export type Role = 'super_admin' | 'admin' | 'viewer' | 'member'
 
 /** Escopos de produto de um admin — espelha store.Product (PLAN.md §6.13). */
-export type Product = 'core' | 'marketplace' | 'xgroup' | 'xdriver' | 'forge' | 'compute' | 'dns' | 'managed' | 'containers'
+export type Product =
+  | 'core'
+  | 'marketplace'
+  | 'xgroup'
+  | 'xdriver'
+  | 'forge'
+  | 'compute'
+  | 'dns'
+  | 'managed'
+  | 'containers'
+  | 'business'
 
 export const ALL_PRODUCTS: Product[] = [
   'core',
@@ -18,6 +28,7 @@ export const ALL_PRODUCTS: Product[] = [
   'dns',
   'managed',
   'containers',
+  'business',
 ]
 
 export const PRODUCT_LABELS: Record<Product, string> = {
@@ -30,10 +41,11 @@ export const PRODUCT_LABELS: Record<Product, string> = {
   dns: 'DNS',
   managed: 'Serviços geridos',
   containers: 'XCONTAINERS',
+  business: 'Negócio',
 }
 
 export const PRODUCT_DESCRIPTIONS: Record<Product, string> = {
-  core: 'Peers WireGuard, redes overlay, lista de espera e TTLs do painel.',
+  core: 'Peers WireGuard, redes overlay e TTLs do painel.',
   marketplace: 'ACL da loja (quem vê app restrito).',
   xgroup: 'Operação da rede social.',
   xdriver: 'Shares Samba, SFTP e cota de disco.',
@@ -42,6 +54,7 @@ export const PRODUCT_DESCRIPTIONS: Record<Product, string> = {
   dns: 'Zona corp (dnsmasq) e DNS público (Fase 39).',
   managed: 'XMONGODB, XREDIS, XMQ e XLB na malha (Fase 43).',
   containers: 'Instâncias Docker com FQDN nome.container.ihuull.com (Fase 72).',
+  business: 'CLIENTES, PLANOS, BILLING e lista de espera comercial.',
 }
 
 export const ROLE_RANK: Record<Role, number> = {
@@ -82,7 +95,7 @@ export const ROLE_CAPABILITIES: RoleCapability[] = [
   { id: 'file-access', label: 'Ligar SFTP/Samba e cota (escopo xdriver)', roles: ['super_admin', 'admin'] },
   { id: 'marketplace-acl', label: 'Gerenciar ACL da loja (escopo marketplace)', roles: ['super_admin', 'admin'] },
   { id: 'forge-write', label: 'Criar repositórios XGIT e membros (escopo forge)', roles: ['super_admin', 'admin'] },
-  { id: 'product-scope', label: 'Restringir admin a products: [core, marketplace, xgroup, xdriver, forge, compute, dns, managed, containers]', roles: ['super_admin', 'admin'] },
+  { id: 'product-scope', label: 'Restringir admin a products: [core, marketplace, …, business]', roles: ['super_admin', 'admin'] },
   { id: 'super', label: 'Promover ou rebaixar super admin', roles: ['super_admin'] },
 ]
 

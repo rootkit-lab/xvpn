@@ -160,11 +160,119 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
-    prefix: '/admin/waitlist',
+    prefix: '/admin/clients/waitlist',
     meta: {
-      kicker: 'XVPN',
+      kicker: 'CLIENTES',
       title: 'Lista de espera',
       description: 'Pedidos de acesso aguardando aprovação.',
+    },
+  },
+  {
+    prefix: '/admin/clients/list',
+    meta: {
+      kicker: 'CLIENTES',
+      title: 'Clientes',
+      description: 'Contas comerciais, plano e rede /26.',
+    },
+  },
+  {
+    prefix: '/admin/clients/settings',
+    meta: {
+      kicker: 'CLIENTES',
+      title: 'Configurações',
+      description: 'Política do back office comercial.',
+    },
+  },
+  {
+    prefix: '/admin/clients',
+    exact: true,
+    meta: {
+      kicker: 'CLIENTES',
+      title: 'Dashboard',
+      description: 'Prospects, activos e churn.',
+    },
+  },
+  {
+    prefix: '/admin/clients',
+    meta: {
+      kicker: 'CLIENTES',
+      title: 'Cliente',
+      description: 'Detalhe da conta comercial.',
+    },
+  },
+  {
+    prefix: '/admin/plans/list',
+    meta: {
+      kicker: 'PLANOS',
+      title: 'Planos',
+      description: 'CRUD de planos e entitlements.',
+    },
+  },
+  {
+    prefix: '/admin/plans/settings',
+    meta: {
+      kicker: 'PLANOS',
+      title: 'Configurações',
+      description: 'Política de planos.',
+    },
+  },
+  {
+    prefix: '/admin/plans',
+    exact: true,
+    meta: {
+      kicker: 'PLANOS',
+      title: 'Dashboard',
+      description: 'Planos e entitlements comerciais.',
+    },
+  },
+  {
+    prefix: '/admin/billing/invoices',
+    meta: {
+      kicker: 'BILLING',
+      title: 'Faturas',
+      description: 'Stub até 2027-Q1 (#57).',
+    },
+  },
+  {
+    prefix: '/admin/billing/settings',
+    meta: {
+      kicker: 'BILLING',
+      title: 'Configurações',
+      description: 'Política de facturação.',
+    },
+  },
+  {
+    prefix: '/admin/billing',
+    exact: true,
+    meta: {
+      kicker: 'BILLING',
+      title: 'Dashboard',
+      description: 'Facturação — stub navegável.',
+    },
+  },
+  {
+    prefix: '/admin/iam/settings',
+    meta: {
+      kicker: 'IAM',
+      title: 'Configurações',
+      description: 'Política de sessão e convites.',
+    },
+  },
+  {
+    prefix: '/admin/iam',
+    exact: true,
+    meta: {
+      kicker: 'IAM',
+      title: 'Dashboard',
+      description: 'Identidade, papéis e auditoria.',
+    },
+  },
+  {
+    prefix: '/admin/waitlist',
+    meta: {
+      kicker: 'CLIENTES',
+      title: 'Lista de espera',
+      description: 'Redireciona para /admin/clients/waitlist.',
     },
   },
   {

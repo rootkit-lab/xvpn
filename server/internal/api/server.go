@@ -571,7 +571,6 @@ func NewRouter(app *App) *gin.Engine {
 			viewerUp.GET("/users", app.handleListUsers)
 			viewerUp.GET("/users/:id", app.handleGetUser)
 			viewerUp.GET("/devices", app.handleListDevices)
-			viewerUp.GET("/waitlist", app.handleListWaitlist)
 			viewerUp.GET("/audit", app.handleListAudit)
 			viewerUp.GET("/config", app.handleGetConfig)
 			viewerUp.GET("/config/xcodespaces", app.handleGetCodespaceSettings)
@@ -600,14 +599,19 @@ func NewRouter(app *App) *gin.Engine {
 			viewerUp.GET("/backups/settings", app.handleGetBackupSettings)
 			viewerUp.GET("/backups/destinations", app.handleListBackupDestinations)
 			viewerUp.GET("/backups/jobs", app.handleListBackupJobs)
-			viewerUp.GET("/admin/clients", app.handleListClients)
-			viewerUp.GET("/admin/clients/:id", app.handleGetClient)
-			viewerUp.GET("/admin/plans", app.handleListPlans)
-			viewerUp.GET("/admin/plans/:id", app.handleGetPlan)
 			coreRead := viewerUp.Group("")
 			coreRead.Use(auth.RequireReadableProduct(store.ProductCore))
 			{
 				coreRead.GET("/networks", app.handleListNetworks)
+			}
+			businessRead := viewerUp.Group("")
+			businessRead.Use(auth.RequireReadableProduct(store.ProductBusiness))
+			{
+				businessRead.GET("/waitlist", app.handleListWaitlist)
+				businessRead.GET("/admin/clients", app.handleListClients)
+				businessRead.GET("/admin/clients/:id", app.handleGetClient)
+				businessRead.GET("/admin/plans", app.handleListPlans)
+				businessRead.GET("/admin/plans/:id", app.handleGetPlan)
 			}
 		}
 
@@ -628,24 +632,28 @@ func NewRouter(app *App) *gin.Engine {
 			adminOnly.PATCH("/users/:id", app.handleUpdateUser)
 			adminOnly.POST("/users/:id/invite", app.handleCreateInvite)
 			adminOnly.POST("/users/:id/reset-password", app.handleResetPassword)
-			// Back office comercial (#49): sem RequireProduct até #54 (scope business).
-			adminOnly.POST("/admin/clients", app.handleCreateClient)
-			adminOnly.PATCH("/admin/clients/:id", app.handlePatchClient)
-			adminOnly.POST("/admin/clients/:id/members", app.handleAddClientMember)
-			adminOnly.DELETE("/admin/clients/:id/members/:mid", app.handleDeleteClientMember)
-			adminOnly.POST("/admin/plans", app.handleCreatePlan)
-			adminOnly.PATCH("/admin/plans/:id", app.handlePatchPlan)
+			// Back office comercial (#54): scope business.
+			businessWrite := adminOnly.Group("")
+			businessWrite.Use(auth.RequireProduct(store.ProductBusiness))
+			{
+				businessWrite.POST("/admin/clients", app.handleCreateClient)
+				businessWrite.PATCH("/admin/clients/:id", app.handlePatchClient)
+				businessWrite.POST("/admin/clients/:id/members", app.handleAddClientMember)
+				businessWrite.DELETE("/admin/clients/:id/members/:mid", app.handleDeleteClientMember)
+				businessWrite.POST("/admin/plans", app.handleCreatePlan)
+				businessWrite.PATCH("/admin/plans/:id", app.handlePatchPlan)
+				businessWrite.POST("/waitlist/:id/approve", app.handleApproveWaitlist)
+				businessWrite.POST("/waitlist/:id/reject", app.handleRejectWaitlist)
+				businessWrite.POST("/waitlist/:id/provision", app.handleProvisionWaitlist)
+			}
 
-			// Core VPN (Fase 33): peers, waitlist, TTLs, apagar usuário.
+			// Core VPN (Fase 33): peers, TTLs, apagar usuário.
 			// Admin sem products:["core"] não revoga WireGuard.
 			coreWrite := adminOnly.Group("")
 			coreWrite.Use(auth.RequireProduct(store.ProductCore))
 			{
 				coreWrite.DELETE("/users/:id", app.handleDeleteUser)
 				coreWrite.DELETE("/devices/:id", app.handleDeleteDevice)
-				coreWrite.POST("/waitlist/:id/approve", app.handleApproveWaitlist)
-				coreWrite.POST("/waitlist/:id/reject", app.handleRejectWaitlist)
-				coreWrite.POST("/waitlist/:id/provision", app.handleProvisionWaitlist)
 				coreWrite.PATCH("/config", app.handleUpdateConfig)
 				coreWrite.PATCH("/config/xcodespaces", app.handlePatchCodespaceSettings)
 				coreWrite.POST("/config/xcodespaces/test", rateLimit(app.llmLimiter), app.handleTestCodespaceLLM)

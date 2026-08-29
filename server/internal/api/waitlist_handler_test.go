@@ -191,6 +191,17 @@ func TestHandleProvisionWaitlist_CreatesUserAndInvite(t *testing.T) {
 		t.Fatalf("esperava conseguir logar com a senha gerada, obtido %d: %s", loginRec.Code, loginRec.Body.String())
 	}
 
+	client, mem, err := store.ClientForUser(app.Store.DB, resp.User.ID)
+	if err != nil || client == nil || mem == nil {
+		t.Fatalf("esperava Client prospect: %v", err)
+	}
+	if client.Status != store.ClientStatusProspect || mem.Role != store.ClientMemberOwner {
+		t.Fatalf("client=%+v mem=%+v", client, mem)
+	}
+	if client.NetworkID == nil {
+		t.Fatal("esperava rede /26 no prospect")
+	}
+
 	// O invite gerado precisa ser utilizável no enrollment.
 	enrollRec := doJSON(t, router, http.MethodPost, "/api/devices/enroll",
 		enrollRequest{InviteToken: resp.Invite.Token, PublicKey: testPublicKey, DeviceName: "notebook-da-erin"}, "")

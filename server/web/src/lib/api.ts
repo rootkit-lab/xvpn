@@ -369,6 +369,61 @@ export interface WaitlistEntry {
   reviewed_at?: string
 }
 
+export type ClientStatus = 'prospect' | 'active' | 'suspended' | 'churned'
+export type EntitlementProduct =
+  | 'xvpn'
+  | 'xgit'
+  | 'xcontainers'
+  | 'xmongodb'
+  | 'xredis'
+  | 'xmq'
+  | 'xlb'
+
+export interface PlanEntitlement {
+  product: EntitlementProduct
+  limit: number
+}
+
+export interface Plan {
+  id: number
+  slug: string
+  name: string
+  entitlements: PlanEntitlement[]
+  active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface ClientSubscription {
+  id: number
+  plan_id: number
+  status: string
+  started_at: string
+  ends_at?: string
+  plan?: Plan
+}
+
+export interface ClientMember {
+  id: number
+  user_id: number
+  username?: string
+  role: 'owner' | 'billing' | 'member'
+  created_at: string
+}
+
+export interface ClientAccount {
+  id: number
+  slug: string
+  display_name: string
+  status: ClientStatus
+  network_id?: number
+  created_at: string
+  updated_at: string
+  subscription?: ClientSubscription
+  members?: ClientMember[]
+  member_role?: string
+}
+
 export interface ConfigResponse {
   wireguard_interface: string
   wireguard_address: string
@@ -1836,6 +1891,20 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ username, role }),
     }),
+
+  listClients: (params?: PageParams & { status?: string }) =>
+    request<PageEnvelope<ClientAccount>>(withQuery('/admin/clients', params)),
+  getClient: (id: number) => request<ClientAccount>(`/admin/clients/${id}`),
+  createClient: (body: { slug: string; display_name: string; status?: ClientStatus; plan_id?: number }) =>
+    request<ClientAccount>('/admin/clients', { method: 'POST', body: JSON.stringify(body) }),
+  patchClient: (id: number, body: { display_name?: string; status?: ClientStatus; plan_id?: number }) =>
+    request<ClientAccount>(`/admin/clients/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  listPlans: (params?: PageParams) => request<PageEnvelope<Plan>>(withQuery('/admin/plans', params)),
+  getPlan: (id: number) => request<Plan>(`/admin/plans/${id}`),
+  createPlan: (body: { slug: string; name: string; entitlements?: PlanEntitlement[]; active?: boolean }) =>
+    request<Plan>('/admin/plans', { method: 'POST', body: JSON.stringify(body) }),
+  patchPlan: (id: number, body: { name?: string; entitlements?: PlanEntitlement[]; active?: boolean }) =>
+    request<Plan>(`/admin/plans/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
 
   // Catálogo do marketplace (Fases 11/16): listagem já filtrada por ACL;
   // publicação só via POST /marketplace/sync (CI). No painel resta ACL + download.

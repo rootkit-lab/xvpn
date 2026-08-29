@@ -99,6 +99,26 @@ func TestAdminWithManagedScopeCanCreateService(t *testing.T) {
 	}
 }
 
+func TestAdminWithoutBusinessScopeCannotListClients(t *testing.T) {
+	f := setupScopedAdmin(t, []store.Product{store.ProductCore})
+	rec := doJSON(t, f.router, http.MethodGet, "/api/admin/clients", nil, f.token)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("admin só-core não deveria listar clients, obtido %d: %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, f.router, http.MethodPost, "/api/waitlist/1/approve", nil, f.token)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("admin só-core não deveria aprovar waitlist, obtido %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAdminWithBusinessScopeCanListClients(t *testing.T) {
+	f := setupScopedAdmin(t, []store.Product{store.ProductBusiness})
+	rec := doJSON(t, f.router, http.MethodGet, "/api/admin/clients", nil, f.token)
+	if rec.Code == http.StatusForbidden {
+		t.Fatalf("admin com business foi barrado em clients: %s", rec.Body.String())
+	}
+}
+
 func TestAdminWithoutDNSScopeCannotWriteDNS(t *testing.T) {
 	f := setupScopedAdmin(t, []store.Product{store.ProductCore})
 	rec := doJSON(t, f.router, http.MethodPatch, "/api/dns", updateDNSSettingsRequest{CacheSize: intPtr(200)}, f.token)

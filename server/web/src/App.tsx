@@ -198,6 +198,30 @@ const XDriverDashboard = lazy(() =>
 const ProductSettingsStub = lazy(() =>
   import('@/pages/admin-section-dashboards').then((m) => ({ default: m.ProductSettingsStub })),
 )
+const ClientsDashboard = lazy(() =>
+  import('@/pages/business-admin-pages').then((m) => ({ default: m.ClientsDashboard })),
+)
+const ClientsListPage = lazy(() =>
+  import('@/pages/business-admin-pages').then((m) => ({ default: m.ClientsListPage })),
+)
+const ClientDetailPage = lazy(() =>
+  import('@/pages/business-admin-pages').then((m) => ({ default: m.ClientDetailPage })),
+)
+const PlansDashboard = lazy(() =>
+  import('@/pages/business-admin-pages').then((m) => ({ default: m.PlansDashboard })),
+)
+const PlansListPage = lazy(() =>
+  import('@/pages/business-admin-pages').then((m) => ({ default: m.PlansListPage })),
+)
+const BillingDashboard = lazy(() =>
+  import('@/pages/business-admin-pages').then((m) => ({ default: m.BillingDashboard })),
+)
+const BillingInvoicesStub = lazy(() =>
+  import('@/pages/business-admin-pages').then((m) => ({ default: m.BillingInvoicesStub })),
+)
+const IAMDashboard = lazy(() =>
+  import('@/pages/business-admin-pages').then((m) => ({ default: m.IAMDashboard })),
+)
 const SocialFeedPage = lazy(() => import('@/pages/social-feed-page').then((m) => ({ default: m.SocialFeedPage })))
 const SocialDirectoryPage = lazy(() =>
   import('@/pages/social-directory-page').then((m) => ({ default: m.SocialDirectoryPage })),
@@ -539,7 +563,56 @@ function XAdminCorpApp() {
               <Route path="devices" element={<DevicesPage />} />
               <Route path="networks" element={<NetworksPage />} />
               <Route path="shares" element={<SharesPage />} />
-              <Route path="waitlist" element={<WaitlistPage />} />
+              <Route path="waitlist" element={<Navigate to="/admin/clients/waitlist" replace />} />
+              <Route path="clients" element={<ClientsDashboard />} />
+              <Route path="clients/list" element={<ClientsListPage />} />
+              <Route path="clients/waitlist" element={<WaitlistPage />} />
+              <Route
+                path="clients/settings"
+                element={
+                  <ProductSettingsStub
+                    kicker="CLIENTES"
+                    backTo="/admin/clients"
+                    blurb="Política do back office comercial. Waitlist e contas ficam em Clientes."
+                  />
+                }
+              />
+              <Route path="clients/:id" element={<ClientDetailPage />} />
+              <Route path="plans" element={<PlansDashboard />} />
+              <Route path="plans/list" element={<PlansListPage />} />
+              <Route
+                path="plans/settings"
+                element={
+                  <ProductSettingsStub
+                    kicker="PLANOS"
+                    backTo="/admin/plans"
+                    blurb="Política de planos e entitlements."
+                  />
+                }
+              />
+              <Route path="billing" element={<BillingDashboard />} />
+              <Route path="billing/invoices" element={<BillingInvoicesStub />} />
+              <Route
+                path="billing/settings"
+                element={
+                  <ProductSettingsStub
+                    kicker="BILLING"
+                    backTo="/admin/billing"
+                    blurb="Facturação manual chega em 2027-Q1 (#57)."
+                  />
+                }
+              />
+              <Route path="iam" element={<IAMDashboard />} />
+              <Route
+                path="iam/settings"
+                element={
+                  <ProductSettingsStub
+                    kicker="IAM"
+                    backTo="/admin/iam"
+                    blurb="Política de sessão e convites. Usuários e papéis ficam nas rotas IAM."
+                  />
+                }
+              />
               <Route path="download" element={<HostRedirect to={MARKETPLACE_ORIGIN} />} />
               <Route path="marketplace" element={<Navigate to="/admin/marketplace/catalog" replace />} />
               <Route path="marketplace/catalog" element={<MarketplacePage variant="manage" section="catalog" />} />

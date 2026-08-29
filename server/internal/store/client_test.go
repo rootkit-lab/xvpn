@@ -16,8 +16,14 @@ func openClientTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	if err := db.AutoMigrate(&User{}, &Client{}, &ClientMember{}, &Plan{}, &Subscription{}); err != nil {
+	if err := db.AutoMigrate(
+		&User{}, &Client{}, &ClientMember{}, &Plan{}, &Subscription{},
+		&Device{}, &MeshServer{}, &OverlayNetwork{}, &NetworkMember{}, &NetworkRule{},
+	); err != nil {
 		t.Fatalf("migrate: %v", err)
+	}
+	if err := SeedOverlayNetworks(db); err != nil {
+		t.Fatalf("overlay: %v", err)
 	}
 	return db
 }

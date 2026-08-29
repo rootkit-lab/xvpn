@@ -232,6 +232,23 @@ func (a *App) handleCreateClient(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
+	net, err := store.EnsureClientOverlayNetwork(a.Store.DB, &row)
+	if err != nil {
+		_ = a.Store.DB.Delete(&row).Error
+		c.JSON(http.StatusConflict, gin.H{"error": "falha ao alocar rede: " + err.Error()})
+		return
+	}
+	if a.UserProvisioner != nil {
+		if err := a.applyOverlayOrRollback(c.Request.Context(), func() {
+			_ = a.Store.DB.Where("src_network_id = ? OR dst_network_id = ?", net.ID, net.ID).Delete(&store.NetworkRule{}).Error
+			_ = a.Store.DB.Delete(net).Error
+			_ = a.Store.DB.Model(&row).Update("network_id", nil).Error
+			_ = a.Store.DB.Delete(&row).Error
+		}); err != nil {
+			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+			return
+		}
+	}
 	if req.PlanID != nil && *req.PlanID > 0 {
 		var plan store.Plan
 		if err := a.Store.DB.First(&plan, *req.PlanID).Error; err != nil {
@@ -386,6 +403,7 @@ func (a *App) handleAddClientMember(c *gin.Context) {
 		row.Role = role
 	}
 	_ = a.Store.LogAudit(callerUsername(c), "client.member.add", client.Slug+" "+user.Username)
+	_ = store.RehomeDevices(a.Store.DB)
 	c.JSON(http.StatusCreated, clientMemberResponse{
 		ID: row.ID, UserID: user.ID, Username: user.Username, Role: row.Role, CreatedAt: row.CreatedAt,
 	})

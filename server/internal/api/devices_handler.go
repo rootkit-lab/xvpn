@@ -88,14 +88,14 @@ func (a *App) handleDeviceEnroll(c *gin.Context) {
 		return
 	}
 
-	usersNet, err := store.NetworkByKind(a.Store.DB, store.NetworkKindUsers)
+	usersNet, err := store.HomeNetworkForUser(a.Store.DB, invite.UserID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "rede users ausente"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "rede de enrollment ausente"})
 		return
 	}
 	assignedIP, err := a.allocateInNetwork(usersNet)
 	if err != nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "nenhum IP disponível na rede users"})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "nenhum IP disponível na rede do cliente"})
 		return
 	}
 
@@ -288,6 +288,41 @@ func (a *App) handleListMyDevices(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, resp)
+}
+
+// handleRefreshMyDeviceConfig re-emits WireGuard AllowedIPs + endpoint
+// after a network rehome (tenancy /26). Client must apply locally; private
+// key never leaves the device.
+// POST /api/me/devices/:id/config
+func (a *App) handleRefreshMyDeviceConfig(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id inválido"})
+		return
+	}
+	var device store.Device
+	if err := a.Store.DB.First(&device, id).Error; err != nil || device.UserID != callerUserID(c) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "dispositivo não encontrado"})
+		return
+	}
+	var owner store.User
+	_ = a.Store.DB.First(&owner, device.UserID)
+	allowed, err := store.ClientAllowedIPs(a.Store.DB, device)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	c.JSON(http.StatusOK, enrollResponse{
+		AssignedIP:          device.AllowedIP,
+		ServerPublicKey:     a.ServerPublicKey,
+		Endpoint:            a.Config.WireGuardEndpoint,
+		AllowedIPs:          allowed,
+		Username:            owner.Username,
+		PersistentKeepalive: 25,
+		APIVersion:          APIVersion,
+		DNS:                 []string{store.ControlPlaneIP},
+		IntranetHosts:       a.enabledIntranetHosts(),
+	})
 }
 
 // handleDeleteMyDevice revoga um dispositivo do próprio usuário autenticado

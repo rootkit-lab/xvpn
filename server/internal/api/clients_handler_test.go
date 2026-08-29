@@ -66,7 +66,7 @@ func TestAdminClientsForbiddenForMember(t *testing.T) {
 }
 
 func TestAdminClientsAndPlansCRUD(t *testing.T) {
-	app, _ := newTestApp(t)
+	app, _ := withProvisioner(t, &fakeUserProvisioner{})
 	router := NewRouter(app)
 	_ = createTestUserWithRole(t, app, "ops", "senha-ops-123456", store.RoleAdmin)
 	tok := loginAndGetToken(t, app, router, "ops", "senha-ops-123456")
@@ -99,6 +99,9 @@ func TestAdminClientsAndPlansCRUD(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &client)
 	if client.Subscription == nil || client.Subscription.PlanID != plan.ID {
 		t.Fatalf("client sub=%+v", client.Subscription)
+	}
+	if client.NetworkID == nil || *client.NetworkID == 0 {
+		t.Fatal("cliente deve ter NetworkID /26")
 	}
 
 	rec = doJSON(t, router, http.MethodGet, "/api/admin/clients", nil, tok)

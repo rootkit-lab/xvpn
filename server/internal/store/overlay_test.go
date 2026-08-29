@@ -1,7 +1,9 @@
 package store
 
 import (
+	"fmt"
 	"net"
+	"strings"
 	"testing"
 
 	"gorm.io/driver/sqlite"
@@ -17,7 +19,10 @@ func overlayTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&Device{}, &MeshServer{}, &OverlayNetwork{}, &NetworkMember{}, &NetworkRule{}); err != nil {
+	if err := db.AutoMigrate(
+		&Device{}, &MeshServer{}, &OverlayNetwork{}, &NetworkMember{}, &NetworkRule{},
+		&User{}, &Client{}, &ClientMember{},
+	); err != nil {
 		t.Fatal(err)
 	}
 	return db
@@ -173,57 +178,14 @@ func TestForwardAllowed_UserCannotReachMongo(t *testing.T) {
 	infra, _ := NetworkByKind(db, NetworkKindInfra)
 	var rules []NetworkRule
 	_ = db.Find(&rules).Error
-	pairs, _ := MembershipPairs(db)
-	if !ForwardAllowed(rules, pairs, users.ID, infra.ID, "tcp", 443) {
+	if !ForwardAllowed(rules, users.ID, infra.ID, "tcp", 443) {
 		t.Fatal("443 corp")
 	}
-	if ForwardAllowed(rules, pairs, users.ID, infra.ID, "tcp", 27017) {
+	if ForwardAllowed(rules, users.ID, infra.ID, "tcp", 27017) {
 		t.Fatal("27017 não pode estar no seed")
 	}
-	if !ForwardAllowed(rules, pairs, infra.ID, infra.ID, "tcp", 27017) {
+	if !ForwardAllowed(rules, infra.ID, infra.ID, "tcp", 27017) {
 		t.Fatal("infra↔infra")
-	}
-}
-
-func TestMembershipPairs_IncludesMeshServer(t *testing.T) {
-	db := overlayTestDB(t)
-	if err := db.AutoMigrate(&User{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := SeedOverlayNetworks(db); err != nil {
-		t.Fatal(err)
-	}
-	u := User{Username: "ops", PasswordHash: "x"}
-	if err := db.Create(&u).Error; err != nil {
-		t.Fatal(err)
-	}
-	infra, _ := NetworkByKind(db, NetworkKindInfra)
-	users, _ := NetworkByKind(db, NetworkKindUsers)
-	d := Device{UserID: u.ID, Name: "mesh-data", PublicKey: "k3", AllowedIP: "10.66.66.8/32", NetworkID: infra.ID}
-	if err := db.Create(&d).Error; err != nil {
-		t.Fatal(err)
-	}
-	s := MeshServer{BitLaunchID: "m2", Name: "data", Hostname: "data2", Role: ServerRoleMesh, DeviceID: &d.ID}
-	if err := db.Create(&s).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Create(&NetworkMember{
-		NetworkID: users.ID, SubjectKind: NetworkSubjectMeshServer, SubjectID: s.ID, Role: NetworkMemberRole,
-	}).Error; err != nil {
-		t.Fatal(err)
-	}
-	pairs, err := MembershipPairs(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, p := range pairs {
-		if p[0] == infra.ID && p[1] == users.ID {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("mesh_server deveria gerar par infra→users: %v", pairs)
 	}
 }
 
@@ -231,5 +193,75 @@ func TestNextCustomCIDR(t *testing.T) {
 	c, err := NextCustomCIDR([]OverlayNetwork{{CIDR: UsersCIDR}})
 	if err != nil || c != "10.66.81.0/24" {
 		t.Fatalf("got %s %v", c, err)
+	}
+}
+
+func TestNextClientCIDR(t *testing.T) {
+	c, err := NextClientCIDR([]OverlayNetwork{{CIDR: UsersCIDR}, {CIDR: InfraCIDR}})
+	if err != nil || c != "10.66.81.0/26" {
+		t.Fatalf("got %s %v", c, err)
+	}
+	existing := []OverlayNetwork{{CIDR: UsersCIDR}, {CIDR: InfraCIDR}}
+	for i := 0; i < 60; i++ {
+		next, err := NextClientCIDR(existing)
+		if err != nil {
+			t.Fatalf("slice %d: %v", i, err)
+		}
+		existing = append(existing, OverlayNetwork{CIDR: next, Slug: fmt.Sprintf("n%d", i)})
+	}
+	if _, err := NextClientCIDR(existing); err == nil {
+		t.Fatal("pool /26 deveria esgotar")
+	}
+	c28, err := NextClientCIDRDense([]OverlayNetwork{{CIDR: UsersCIDR}, {CIDR: InfraCIDR}})
+	if err != nil || c28 != "10.66.81.0/28" {
+		t.Fatalf("dense /28: %s %v", c28, err)
+	}
+}
+
+func TestEnsureClientOverlayNetwork_NoSamba445(t *testing.T) {
+	db := overlayTestDB(t)
+	if err := db.AutoMigrate(&User{}, &Client{}, &ClientMember{}, &Plan{}, &Subscription{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedOverlayNetworks(db); err != nil {
+		t.Fatal(err)
+	}
+	c1 := Client{Slug: "acme", DisplayName: "Acme", Status: ClientStatusActive}
+	if err := db.Create(&c1).Error; err != nil {
+		t.Fatal(err)
+	}
+	n1, err := EnsureClientOverlayNetwork(db, &c1)
+	if err != nil || n1 == nil || !strings.HasSuffix(n1.CIDR, "/26") {
+		t.Fatalf("net1=%v err=%v", n1, err)
+	}
+	c2 := Client{Slug: "globex", DisplayName: "Globex", Status: ClientStatusActive}
+	if err := db.Create(&c2).Error; err != nil {
+		t.Fatal(err)
+	}
+	n2, err := EnsureClientOverlayNetwork(db, &c2)
+	if err != nil || n2.CIDR == n1.CIDR {
+		t.Fatalf("net2=%v err=%v", n2, err)
+	}
+	var rules []NetworkRule
+	_ = db.Where("src_network_id = ? OR dst_network_id = ?", n1.ID, n1.ID).Find(&rules).Error
+	for _, r := range rules {
+		if strings.Contains(r.Ports, "445") {
+			t.Fatalf("cliente não pode ter regra 445: %+v", r)
+		}
+	}
+	infra, _ := NetworkByKind(db, NetworkKindInfra)
+	if !ForwardAllowed(rules, n1.ID, infra.ID, "tcp", 443) {
+		t.Fatal("cliente→infra 443")
+	}
+	if !ForwardAllowed(rules, infra.ID, n1.ID, "tcp", 22) {
+		t.Fatal("infra→cliente ops")
+	}
+	var allRules []NetworkRule
+	_ = db.Find(&allRules).Error
+	if ForwardAllowed(allRules, n1.ID, n2.ID, "tcp", 443) {
+		t.Fatal("cross-cliente deve negar")
+	}
+	if _, err := EnsureClientOverlayNetwork(db, &c1); err != nil {
+		t.Fatal("idempotente:", err)
 	}
 }

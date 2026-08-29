@@ -28,8 +28,18 @@ func TestNetworksSeedAndCreateCustom(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
 		t.Fatal(err)
 	}
-	if listed.Pool != store.UsersPoolCIDR || len(listed.Items) != 2 || len(listed.Rules) != 4 {
+	// Seed: infra + users + cli-legacy (/26); rules users→infra (4) + client (3 + ops).
+	if listed.Pool != store.UsersPoolCIDR || len(listed.Items) != 3 || len(listed.Rules) != 8 {
 		t.Fatalf("seed: %+v", listed)
+	}
+	var hasLegacy bool
+	for _, n := range listed.Items {
+		if n.Slug == "cli-legacy" && n.CIDR == "10.66.81.0/26" {
+			hasLegacy = true
+		}
+	}
+	if !hasLegacy {
+		t.Fatalf("seed sem cli-legacy /26: %+v", listed.Items)
 	}
 
 	rec = doJSON(t, router, http.MethodPost, "/api/networks", createNetworkRequest{
@@ -42,7 +52,8 @@ func TestNetworksSeedAndCreateCustom(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}
-	if created.CIDR != "10.66.81.0/24" || created.Kind != store.NetworkKindCustom {
+	// /24 custom skips 10.66.81.0 (overlaps cli-legacy /26).
+	if created.CIDR != "10.66.82.0/24" || created.Kind != store.NetworkKindCustom {
 		t.Fatalf("custom: %+v", created)
 	}
 

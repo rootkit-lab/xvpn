@@ -21,12 +21,15 @@ UI: `xadmin.corp` → **Redes** (`/admin/networks`). Produto `core`. Compute cad
 
 ## Alocação por cliente
 
-- Prefixo padrão **/26** no pool `10.66.81.0`–`10.66.95.192` (~60 clientes). Validador já aceita `/24`–`/28`; alocador dedicado em #50 (`NextClientCIDR`).
-- Fallback `/28` (até ~240) se o pool `/26` esgotar — sem expandir além de `10.66.80.0/20`.
+- Prefixo padrão **/26** no pool `10.66.81.0`–`10.66.95.192` (~60 clientes). Alocador: `NextClientCIDR` (`server/internal/store/overlay.go`).
+- Densidade maior: `NextClientCIDRDense` (`/28`, ~240) — mesmo pool; não misturar com fatias `/26` já alocadas (overlap).
+- Ao criar `Client` (`POST /api/admin/clients`): `EnsureClientOverlayNetwork` + `overlay-apply`. Slug da rede `cli-<slug>`.
+- Enroll usa `HomeNetworkForUser` (rede do cliente se houver membership com `NetworkID`).
+- Após rehome: o cliente deve chamar `POST /api/me/devices/:id/config` (ou re-enroll) — a chave privada nunca sai do device; só `AllowedIPs`/IP mudam.
 
 ## Apply
 
-`xvpn-user-provision overlay-apply` grava `/etc/xvpn/overlay.nft` (`nft -f`). NAT de exit só para redes com `exit=true` (`oif != wg0`).
+`xvpn-user-provision overlay-apply` grava `/etc/xvpn/overlay.nft` (`nft -f`). NAT de exit só para redes com `exit=true` (`oif != wg0`). Chains entre CIDRs distintos terminam em `drop` — isolamento cross-cliente por construção.
 
 ## Single-node
 

@@ -320,6 +320,7 @@ func NewRouter(app *App) *gin.Engine {
 
 			authed.GET("/me/devices", app.handleListMyDevices)
 			authed.POST("/me/invite", app.handleCreateMyInvite)
+			authed.POST("/me/devices/:id/config", app.handleRefreshMyDeviceConfig)
 			authed.DELETE("/me/devices/:id", app.handleDeleteMyDevice)
 			authed.PUT("/me/ssh-public-key", app.handleUpdateMySSHPublicKey)
 			authed.GET("/me/forge-ssh-keys", app.handleListMyForgeSSHKeys)

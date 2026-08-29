@@ -139,6 +139,9 @@ func openSQLite(path string, readOnly bool) (*Store, error) {
 	if err := SeedLegacyClient(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando cliente legado: %w", err)
 	}
+	if err := RehomeDevices(st.DB); err != nil {
+		return nil, fmt.Errorf("rehome devices pós-tenancy: %w", err)
+	}
 	return st, nil
 }
 
@@ -210,6 +213,9 @@ func OpenMongo(uri, sqlitePath string) (*Store, error) {
 	}
 	if err := SeedLegacyClient(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando cliente legado: %w", err)
+	}
+	if err := RehomeDevices(st.DB); err != nil {
+		return nil, fmt.Errorf("rehome devices pós-tenancy: %w", err)
 	}
 	return st, nil
 }

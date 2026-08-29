@@ -289,6 +289,9 @@ func SeedLegacyClient(db *gorm.DB) error {
 	if err := db.Where("slug = ?", LegacyClientSlug).FirstOrCreate(&client).Error; err != nil {
 		return err
 	}
+	if _, err := EnsureClientOverlayNetwork(db, &client); err != nil {
+		return err
+	}
 	var subCount int64
 	if err := db.Model(&Subscription{}).
 		Where("client_id = ? AND plan_id = ? AND status = ?", client.ID, plan.ID, SubscriptionActive).

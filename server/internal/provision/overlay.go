@@ -14,7 +14,6 @@ const overlayNftPath = "/etc/xvpn/overlay.nft"
 type OverlaySpec struct {
 	Networks []OverlayNetSpec  `json:"networks"`
 	Rules    []OverlayRuleSpec `json:"rules"`
-	Pairs    []OverlayPairSpec `json:"pairs"`
 }
 
 type OverlayNetSpec struct {
@@ -29,11 +28,6 @@ type OverlayRuleSpec struct {
 	Action  string `json:"action"`
 	Proto   string `json:"proto"`
 	Ports   []int  `json:"ports"`
-}
-
-type OverlayPairSpec struct {
-	SrcCIDR string `json:"src_cidr"`
-	DstCIDR string `json:"dst_cidr"`
 }
 
 func ParseOverlaySpec(raw []byte) (OverlaySpec, error) {

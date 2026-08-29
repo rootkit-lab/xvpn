@@ -330,6 +330,7 @@ func NewRouter(app *App) *gin.Engine {
 			// POST /auth/login protege contra força bruta.
 			authed.PATCH("/me/password", rateLimit(app.loginLimiter), app.handleChangeMyPassword)
 			authed.GET("/me/dns-suffixes", app.handleMeDNSSuffixes)
+			authed.GET("/me/client", app.handleMeClient)
 
 			// Marketplace (Fase 11, PLAN.md §6.8): catálogo e download são
 			// liberados a qualquer papel autenticado (inclusive member) —
@@ -598,6 +599,10 @@ func NewRouter(app *App) *gin.Engine {
 			viewerUp.GET("/backups/settings", app.handleGetBackupSettings)
 			viewerUp.GET("/backups/destinations", app.handleListBackupDestinations)
 			viewerUp.GET("/backups/jobs", app.handleListBackupJobs)
+			viewerUp.GET("/admin/clients", app.handleListClients)
+			viewerUp.GET("/admin/clients/:id", app.handleGetClient)
+			viewerUp.GET("/admin/plans", app.handleListPlans)
+			viewerUp.GET("/admin/plans/:id", app.handleGetPlan)
 			coreRead := viewerUp.Group("")
 			coreRead.Use(auth.RequireReadableProduct(store.ProductCore))
 			{
@@ -622,6 +627,13 @@ func NewRouter(app *App) *gin.Engine {
 			adminOnly.PATCH("/users/:id", app.handleUpdateUser)
 			adminOnly.POST("/users/:id/invite", app.handleCreateInvite)
 			adminOnly.POST("/users/:id/reset-password", app.handleResetPassword)
+			// Back office comercial (#49): sem RequireProduct até #54 (scope business).
+			adminOnly.POST("/admin/clients", app.handleCreateClient)
+			adminOnly.PATCH("/admin/clients/:id", app.handlePatchClient)
+			adminOnly.POST("/admin/clients/:id/members", app.handleAddClientMember)
+			adminOnly.DELETE("/admin/clients/:id/members/:mid", app.handleDeleteClientMember)
+			adminOnly.POST("/admin/plans", app.handleCreatePlan)
+			adminOnly.PATCH("/admin/plans/:id", app.handlePatchPlan)
 
 			// Core VPN (Fase 33): peers, waitlist, TTLs, apagar usuário.
 			// Admin sem products:["core"] não revoga WireGuard.

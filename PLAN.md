@@ -220,7 +220,8 @@ Hostnames de produto: ihuull / ihuu / `*.corp`.
 |---|---|---|
 | Landing ihuull | `www.ihuull.com`, `ihuull.com` | A → `66.29.147.100`. Proxy Cloudflare: DNS only (ou laranja só se for HTML estático, sem API/WS) |
 | Landing curta | `www.ihuu.com`, `ihuu.com` | Mesmo root Nginx da landing. Sem este A o hostname não existe |
-| Portal / enroll / JWE | `xvpn.ihuull.com` | **DNS only** (laranja quebra WS longo). Backend `127.0.0.1:8080`. Home = portal de produto (status VPN, download, atalhos). `/admin` **não** é o painel (Fase 35: redirect para `xadmin.corp`). `/my` redireciona para `/` |
+| Portal / enroll / JWE | `xvpn.ihuull.com` | **DNS only** (laranja quebra WS longo). Backend `127.0.0.1:8080`. Home = portal de **produto** XVPN (status VPN, download, enroll). `/admin` **não** é o painel (Fase 35: redirect para `xadmin.corp`). `/my` redireciona para `/` (legado — conta do cliente migra para XPORTAL, #48/#51) |
+| XPORTAL (cliente) | `xportal.ihuull.com` | **DNS only**. Mesmo backend `127.0.0.1:8080`. Portal do **cliente** (dashboard, produtos do plano, conta, faturas). JWE `aud=xportal`. Absorve home + `/my/*` + hub de apps. Sem porta nova no ufw. Épico #48 · Fase 74 |
 | Marketplace (Play Store) | `marketplace.ihuull.com` | **DNS only**. Mesmo backend `127.0.0.1:8080`. UI própria (vitrine + detalhe + instalar). JWE — download nunca anônimo. `/my/marketplace` redireciona para cá. Catálogo e ACL no **xadmin** (telas separadas). Schema: [`docs/marketplace.md`](./docs/marketplace.md) |
 | XDriver | `xdriver.corp.ihuull.com` | Só VPN. Sem landing pública. `xdriver.ihuull.com` fecha a conexão (444). `/my/files` aponta para o corp |
 | Marketing xchat | `xchat.ihuull.com` | Landing “conecte a VPN / abra o app”. **Não** é o WebSocket nem a API do messenger |
@@ -237,7 +238,7 @@ Resolvem **somente** no DNS interno (`10.66.66.1:53`). Nginx: `listen 10.66.66.1
 | Recurso | Hostname | Backend | Observação |
 |---|---|---|---|
 | Apex corp | `corp.ihuull.com` | `10.66.66.1:443` | Índice da intranet. `/admin` → `xadmin.corp` |
-| xadmin (console) | `xadmin.corp.ihuull.com` | `127.0.0.1:8080` (`/admin/*`) | Gerenciador geral. **Só VPN.** JWE `aud=xadmin`. Sem A público. §6.14 |
+| xadmin (console) | `xadmin.corp.ihuull.com` | `127.0.0.1:8080` (`/admin/*`) | Painel geral: **infra** + **back office** (Clientes, Planos, Billing) + IAM. **Só VPN.** JWE `aud=xadmin`. Sem A público. §6.14 · #48 |
 | xgit (forge) | `xgit.corp.ihuull.com` | `127.0.0.1:8080` (smart HTTP git + packages) | Repos `<org>/<slug>` (Fase 58). Packages em `/api/packages/:org/:slug/{npm,pypi,maven,nuget,rubygems,generic}` (45.1–45.3 + 59). Container registry = `registry.corp` (60). Blobs em `/opt/xvpn/data/packages`. **Só VPN** (`RequirePackagesHost`). Sem A público. Sem URL plana `/<slug>`. Fase 40 + 58 |
 | registry (containers) | `registry.corp.ihuull.com` | `127.0.0.1:5000` (`registry:2`) via Nginx `10.66.66.1:443` | Hostname de protocolo (sem app desktop, sem `aud` marketplace). Auth JWE → `/api/registry/token`. Scope `repository:<org>/<slug>:pull\|push`. **Só VPN.** Sem A público. Sem ufw. Sem `docker.sock` no codespace. Fase 60 |
 | pages (estático) | `pages.corp.ihuull.com` | disco `/opt/xvpn/data/pages` via Nginx `10.66.66.1:443` (ou `127.0.0.1:8080`) | Path `/<org>/<slug>/`. **Não** `<org>.pages.corp` (dois rótulos). Só VPN. Sem A público. Sem ufw. Fase 61 |
@@ -255,9 +256,9 @@ Resolvem **somente** no DNS interno (`10.66.66.1:53`). Nginx: `listen 10.66.66.1
 | Recurso | Valor | Observação |
 |---|---|---|
 | Overlay **infra** | `10.66.66.0/24` | Hub `10.66.66.1`; malha/data/runners; **`.254` VIP codespace**. Kind `infra`. Sem exit/NAT. Não apagável |
-| Overlay **users** | `10.66.80.0/24` | Device enroll. Kind `users`, `exit=true`. Não apagável. Sem peer de usuário em `10.66.66.x` |
-| Pool custom | `10.66.80.0/20` | `/24`–`/28` em `10.66.81.0`–`10.66.95.0`. Sem overlap, sem `10.10`/`10.136`. UI `/admin/networks` |
-| Listen WG | um `wg0` | Porta `51820/udp`. Sem `wg1`. FORWARD default-deny entre CIDRs; seed 443/53 + Samba 445. Sem 27017 |
+| Overlay **users** | `10.66.80.0/24` | Device enroll legado. Kind `users`, `exit=true`. Não apagável. Sem peer de usuário em `10.66.66.x`. Clientes comerciais → rede **/26** dedicada (abaixo) |
+| Pool custom / **cliente** | `10.66.80.0/20` | `/24`–`/28` em `10.66.81.0`–`10.66.95.192`. **Tenancy (#48/#50):** uma `OverlayNetwork` **/26 por cliente** (~60 fatias); deny cross-cliente; `infra → cliente` liberado para ops. Sem overlap, sem `10.10`/`10.136`. UI `/admin/networks` |
+| Listen WG | um `wg0` | Porta `51820/udp`. Sem `wg1`. FORWARD default-deny entre CIDRs; seed `users`→`infra` 443/53 + Samba 445. **Redes de cliente: sem regra 445** (Samba/XDriver só users/infra legadas — #48/#56). Sem 27017 |
 | ~~`10.10.0.0/24`~~ | **Evitar** | Já roteada no `eth0` |
 | ~~`10.136.0.0/16`~~ | **Evitar** | Já usada pelo `eth1` (VPC DigitalOcean) |
 | Porta WireGuard | `51820/udp` | Público — único ponto de entrada da VPN |
@@ -371,17 +372,20 @@ Nenhuma porta/domínio novo: tudo dentro do mesmo binário/processo `xvpn-server
 - “Aprovar waitlist e provisionar” orquestra `POST /users` + invite — não inventa segundo caminho de credencial.
 - **Escopo de produto (Fase 33 + 35):** `User.Products` (`core` / `marketplace` / `xgroup` / `xdriver` / `forge` / `compute` / `dns` / `managed`). `super_admin` ignora a lista. `admin` com lista vazia permanece irrestrito (matriz da Fase 10). Com lista explícita, `RequireProduct` bloqueia a escrita da seção ausente — um admin da loja não revoga peers. IAM (criar/convidar/listar) não é produto; `DELETE /users` exige `core` (chama `RemovePeer`); reset/edição de conta com escopo maior que o do ator é 403 (`CoversAccount`). Fonte única do console: **`xadmin.corp.ihuull.com`** (Fase 35). Sem `admin.marketplace` público.
 
-**Camadas (IAM ≠ ACL) — não misturar:**
+**Camadas (IAM ≠ scopes ≠ entitlements ≠ ACL) — não misturar (#48):**
 
-| Camada | Pergunta | Mecanismo | Onde no xadmin |
+| Camada | Pergunta | Mecanismo | Onde |
 |---|---|---|---|
-| IAM | Esta pessoa existe e qual o poder de plataforma? | `User.Role` (`super_admin` / `admin` / `viewer` / `member`) | `/admin/users`, `/admin/rbac`, `/admin/audit` |
-| Escopo de produto | Este operador escreve *esta seção* do console? | `User.Products` + `RequireProduct` / `HasProduct` | sidebar filtrada; 403 na escrita |
+| IAM | Esta pessoa existe e qual o poder de plataforma? | `User.Role` (`super_admin` / `admin` / `viewer` / `member`) | xadmin → IAM |
+| Escopo de operador (**scopes**) | Este operador escreve *esta seção* do console? | `User.Products` + `RequireProduct` / `HasProduct` | sidebar filtrada; 403 na escrita |
+| **Entitlements de plano** | Este **cliente** tem direito a este produto/limite? | `Plan` + `Subscription` + `Client` / `ClientMember` | XPORTAL; quotas; #49 |
 | ACL do catálogo | Esta pessoa vê/baixa o app X? | `App.visibility` + `AppAccess` | Marketplace → **ACL da loja** |
 | ACL org / time / repo | Esta pessoa lê/escreve `org/slug`? | `OrgMember` / `OrgTeamMember` / `ProjectMember` + `visibility` | XGIT → membros do repo/org |
-| Rede / JWE | Esta sessão vale neste host? | `aud` + VPN (`*.corp`) | nenhum (infra) |
+| Rede / JWE | Esta sessão vale neste host? | `aud` + VPN (`*.corp`) / rede `/26` do cliente | nenhum (infra) |
 
-XADMIN é o plano de controle: cria identidade e escreve política. XGIT, loja, XDRIVER, XGROUP e codespace **consomem** a política — nenhum inventa `super_admin`. `AppAccess` do slug `xgit` **não** concede clone; `ProjectMember` **não** concede download de um `.deb` `restricted`. `viewer+` no console vê todos os repos (operação); o waffle **Seus apps** só libera XGIT com membership ou ACL do app. `HasProduct(forge)` é o override do operador no xadmin — admin com `products: []` é forge-admin de todos os repos. `member` nunca usa o console.
+`User.Products` é **sempre** scope de operador — **nunca** entitlement de plano. `Role=member` é identidade de acesso; a conta comercial é `Client` (+ `ClientMember`). `super_admin` ignora limites de plano e vê todos os clientes.
+
+XADMIN é o plano de controle: cria identidade, escreve política e opera o **back office** (Clientes / Planos / Billing). XPORTAL é a superfície do cliente. XGIT, loja, XDRIVER, XGROUP e codespace **consomem** a política — nenhum inventa `super_admin`. `AppAccess` do slug `xgit` **não** concede clone; `ProjectMember` **não** concede download de um `.deb` `restricted`. `viewer+` no console vê todos os repos (operação); o waffle **Seus apps** só libera XGIT com membership ou ACL do app. `HasProduct(forge)` é o override do operador no xadmin — admin com `products: []` é forge-admin de todos os repos. `member` nunca usa o console.
 
 **Três produtos de UI (SPA único, chrome de sistema compartilhado) — Fase 19 (layout) + Fase 30 (visual ihuull):**
 
@@ -731,9 +735,10 @@ Fonte: `shared/ui/react/products.ts`. Header autenticado: waffle de apps **sempr
 
 **Decisão:** produto `xadmin`, host `xadmin.corp.ihuull.com`, Nginx `listen 10.66.66.1:443` + `allow 10.66.66.0/24; deny all`. JWE `aud=xadmin`. Cookie `.ihuull.com` (xauth já cobre `*.corp`). Sem A público. Sem binário novo.
 
-Sidebar (escopos entre parênteses) — padrão **Dashboard · recursos · Configurações** por produto:
+Sidebar (escopos entre parênteses) — padrão **Dashboard · recursos · Configurações** por produto. Grupos (#48/#54):
 
-- XVPN (`core`) — Dashboard · Redes · Lista de espera · Dispositivos · **Configurações** (tabs: Gerais · Models · Backups · Assistente). Redirects `/admin/models` e `/admin/backups` → tabs.
+**INFRA**
+- XVPN (`core`) — Dashboard · Redes · Dispositivos · **Configurações** (tabs: Gerais · Models · Backups · Assistente). Redirects `/admin/models` e `/admin/backups` → tabs. **Sem** Lista de espera (foi para CLIENTES).
 - DNS (`dns`) — Dashboard · Intranet · Zonas · Configurações.
 - XGIT (`forge`) — Dashboard · Repositórios (`/admin/xgit/repos`) · Configurações. App de sistema em `xgit.corp`.
 - Compute (`compute`) — Dashboard · Servidores · Configurações.
@@ -741,9 +746,16 @@ Sidebar (escopos entre parênteses) — padrão **Dashboard · recursos · Confi
 - XCONTAINERS (`containers`) — Dashboard · Instâncias · Configurações (quotas/allowlist/service token LLM). Env por instância ≠ settings do produto.
 - Marketplace (`marketplace`) — Catálogo · **ACL da loja** (ACL ≠ IAM).
 - XGROUP / XDRIVER — Dashboard · recurso · Configurações.
-- **IAM** (sem product) — Usuários · Papéis · Auditoria. Plataforma; não misturar com ACL de catálogo/repo.
 
-Regra: **Configurações = política do produto**; lista/ops = recursos; runtime (env/portas) no detalhe da instância. **IAM ≠ ACL** (§6.7). Não centralizar BitLaunch/CF/Forge dentro de XCONTAINERS.
+**NEGÓCIO** (scope `business`)
+- CLIENTES — Dashboard · Clientes · Lista de espera · Configurações. Waitlist aprovada provisiona `Client(prospect)`.
+- PLANOS — Dashboard · Planos · Configurações.
+- BILLING — Dashboard · Faturas · Configurações (stub até 2027-Q1 / #57).
+
+**PLATAFORMA**
+- **IAM** (sem product) — Dashboard · Usuários · Papéis · Auditoria · Configurações. Plataforma; não misturar com ACL de catálogo/repo.
+
+Regra: **Configurações = política do produto**; lista/ops = recursos; runtime (env/portas) no detalhe da instância. **IAM ≠ scopes ≠ entitlements ≠ ACL** (§6.7). Não centralizar BitLaunch/CF/Forge dentro de XCONTAINERS.
 
 Mark em `shared/ui/brand/`. Skill `new-intranet-app` + linha no §5 **antes** do Nginx.
 

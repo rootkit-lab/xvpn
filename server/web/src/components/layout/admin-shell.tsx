@@ -16,6 +16,7 @@ import {
   Boxes,
   Network,
   Container,
+  Database,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/lib/auth-context'
@@ -34,14 +35,14 @@ type AdminNavItem = {
 
 const ADMIN_NAV: { id: string; label: string; product?: Product; items: AdminNavItem[] }[] = [
   {
-    id: 'core',
-    label: 'Core VPN',
+    id: 'xvpn',
+    label: 'XVPN',
     product: 'core',
     items: [
       { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, roles: VIEWER_UP_ROLES, always: true, end: true },
-      { to: '/admin/devices', label: 'Dispositivos', icon: Laptop, roles: VIEWER_UP_ROLES, product: 'core' },
       { to: '/admin/networks', label: 'Redes', icon: Network, roles: VIEWER_UP_ROLES, product: 'core' },
       { to: '/admin/waitlist', label: 'Lista de espera', icon: ListChecks, roles: VIEWER_UP_ROLES, product: 'core' },
+      { to: '/admin/devices', label: 'Dispositivos', icon: Laptop, roles: VIEWER_UP_ROLES, product: 'core' },
       { to: '/admin/settings', label: 'Configurações', icon: Settings, roles: VIEWER_UP_ROLES, product: 'core' },
     ],
   },
@@ -50,7 +51,8 @@ const ADMIN_NAV: { id: string; label: string; product?: Product; items: AdminNav
     label: 'DNS',
     product: 'dns',
     items: [
-      { to: '/admin/dns', label: 'Intranet', icon: Globe, roles: VIEWER_UP_ROLES, product: 'dns' },
+      { to: '/admin/dns/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: VIEWER_UP_ROLES, product: 'dns' },
+      { to: '/admin/dns', label: 'Intranet', icon: Globe, roles: VIEWER_UP_ROLES, product: 'dns', end: true },
       { to: '/admin/dns/public', label: 'Zonas', icon: Globe, roles: VIEWER_UP_ROLES, product: 'dns' },
       { to: '/admin/dns/settings', label: 'Configurações', icon: Settings, roles: VIEWER_UP_ROLES, product: 'dns' },
     ],
@@ -60,7 +62,8 @@ const ADMIN_NAV: { id: string; label: string; product?: Product; items: AdminNav
     label: 'XGIT',
     product: 'forge',
     items: [
-      { to: '/admin/xgit', label: 'Repositórios', icon: GitBranch, roles: VIEWER_UP_ROLES, product: 'forge', end: true },
+      { to: '/admin/xgit', label: 'Dashboard', icon: LayoutDashboard, roles: VIEWER_UP_ROLES, product: 'forge', end: true },
+      { to: '/admin/xgit/repos', label: 'Repositórios', icon: GitBranch, roles: VIEWER_UP_ROLES, product: 'forge' },
       { to: '/admin/xgit/settings', label: 'Configurações', icon: Settings, roles: VIEWER_UP_ROLES, product: 'forge' },
     ],
   },
@@ -69,23 +72,111 @@ const ADMIN_NAV: { id: string; label: string; product?: Product; items: AdminNav
     label: 'Compute',
     product: 'compute',
     items: [
+      {
+        to: '/admin/compute',
+        label: 'Dashboard',
+        icon: LayoutDashboard,
+        roles: VIEWER_UP_ROLES,
+        product: 'compute',
+        end: true,
+      },
       { to: '/admin/servers', label: 'Servidores', icon: Server, roles: VIEWER_UP_ROLES, product: 'compute' },
       { to: '/admin/compute/settings', label: 'Configurações', icon: Settings, roles: VIEWER_UP_ROLES, product: 'compute' },
     ],
   },
   {
-    id: 'managed',
-    label: 'Serviços',
+    id: 'xmongodb',
+    label: 'XMONGODB',
     product: 'managed',
-    items: [{ to: '/admin/services', label: 'Instâncias', icon: Boxes, roles: VIEWER_UP_ROLES, product: 'managed' }],
+    items: [
+      {
+        to: '/admin/xmongodb',
+        label: 'Dashboard',
+        icon: LayoutDashboard,
+        roles: VIEWER_UP_ROLES,
+        product: 'managed',
+        end: true,
+      },
+      {
+        to: '/admin/xmongodb/instances',
+        label: 'Instâncias',
+        icon: Database,
+        roles: VIEWER_UP_ROLES,
+        product: 'managed',
+      },
+      {
+        to: '/admin/xmongodb/settings',
+        label: 'Configurações',
+        icon: Settings,
+        roles: VIEWER_UP_ROLES,
+        product: 'managed',
+      },
+    ],
+  },
+  {
+    id: 'xredis',
+    label: 'XREDIS',
+    product: 'managed',
+    items: [
+      {
+        to: '/admin/xredis',
+        label: 'Dashboard',
+        icon: LayoutDashboard,
+        roles: VIEWER_UP_ROLES,
+        product: 'managed',
+        end: true,
+      },
+      { to: '/admin/xredis/instances', label: 'Instâncias', icon: Boxes, roles: VIEWER_UP_ROLES, product: 'managed' },
+      { to: '/admin/xredis/settings', label: 'Configurações', icon: Settings, roles: VIEWER_UP_ROLES, product: 'managed' },
+    ],
+  },
+  {
+    id: 'xmq',
+    label: 'XMQ',
+    product: 'managed',
+    items: [
+      { to: '/admin/xmq', label: 'Dashboard', icon: LayoutDashboard, roles: VIEWER_UP_ROLES, product: 'managed', end: true },
+      { to: '/admin/xmq/instances', label: 'Instâncias', icon: Boxes, roles: VIEWER_UP_ROLES, product: 'managed' },
+      { to: '/admin/xmq/settings', label: 'Configurações', icon: Settings, roles: VIEWER_UP_ROLES, product: 'managed' },
+    ],
+  },
+  {
+    id: 'xlb',
+    label: 'XLB',
+    product: 'managed',
+    items: [
+      { to: '/admin/xlb', label: 'Dashboard', icon: LayoutDashboard, roles: VIEWER_UP_ROLES, product: 'managed', end: true },
+      { to: '/admin/xlb/instances', label: 'Instâncias', icon: Network, roles: VIEWER_UP_ROLES, product: 'managed' },
+      { to: '/admin/xlb/settings', label: 'Configurações', icon: Settings, roles: VIEWER_UP_ROLES, product: 'managed' },
+    ],
   },
   {
     id: 'containers',
     label: 'XCONTAINERS',
     product: 'containers',
     items: [
-      { to: '/admin/xcontainers', label: 'Instâncias', icon: Container, roles: VIEWER_UP_ROLES, product: 'containers', end: true },
-      { to: '/admin/xcontainers/settings', label: 'Configurações', icon: Settings, roles: VIEWER_UP_ROLES, product: 'containers' },
+      {
+        to: '/admin/xcontainers',
+        label: 'Dashboard',
+        icon: LayoutDashboard,
+        roles: VIEWER_UP_ROLES,
+        product: 'containers',
+        end: true,
+      },
+      {
+        to: '/admin/xcontainers/instances',
+        label: 'Instâncias',
+        icon: Container,
+        roles: VIEWER_UP_ROLES,
+        product: 'containers',
+      },
+      {
+        to: '/admin/xcontainers/settings',
+        label: 'Configurações',
+        icon: Settings,
+        roles: VIEWER_UP_ROLES,
+        product: 'containers',
+      },
     ],
   },
   {
@@ -101,13 +192,35 @@ const ADMIN_NAV: { id: string; label: string; product?: Product; items: AdminNav
     id: 'xgroup',
     label: 'XGROUP',
     product: 'xgroup',
-    items: [{ to: '/admin/xgroup', label: 'Rede social', icon: AtSign, roles: VIEWER_UP_ROLES, product: 'xgroup' }],
+    items: [
+      {
+        to: '/admin/xgroup',
+        label: 'Dashboard',
+        icon: LayoutDashboard,
+        roles: VIEWER_UP_ROLES,
+        product: 'xgroup',
+        end: true,
+      },
+      { to: '/admin/xgroup/social', label: 'Rede social', icon: AtSign, roles: VIEWER_UP_ROLES, product: 'xgroup' },
+      { to: '/admin/xgroup/settings', label: 'Configurações', icon: Settings, roles: VIEWER_UP_ROLES, product: 'xgroup' },
+    ],
   },
   {
     id: 'xdriver',
     label: 'XDRIVER',
     product: 'xdriver',
-    items: [{ to: '/admin/shares', label: 'Shares e Drive', icon: HardDrive, roles: VIEWER_UP_ROLES, product: 'xdriver' }],
+    items: [
+      {
+        to: '/admin/xdriver',
+        label: 'Dashboard',
+        icon: LayoutDashboard,
+        roles: VIEWER_UP_ROLES,
+        product: 'xdriver',
+        end: true,
+      },
+      { to: '/admin/shares', label: 'Shares e Drive', icon: HardDrive, roles: VIEWER_UP_ROLES, product: 'xdriver' },
+      { to: '/admin/xdriver/settings', label: 'Configurações', icon: Settings, roles: VIEWER_UP_ROLES, product: 'xdriver' },
+    ],
   },
   {
     id: 'iam',

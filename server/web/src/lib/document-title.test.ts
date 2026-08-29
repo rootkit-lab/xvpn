@@ -34,14 +34,20 @@ describe('documentTitle', () => {
   it('página admin e portal', () => {
     expect(documentTitle({ hostname: 'xvpn.ihuull.com', pathname: '/admin/users' })).toBe('Usuários · XVPN')
     expect(documentTitle({ hostname: 'xadmin.corp.ihuull.com', pathname: '/admin/users' })).toBe('Usuários · XADMIN')
-    expect(documentTitle({ hostname: 'xadmin.corp.ihuull.com', pathname: '/admin/xgit' })).toBe('Repositórios · XADMIN')
+    expect(documentTitle({ hostname: 'xadmin.corp.ihuull.com', pathname: '/admin/xgit' })).toBe('Dashboard · XADMIN')
+    expect(documentTitle({ hostname: 'xadmin.corp.ihuull.com', pathname: '/admin/xgit/repos' })).toBe(
+      'Repositórios · XADMIN',
+    )
     expect(documentTitle({ hostname: 'xadmin.corp.ihuull.com', pathname: '/admin/xgit/settings' })).toBe(
       'Configurações · XADMIN',
     )
     expect(documentTitle({ hostname: 'xadmin.corp.ihuull.com', pathname: '/admin/servers' })).toBe('Servidores · XADMIN')
     expect(documentTitle({ hostname: 'xadmin.corp.ihuull.com', pathname: '/admin/networks' })).toBe('Redes · XADMIN')
-    expect(documentTitle({ hostname: 'xadmin.corp.ihuull.com', pathname: '/admin/services' })).toBe(
-      'MongoDB · Redis · Rabbit · Load Balancer · XADMIN',
+    expect(documentTitle({ hostname: 'xadmin.corp.ihuull.com', pathname: '/admin/xmongodb/instances' })).toBe(
+      'MongoDB gerido · XADMIN',
+    )
+    expect(documentTitle({ hostname: 'xadmin.corp.ihuull.com', pathname: '/admin/services/foo' })).toBe(
+      'Instância · XADMIN',
     )
     expect(documentTitle({ hostname: 'xadmin.corp.ihuull.com', pathname: '/admin/compute/settings' })).toBe(
       'Configurações · XADMIN',

@@ -393,7 +393,7 @@ Sidebar, header e status bar são **do sistema** (fixos no viewport). O `main` s
 | Login | `/my/login` | mesmo JWE; entra autenticado | `/admin/login` |
 | Shell | `UserShell` / MyShell | `SocialShell` | `AdminShell` |
 | Destino pós-login | `member` → `/` (portal) | atalho no waffle | `viewer+` → `xadmin.corp` `/admin` |
-| Conteúdo | dispositivos, Marketplace, conta (senha/SSH). XDriver só no waffle se Samba/SFTP ativo | **rede social:** perfis, follow, grupos (páginas). Chat não é o produto — ver §6.11 | **Core VPN** · **Marketplace** (Catálogo ≠ ACL) · **XGIT** · **Compute** · **DNS** · **Serviços** · **XGroup** · **XDriver** · **IAM**. Navegação filtrada pelo escopo `products` |
+| Conteúdo | dispositivos, Marketplace, conta (senha/SSH). XDriver só no waffle se Samba/SFTP ativo | **rede social:** perfis, follow, grupos (páginas). Chat não é o produto — ver §6.11 | **XVPN** · **DNS** · **XGIT** · **Compute** · **XMONGODB/XREDIS/XMQ/XLB** · **XCONTAINERS** · **Marketplace** (Catálogo ≠ ACL) · **XGROUP** · **XDRIVER** · **IAM**. Navegação filtrada pelo escopo `products` |
 | Autosserviço | `GET/DELETE /api/me/devices`, `PUT /api/me/ssh-public-key`, `PATCH /api/me/password` | perfil social próprio | reset de senha de *outros* via `POST /api/users/:id/reset-password` |
 
 Páginas do membro (`/my`): em `xvpn.ihuull.com` o índice `/my` redireciona para o portal `/`; dispositivos ficam em `/my/devices`. Marketplace (catálogo — o cliente VPN também vive aqui; `/my/download` redireciona), conta (senha + chave SSH). XDriver (`/my/files`) não fica no nav — só no waffle de apps, e só se Samba ou SFTP estiver ligado. XGIT no waffle **Seus apps** só se o usuário participa de um projeto ou tem ACL do app `xgit`; a UI do membro é `xgit.corp`, não o xadmin. Perfil **social** editável vive em `https://xgroup.ihuull.com/<username>` (produto **xgroup**); `/social/u/:username` redireciona. Não mistura com SSH/cota. Chat autenticado: **contatos** no rail direito (lista RTL), **conversas abertas** em janelas no rodapé (estilo Facebook, sem overlay), gatilho na status bar do `SystemChrome` (Fase 20).
@@ -731,17 +731,19 @@ Fonte: `shared/ui/react/products.ts`. Header autenticado: waffle de apps **sempr
 
 **Decisão:** produto `xadmin`, host `xadmin.corp.ihuull.com`, Nginx `listen 10.66.66.1:443` + `allow 10.66.66.0/24; deny all`. JWE `aud=xadmin`. Cookie `.ihuull.com` (xauth já cobre `*.corp`). Sem A público. Sem binário novo.
 
-Sidebar (escopos entre parênteses) — padrão **recursos + Configurações** por produto:
+Sidebar (escopos entre parênteses) — padrão **Dashboard · recursos · Configurações** por produto:
 
-- Core VPN (`core`) — dashboard, devices, redes, waitlist; **Configurações** (tabs: Gerais · Models · Backups · Assistente). Redirects `/admin/models` e `/admin/backups` → tabs.
-- DNS (`dns`) — Intranet · Zonas · Configurações.
-- XGIT (`forge`) — Repositórios · Configurações. App de sistema em `xgit.corp`.
-- Compute (`compute`) — Servidores · Configurações.
-- Serviços (`managed`) — Instâncias (`svc-*.corp`).
-- XCONTAINERS (`containers`) — Instâncias · Configurações (quotas/allowlist/service token LLM). Env por instância ≠ settings do produto.
-- Marketplace / XGROUP / XDRIVER / IAM — sem inventar settings vazios.
+- XVPN (`core`) — Dashboard · Redes · Lista de espera · Dispositivos · **Configurações** (tabs: Gerais · Models · Backups · Assistente). Redirects `/admin/models` e `/admin/backups` → tabs.
+- DNS (`dns`) — Dashboard · Intranet · Zonas · Configurações.
+- XGIT (`forge`) — Dashboard · Repositórios (`/admin/xgit/repos`) · Configurações. App de sistema em `xgit.corp`.
+- Compute (`compute`) — Dashboard · Servidores · Configurações.
+- XMONGODB / XREDIS / XMQ / XLB (`managed`) — cada um com Dashboard · Instâncias · Configurações. Detalhe runtime em `/admin/services/:slug`.
+- XCONTAINERS (`containers`) — Dashboard · Instâncias · Configurações (quotas/allowlist/service token LLM). Env por instância ≠ settings do produto.
+- Marketplace (`marketplace`) — Catálogo · **ACL da loja** (ACL ≠ IAM).
+- XGROUP / XDRIVER — Dashboard · recurso · Configurações.
+- **IAM** (sem product) — Usuários · Papéis · Auditoria. Plataforma; não misturar com ACL de catálogo/repo.
 
-Regra: **Configurações = política do produto**; lista/ops = recursos; runtime (env/portas) no detalhe da instância. Não centralizar BitLaunch/CF/Forge dentro de XCONTAINERS.
+Regra: **Configurações = política do produto**; lista/ops = recursos; runtime (env/portas) no detalhe da instância. **IAM ≠ ACL** (§6.7). Não centralizar BitLaunch/CF/Forge dentro de XCONTAINERS.
 
 Mark em `shared/ui/brand/`. Skill `new-intranet-app` + linha no §5 **antes** do Nginx.
 

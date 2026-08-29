@@ -146,7 +146,7 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
   {
     prefix: '/admin/devices',
     meta: {
-      kicker: 'Core VPN',
+      kicker: 'XVPN',
       title: 'Dispositivos',
       description: 'Peers WireGuard cadastrados no servidor.',
     },
@@ -162,7 +162,7 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
   {
     prefix: '/admin/waitlist',
     meta: {
-      kicker: 'Core VPN',
+      kicker: 'XVPN',
       title: 'Lista de espera',
       description: 'Pedidos de acesso aguardando aprovação.',
     },
@@ -176,7 +176,7 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
-    prefix: '/admin/xgit',
+    prefix: '/admin/xgit/repos',
     meta: {
       kicker: 'XGIT',
       title: 'Repositórios',
@@ -184,11 +184,28 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
+    prefix: '/admin/xgit',
+    exact: true,
+    meta: {
+      kicker: 'XGIT',
+      title: 'Dashboard',
+      description: 'Resumo do forge no xadmin — atalhos para repositórios e configurações.',
+    },
+  },
+  {
+    prefix: '/admin/xgit',
+    meta: {
+      kicker: 'XGIT',
+      title: 'Repositório',
+      description: 'Forge: código, issues, PRs e settings do projeto.',
+    },
+  },
+  {
     prefix: '/admin/projects',
     meta: {
       kicker: 'XGIT',
       title: 'Repositórios',
-      description: 'Redireciona para /admin/xgit. Um slug, membros, git em xgit.corp, MRs e branches protegidas.',
+      description: 'Redireciona para /admin/xgit/repos.',
     },
   },
   {
@@ -200,18 +217,59 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
+    prefix: '/admin/compute',
+    exact: true,
+    meta: {
+      kicker: 'Compute',
+      title: 'Dashboard',
+      description: 'Resumo da malha — servidores e settings.',
+    },
+  },
+  {
+    prefix: '/admin/xmongodb',
+    meta: {
+      kicker: 'XMONGODB',
+      title: 'MongoDB gerido',
+      description: 'Instâncias Mongo na malha (bind wg0/loopback). Não é o control-plane.',
+    },
+  },
+  {
+    prefix: '/admin/xredis',
+    meta: {
+      kicker: 'XREDIS',
+      title: 'Redis gerido',
+      description: 'Caches Redis na malha.',
+    },
+  },
+  {
+    prefix: '/admin/xmq',
+    meta: {
+      kicker: 'XMQ',
+      title: 'RabbitMQ gerido',
+      description: 'Filas RabbitMQ na malha.',
+    },
+  },
+  {
+    prefix: '/admin/xlb',
+    meta: {
+      kicker: 'XLB',
+      title: 'Load Balancer',
+      description: 'LBs internos na overlay.',
+    },
+  },
+  {
     prefix: '/admin/services',
     meta: {
       kicker: 'Serviços',
-      title: 'MongoDB · Redis · Rabbit · Load Balancer',
+      title: 'Instância',
       description:
-        'Bancos e filas orquestrados no local ou na malha. LB = Load Balancer (Nginx intranet). Bind só wg0/loopback. Sem 27017 do control-plane.',
+        'Detalhe de Mongo/Redis/Rabbit/LB. Bind só wg0/loopback. Sem 27017 do control-plane.',
     },
   },
   {
     prefix: '/admin/networks',
     meta: {
-      kicker: 'Core VPN',
+      kicker: 'XVPN',
       title: 'Redes',
       description: 'Overlay: infra 10.66.66.0/24, users 10.66.80.0/24, custom no pool /20. Sem legado.',
     },
@@ -222,6 +280,31 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
       kicker: 'Compute',
       title: 'Servidores',
       description: 'Malha: BitLaunch + cadastro manual (nó data). Console xterm e observações no detalhe. Hosts externos só inventário.',
+    },
+  },
+  {
+    prefix: '/admin/xcontainers/settings',
+    meta: {
+      kicker: 'XCONTAINERS',
+      title: 'Configurações',
+      description: 'Quotas, allowlist e service token LLM.',
+    },
+  },
+  {
+    prefix: '/admin/xcontainers/instances',
+    meta: {
+      kicker: 'XCONTAINERS',
+      title: 'Instâncias',
+      description: 'Containers Docker (Ubuntu allowlist) com FQDN nome.container.ihuull.com. CLI xa.',
+    },
+  },
+  {
+    prefix: '/admin/xcontainers',
+    exact: true,
+    meta: {
+      kicker: 'XCONTAINERS',
+      title: 'Dashboard',
+      description: 'Resumo de containers — instâncias e settings.',
     },
   },
   {
@@ -257,7 +340,7 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
-    prefix: '/admin/xgroup',
+    prefix: '/admin/xgroup/social',
     meta: {
       kicker: 'XGROUP',
       title: 'Rede social',
@@ -265,9 +348,42 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
+    prefix: '/admin/xgroup/settings',
+    meta: {
+      kicker: 'XGROUP',
+      title: 'Configurações',
+      description: 'Política do produto XGROUP.',
+    },
+  },
+  {
+    prefix: '/admin/xgroup',
+    exact: true,
+    meta: {
+      kicker: 'XGROUP',
+      title: 'Dashboard',
+      description: 'Resumo operacional do XGROUP.',
+    },
+  },
+  {
+    prefix: '/admin/xdriver',
+    meta: {
+      kicker: 'XDRIVER',
+      title: 'Dashboard',
+      description: 'Shares Samba e Drive — só na overlay.',
+    },
+  },
+  {
+    prefix: '/admin/dns/dashboard',
+    meta: {
+      kicker: 'DNS',
+      title: 'Dashboard',
+      description: 'Intranet corp e zonas públicas.',
+    },
+  },
+  {
     prefix: '/admin/models',
     meta: {
-      kicker: 'Core VPN',
+      kicker: 'XVPN',
       title: 'Models',
       description: 'Catálogo multi-provedor de APIs LLM. Keys só no VPS.',
     },
@@ -275,7 +391,7 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
   {
     prefix: '/admin/settings',
     meta: {
-      kicker: 'Core VPN',
+      kicker: 'XVPN',
       title: 'Gerais',
       description: 'Rede WireGuard (somente leitura), assistente XCODESPACES e TTLs de convite/sessão.',
     },
@@ -283,7 +399,7 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
   {
     prefix: '/admin/backups',
     meta: {
-      kicker: 'Core VPN',
+      kicker: 'XVPN',
       title: 'Backups',
       description: 'Destinos off-site (restic + rclone). Credenciais só no VPS. Dry-run e último job.',
     },
@@ -324,7 +440,7 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     prefix: '/admin',
     exact: true,
     meta: {
-      kicker: 'Core VPN',
+      kicker: 'XVPN',
       title: 'Dashboard',
       description: 'Visão geral da VPN em tempo real.',
     },

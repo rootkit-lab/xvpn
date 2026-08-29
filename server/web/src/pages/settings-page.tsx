@@ -37,7 +37,7 @@ export function SettingsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <p className="hud-label text-muted-foreground/70">Core VPN</p>
+        <p className="hud-label text-muted-foreground/70">XVPN</p>
         <h2 className="font-display text-2xl font-semibold tracking-tight">Configurações</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Política do produto core: rede, catálogo LLM, backups e assistente XCODESPACES.

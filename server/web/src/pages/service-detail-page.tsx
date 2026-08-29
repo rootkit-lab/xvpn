@@ -54,12 +54,32 @@ export function ServiceDetailPage() {
   }
 
   const isMongo = data.kind === 'mongo'
+  const listPath =
+    data.kind === 'mongo'
+      ? '/admin/xmongodb/instances'
+      : data.kind === 'redis'
+        ? '/admin/xredis/instances'
+        : data.kind === 'rabbitmq'
+          ? '/admin/xmq/instances'
+          : data.kind === 'lb'
+            ? '/admin/xlb/instances'
+            : '/admin/xmongodb/instances'
+  const listLabel =
+    data.kind === 'mongo'
+      ? 'XMONGODB'
+      : data.kind === 'redis'
+        ? 'XREDIS'
+        : data.kind === 'rabbitmq'
+          ? 'XMQ'
+          : data.kind === 'lb'
+            ? 'XLB'
+            : 'Instâncias'
 
   return (
     <div className="flex flex-col gap-6">
       <p className="text-sm text-muted-foreground">
-        <Link to="/admin/services" className="hover:underline">
-          Serviços
+        <Link to={listPath} className="hover:underline">
+          {listLabel}
         </Link>
         <span className="px-1.5">/</span>
         <span className="text-foreground">{data.slug}</span>
@@ -134,7 +154,7 @@ export function ServiceDetailPage() {
                       try {
                         await api.deleteService(data.slug)
                         toast.success('Removido')
-                        navigate('/admin/services')
+                        navigate(listPath)
                       } catch (err) {
                         toast.error(err instanceof ApiError ? err.message : 'Falha')
                       } finally {

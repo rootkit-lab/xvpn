@@ -156,11 +156,47 @@ const ServicesPage = lazy(() => import('@/pages/services-page').then((m) => ({ d
 const ServiceDetailPage = lazy(() =>
   import('@/pages/service-detail-page').then((m) => ({ default: m.ServiceDetailPage })),
 )
+const ManagedSettingsPage = lazy(() =>
+  import('@/pages/managed-settings-page').then((m) => ({ default: m.ManagedSettingsPage })),
+)
 const XContainersPage = lazy(() =>
   import('@/pages/xcontainers-page').then((m) => ({ default: m.XContainersPage })),
 )
 const XContainersSettingsPage = lazy(() =>
   import('@/pages/xcontainers-settings-page').then((m) => ({ default: m.XContainersSettingsPage })),
+)
+const XgitAdminDashboard = lazy(() =>
+  import('@/pages/admin-section-dashboards').then((m) => ({ default: m.XgitAdminDashboard })),
+)
+const XContainersDashboard = lazy(() =>
+  import('@/pages/admin-section-dashboards').then((m) => ({ default: m.XContainersDashboard })),
+)
+const XMongoDashboard = lazy(() =>
+  import('@/pages/admin-section-dashboards').then((m) => ({ default: m.XMongoDashboard })),
+)
+const XRedisDashboard = lazy(() =>
+  import('@/pages/admin-section-dashboards').then((m) => ({ default: m.XRedisDashboard })),
+)
+const XMQDashboard = lazy(() =>
+  import('@/pages/admin-section-dashboards').then((m) => ({ default: m.XMQDashboard })),
+)
+const XLBDashboard = lazy(() =>
+  import('@/pages/admin-section-dashboards').then((m) => ({ default: m.XLBDashboard })),
+)
+const DNSDashboard = lazy(() =>
+  import('@/pages/admin-section-dashboards').then((m) => ({ default: m.DNSDashboard })),
+)
+const ComputeDashboard = lazy(() =>
+  import('@/pages/admin-section-dashboards').then((m) => ({ default: m.ComputeDashboard })),
+)
+const XGroupDashboard = lazy(() =>
+  import('@/pages/admin-section-dashboards').then((m) => ({ default: m.XGroupDashboard })),
+)
+const XDriverDashboard = lazy(() =>
+  import('@/pages/admin-section-dashboards').then((m) => ({ default: m.XDriverDashboard })),
+)
+const ProductSettingsStub = lazy(() =>
+  import('@/pages/admin-section-dashboards').then((m) => ({ default: m.ProductSettingsStub })),
 )
 const SocialFeedPage = lazy(() => import('@/pages/social-feed-page').then((m) => ({ default: m.SocialFeedPage })))
 const SocialDirectoryPage = lazy(() =>
@@ -508,29 +544,67 @@ function XAdminCorpApp() {
               <Route path="marketplace" element={<Navigate to="/admin/marketplace/catalog" replace />} />
               <Route path="marketplace/catalog" element={<MarketplacePage variant="manage" section="catalog" />} />
               <Route path="marketplace/acl" element={<MarketplacePage variant="manage" section="acl" />} />
-              <Route path="xgroup" element={<XGroupAdminPage />} />
+              <Route path="xgroup" element={<XGroupDashboard />} />
+              <Route path="xgroup/social" element={<XGroupAdminPage />} />
+              <Route
+                path="xgroup/settings"
+                element={
+                  <ProductSettingsStub
+                    kicker="XGROUP"
+                    backTo="/admin/xgroup"
+                    blurb="Política operacional da rede social. Moderação fica em Rede social."
+                  />
+                }
+              />
+              <Route path="xdriver" element={<XDriverDashboard />} />
+              <Route
+                path="xdriver/settings"
+                element={
+                  <ProductSettingsStub
+                    kicker="XDRIVER"
+                    backTo="/admin/xdriver"
+                    blurb="Política do Drive/Samba. Shares e cotas ficam em Shares e Drive."
+                  />
+                }
+              />
               <Route path="servers" element={<ServersPage />} />
               <Route path="servers/:id" element={<ServerDetailPage />} />
+              <Route path="compute" element={<ComputeDashboard />} />
               <Route path="compute/settings" element={<ComputeSettingsPage />} />
-              <Route path="services" element={<ServicesPage />} />
+              <Route path="services" element={<Navigate to="/admin/xmongodb/instances" replace />} />
               <Route path="services/:slug" element={<ServiceDetailPage />} />
+              <Route path="xmongodb" element={<XMongoDashboard />} />
+              <Route path="xmongodb/instances" element={<ServicesPage kindFilter="mongo" />} />
+              <Route path="xmongodb/settings" element={<ManagedSettingsPage kind="mongo" />} />
+              <Route path="xredis" element={<XRedisDashboard />} />
+              <Route path="xredis/instances" element={<ServicesPage kindFilter="redis" />} />
+              <Route path="xredis/settings" element={<ManagedSettingsPage kind="redis" />} />
+              <Route path="xmq" element={<XMQDashboard />} />
+              <Route path="xmq/instances" element={<ServicesPage kindFilter="rabbitmq" />} />
+              <Route path="xmq/settings" element={<ManagedSettingsPage kind="rabbitmq" />} />
+              <Route path="xlb" element={<XLBDashboard />} />
+              <Route path="xlb/instances" element={<ServicesPage kindFilter="lb" />} />
+              <Route path="xlb/settings" element={<ManagedSettingsPage kind="lb" />} />
               <Route path="xcontainers/settings" element={<XContainersSettingsPage />} />
-              <Route path="xcontainers" element={<XContainersPage />} />
+              <Route path="xcontainers/instances" element={<XContainersPage />} />
+              <Route path="xcontainers" element={<XContainersDashboard />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="models" element={<Navigate to="/admin/settings?tab=models" replace />} />
               <Route path="backups" element={<Navigate to="/admin/settings?tab=backups" replace />} />
+              <Route path="dns/dashboard" element={<DNSDashboard />} />
               <Route path="dns/settings" element={<DNSSettingsPage />} />
               <Route path="dns/public/:id" element={<PublicDNSZonePage />} />
               <Route path="dns/public" element={<PublicDNSPage />} />
               <Route path="dns" element={<DNSPage />} />
               <Route path="audit" element={<AuditPage />} />
             </Route>
-            <Route path="projects" element={<Navigate to="/admin/xgit" replace />} />
+            <Route path="projects" element={<Navigate to="/admin/xgit/repos" replace />} />
             <Route path="projects/:org/:slug" element={<ProjectToXgit />} />
             <Route path="projects/:org/:slug/mrs/:iid" element={<ProjectToXgit />} />
             <Route path="projects/:org/:slug/jobs/:n" element={<ProjectToXgit />} />
             <Route element={<MemberLeaveXadminXgit />}>
-              <Route path="xgit" element={<XgitReposPage />} />
+              <Route path="xgit" element={<XgitAdminDashboard />} />
+              <Route path="xgit/repos" element={<XgitReposPage />} />
               <Route path="xgit/settings" element={<XgitSettingsPage />} />
               <Route path="xgit/:org" element={<XgitOrgPage />} />
               <Route path="xgit/:org/:slug" element={<XgitRepoLayout />}>

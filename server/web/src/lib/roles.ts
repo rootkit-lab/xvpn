@@ -21,14 +21,14 @@ export const ALL_PRODUCTS: Product[] = [
 ]
 
 export const PRODUCT_LABELS: Record<Product, string> = {
-  core: 'Core VPN',
+  core: 'XVPN',
   marketplace: 'Marketplace',
   xgroup: 'XGROUP',
   xdriver: 'XDRIVER',
   forge: 'XGIT',
   compute: 'Compute',
   dns: 'DNS',
-  managed: 'Serviços',
+  managed: 'Serviços geridos',
   containers: 'XCONTAINERS',
 }
 
@@ -40,7 +40,7 @@ export const PRODUCT_DESCRIPTIONS: Record<Product, string> = {
   forge: 'XGIT: repositórios, membros, git em xgit.corp, MRs, CI e branches protegidas.',
   compute: 'VPS da malha, contas BitLaunch, saldo, console e token do runner CI.',
   dns: 'Zona corp (dnsmasq) e DNS público (Fase 39).',
-  managed: 'Mongo, Redis, Rabbit e LB na malha (Fase 43).',
+  managed: 'XMONGODB, XREDIS, XMQ e XLB na malha (Fase 43).',
   containers: 'Instâncias Docker com FQDN nome.container.ihuull.com (Fase 72).',
 }
 

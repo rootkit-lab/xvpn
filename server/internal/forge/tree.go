@@ -605,6 +605,8 @@ var langByExt = map[string]string{
 	".sh": "Shell", ".bash": "Shell", ".md": "Markdown", ".yml": "YAML",
 	".yaml": "YAML", ".json": "JSON", ".py": "Python", ".rs": "Rust",
 	".html": "HTML", ".nsi": "NSIS", ".svelte": "Svelte",
+	".c": "C", ".h": "C",
+	".cc": "C++", ".cpp": "C++", ".cxx": "C++", ".hpp": "C++", ".hh": "C++",
 }
 
 // LanguageStats soma bytes por extensão no tree recursivo.

@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -328,4 +329,61 @@ func SeedLegacyClient(db *gorm.DB) error {
 		}
 	}
 	return nil
+}
+
+// ClientDockerNetwork is the docker L2 name for a commercial client (#55).
+func ClientDockerNetwork(clientSlug string) string {
+	s := strings.ToLower(strings.TrimSpace(clientSlug))
+	s = strings.ReplaceAll(s, "_", "-")
+	if s == "" || !ValidProjectSlug(s) {
+		s = LegacyClientSlug
+	}
+	return "xvpn-cli-" + s
+}
+
+// ResolveClientForUser returns the user's Client, or the legacy Client when
+// the user has no membership (ops creating resources in the console).
+func ResolveClientForUser(db *gorm.DB, userID uint) (*Client, error) {
+	if db == nil {
+		return nil, gorm.ErrInvalidDB
+	}
+	c, _, err := ClientForUser(db, userID)
+	if err == nil {
+		return c, nil
+	}
+	if !errors.Is(err, ErrNoClientMembership) {
+		return nil, err
+	}
+	var legacy Client
+	if err := db.Where("slug = ?", LegacyClientSlug).First(&legacy).Error; err != nil {
+		return nil, err
+	}
+	return &legacy, nil
+}
+
+// PlanLimitForClient returns EffectiveLimit for the client's active plan.
+func PlanLimitForClient(db *gorm.DB, role Role, clientID uint, product EntitlementProduct) (limit int, ok bool) {
+	if role == RoleSuperAdmin {
+		return UnlimitedEntitlement, true
+	}
+	sub, err := ActiveSubscription(db, clientID)
+	if err != nil {
+		return 0, false
+	}
+	return EffectiveLimit(role, &sub.Plan, product)
+}
+
+// BackfillResourceClientIDs sets ClientID=legacy on rows still NULL (#55).
+func BackfillResourceClientIDs(db *gorm.DB) error {
+	if db == nil {
+		return nil
+	}
+	var legacy Client
+	if err := db.Where("slug = ?", LegacyClientSlug).First(&legacy).Error; err != nil {
+		return err
+	}
+	if err := db.Model(&ServiceInstance{}).Where("client_id IS NULL").Update("client_id", legacy.ID).Error; err != nil {
+		return err
+	}
+	return db.Model(&XContainer{}).Where("client_id IS NULL").Update("client_id", legacy.ID).Error
 }

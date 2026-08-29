@@ -85,6 +85,7 @@ type ServiceInstance struct {
 	ID           uint          `gorm:"primaryKey"`
 	Slug         string        `gorm:"uniqueIndex;not null"`
 	Kind         ServiceKind   `gorm:"not null;index"`
+	ClientID     *uint         `gorm:"index"` // tenancy (#55); nil = pré-migração
 	ProjectID    *uint         `gorm:"index"`
 	Host         ServiceHost   `gorm:"not null;default:local;index"`
 	MeshServerID *uint         `gorm:"index"`
@@ -100,8 +101,25 @@ type ServiceInstance struct {
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 
+	Client     *Client     `gorm:"foreignKey:ClientID"`
 	Project    *Project    `gorm:"foreignKey:ProjectID"`
 	MeshServer *MeshServer `gorm:"foreignKey:MeshServerID"`
+}
+
+// EntitlementForServiceKind maps managed kind → commercial entitlement.
+func EntitlementForServiceKind(k ServiceKind) (EntitlementProduct, bool) {
+	switch k {
+	case ServiceKindMongo:
+		return EntitlementXMongoDB, true
+	case ServiceKindRedis:
+		return EntitlementXRedis, true
+	case ServiceKindRabbit:
+		return EntitlementXMQ, true
+	case ServiceKindLB:
+		return EntitlementXLB, true
+	default:
+		return "", false
+	}
 }
 
 // ServiceHostname é o A da intranet: svc-<slug>.corp.ihuull.com.

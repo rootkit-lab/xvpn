@@ -78,7 +78,7 @@ func (a *App) handleGetXContainerSettings(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, xcontainerSettingsJSON{
 		MaxPerUser:      store.MaxXContainersPerUser,
-		MaxPerUserSuper: store.MaxXContainersPerUserSuper,
+		MaxPerUserSuper: store.MaxXContainersTotal,
 		MaxTotal:        store.MaxXContainersTotal,
 		Images:          provision.AllowedXContainerImages(),
 		ExtraPorts:      store.XContainerExtraPortAllowlist(),

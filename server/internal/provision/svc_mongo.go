@@ -77,17 +77,25 @@ func mongoVolumeInitialized(r SvcRunner, slug string) (bool, error) {
 	return false, nil
 }
 
-func ensureMongoDockerNet(r SvcRunner) error {
+func mongoNet(spec SvcSpec) string {
+	n := strings.TrimSpace(spec.DockerNetwork)
+	if n == "" {
+		return mongoDockerNet
+	}
+	return n
+}
+
+func ensureMongoDockerNet(r SvcRunner, netName string) error {
 	if _, err := r.LookPath("docker"); err != nil {
 		return fmt.Errorf("docker não encontrado (mongo gerenciado usa %s)", mongoDockerImage)
 	}
-	out, err := r.Run("docker", "network", "inspect", mongoDockerNet)
+	out, err := r.Run("docker", "network", "inspect", netName)
 	if err == nil && strings.TrimSpace(out) != "" {
 		return nil
 	}
-	_, err = r.Run("docker", "network", "create", mongoDockerNet)
+	_, err = r.Run("docker", "network", "create", netName)
 	if err != nil && !strings.Contains(err.Error(), "already exists") {
-		return fmt.Errorf("rede %s: %w", mongoDockerNet, err)
+		return fmt.Errorf("rede %s: %w", netName, err)
 	}
 	return nil
 }
@@ -97,7 +105,8 @@ func applyMongoDocker(r SvcRunner, spec SvcSpec) error {
 	if spec.Port == 27017 {
 		return fmt.Errorf("mongo gerenciado não usa 27017")
 	}
-	if err := ensureMongoDockerNet(r); err != nil {
+	netName := mongoNet(spec)
+	if err := ensureMongoDockerNet(r, netName); err != nil {
 		return err
 	}
 	dir := svcDir(spec.Slug)
@@ -133,7 +142,7 @@ func startMongoContainer(r SvcRunner, spec SvcSpec, withAuth bool) error {
 	args := []string{
 		"run", "-d",
 		"--name", cname,
-		"--network", mongoDockerNet,
+		"--network", mongoNet(spec),
 		"--network-alias", mongoHostname(spec.Slug),
 		"--restart", "unless-stopped",
 		"-v", data + ":/data/db",

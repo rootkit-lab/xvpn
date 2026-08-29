@@ -152,6 +152,35 @@ func TestApplyXContainerCreate(t *testing.T) {
 	}
 }
 
+func TestApplyXContainerClientDockerNetworkAndVPNExposure(t *testing.T) {
+	r := &fakeXcRunner{}
+	dir := t.TempDir()
+	nginx := filepath.Join(dir, "nginx")
+	data := filepath.Join(dir, "data")
+	spec := XcSpec{
+		Action: "create", Name: "priv", Image: "ubuntu:24.04", HostPort: 20010,
+		TtydPort: 20110, CPULimit: "1", MemLimit: "512m",
+		DockerNetwork: "xvpn-cli-acme", Exposure: store.XContainerNetworkVPN,
+	}
+	raw, _ := json.Marshal(spec)
+	if err := ApplyXContainer(r, bytes.NewReader(raw), nginx, data); err != nil {
+		t.Fatal(err)
+	}
+	run := r.dockerCalls[len(r.dockerCalls)-1]
+	joined := strings.Join(run, " ")
+	if !strings.Contains(joined, "--network xvpn-cli-acme") {
+		t.Fatalf("rede cliente ausente: %s", joined)
+	}
+	conf := filepath.Join(nginx, "priv.conf")
+	body := r.files[conf]
+	if strings.Contains(body, "listen 66.29.147.100") {
+		t.Fatalf("vpn não deve publicar nginx público: %q", body)
+	}
+	if !strings.Contains(body, "exposure=vpn") {
+		t.Fatalf("marcador vpn ausente: %q", body)
+	}
+}
+
 func TestApplyXContainerEnvAndUpgrade(t *testing.T) {
 	r := &fakeXcRunner{}
 	dir := t.TempDir()

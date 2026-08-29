@@ -25,12 +25,9 @@ const (
 	XContainerDeployImage  = "image"
 
 	DefaultXContainerImage = "ubuntu:24.04"
-	// MaxXContainersPerUser — teto default (member/admin/viewer).
-	MaxXContainersPerUser = 3
-	// MaxXContainersPerUserSuper — teto para RoleSuperAdmin (ops/frota labs).
-	MaxXContainersPerUserSuper = 50
 	// MaxXContainersTotal — teto global no host (coerente com pool de portas).
 	MaxXContainersTotal     = 64
+	MaxXContainersPerUser   = 3 // fallback only when client/plan missing
 	MaxXContainerExtraPorts = 2
 	MaxXContainerEnvVars    = 32
 	MaxXContainerEnvValue   = 4096
@@ -48,14 +45,6 @@ const (
 	XContainerTtydPortMin = 20100
 	XContainerTtydPortMax = 20163
 )
-
-// MaxXContainersForRole devolve o teto por utilizador conforme o papel.
-func MaxXContainersForRole(role Role) int {
-	if role == RoleSuperAdmin {
-		return MaxXContainersPerUserSuper
-	}
-	return MaxXContainersPerUser
-}
 
 var (
 	xcontainerNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}[a-z0-9]$`)
@@ -98,13 +87,14 @@ type XContainer struct {
 	ID         uint                  `gorm:"primaryKey"`
 	Name       string                `gorm:"uniqueIndex;not null"`
 	UserID     uint                  `gorm:"index;not null"`
+	ClientID   *uint                 `gorm:"index"` // tenancy (#55)
 	Image      string                `gorm:"not null"`
 	Status     string                `gorm:"not null;default:stopped"`
 	HostPort   int                   `gorm:"not null;default:0"`
 	ExtraPorts []XContainerExtraPort `gorm:"serializer:json"`
 	TtydPort   int                   `gorm:"not null;default:0"`
 	Container  string                // docker container name/id curto
-	Network    string                `gorm:"not null;default:public"` // public | vpn
+	Network    string                `gorm:"not null;default:public"` // public | vpn (exposure; docker L2 = ClientDockerNetwork)
 	CPULimit   string                `gorm:"not null;default:1"`
 	MemLimit   string                `gorm:"not null;default:512m"`
 	DeployMode string                // "" | static | image
@@ -116,7 +106,8 @@ type XContainer struct {
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 
-	User User `gorm:"foreignKey:UserID"`
+	User   User    `gorm:"foreignKey:UserID"`
+	Client *Client `gorm:"foreignKey:ClientID"`
 }
 
 // NormalizeXContainerEnv valida e copia o mapa de env (nil → nil).

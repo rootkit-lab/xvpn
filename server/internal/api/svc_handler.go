@@ -240,8 +240,45 @@ func (a *App) handleCreateService(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "porta " + strconv.Itoa(int(port)) + " reservada (" + reason + ")"})
 		return
 	}
+	var caller store.User
+	if err := a.Store.DB.First(&caller, callerUserID(c)).Error; err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "não autenticado"})
+		return
+	}
+	client, err := store.ResolveClientForUser(a.Store.DB, caller.ID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	entProduct, ok := store.EntitlementForServiceKind(kind)
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "kind inválido"})
+		return
+	}
+	if lim, ok := store.PlanLimitForClient(a.Store.DB, caller.Role, client.ID, entProduct); ok {
+		if lim != store.UnlimitedEntitlement {
+			if lim <= 0 {
+				c.JSON(http.StatusForbidden, gin.H{"error": "plano sem entitlement para este serviço"})
+				return
+			}
+			var used int64
+			if err := a.Store.DB.Model(&store.ServiceInstance{}).
+				Where("client_id = ? AND kind = ?", client.ID, kind).Count(&used).Error; err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+				return
+			}
+			if used >= int64(lim) {
+				c.JSON(http.StatusConflict, gin.H{"error": "teto do plano atingido", "used": used, "limit": lim})
+				return
+			}
+		}
+	} else if caller.Role != store.RoleSuperAdmin {
+		c.JSON(http.StatusForbidden, gin.H{"error": "plano sem entitlement para este serviço"})
+		return
+	}
+	cid := client.ID
 	row := store.ServiceInstance{
-		Slug: slug, Kind: kind, Host: host, Bind: bind, Port: port,
+		Slug: slug, Kind: kind, ClientID: &cid, Host: host, Bind: bind, Port: port,
 		Status: store.SvcPending, Backends: req.Backends,
 	}
 	if host == store.ServiceHostMesh {
@@ -431,6 +468,7 @@ func (a *App) applyLocalService(ctx context.Context, row *store.ServiceInstance,
 	spec := provision.SvcSpec{
 		Action: action, Slug: row.Slug, Kind: string(row.Kind),
 		Bind: listen, Port: row.Port, Password: row.AuthSecret, Backends: row.Backends,
+		DockerNetwork: a.dockerNetForClientID(row.ClientID),
 	}
 	raw, err := json.Marshal(spec)
 	if err != nil {

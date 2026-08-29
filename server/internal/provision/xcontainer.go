@@ -74,6 +74,10 @@ type XcSpec struct {
 	DeployRef  string            `json:"deploy_ref,omitempty"`
 	MountWWW   bool              `json:"mount_www,omitempty"`
 	Env        map[string]string `json:"env,omitempty"`
+	// DockerNetwork is xvpn-cli-<client-slug> (#55). Empty → legacy xvpn-apps.
+	DockerNetwork string `json:"docker_network,omitempty"`
+	// Exposure is public | vpn (#55). vpn skips public *.container.ihuull.com nginx.
+	Exposure string `json:"exposure,omitempty"`
 }
 
 // XcRunner isola docker/nginx/systemd/git para testes.
@@ -366,6 +370,14 @@ func ttydUnitName(name string) string {
 	return "xvpn-xc-ttyd-" + name + ".service"
 }
 
+func xcDockerNet(spec XcSpec) string {
+	n := strings.TrimSpace(spec.DockerNetwork)
+	if n == "" {
+		return defaultXContainerDockerNet
+	}
+	return n
+}
+
 func xcUpsert(r XcRunner, spec XcSpec, cname, nginxDir, ttydNginx, dataRoot string) error {
 	if _, err := r.LookPath("docker"); err != nil {
 		return fmt.Errorf("docker não encontrado")
@@ -386,13 +398,14 @@ func xcUpsert(r XcRunner, spec XcSpec, cname, nginxDir, ttydNginx, dataRoot stri
 			return err
 		}
 	}
+	netName := xcDockerNet(spec)
 	_ = r.Docker("rm", "-f", cname)
-	_ = r.Docker("network", "create", defaultXContainerDockerNet)
+	_ = r.Docker("network", "create", netName)
 	args := []string{
 		"run", "-d",
 		"--name", cname,
 		"--restart", "unless-stopped",
-		"--network", defaultXContainerDockerNet,
+		"--network", netName,
 		"--add-host", "host.docker.internal:host-gateway",
 		"--cpus", spec.CPULimit,
 		"--memory", spec.MemLimit,
@@ -454,12 +467,16 @@ func xcWriteNginx(r XcRunner, nginxDir, ttydNginx string, spec XcSpec, enable bo
 	b.WriteString(fmt.Sprintf(`# Gerado por xc-apply — não edite.
 # %s → 127.0.0.1:%d (PLAN.md §5 / Fase 72)
 `, spec.Name, spec.HostPort))
-	b.WriteString(xcPublicServerBlock(spec.Name+".container.ihuull.com", spec.HostPort))
-	for _, ep := range spec.ExtraPorts {
-		fqdn := fmt.Sprintf("%s-%d.container.ihuull.com", spec.Name, ep.ContainerPort)
-		b.WriteString("\n")
-		b.WriteString(fmt.Sprintf("# %s → 127.0.0.1:%d (container :%d)\n", fqdn, ep.HostPort, ep.ContainerPort))
-		b.WriteString(xcPublicServerBlock(fqdn, ep.HostPort))
+	if strings.EqualFold(strings.TrimSpace(spec.Exposure), store.XContainerNetworkVPN) {
+		b.WriteString("# exposure=vpn — sem server block público\n")
+	} else {
+		b.WriteString(xcPublicServerBlock(spec.Name+".container.ihuull.com", spec.HostPort))
+		for _, ep := range spec.ExtraPorts {
+			fqdn := fmt.Sprintf("%s-%d.container.ihuull.com", spec.Name, ep.ContainerPort)
+			b.WriteString("\n")
+			b.WriteString(fmt.Sprintf("# %s → 127.0.0.1:%d (container :%d)\n", fqdn, ep.HostPort, ep.ContainerPort))
+			b.WriteString(xcPublicServerBlock(fqdn, ep.HostPort))
+		}
 	}
 	if err := r.WriteFile(path, b.String(), 0o644); err != nil {
 		return err

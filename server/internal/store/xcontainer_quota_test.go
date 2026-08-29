@@ -2,27 +2,13 @@ package store
 
 import "testing"
 
-func TestMaxXContainersForRole(t *testing.T) {
+func TestXContainerQuotaConstants(t *testing.T) {
 	t.Parallel()
-	cases := []struct {
-		role Role
-		want int
-	}{
-		{RoleSuperAdmin, MaxXContainersPerUserSuper},
-		{RoleAdmin, MaxXContainersPerUser},
-		{RoleViewer, MaxXContainersPerUser},
-		{RoleMember, MaxXContainersPerUser},
+	if MaxXContainersPerUser < 1 {
+		t.Fatalf("fallback per-user %d", MaxXContainersPerUser)
 	}
-	for _, tc := range cases {
-		if got := MaxXContainersForRole(tc.role); got != tc.want {
-			t.Errorf("role %s: got %d want %d", tc.role, got, tc.want)
-		}
-	}
-	if MaxXContainersPerUserSuper < 50 {
-		t.Fatalf("super teto %d < 50", MaxXContainersPerUserSuper)
-	}
-	if MaxXContainersTotal < MaxXContainersPerUserSuper {
-		t.Fatalf("total %d < super per-user %d", MaxXContainersTotal, MaxXContainersPerUserSuper)
+	if MaxXContainersTotal < MaxXContainersPerUser {
+		t.Fatalf("total %d < fallback %d", MaxXContainersTotal, MaxXContainersPerUser)
 	}
 	httpSlots := XContainerPortMax - XContainerPortMin + 1
 	if httpSlots < MaxXContainersTotal {
@@ -31,5 +17,18 @@ func TestMaxXContainersForRole(t *testing.T) {
 	ttydSlots := XContainerTtydPortMax - XContainerTtydPortMin + 1
 	if ttydSlots < MaxXContainersTotal {
 		t.Fatalf("ttyd ports %d < total %d", ttydSlots, MaxXContainersTotal)
+	}
+}
+
+func TestClientDockerNetwork(t *testing.T) {
+	t.Parallel()
+	if got := ClientDockerNetwork("acme"); got != "xvpn-cli-acme" {
+		t.Fatalf("got %q", got)
+	}
+	if got := ClientDockerNetwork(""); got != "xvpn-cli-"+LegacyClientSlug {
+		t.Fatalf("empty: %q", got)
+	}
+	if got := ClientDockerNetwork("Bad_Slug!"); got != "xvpn-cli-"+LegacyClientSlug {
+		t.Fatalf("invalid: %q", got)
 	}
 }

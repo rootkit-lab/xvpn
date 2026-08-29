@@ -42,6 +42,8 @@ type SvcSpec struct {
 	Port     uint16   `json:"port"`
 	Password string   `json:"password"`
 	Backends []string `json:"backends,omitempty"`
+	// DockerNetwork is xvpn-cli-<client-slug> for mongo containers (#55).
+	DockerNetwork string `json:"docker_network,omitempty"`
 	// Mongo admin (Atlas-like) — action=mongo-admin.
 	Op           string          `json:"op,omitempty"`
 	Username     string          `json:"username,omitempty"`

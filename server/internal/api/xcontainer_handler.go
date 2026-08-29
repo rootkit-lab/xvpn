@@ -131,11 +131,7 @@ func (a *App) loadXContainer(c *gin.Context) (store.User, store.XContainer, bool
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return user, store.XContainer{}, false
 	}
-	adminAll := store.HasProduct(user.Role, user.Products, store.ProductContainers) ||
-		user.Role == store.RoleSuperAdmin ||
-		(user.Role == store.RoleAdmin && len(user.Products) == 0)
-	viewer := user.Role == store.RoleViewer || user.Role == store.RoleAdmin || user.Role == store.RoleSuperAdmin
-	if row.UserID != user.ID && !(adminAll || viewer) {
+	if !a.canAccessXContainer(user, row) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "container não encontrado"})
 		return user, store.XContainer{}, false
 	}
@@ -150,11 +146,15 @@ func (a *App) handleListXContainers(c *gin.Context) {
 	}
 	q := a.Store.DB.Order("id DESC")
 	scopeAll := c.Query("scope") == "all"
-	canAll := user.Role == store.RoleSuperAdmin ||
-		user.Role == store.RoleViewer ||
-		(user.Role == store.RoleAdmin && (len(user.Products) == 0 || store.HasProduct(user.Role, user.Products, store.ProductContainers)))
-	if !(scopeAll && canAll) {
-		q = q.Where("user_id = ?", user.ID)
+	if scopeAll && consoleSeesAllResources(user) {
+		// console: all tenants
+	} else {
+		client, err := store.ResolveClientForUser(a.Store.DB, user.ID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+			return
+		}
+		q = q.Where("client_id = ?", client.ID)
 	}
 	var rows []store.XContainer
 	if err := q.Find(&rows).Error; err != nil {
@@ -235,15 +235,34 @@ func (a *App) handleCreateXContainer(c *gin.Context) {
 		return
 	}
 
-	perUserLimit := store.MaxXContainersForRole(user.Role)
+	perUserLimit := store.MaxXContainersPerUser
+	client, err := store.ResolveClientForUser(a.Store.DB, user.ID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	clientID := client.ID
+	if lim, ok := store.PlanLimitForClient(a.Store.DB, user.Role, clientID, store.EntitlementXContainers); ok {
+		if lim == store.UnlimitedEntitlement {
+			perUserLimit = store.MaxXContainersTotal
+		} else if lim > 0 {
+			perUserLimit = lim
+		} else {
+			c.JSON(http.StatusForbidden, gin.H{"error": "plano sem entitlement xcontainers"})
+			return
+		}
+	} else if user.Role != store.RoleSuperAdmin {
+		c.JSON(http.StatusForbidden, gin.H{"error": "plano sem entitlement xcontainers"})
+		return
+	}
 	var userCount int64
-	if err := a.Store.DB.Model(&store.XContainer{}).Where("user_id = ?", user.ID).Count(&userCount).Error; err != nil {
+	if err := a.Store.DB.Model(&store.XContainer{}).Where("client_id = ?", clientID).Count(&userCount).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
 	if userCount >= int64(perUserLimit) {
 		c.JSON(http.StatusConflict, gin.H{
-			"error": "teto por usuário atingido",
+			"error": "teto do plano atingido",
 			"used":  userCount,
 			"limit": perUserLimit,
 		})
@@ -285,7 +304,7 @@ func (a *App) handleCreateXContainer(c *gin.Context) {
 	}
 
 	row := store.XContainer{
-		Name: name, UserID: user.ID, Image: image, Status: store.XContainerStarting,
+		Name: name, UserID: user.ID, ClientID: &clientID, Image: image, Status: store.XContainerStarting,
 		HostPort: port, TtydPort: ttydPort, Network: network, CPULimit: cpu, MemLimit: mem,
 		Container: "xvpn-xc-" + name, ExtraPorts: []store.XContainerExtraPort{}, Env: env,
 	}
@@ -593,6 +612,29 @@ func (a *App) handleDeleteXContainerPort(c *gin.Context) {
 	c.JSON(http.StatusOK, a.xcontainerJSON(row, user.Username, true))
 }
 
+func consoleSeesAllResources(user store.User) bool {
+	switch user.Role {
+	case store.RoleSuperAdmin, store.RoleAdmin, store.RoleViewer:
+		return true
+	default:
+		return false
+	}
+}
+
+func (a *App) canAccessXContainer(user store.User, row store.XContainer) bool {
+	if consoleSeesAllResources(user) {
+		return true
+	}
+	if row.UserID == user.ID {
+		return true
+	}
+	client, err := store.ResolveClientForUser(a.Store.DB, user.ID)
+	if err != nil || row.ClientID == nil {
+		return false
+	}
+	return *row.ClientID == client.ID
+}
+
 func (a *App) canWriteXContainer(user store.User, row store.XContainer) bool {
 	if row.UserID == user.ID {
 		return true
@@ -603,7 +645,27 @@ func (a *App) canWriteXContainer(user store.User, row store.XContainer) bool {
 	if user.Role == store.RoleAdmin && len(user.Products) == 0 {
 		return true
 	}
-	return store.HasProduct(user.Role, user.Products, store.ProductContainers)
+	if store.HasProduct(user.Role, user.Products, store.ProductContainers) {
+		return true
+	}
+	if !consoleSeesAllResources(user) {
+		client, err := store.ResolveClientForUser(a.Store.DB, user.ID)
+		if err == nil && row.ClientID != nil && *row.ClientID == client.ID {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) dockerNetForClientID(clientID *uint) string {
+	if clientID == nil || *clientID == 0 {
+		return store.ClientDockerNetwork(store.LegacyClientSlug)
+	}
+	var c store.Client
+	if err := a.Store.DB.Select("slug").First(&c, *clientID).Error; err != nil {
+		return store.ClientDockerNetwork(store.LegacyClientSlug)
+	}
+	return store.ClientDockerNetwork(c.Slug)
 }
 
 func (a *App) collectXContainerHTTPPorts() ([]int, error) {
@@ -648,9 +710,11 @@ func (a *App) applyXContainer(ctx context.Context, action string, row store.XCon
 		Action: action, Name: row.Name, Image: row.Image,
 		HostPort: uint16(row.HostPort), ExtraPorts: extras, TtydPort: uint16(row.TtydPort),
 		CPULimit: row.CPULimit, MemLimit: row.MemLimit,
-		Container: row.Container,
-		MountWWW:  row.DeployMode == store.XContainerDeployStatic,
-		Env:       row.Env,
+		Container:     row.Container,
+		MountWWW:      row.DeployMode == store.XContainerDeployStatic,
+		Env:           row.Env,
+		DockerNetwork: a.dockerNetForClientID(row.ClientID),
+		Exposure:      row.Network,
 	}
 	raw, err := json.Marshal(spec)
 	if err != nil {
@@ -674,12 +738,14 @@ func (a *App) applyXContainerDeploy(ctx context.Context, row store.XContainer, b
 		Action: "deploy", Name: row.Name, Image: row.Image,
 		HostPort: uint16(row.HostPort), ExtraPorts: extras, TtydPort: uint16(row.TtydPort),
 		CPULimit: row.CPULimit, MemLimit: row.MemLimit,
-		Container:  row.Container,
-		DeployMode: row.DeployMode,
-		BarePath:   bare,
-		DeployRef:  row.DeployRef,
-		MountWWW:   row.DeployMode == store.XContainerDeployStatic,
-		Env:        row.Env,
+		Container:     row.Container,
+		DeployMode:    row.DeployMode,
+		BarePath:      bare,
+		DeployRef:     row.DeployRef,
+		MountWWW:      row.DeployMode == store.XContainerDeployStatic,
+		Env:           row.Env,
+		DockerNetwork: a.dockerNetForClientID(row.ClientID),
+		Exposure:      row.Network,
 	}
 	raw, err := json.Marshal(spec)
 	if err != nil {

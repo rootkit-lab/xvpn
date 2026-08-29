@@ -154,6 +154,18 @@ func TestApplyService_MongoUsesDockerNotApt(t *testing.T) {
 	}
 }
 
+func TestApplyService_MongoClientDockerNetwork(t *testing.T) {
+	f := newFakeSvc()
+	raw := `{"action":"apply","slug":"tenantdb","kind":"mongo","bind":"10.66.66.1","port":27019,"password":"root-secret-ok","docker_network":"xvpn-cli-acme"}`
+	if err := ApplyService(f, strings.NewReader(raw)); err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(f.syscalls, "\n")
+	if !strings.Contains(joined, "--network xvpn-cli-acme") {
+		t.Fatalf("rede cliente: %s", joined)
+	}
+}
+
 func TestApplyService_MongoAdminCreateUser(t *testing.T) {
 	f := newFakeSvc()
 	raw := `{"action":"mongo-admin","op":"create-user","slug":"appdb","kind":"mongo","bind":"10.66.66.1","port":27018,"password":"root-secret-ok","username":"app","user_password":"app-secret-ok","roles":[{"role":"readWrite","db":"appdata"}]}`

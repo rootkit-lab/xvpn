@@ -269,8 +269,9 @@ func SeedPlans(db *gorm.DB) error {
 }
 
 // SeedLegacyClient creates Client "legacy" on the internal plan and enrolls
-// every Role=member as ClientMember (idempotent). Admins without membership
-// are not auto-enrolled — they operate via xadmin, not as commercial clients.
+// every human user without membership (idempotent). RoleBot is skipped.
+// Ops (admin/super_admin) get legacy membership so XPORTAL works when they
+// preview the client portal; commercial waitlist creates its own Client.
 func SeedLegacyClient(db *gorm.DB) error {
 	if db == nil {
 		return nil
@@ -311,11 +312,11 @@ func SeedLegacyClient(db *gorm.DB) error {
 		}
 	}
 
-	var members []User
-	if err := db.Where("role = ?", RoleMember).Find(&members).Error; err != nil {
+	var humans []User
+	if err := db.Where("role <> ?", RoleBot).Find(&humans).Error; err != nil {
 		return err
 	}
-	for _, u := range members {
+	for _, u := range humans {
 		var anyMembership int64
 		if err := db.Model(&ClientMember{}).Where("user_id = ?", u.ID).Count(&anyMembership).Error; err != nil {
 			return err
@@ -329,6 +330,22 @@ func SeedLegacyClient(db *gorm.DB) error {
 		}
 	}
 	return nil
+}
+
+// EnsureLegacyMembership returns the user's Client, creating a legacy
+// ClientMember when none exists (XPORTAL /me/* for users seeded before tenancy).
+func EnsureLegacyMembership(db *gorm.DB, userID uint) (*Client, *ClientMember, error) {
+	c, m, err := ClientForUser(db, userID)
+	if err == nil {
+		return c, m, nil
+	}
+	if !errors.Is(err, ErrNoClientMembership) {
+		return nil, nil, err
+	}
+	if err := SeedLegacyClient(db); err != nil {
+		return nil, nil, err
+	}
+	return ClientForUser(db, userID)
 }
 
 // ClientDockerNetwork is the docker L2 name for a commercial client (#55).

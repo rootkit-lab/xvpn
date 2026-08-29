@@ -122,6 +122,47 @@ func TestClientForUserNoMembership(t *testing.T) {
 	}
 }
 
+func TestEnsureLegacyMembershipEnrollsAdmin(t *testing.T) {
+	db := openClientTestDB(t)
+	if err := SeedPlans(db); err != nil {
+		t.Fatal(err)
+	}
+	u := User{Username: "boss", PasswordHash: "x", Role: RoleSuperAdmin}
+	if err := db.Create(&u).Error; err != nil {
+		t.Fatal(err)
+	}
+	c, m, err := EnsureLegacyMembership(db, u.ID)
+	if err != nil || c.Slug != LegacyClientSlug || m.UserID != u.ID {
+		t.Fatalf("EnsureLegacyMembership: c=%v m=%v err=%v", c, m, err)
+	}
+	// Idempotent.
+	c2, _, err := EnsureLegacyMembership(db, u.ID)
+	if err != nil || c2.ID != c.ID {
+		t.Fatalf("second call: %v %v", c2, err)
+	}
+}
+
+func TestSeedLegacyClientEnrollsSuperAdmin(t *testing.T) {
+	db := openClientTestDB(t)
+	u := User{Username: "rootkit", PasswordHash: "x", Role: RoleSuperAdmin}
+	if err := db.Create(&u).Error; err != nil {
+		t.Fatal(err)
+	}
+	bot := User{Username: "xbot", PasswordHash: "x", Role: RoleBot}
+	if err := db.Create(&bot).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedLegacyClient(db); err != nil {
+		t.Fatal(err)
+	}
+	var n, bots int64
+	_ = db.Model(&ClientMember{}).Where("user_id = ?", u.ID).Count(&n)
+	_ = db.Model(&ClientMember{}).Where("user_id = ?", bot.ID).Count(&bots)
+	if n != 1 || bots != 0 {
+		t.Fatalf("super_admin mem=%d bot mem=%d", n, bots)
+	}
+}
+
 func TestActiveSubscriptionMissing(t *testing.T) {
 	db := openClientTestDB(t)
 	c := Client{Slug: "acme", DisplayName: "Acme", Status: ClientStatusActive}

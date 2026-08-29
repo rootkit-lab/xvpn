@@ -117,7 +117,7 @@ func loadClientDetail(db *gorm.DB, c store.Client, withMembers bool) (clientResp
 
 // GET /api/me/client — own commercial account only.
 func (a *App) handleMeClient(c *gin.Context) {
-	client, membership, err := store.ClientForUser(a.Store.DB, callerUserID(c))
+	client, membership, err := store.EnsureLegacyMembership(a.Store.DB, callerUserID(c))
 	if err != nil {
 		if errors.Is(err, store.ErrNoClientMembership) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "sem conta de cliente"})
@@ -153,7 +153,7 @@ type portalResponse struct {
 // GET /api/me/portal — XPORTAL dashboard payload (own client only).
 func (a *App) handleMePortal(c *gin.Context) {
 	uid := callerUserID(c)
-	client, membership, err := store.ClientForUser(a.Store.DB, uid)
+	client, membership, err := store.EnsureLegacyMembership(a.Store.DB, uid)
 	if err != nil {
 		if errors.Is(err, store.ErrNoClientMembership) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "sem conta de cliente"})

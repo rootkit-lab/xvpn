@@ -26,7 +26,7 @@ func (a *App) loadPortalClient(c *gin.Context) (*portalClientContext, bool) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "não autenticado"})
 		return nil, false
 	}
-	client, _, err := store.ClientForUser(a.Store.DB, user.ID)
+	client, membership, err := store.EnsureLegacyMembership(a.Store.DB, user.ID)
 	if err != nil {
 		if errors.Is(err, store.ErrNoClientMembership) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "sem conta de cliente"})
@@ -35,6 +35,7 @@ func (a *App) loadPortalClient(c *gin.Context) (*portalClientContext, bool) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return nil, false
 	}
+	_ = membership
 	ctx := &portalClientContext{User: user, Client: *client}
 	sub, err := store.ActiveSubscription(a.Store.DB, client.ID)
 	if err == nil {

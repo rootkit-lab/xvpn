@@ -9,15 +9,22 @@ import (
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 )
 
-func TestMeClientRequiresMembership(t *testing.T) {
+func TestMeClientAutoEnrollsLegacy(t *testing.T) {
 	app, _ := newTestApp(t)
 	router := NewRouter(app)
 	_ = createTestUserWithRole(t, app, "solo-admin", "senha-solo-12345", store.RoleAdmin)
 	tok := loginAndGetToken(t, app, router, "solo-admin", "senha-solo-12345")
 
 	rec := doJSON(t, router, http.MethodGet, "/api/me/client", nil, tok)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("admin sem client: want 404, got %d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("admin sem client prévio: want 200 via EnsureLegacyMembership, got %d %s", rec.Code, rec.Body.String())
+	}
+	var got clientResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Slug != store.LegacyClientSlug {
+		t.Fatalf("slug=%q want %q", got.Slug, store.LegacyClientSlug)
 	}
 }
 

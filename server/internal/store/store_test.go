@@ -201,15 +201,24 @@ func TestOpen_AddsNetworkIDToLegacyDevices(t *testing.T) {
 	if err := migrated.DB.Where("public_key = ?", "legacy-pk").First(&d).Error; err != nil {
 		t.Fatalf("erro lendo device legado: %v", err)
 	}
-	users, err := NetworkByKind(migrated.DB, NetworkKindUsers)
-	if err != nil {
-		t.Fatalf("rede users: %v", err)
+	// SeedLegacyClient enrola humanos (incl. admin) → RehomeDevices põe
+	// o device na overlay do cliente legacy, não em users.
+	var legacy Client
+	if err := migrated.DB.Where("slug = ?", LegacyClientSlug).First(&legacy).Error; err != nil {
+		t.Fatalf("cliente legacy: %v", err)
 	}
-	if d.NetworkID != users.ID {
-		t.Fatalf("esperava rehome para users id=%d, obtido %d ip=%s", users.ID, d.NetworkID, d.AllowedIP)
+	if legacy.NetworkID == nil || *legacy.NetworkID == 0 {
+		t.Fatal("cliente legacy sem network_id")
 	}
-	if !CIDRContainsIP(UsersCIDR, d.AllowedIP) {
-		t.Fatalf("device deveria estar no CIDR users, ip=%s", d.AllowedIP)
+	if d.NetworkID != *legacy.NetworkID {
+		t.Fatalf("esperava rehome para client net id=%d, obtido %d ip=%s", *legacy.NetworkID, d.NetworkID, d.AllowedIP)
+	}
+	var clientNet OverlayNetwork
+	if err := migrated.DB.First(&clientNet, *legacy.NetworkID).Error; err != nil {
+		t.Fatalf("rede do cliente: %v", err)
+	}
+	if !CIDRContainsIP(clientNet.CIDR, d.AllowedIP) {
+		t.Fatalf("device deveria estar no CIDR do cliente %s, ip=%s", clientNet.CIDR, d.AllowedIP)
 	}
 }
 

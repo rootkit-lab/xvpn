@@ -185,7 +185,7 @@ func ParseSvcSpec(raw []byte) (SvcSpec, error) {
 			return SvcSpec{}, fmt.Errorf("mongo-admin só para kind=mongo")
 		}
 		switch spec.Op {
-		case "ensure-db", "create-user", "drop-user":
+		case "ensure-db", "create-user", "drop-user", "metrics":
 		default:
 			return SvcSpec{}, fmt.Errorf("op mongo-admin inválida")
 		}

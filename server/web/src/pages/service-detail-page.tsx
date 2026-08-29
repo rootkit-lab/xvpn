@@ -7,6 +7,7 @@ import {
   type ManagedService,
   type MongoDBRole,
   type ServiceMongoDatabase,
+  type ServiceMongoMetrics,
   type ServiceMongoUser,
 } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
@@ -125,6 +126,7 @@ export function ServiceDetailPage() {
               </p>
             ) : null}
             {data.error ? <p className="text-destructive">{data.error}</p> : null}
+            {isMongo && data.status === 'ready' ? <MongoMetricsCards slug={data.slug} /> : null}
             {once ? (
               <pre className="watch-complication overflow-x-auto rounded-[18px] p-4 font-mono text-xs">
                 {`senha root (copie agora):\n${once}`}
@@ -173,6 +175,55 @@ export function ServiceDetailPage() {
 
       {isMongo && tab === 'databases' ? <MongoDatabasesPanel slug={data.slug} canWrite={canMongoWrite} /> : null}
       {isMongo && tab === 'users' ? <MongoUsersPanel slug={data.slug} canWrite={canMongoWrite} /> : null}
+    </div>
+  )
+}
+
+function formatBytes(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return '0 B'
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
+  let v = n
+  let i = 0
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024
+    i++
+  }
+  return `${v < 10 && i > 0 ? v.toFixed(1) : Math.round(v)} ${units[i]}`
+}
+
+function MongoMetricsCards({ slug }: { slug: string }) {
+  const fetchMetrics = useCallback(() => api.getServiceMongoMetrics(slug), [slug])
+  const { data, loading, error } = usePollingData(fetchMetrics, 15_000)
+
+  if (loading && !data) {
+    return <Skeleton className="h-20 w-full" />
+  }
+  if (error) {
+    return <p className="text-sm text-muted-foreground">Métricas indisponíveis: {error}</p>
+  }
+  if (!data) return null
+
+  return <MetricsGrid data={data} />
+}
+
+function MetricsGrid({ data }: { data: ServiceMongoMetrics }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="rounded-[18px] border border-white/5 p-3">
+        <p className="text-xs text-muted-foreground">Conexões</p>
+        <p className="mt-1 font-mono text-sm">
+          {data.connections.current} current / {data.connections.available} available
+        </p>
+      </div>
+      <div className="rounded-[18px] border border-white/5 p-3">
+        <p className="text-xs text-muted-foreground">Storage</p>
+        <p className="mt-1 font-mono text-sm">
+          {formatBytes(data.data_size)} data · {formatBytes(data.index_size)} index
+        </p>
+        {data.storage_engine ? (
+          <p className="mt-1 text-xs text-muted-foreground">{data.storage_engine}</p>
+        ) : null}
+      </div>
     </div>
   )
 }

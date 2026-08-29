@@ -237,6 +237,32 @@ func (a *App) handleMeDeleteService(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
+// GET /api/me/services/:slug/mongo/metrics
+func (a *App) handleMeGetMongoMetrics(c *gin.Context) {
+	ctx, ok := a.loadPortalClient(c)
+	if !ok {
+		return
+	}
+	slug := strings.ToLower(strings.TrimSpace(c.Param("slug")))
+	var row store.ServiceInstance
+	if err := a.Store.DB.Where("slug = ?", slug).First(&row).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "serviço não encontrado"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	if !a.assertPortalClientOwnsService(c, ctx, row) {
+		return
+	}
+	if row.Kind != store.ServiceKindMongo {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "só disponível para kind=mongo"})
+		return
+	}
+	a.writeMongoMetrics(c, row)
+}
+
 // GET /api/me/xcontainers
 func (a *App) handleMeListXContainers(c *gin.Context) {
 	ctx, ok := a.loadPortalClient(c)

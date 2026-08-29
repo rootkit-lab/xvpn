@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -344,4 +345,129 @@ func mongoURIHint(endpoint, username string) string {
 	}
 	rest := strings.TrimPrefix(endpoint, pfx)
 	return pfx + username + "@" + rest + "/?authSource=admin"
+}
+
+type mongoMetricsJSON struct {
+	Connections struct {
+		Current   int64 `json:"current"`
+		Available int64 `json:"available"`
+	} `json:"connections"`
+	MemMB struct {
+		Resident int64 `json:"resident"`
+		Virtual  int64 `json:"virtual"`
+	} `json:"mem_mb"`
+	StorageEngine string `json:"storage_engine"`
+	DataSize      int64  `json:"data_size"`
+	IndexSize     int64  `json:"index_size"`
+	Cached        bool   `json:"cached,omitempty"`
+	FetchedAt     string `json:"fetched_at"`
+}
+
+type mongoMetricsCacheEntry struct {
+	at   time.Time
+	body mongoMetricsJSON
+}
+
+const mongoMetricsTTL = 15 * time.Second
+
+func (a *App) handleGetMongoMetrics(c *gin.Context) {
+	row, user, ok := a.requireMongoService(c)
+	if !ok {
+		return
+	}
+	if !a.canViewMongoData(user, row) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return
+	}
+	a.writeMongoMetrics(c, row)
+}
+
+func (a *App) writeMongoMetrics(c *gin.Context, row store.ServiceInstance) {
+	if row.Host != store.ServiceHostLocal {
+		c.JSON(http.StatusNotImplemented, gin.H{"error": "métricas Mongo só em host local nesta versão"})
+		return
+	}
+	if row.Status != store.SvcReady {
+		c.JSON(http.StatusConflict, gin.H{"error": "serviço não está ready"})
+		return
+	}
+	if cached, ok := a.cachedMongoMetrics(row.Slug); ok {
+		cached.Cached = true
+		c.JSON(http.StatusOK, cached)
+		return
+	}
+	raw, err := a.fetchMongoMetricsRaw(c.Request.Context(), row)
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": provisionerErrMsg(err)})
+		return
+	}
+	var body mongoMetricsJSON
+	if err := json.Unmarshal([]byte(raw), &body); err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "resposta de métricas inválida"})
+		return
+	}
+	body.FetchedAt = time.Now().UTC().Format(time.RFC3339)
+	a.storeMongoMetrics(row.Slug, body)
+	c.JSON(http.StatusOK, body)
+}
+
+func (a *App) fetchMongoMetricsRaw(ctx context.Context, row store.ServiceInstance) (string, error) {
+	if a.UserProvisioner == nil {
+		return "", errors.New("provisionamento privilegiado não configurado")
+	}
+	listen, err := a.serviceListenIP(row)
+	if err != nil {
+		return "", err
+	}
+	spec := provision.SvcSpec{
+		Action: "mongo-admin", Op: "metrics", Slug: row.Slug, Kind: string(row.Kind),
+		Bind: listen, Port: row.Port, Password: row.AuthSecret,
+	}
+	raw, err := json.Marshal(spec)
+	if err != nil {
+		return "", err
+	}
+	out, err := a.UserProvisioner.ApplySvcOut(ctx, string(raw))
+	if err != nil {
+		return "", err
+	}
+	out = strings.TrimSpace(out)
+	// Prefer the last line that looks like a JSON object (mongosh may print
+	// warnings first). Never use LastIndex("{") — nested objects break it.
+	chosen := ""
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "{") && strings.HasSuffix(line, "}") {
+			chosen = line
+		}
+	}
+	if chosen != "" {
+		return chosen, nil
+	}
+	if i := strings.Index(out, "{"); i >= 0 {
+		return out[i:], nil
+	}
+	return out, nil
+}
+
+func (a *App) cachedMongoMetrics(slug string) (mongoMetricsJSON, bool) {
+	a.mongoMetricsMu.Lock()
+	defer a.mongoMetricsMu.Unlock()
+	if a.mongoMetricsCache == nil {
+		return mongoMetricsJSON{}, false
+	}
+	ent, ok := a.mongoMetricsCache[slug]
+	if !ok || time.Since(ent.at) > mongoMetricsTTL {
+		return mongoMetricsJSON{}, false
+	}
+	return ent.body, true
+}
+
+func (a *App) storeMongoMetrics(slug string, body mongoMetricsJSON) {
+	a.mongoMetricsMu.Lock()
+	defer a.mongoMetricsMu.Unlock()
+	if a.mongoMetricsCache == nil {
+		a.mongoMetricsCache = map[string]mongoMetricsCacheEntry{}
+	}
+	a.mongoMetricsCache[slug] = mongoMetricsCacheEntry{at: time.Now(), body: body}
 }

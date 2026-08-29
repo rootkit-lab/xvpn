@@ -241,8 +241,13 @@ func (c *Client) ApplyOverlay(ctx context.Context, payload string) error {
 }
 
 func (c *Client) ApplySvc(ctx context.Context, payload string) error {
+	_, err := c.ApplySvcOut(ctx, payload)
+	return err
+}
+
+func (c *Client) ApplySvcOut(ctx context.Context, payload string) (string, error) {
 	if c.binaryPath == "" {
-		return ErrBinaryMissing
+		return "", ErrBinaryMissing
 	}
 	args := []string{"-n", c.binaryPath, "svc-apply"}
 	out, err := c.executor(ctx, "sudo", args, payload)
@@ -253,14 +258,14 @@ func (c *Client) ApplySvc(ctx context.Context, payload string) error {
 			if msg == "" {
 				msg = fmt.Sprintf("xvpn-user-provision svc-apply falhou (exit %d)", exitErr.ExitCode())
 			}
-			return fmt.Errorf("%s: %w", msg, err)
+			return "", fmt.Errorf("%s: %w", msg, err)
 		}
 		if strings.Contains(err.Error(), "no such file") || strings.Contains(strings.ToLower(err.Error()), "not found") {
-			return ErrBinaryMissing
+			return "", ErrBinaryMissing
 		}
-		return fmt.Errorf("executando sudo: %w", err)
+		return "", fmt.Errorf("executando sudo: %w", err)
 	}
-	return nil
+	return strings.TrimSpace(string(out)), nil
 }
 
 // ApplyGitSSHKeys reescreve o authorized_keys do usuário Unix git

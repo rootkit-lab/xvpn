@@ -22,6 +22,8 @@ type UserProvisioner interface {
 	SetQuota(ctx context.Context, username string, quotaMB uint64) error
 	ApplyDNS(ctx context.Context, payload string) error
 	ApplySvc(ctx context.Context, payload string) error
+	// ApplySvcOut is like ApplySvc but returns stdout (mongo metrics JSON).
+	ApplySvcOut(ctx context.Context, payload string) (string, error)
 	ApplyCodespace(ctx context.Context, payload string) error
 	ApplyXContainer(ctx context.Context, payload string) error
 	ApplyOverlay(ctx context.Context, payload string) error

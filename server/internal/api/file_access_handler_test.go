@@ -56,6 +56,15 @@ func (f *fakeUserProvisioner) ApplyDNS(_ context.Context, payload string) error 
 func (f *fakeUserProvisioner) ApplySvc(_ context.Context, payload string) error {
 	return f.record("ApplySvc(" + payload + ")")
 }
+func (f *fakeUserProvisioner) ApplySvcOut(_ context.Context, payload string) (string, error) {
+	if err := f.record("ApplySvcOut(" + payload + ")"); err != nil {
+		return "", err
+	}
+	if strings.Contains(payload, "metrics") {
+		return `{"connections":{"current":12,"available":100},"mem_mb":{"resident":64,"virtual":128},"storage_engine":"wiredTiger","data_size":1288490188,"index_size":67108864}`, nil
+	}
+	return "", nil
+}
 func (f *fakeUserProvisioner) ApplyCodespace(_ context.Context, payload string) error {
 	return f.record("ApplyCodespace(" + payload + ")")
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -282,9 +283,55 @@ func applyMongoAdmin(r SvcRunner, spec SvcSpec) error {
 		return mongoCreateUser(r, spec)
 	case "drop-user":
 		return mongoDropUser(r, spec)
+	case "metrics":
+		return mongoCollectMetrics(r, spec)
 	default:
 		return fmt.Errorf("op mongo-admin inválida")
 	}
+}
+
+// mongoCollectMetrics prints one JSON line to stdout (captured by ApplySvcOut).
+func mongoCollectMetrics(r SvcRunner, spec SvcSpec) error {
+	eval := `(function(){
+  var s = db.serverStatus();
+  var data = 0, index = 0;
+  var dbs = db.adminCommand({listDatabases:1});
+  if (dbs && dbs.databases) {
+    dbs.databases.forEach(function(d){
+      try {
+        var st = db.getSiblingDB(d.name).stats();
+        data += (st.dataSize||0);
+        index += (st.indexSize||0);
+      } catch (e) {}
+    });
+  }
+  return JSON.stringify({
+    connections: {
+      current: (s.connections&&s.connections.current)||0,
+      available: (s.connections&&s.connections.available)||0
+    },
+    mem_mb: {
+      resident: (s.mem&&s.mem.resident)||0,
+      virtual: (s.mem&&s.mem.virtual)||0
+    },
+    storage_engine: (s.storageEngine&&s.storageEngine.name)||"",
+    data_size: data,
+    index_size: index
+  });
+})()`
+	out, err := runMongosh(r, spec, true, eval)
+	if err != nil {
+		return err
+	}
+	line := strings.TrimSpace(out)
+	// mongosh may print warnings before the JSON — keep the last {...} line.
+	if i := strings.LastIndex(line, "{"); i >= 0 {
+		line = line[i:]
+	}
+	if _, err := fmt.Fprintln(os.Stdout, line); err != nil {
+		return err
+	}
+	return nil
 }
 
 func mongoEnsureDB(r SvcRunner, spec SvcSpec) error {

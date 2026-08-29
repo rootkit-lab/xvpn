@@ -898,6 +898,16 @@ export interface ServiceMongoUser {
   created_at?: string
 }
 
+export interface ServiceMongoMetrics {
+  connections: { current: number; available: number }
+  mem_mb: { resident: number; virtual: number }
+  storage_engine: string
+  data_size: number
+  index_size: number
+  cached?: boolean
+  fetched_at: string
+}
+
 export type XContainerStatus = 'stopped' | 'starting' | 'running' | 'error'
 
 export interface XContainerSettings {
@@ -2710,11 +2720,15 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  deleteServiceMongoUser: (slug: string, username: string) =>
+	deleteServiceMongoUser: (slug: string, username: string) =>
     request<{ ok: boolean }>(
       `/services/${encodeURIComponent(slug)}/mongo/users/${encodeURIComponent(username)}`,
       { method: 'DELETE' },
     ),
+  getServiceMongoMetrics: (slug: string) =>
+    request<ServiceMongoMetrics>(`/services/${encodeURIComponent(slug)}/mongo/metrics`),
+  getMyServiceMongoMetrics: (slug: string) =>
+    request<ServiceMongoMetrics>(`/me/services/${encodeURIComponent(slug)}/mongo/metrics`),
   listProjectServices: (slug: string) =>
     request<{ items: ManagedService[] }>(projectAPI(slug, `/services`)),
   listXContainers: (scope?: 'all' | 'mine') =>

@@ -282,11 +282,14 @@ export function XPortalServicesPage() {
           {items.map((s) => (
             <Card key={s.id} className="border-white/5">
               <CardHeader className="flex flex-row items-center justify-between gap-2 py-3">
-                <div>
+                <div className="min-w-0 flex-1">
                   <CardTitle className="font-mono text-base">{s.slug}</CardTitle>
                   <CardDescription>
                     {s.kind} · {s.status} · {s.endpoint || s.listen}
                   </CardDescription>
+                  {s.kind === 'mongo' && s.status === 'ready' ? (
+                    <PortalMongoMetrics slug={s.slug} />
+                  ) : null}
                 </div>
                 <Button variant="outline" size="sm" disabled={busy} onClick={() => onDelete(s)}>
                   Apagar
@@ -298,6 +301,29 @@ export function XPortalServicesPage() {
         </div>
       )}
     </div>
+  )
+}
+
+function PortalMongoMetrics({ slug }: { slug: string }) {
+  const fetchMetrics = useCallback(() => api.getMyServiceMongoMetrics(slug), [slug])
+  const { data } = usePollingData(fetchMetrics, 15_000)
+  if (!data) return null
+  const fmt = (n: number) => {
+    if (!n) return '0 B'
+    const u = ['B', 'KiB', 'MiB', 'GiB']
+    let v = n
+    let i = 0
+    while (v >= 1024 && i < u.length - 1) {
+      v /= 1024
+      i++
+    }
+    return `${v < 10 && i > 0 ? v.toFixed(1) : Math.round(v)} ${u[i]}`
+  }
+  return (
+    <p className="mt-2 font-mono text-xs text-muted-foreground">
+      {data.connections.current}/{data.connections.available} conn · {fmt(data.data_size)} data ·{' '}
+      {fmt(data.index_size)} idx
+    </p>
   )
 }
 

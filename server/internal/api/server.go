@@ -118,6 +118,9 @@ type App struct {
 	backupSchedOnce sync.Once
 	backupSched     *backupSchedState
 
+	mongoMetricsMu    sync.Mutex
+	mongoMetricsCache map[string]mongoMetricsCacheEntry
+
 	// ServerPublicKey é derivada da chave privada lida na inicialização
 	// (nunca a chave privada em si) e devolvida aos clientes no enrollment.
 	ServerPublicKey string
@@ -340,6 +343,7 @@ func NewRouter(app *App) *gin.Engine {
 			authed.POST("/me/services", app.handleMeCreateService)
 			authed.GET("/me/services/:slug", app.handleMeGetService)
 			authed.DELETE("/me/services/:slug", app.handleMeDeleteService)
+			authed.GET("/me/services/:slug/mongo/metrics", app.handleMeGetMongoMetrics)
 			authed.GET("/me/xcontainers", app.handleMeListXContainers)
 			authed.POST("/me/xcontainers", app.handleMeCreateXContainer)
 			authed.GET("/me/xcontainers/:name", app.handleMeGetXContainer)
@@ -608,6 +612,7 @@ func NewRouter(app *App) *gin.Engine {
 			viewerUp.GET("/services/:slug", app.handleGetService)
 			viewerUp.GET("/services/:slug/mongo/databases", app.handleListMongoDatabases)
 			viewerUp.GET("/services/:slug/mongo/users", app.handleListMongoUsers)
+			viewerUp.GET("/services/:slug/mongo/metrics", app.handleGetMongoMetrics)
 			coreRead := viewerUp.Group("")
 			coreRead.Use(auth.RequireReadableProduct(store.ProductCore))
 			{

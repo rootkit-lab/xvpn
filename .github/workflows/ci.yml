@@ -100,12 +100,17 @@ jobs:
     needs: changes
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
+    env:
+      # Runner single-node: go build ./... com paralelismo alto estoura RAM (exit 137).
+      GOMAXPROCS: "2"
+      GOGC: "50"
     defaults:
       run:
         working-directory: server
     steps:
       - uses: actions/checkout@v4
-      - run: go build ./...
+      - name: go build
+        run: go build -p 2 ./...
       - run: go vet ./...
       - name: gofmt
         run: |
@@ -115,7 +120,7 @@ jobs:
             echo "$fmt_out"
             exit 1
           fi
-      - run: go test ./...
+      - run: go test -p 2 ./...
 
   client-linux:
     needs: changes

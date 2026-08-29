@@ -624,10 +624,10 @@ func NewRouter(app *App) *gin.Engine {
 			viewerUp.GET("/services/:slug/mongo/users", app.handleListMongoUsers)
 			viewerUp.GET("/services/:slug/mongo/metrics", app.handleGetMongoMetrics)
 			viewerUp.GET("/services/:slug/mongo/backups", app.handleListMongoBackups)
-			coreRead := viewerUp.Group("")
-			coreRead.Use(auth.RequireReadableProduct(store.ProductCore))
+			hubRead := viewerUp.Group("")
+			hubRead.Use(auth.RequireReadableProduct(store.ProductHub))
 			{
-				coreRead.GET("/networks", app.handleListNetworks)
+				hubRead.GET("/networks", app.handleListNetworks)
 			}
 			businessRead := viewerUp.Group("")
 			businessRead.Use(auth.RequireReadableProduct(store.ProductBusiness))
@@ -690,12 +690,18 @@ func NewRouter(app *App) *gin.Engine {
 				coreWrite.POST("/admin/llm/providers/:id/models", app.handleCreateLLMModel)
 				coreWrite.PATCH("/admin/llm/models/:id", app.handlePatchLLMModel)
 				coreWrite.DELETE("/admin/llm/models/:id", app.handleDeleteLLMModel)
-				coreWrite.POST("/networks", app.handleCreateNetwork)
-				coreWrite.DELETE("/networks/:id", app.handleDeleteNetwork)
-				coreWrite.POST("/networks/:id/members", app.handleAddNetworkMember)
-				coreWrite.DELETE("/networks/:id/members/:mid", app.handleDeleteNetworkMember)
-				coreWrite.POST("/networks/rules", app.handleCreateNetworkRule)
-				coreWrite.DELETE("/networks/rules/:rid", app.handleDeleteNetworkRule)
+			}
+
+			// XHUB (Fase 76.1): overlay networks — não misturar com peers core.
+			hubWrite := adminOnly.Group("")
+			hubWrite.Use(auth.RequireProduct(store.ProductHub))
+			{
+				hubWrite.POST("/networks", app.handleCreateNetwork)
+				hubWrite.DELETE("/networks/:id", app.handleDeleteNetwork)
+				hubWrite.POST("/networks/:id/members", app.handleAddNetworkMember)
+				hubWrite.DELETE("/networks/:id/members/:mid", app.handleDeleteNetworkMember)
+				hubWrite.POST("/networks/rules", app.handleCreateNetworkRule)
+				hubWrite.DELETE("/networks/rules/:rid", app.handleDeleteNetworkRule)
 			}
 
 			// Backups (#19): só super_admin — snapshot full-env, restore, triggers.

@@ -10,7 +10,7 @@ Um `wg0` no hub (`51820/udp`). Várias faixas. Sem segundo listen público.
 | **XVPN** | produto IAM `core` (transporte) | peers WG, enroll, exit — **consome** home network / `AllowedIPs` |
 | **IAM** | xadmin scopes/roles | autoriza quem muta redes/regras |
 
-Até a issue [#62](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/62) (produto `hub`), a UI e o `RequireProduct` de Redes ainda usam `core`. O contrato abaixo é o target.
+Até a issue [#62](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/62) (produto `hub`) estar mergeada em ambientes antigos, confirme que admins com `core` receberam `hub` via `EnsureHubProductForCoreAdmins` no boot.
 
 ```mermaid
 flowchart LR

@@ -8,6 +8,7 @@ export type Role = 'super_admin' | 'admin' | 'viewer' | 'member'
 /** Escopos de produto de um admin — espelha store.Product (PLAN.md §6.13). */
 export type Product =
   | 'core'
+  | 'hub'
   | 'marketplace'
   | 'xgroup'
   | 'xdriver'
@@ -20,6 +21,7 @@ export type Product =
 
 export const ALL_PRODUCTS: Product[] = [
   'core',
+  'hub',
   'marketplace',
   'xgroup',
   'xdriver',
@@ -33,6 +35,7 @@ export const ALL_PRODUCTS: Product[] = [
 
 export const PRODUCT_LABELS: Record<Product, string> = {
   core: 'XVPN',
+  hub: 'XHUB',
   marketplace: 'Marketplace',
   xgroup: 'XGROUP',
   xdriver: 'XDRIVER',
@@ -45,7 +48,8 @@ export const PRODUCT_LABELS: Record<Product, string> = {
 }
 
 export const PRODUCT_DESCRIPTIONS: Record<Product, string> = {
-  core: 'Peers WireGuard, redes overlay e TTLs do painel.',
+  core: 'Peers WireGuard, dispositivos e TTLs do painel (transporte VPN).',
+  hub: 'Redes overlay: CIDRs, membership e regras FORWARD (XHUB).',
   marketplace: 'ACL da loja (quem vê app restrito).',
   xgroup: 'Operação da rede social.',
   xdriver: 'Shares Samba, SFTP e cota de disco.',
@@ -95,7 +99,7 @@ export const ROLE_CAPABILITIES: RoleCapability[] = [
   { id: 'file-access', label: 'Ligar SFTP/Samba e cota (escopo xdriver)', roles: ['super_admin', 'admin'] },
   { id: 'marketplace-acl', label: 'Gerenciar ACL da loja (escopo marketplace)', roles: ['super_admin', 'admin'] },
   { id: 'forge-write', label: 'Criar repositórios XGIT e membros (escopo forge)', roles: ['super_admin', 'admin'] },
-  { id: 'product-scope', label: 'Restringir admin a products: [core, marketplace, …, business]', roles: ['super_admin', 'admin'] },
+  { id: 'product-scope', label: 'Restringir admin a products: [core, hub, marketplace, …, business]', roles: ['super_admin', 'admin'] },
   { id: 'super', label: 'Promover ou rebaixar super admin', roles: ['super_admin'] },
 ]
 

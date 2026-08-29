@@ -257,7 +257,7 @@ Resolvem **somente** no DNS interno (`10.66.66.1:53`). Nginx: `listen 10.66.66.1
 |---|---|---|
 | Overlay **infra** | `10.66.66.0/24` | Hub `10.66.66.1`; malha/data/runners; **`.254` VIP codespace**. Kind `infra`. Sem exit/NAT. Não apagável |
 | Overlay **users** | `10.66.80.0/24` | Device enroll legado. Kind `users`, `exit=true`. Não apagável. Sem peer de usuário em `10.66.66.x`. Clientes comerciais → rede **/26** dedicada (abaixo) |
-| Pool custom / **cliente** | `10.66.80.0/20` | `/24`–`/28` em `10.66.81.0`–`10.66.95.192`. **Tenancy (#48/#50):** uma `OverlayNetwork` **/26 por cliente** (~60 fatias); deny cross-cliente; `infra → cliente` liberado para ops. Sem overlap, sem `10.10`/`10.136`. UI `/admin/networks` — ownership **XHUB** (§6.21); até Fase 76.1 o escopo IAM ainda é `core` |
+| Pool custom / **cliente** | `10.66.80.0/20` | `/24`–`/28` em `10.66.81.0`–`10.66.95.192`. **Tenancy (#48/#50):** uma `OverlayNetwork` **/26 por cliente** (~60 fatias); deny cross-cliente; `infra → cliente` liberado para ops. Sem overlap, sem `10.10`/`10.136`. UI `/admin/networks` — ownership **XHUB** (§6.21), escopo IAM `hub` |
 | Listen WG | um `wg0` | Porta `51820/udp`. Sem `wg1`. FORWARD default-deny entre CIDRs; seed `users`→`infra` 443/53 + Samba 445. **Redes de cliente: sem regra 445** (Samba/XDriver só users/infra legadas — #48/#56). Sem 27017 |
 | ~~`10.10.0.0/24`~~ | **Evitar** | Já roteada no `eth0` |
 | ~~`10.136.0.0/16`~~ | **Evitar** | Já usada pelo `eth1` (VPC DigitalOcean) |
@@ -370,7 +370,7 @@ Nenhuma porta/domínio novo: tudo dentro do mesmo binário/processo `xvpn-server
 - Claim `role` no JWT; middleware por rota (403 se insuficiente).
 - Bootstrap do primeiro usuário continua sendo `super_admin`.
 - “Aprovar waitlist e provisionar” orquestra `POST /users` + invite — não inventa segundo caminho de credencial.
-- **Escopo de produto (Fase 33 + 35):** `User.Products` (`core` / `marketplace` / `xgroup` / `xdriver` / `forge` / `compute` / `dns` / `managed`). `super_admin` ignora a lista. `admin` com lista vazia permanece irrestrito (matriz da Fase 10). Com lista explícita, `RequireProduct` bloqueia a escrita da seção ausente — um admin da loja não revoga peers. IAM (criar/convidar/listar) não é produto; `DELETE /users` exige `core` (chama `RemovePeer`); reset/edição de conta com escopo maior que o do ator é 403 (`CoversAccount`). Fonte única do console: **`xadmin.corp.ihuull.com`** (Fase 35). Sem `admin.marketplace` público.
+- **Escopo de produto (Fase 33 + 35 + 76.1):** `User.Products` (`core` / `hub` / `marketplace` / `xgroup` / `xdriver` / `forge` / `compute` / `dns` / `managed` / `containers` / `business`). `super_admin` ignora a lista. `admin` com lista vazia permanece irrestrito (matriz da Fase 10). Com lista explícita, `RequireProduct` bloqueia a escrita da seção ausente — um admin da loja não revoga peers; redes overlay exigem `hub` (XHUB). IAM (criar/convidar/listar) não é produto; `DELETE /users` exige `core` (chama `RemovePeer`); reset/edição de conta com escopo maior que o do ator é 403 (`CoversAccount`). Fonte única do console: **`xadmin.corp.ihuull.com`** (Fase 35). Sem `admin.marketplace` público.
 
 **Camadas (IAM ≠ scopes ≠ entitlements ≠ ACL) — não misturar (#48):**
 
@@ -740,7 +740,7 @@ Sidebar (escopos entre parênteses) — padrão **Dashboard · recursos · Confi
 
 **INFRA**
 - XVPN (`core`) — Dashboard · Dispositivos · **Configurações** (tabs: Gerais · Models · Backups · Assistente). Redirects `/admin/models` e `/admin/backups` → tabs. Transporte WG (peers, enroll, exit). **Sem** Lista de espera (foi para CLIENTES). **Sem** Redes (XHUB).
-- XHUB (`hub`) — **Redes** (`/admin/networks`: CIDRs, membership, `NetworkRule`). Target Fase 76; até 76.1 o código ainda lista Redes sob `core` — ver §6.21.
+- XHUB (`hub`) — **Redes** (`/admin/networks`: CIDRs, membership, `NetworkRule`). Escopo IAM `hub` (Fase 76.1).
 - DNS (`dns`) — Dashboard · Intranet · Zonas · Configurações.
 - XGIT (`forge`) — Dashboard · Repositórios (`/admin/xgit/repos`) · Configurações. App de sistema em `xgit.corp`.
 - Compute (`compute`) — Dashboard · Servidores · Configurações.
@@ -959,7 +959,7 @@ flowchart LR
 
 | | Actual (pré-76.1) | Target (pós-76.1+) |
 |---|---|---|
-| Escopo IAM Redes | `core` | `hub` |
+| Escopo IAM Redes | `core` | `hub` (`ProductHub`) — **entregue 76.1** |
 | Sidebar | XVPN → Redes · Dispositivos · Config | XVPN → Dispositivos · Config; **XHUB → Redes** |
 | Código overlay | `store/overlay.go` + `networks_handler.go` | mesma superfície; ownership documentado / fronteira enroll (§76.2) |
 

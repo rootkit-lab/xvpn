@@ -2200,7 +2200,7 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 - [x] `docs/areas/networks.md` ownership XHUB
 - [x] Entrada Fase 76 neste ROADMAP
 - [x] Nota de prioridade em `AGENTS.md`
-- [ ] Issue [#61](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/61) mergeada (`Closes #61`)
+- [x] Issue [#61](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/61) mergeada (`Closes #61`)
 
 **Critério de saída:** leitor novo distingue topologia (XHUB), transporte (XVPN) e autorização (IAM); código de produto ainda não mudou.
 
@@ -2208,12 +2208,13 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 **Checklist**
 
-- [ ] `ProductHub = "hub"` + Valid/AllProducts
-- [ ] Nav **XHUB → Redes**; fora do grupo XVPN/`core`
-- [ ] `RequireProduct(hub)` nas mutações `/networks*`
-- [ ] IAM UI + `docs/api.md` listam `hub`
-- [ ] Testes scope 403/200
-- [ ] Issue [#62](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/62)
+- [x] `ProductHub = "hub"` + Valid/AllProducts
+- [x] Nav **XHUB → Redes**; fora do grupo XVPN/`core`
+- [x] `RequireProduct(hub)` nas mutações `/networks*`
+- [x] IAM UI + `docs/api.md` listam `hub`
+- [x] Testes scope 403/200
+- [x] Migração: admins com `core` explícito ganham `hub` (`EnsureHubProductForCoreAdmins`)
+- [ ] Issue [#62](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/62) mergeada
 
 **Critério de saída:** admin só-`core` não escreve redes; admin com `hub` gere `/admin/networks`.
 
@@ -2246,6 +2247,76 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 ---
 
+## Fase 77 — Fundação de plataforma (API / IDs / service accounts)
+
+> **Status: P0 — a abrir.** Épico de fundação (criar no XGIT). Contrato: [`PLAN.md` §6.0](./PLAN.md).
+>
+> Sem isto, cada cliente externo e cada CLI/SDK encarece o refactor.
+
+### Checklist
+
+- [ ] Prefixo estável `/api/v1` (ou mapeamento documentado) + OpenAPI mínimo
+- [ ] Resource IDs opacos por tipo (`xc-…`, `net-…`, `svc-…`, …) + tags
+- [ ] List/filter/paginação uniforme (padrão 69.7 alargado)
+- [ ] `ServiceAccount` / `ApiKey` + rate limit por credencial; `xg`/`xa` podem autenticar sem JWE humano
+- [ ] Quotas derivadas de `Plan.Entitlements` (tetos de host continuam como safety)
+- [ ] Audit por `ClientID` / actor máquina
+- [ ] Testes: 401/403 SA; isolamento; paginação
+
+**Critério de saída:** criar um container ou rede via API v1 com API key; listar com cursor/page; quota do plano aplicada.
+
+**Fora:** Terraform provider completo; multi-região; fatiar binário.
+
+---
+
+## Fase 78 — Metering contínuo & rate card
+
+> Extensão da Fase 75: pipeline de uso estável, rate card no `Plan`, relatórios no XPORTAL. Depende de 75.0 + 77 (IDs/tenant).
+
+### Checklist
+
+- [ ] Rate card (preço por métrica) no `Plan` ou tabela associada
+- [ ] Job/agregador diário de `UsageRecord`
+- [ ] Relatório de uso no XPORTAL (read-only)
+- [ ] Ligação fatura ↔ linhas de uso (`external_ref` preenchível)
+
+**Critério de saída:** fatura mensal reproduzível a partir de usage; sem gateway ainda.
+
+---
+
+## Fase 79 — Data plane multi-node + isolamento de tenant
+
+> **Bloqueador para vender compute.** Control-plane (API, IAM, DNS, hub WG) deixa de partilhar o mesmo kernel que workloads de tenant pagantes. Vocabulário `região=br-1`. Revoga “VPN = domínio de confiança única” para storage/console (§2.1).
+
+### Checklist
+
+- [ ] Nó(s) data plane na malha (Compute) + scheduler “onde corre o container”
+- [ ] XCONTAINERS / codespaces deixam de defaultar ao host do control-plane (ou documentam exception só-internal)
+- [ ] Isolamento: Samba/XDriver/ttyd sem guest cross-tenant; auth por identidade de cliente
+- [ ] Processo de abuso (exit node) documentado
+- [ ] Smoke: escape de container no data **não** alcança Mongo control-plane `127.0.0.1:27017` do hub
+
+**Critério de saída:** workload de cliente A num peer mesh; cliente B não lê storage/console de A; hub `.100` sem containers de tenant externos por omissão.
+
+**Fora:** multi-região geográfica; K8s.
+
+---
+
+## Fase 80 — Object storage, confiabilidade e legal
+
+> Lacunas P1 para paridade cloud: S3-like, restore vendável, ToS/LGPD.
+
+### Checklist
+
+- [ ] Object storage S3-compatível (API + disco/malha) — blobs marketplace/artifacts podem migrar depois
+- [ ] Backup off-site (#19) + **restore drill** documentado e executado
+- [ ] Status page / SLO mínimos
+- [ ] ToS + privacidade/LGPD + DPA rascunho + processo de abuso ligado à Fase 79
+
+**Critério de saída:** `PUT`/`GET` object via API autenticada; restore de Mongo+git ensaiado; docs legais publicados no XPORTAL ou landing.
+
+---
+
 ## Como usar este arquivo
 
 - **Parte I (0–8):** histórica / concluída — não reabrir checkboxes sem motivo.
@@ -2268,8 +2339,9 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 - **Parte XVIII (67):** redes overlay (67.1) **antes** do cutover. Depois data na infra (git/Docker; Mongo futuro) + xmonitor. Control = hub WG/Nginx/`xvpn-server`/Samba no `.100`.
 - **Parte XIX (68–69):** single-node (68) e Actions multi-workflow no XGIT (69) — `xcorp/xvpn` deixa de depender do GitHub Actions.
 - **Parte XX (70–71):** v0.8 — releases, Windows real, ops (70); imagem CI `registry.corp` (71.1); depois Actions checks por job (71.0). Residual PR UX = Fase 47.1 (não misturar com 70). Mongo overlay (67.4) = futuro.
-- **Parte XXI (73):** Modo Ofensivo — red-team integral. 73.0 (docs+regra) → 73.1 (XGIT verify) → 73.2 (catálogo `rootkit-lab/vulns`) → 73.3 (auto-update skills) → 73.4 (swarms ofensivos com #20). Épico #35. Invariantes (autorização, sandbox, sem secrets) preservadas.
-- **Parte XXII (76):** XHUB — plano de redes separado do transporte XVPN. 76.0 (contrato docs) → 76.1 (produto `hub`) → 76.2 (fronteira domínio) → 76.3 (IAM fino). Épico #60. Mesmo binário; sem multi-hub nesta fase.
+- **Parte XXI (72–73):** XCONTAINERS (72) + Modo Ofensivo (73). Épico #35.
+- **Parte XXII (74–76):** XPORTAL/tenancy (74 entregue) → Billing (75) → XHUB (76).
+- **Parte XXIII (77–80):** plataforma cloud — fundação API (77 P0) → metering (78) → data plane + isolamento (79) → object storage / confiabilidade / legal (80).
 - Trabalho → branch → PR → squash (`CONTRIBUTING.md`). Atualize checkboxes **na mesma PR**.
 - Mudança de arquitetura → atualizar `PLAN.md` na mesma branch.
 

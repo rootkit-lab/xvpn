@@ -28,7 +28,7 @@ Auth no browser: cookie `ihuull_session` (`Domain=.ihuull.com`, Secure, HttpOnly
 
 CRUD em `/api/users`, convite, reset de senha, file-access, devices — `viewer+` lê, `admin+` escreve. Ver `PLAN.md` §6.7.
 
-`User.products` (`core` \| `marketplace` \| `xgroup` \| `xdriver` \| `forge` \| `compute` \| `dns` \| `managed`): escopo de um `admin` (Fase 35+). Lista vazia = irrestrito. `super_admin` ignora. Escritas de produto exigem o id na lista (`PUT /marketplace/apps/:id/access` → `marketplace`; `DELETE /devices/:id` e waitlist/config → `core`; file-access → `xdriver`). IAM (users/roles) não é produto.
+`User.products` (`core` \| `hub` \| `marketplace` \| `xgroup` \| `xdriver` \| `forge` \| `compute` \| `dns` \| `managed` \| `containers` \| `business`): escopo de um `admin` (Fase 35+; `hub` = XHUB Fase 76.1). Lista vazia = irrestrito. `super_admin` ignora. Escritas de produto exigem o id na lista (`PUT /marketplace/apps/:id/access` → `marketplace`; `DELETE /devices/:id` e waitlist/config → `core`; `/networks*` → `hub`; file-access → `xdriver`). IAM (users/roles) não é produto.
 
 ## xchat / xgroup (`/api/social/*`)
 

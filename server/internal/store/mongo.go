@@ -133,6 +133,9 @@ func openSQLite(path string, readOnly bool) (*Store, error) {
 	if err := SeedOverlayNetworks(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando redes overlay: %w", err)
 	}
+	if err := EnsureHubProductForCoreAdmins(st.DB); err != nil {
+		return nil, fmt.Errorf("migrando escopo hub para admins core: %w", err)
+	}
 	if err := SeedPlans(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando planos: %w", err)
 	}
@@ -210,6 +213,9 @@ func OpenMongo(uri, sqlitePath string) (*Store, error) {
 	}
 	if err := SeedOverlayNetworks(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando redes overlay: %w", err)
+	}
+	if err := EnsureHubProductForCoreAdmins(st.DB); err != nil {
+		return nil, fmt.Errorf("migrando escopo hub para admins core: %w", err)
 	}
 	if err := SeedPlans(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando planos: %w", err)

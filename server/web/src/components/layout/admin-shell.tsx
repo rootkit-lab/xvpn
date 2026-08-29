@@ -51,9 +51,16 @@ const ADMIN_NAV: AdminNavSection[] = [
         product: 'core',
         items: [
           { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, roles: VIEWER_UP_ROLES, always: true, end: true },
-          { to: '/admin/networks', label: 'Redes', icon: Network, roles: VIEWER_UP_ROLES, product: 'core' },
           { to: '/admin/devices', label: 'Dispositivos', icon: Laptop, roles: VIEWER_UP_ROLES, product: 'core' },
           { to: '/admin/settings', label: 'Configurações', icon: Settings, roles: VIEWER_UP_ROLES, product: 'core' },
+        ],
+      },
+      {
+        id: 'xhub',
+        label: 'XHUB',
+        product: 'hub',
+        items: [
+          { to: '/admin/networks', label: 'Redes', icon: Network, roles: VIEWER_UP_ROLES, product: 'hub' },
         ],
       },
       {

@@ -2186,6 +2186,55 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 ---
 
+## Fase 74 — XPORTAL & Tenancy (entregue)
+
+> **Status: entregue (2026-08-29).** Épico [#48](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/48). Milestone XGIT `2026-Q4 — XPORTAL & Tenancy` (#2). Filhos #49–#56 fechados.
+>
+> Documentado aqui para fechar o drift PLAN↔ROADMAP (PLAN já citava Fase 74; o ROADMAP saltava 73→76).
+
+### Checklist (histórico)
+
+- [x] Modelos `Client` / `ClientMember` / `Plan` / `Subscription` + entitlements (#49)
+- [x] Overlay `/26` por cliente + isolamento cross-cliente (#50, #56, #59)
+- [x] Host `xportal.ihuull.com` + shell + JWE `aud=xportal` (#51)
+- [x] Produtos por entitlement no XPORTAL (#52)
+- [x] xadmin back office CLIENTES / PLANOS / BILLING (stub) / IAM (#53/#54)
+- [x] `ClientID` em serviços/containers + quotas de plano (#55)
+
+**Critério de saída:** ✅ tenancy em produção; XPORTAL público; redes isoladas; BILLING ainda stub até Fase 75.
+
+---
+
+## Fase 75 — Billing & Self-service
+
+> **Status: aberta.** Épico [#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67). Entrega: [#57](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/57) (reformulada: metering antes da fatura). Milestone `2027-Q2 — Metering & Billing` (#6). Contrato: [`PLAN.md` §6.0](./PLAN.md) · §2.
+
+### 75.0 — Metering (`UsageRecord`)
+
+**Checklist**
+
+- [ ] Modelo `UsageRecord` (client, product, metric, quantity, window) + store
+- [ ] Emissores mínimos: containers uptime/create, storage, peers VPN (definir métricas no épico)
+- [ ] Quotas runtime leem `Plan.Entitlements` (não só constantes ad hoc)
+- [ ] Testes: isolamento cross-cliente; agregação por janela
+
+### 75.1 — Invoices manuais
+
+**Checklist**
+
+- [ ] `Invoice` + numeração `INV-YYYY-NNNN` + estados draft/issued/paid/void/overdue
+- [ ] Geração a partir de `Subscription` **e/ou** agregação de `UsageRecord` (rate card no `Plan`)
+- [ ] Campo `external_ref` (preparação gateway)
+- [ ] API admin + `/api/me/invoices`; UI xadmin BILLING + XPORTAL Faturas
+- [ ] Sem gateway Stripe/PIX nesta fase
+- [ ] Issue [#57](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/57)
+
+**Critério de saída:** operador emite fatura com base em uso/plano; cliente vê só as suas; mark-paid/void com auditoria.
+
+**Fora:** gateway de pagamento; NF-e; dunning automático.
+
+---
+
 ## Fase 76 — XHUB (plano de redes separado do XVPN)
 
 > **Status: em curso.** Épico [#60](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/60). Milestone XGIT `2027-Q1 — XHUB (redes)` (#4). Contrato: [`PLAN.md` §6.21](./PLAN.md) · [`docs/areas/networks.md`](./docs/areas/networks.md).
@@ -2249,8 +2298,7 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 ## Fase 77 — Fundação de plataforma (API / IDs / service accounts)
 
-> **Status: P0 — a abrir.** Épico de fundação (criar no XGIT). Contrato: [`PLAN.md` §6.0](./PLAN.md).
->
+> **Status: P0 — épico [#66](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/66).** Contrato: [`PLAN.md` §6.0](./PLAN.md). Docs de carta: [#65](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/65).>
 > Sem isto, cada cliente externo e cada CLI/SDK encarece o refactor.
 
 ### Checklist
@@ -2271,8 +2319,7 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 ## Fase 78 — Metering contínuo & rate card
 
-> Extensão da Fase 75: pipeline de uso estável, rate card no `Plan`, relatórios no XPORTAL. Depende de 75.0 + 77 (IDs/tenant).
-
+> Extensão da Fase 75: pipeline de uso estável, rate card no `Plan`, relatórios no XPORTAL. Depende de 75.0 + 77 (IDs/tenant). Épico [#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67).
 ### Checklist
 
 - [ ] Rate card (preço por métrica) no `Plan` ou tabela associada
@@ -2286,8 +2333,7 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 ## Fase 79 — Data plane multi-node + isolamento de tenant
 
-> **Bloqueador para vender compute.** Control-plane (API, IAM, DNS, hub WG) deixa de partilhar o mesmo kernel que workloads de tenant pagantes. Vocabulário `região=br-1`. Revoga “VPN = domínio de confiança única” para storage/console (§2.1).
-
+> **Bloqueador para vender compute.** Épico [#68](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/68). Control-plane (API, IAM, DNS, hub WG) deixa de partilhar o mesmo kernel que workloads de tenant pagantes. Vocabulário `região=br-1`. Revoga “VPN = domínio de confiança única” para storage/console (§2.1).
 ### Checklist
 
 - [ ] Nó(s) data plane na malha (Compute) + scheduler “onde corre o container”
@@ -2304,8 +2350,7 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 ## Fase 80 — Object storage, confiabilidade e legal
 
-> Lacunas P1 para paridade cloud: S3-like, restore vendável, ToS/LGPD.
-
+> Lacunas P1 para paridade cloud: S3-like, restore vendável, ToS/LGPD. Épico [#69](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/69). Liga a [#19](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/19).
 ### Checklist
 
 - [ ] Object storage S3-compatível (API + disco/malha) — blobs marketplace/artifacts podem migrar depois
@@ -2341,7 +2386,6 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 - **Parte XX (70–71):** v0.8 — releases, Windows real, ops (70); imagem CI `registry.corp` (71.1); depois Actions checks por job (71.0). Residual PR UX = Fase 47.1 (não misturar com 70). Mongo overlay (67.4) = futuro.
 - **Parte XXI (72–73):** XCONTAINERS (72) + Modo Ofensivo (73). Épico #35.
 - **Parte XXII (74–76):** XPORTAL/tenancy (74 entregue) → Billing (75) → XHUB (76).
-- **Parte XXIII (77–80):** plataforma cloud — fundação API (77 P0) → metering (78) → data plane + isolamento (79) → object storage / confiabilidade / legal (80).
-- Trabalho → branch → PR → squash (`CONTRIBUTING.md`). Atualize checkboxes **na mesma PR**.
+- **Parte XXIII (77–80):** plataforma cloud — fundação API (77 P0 [#66](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/66)) → metering (78 [#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67)) → data plane (79 [#68](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/68)) → storage/legal (80 [#69](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/69)). Carta [#65](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/65).- Trabalho → branch → PR → squash (`CONTRIBUTING.md`). Atualize checkboxes **na mesma PR**.
 - Mudança de arquitetura → atualizar `PLAN.md` na mesma branch.
 

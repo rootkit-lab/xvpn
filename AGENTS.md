@@ -1,14 +1,14 @@
-# Instruções para agentes de IA — XVPN
+# Instruções para agentes de IA — ihuull / XVPN
 
 Este arquivo contém o contexto que qualquer agente (Cursor, ou outro compatível com o padrão AGENTS.md) precisa ter sempre em mente ao trabalhar neste repositório.
 
 ## O que é este projeto
 
-VPN privada própria com exit node via VPS + painel web de administração + cliente desktop (Windows/Linux) em Go/Wails3/React. Arquitetura completa e decisões justificadas estão em [`PLAN.md`](./PLAN.md). Progresso e checklist estão em [`ROADMAP.md`](./ROADMAP.md) — **sempre atualize os checkboxes do `ROADMAP.md`** ao concluir uma tarefa nele listada. Trabalho executável (branch/PR) vive em **issues XGIT** (`xcorp/xvpn`) — ver [`docs/XGIT-WORKFLOW.md`](./docs/XGIT-WORKFLOW.md), template [`docs/templates/issue-body.md`](./docs/templates/issue-body.md) e skill `xvpn-branch-task`. **Quando o usuário pedir alteração de escopo/plano, actualizar a issue antes de codificar** (skill `tasks`, command `/refinar-task`).
+**Plataforma de nuvem privada ihuull** (monorepo `xcorp/xvpn`): rede (XVPN/XHUB), compute, containers, forge XGIT, packages, DNS, storage, IAM, billing — control-plane Go + painéis React + clientes desktop. O produto **XVPN** (WireGuard + enroll + cliente) é um dos serviços, não o enquadramento único. Arquitectura: [`PLAN.md`](./PLAN.md) (§2 objectivo, §6.0 contrato de plataforma). Progresso: [`ROADMAP.md`](./ROADMAP.md) — **sempre actualize checkboxes** ao concluir. Trabalho executável vive em **issues XGIT** (`xcorp/xvpn`) — [`docs/XGIT-WORKFLOW.md`](./docs/XGIT-WORKFLOW.md), template [`docs/templates/issue-body.md`](./docs/templates/issue-body.md), skill `xvpn-branch-task`. **Quando o usuário pedir alteração de escopo/plano, actualizar a issue antes de codificar** (skill `tasks`, `/refinar-task`).
 
-## Prioridade atual (pós-69.4)
+## Prioridade actual (pós-reformulação plataforma)
 
-**Prioridade actual (pós-Fase 73):** Épico [#35](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/35) **fechado** (73.0–73.4). **Fase 76 — XHUB** em curso (épico [#60](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/60)): contrato docs → produto `hub` → fronteira domínio → IAM fino; ver [`PLAN.md` §6.21](./PLAN.md) e [`docs/areas/networks.md`](./docs/areas/networks.md). **70.2 Windows E2E** = **backlog** (não P0). 70.3 ops fechada; 70.4 cancelada. Fases 71.0–71.3 Actions entregues. Mongo no data (67.4) = futuro. Open: [#19](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/19) backup, [#31](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/31)/[#32](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/32) Mongo services, [#57](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/57) billing.
+**P0 — Fundação de plataforma (Fase 77, épico [#66](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/66)):** `/api/v1` + resource IDs opacos + service accounts/API keys + quotas por entitlement do `Plan` + audit por tenant. Ver [`PLAN.md` §6.0](./PLAN.md). Carta docs: [#65](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/65). **Em paralelo / a seguir:** XHUB Fase 76 (#60–#64) se ainda aberta; metering→billing ([#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67)/[#57](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/57)); data plane ([#68](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/68)); storage/legal ([#69](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/69)). **Backlog (não P0):** Windows E2E [#1](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/1) (70.2). 70.3 ops fechada; 70.4 cancelada. Épico ofensivo [#35](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/35) fechado. Open relevantes: [#19](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/19) backup.
 
 ## Fatos que não mudam (não redescubra, não contradiga sem justificar)
 

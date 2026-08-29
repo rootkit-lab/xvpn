@@ -1,14 +1,14 @@
-# XVPN — Plano Técnico Completo
+# ihuull — Plano da plataforma (monorepo `xcorp/xvpn`)
 
-> Rede privada própria (estilo "VPN pessoal com exit node"), painel web de administração e cliente desktop (Windows/Linux) construído em Go + Wails3 + React/Tailwind/shadcn, hospedado no seu VPS Ubuntu.
+> **Plataforma de nuvem privada** (estilo AWS em hardware próprio): rede (XVPN/XHUB), compute, containers, forge, packages, DNS, storage, IAM e billing — monólito modular `xvpn-server` + clientes desktop. O produto **XVPN** (túnel WireGuard + enroll) é **um** dos serviços; não é mais o enquadramento do plano.
 >
-> **Estado atual (v0.8):** single-node em `66.29.147.100`. Portal/enroll em `https://xvpn.ihuull.com`. **xadmin** só na intranet (`xadmin.corp.ihuull.com`). Landing `www.ihuull.com` / `ihuu.com`; Marketplace em `marketplace.ihuull.com`; Drive só em `xdriver.corp.ihuull.com`. Auth **só JWE**. Legado `landpages-ops` / `ldpops.appapisip.com` **descontinuado** (sem migração; cancelar VPS `.72` no provedor — Fase 70.3). Runbook DNS: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). API: [`docs/api.md`](./docs/api.md). Próximo ciclo: ROADMAP Fases 70–71 (70 = distribuição MVP; **71.1** = imagem CI em `registry.corp`; **71.0** = checks por job).
+> **Estado atual (v0.8+):** single-node em `66.29.147.100`. Portal/enroll `https://xvpn.ihuull.com`. Console **xadmin** só em `xadmin.corp.ihuull.com`. XPORTAL `xportal.ihuull.com`. Marketplace `marketplace.ihuull.com`. Auth **só JWE** (`xauth.ihuull.com`). Tenancy `Client`/`Plan`/`Subscription` em produção (#48–#56). **Próximo ciclo P0:** fundação de plataforma (`/api/v1`, resource IDs, service accounts, quotas por entitlement) → metering/billing → data plane multi-node. Runbook DNS: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). API: [`docs/api.md`](./docs/api.md). Checklist: [`ROADMAP.md`](./ROADMAP.md) Fases 74–80.
 
 ---
 
-## 1. Diagnóstico do ambiente real (levantado via SSH em `206.189.224.72` — **histórico**)
+## 1. Diagnóstico do ambiente real (levantado via SSH em `206.189.224.72` — **apêndice histórico**)
 
-> O control legado DigitalOcean (`206.189.224.72`) e o `landpages-ops` foram **descontinuados** após o cutover single-node (Fase 68). A produção é só `66.29.147.100`. Esta seção permanece como registro do levantamento inicial.
+> **Apêndice.** O control legado DigitalOcean (`206.189.224.72`) e o `landpages-ops` foram **descontinuados** após o cutover single-node (Fase 68). A produção é só `66.29.147.100`. Esta seção permanece como registro do levantamento inicial — **não** define objectivo nem escala actuais (ver §2).
 
 Antes de desenhar qualquer arquitetura, inspecionei o servidor para não propor nada genérico ou que colida com o que já existe. Fatos relevantes:
 
@@ -29,27 +29,47 @@ Essa última linha muda uma decisão importante: eu ia sugerir **Caddy** (TLS au
 
 ---
 
-## 2. Objetivo real por trás do pedido
+## 2. Objectivo da plataforma
 
-Traduzindo o pedido em requisitos concretos:
+Construir e operar uma **nuvem privada multi-produto** (concorrente conceptual da AWS em escala própria), onde:
 
-**Funcionais**
-1. Você (e futuramente outras pessoas) deve conseguir "entrar" numa rede privada cujo nó central é o VPS, e sair para a internet com o IP público do VPS (full-tunnel, não apenas split-tunnel de LAN).
-2. Acesso a diretórios do VPS como unidade de rede nativa (Samba) **e** também via navegador (painel tipo "meus arquivos").
-3. Cliente desktop (Windows e Linux) que instala, configura e conecta/desconecta a VPN com um clique.
-4. Painel web no VPS para administração: adicionar/remover usuários e dispositivos, e espaço para funcionalidades futuras.
+1. **Clientes** (`Client` + `ClientMember`) compram ou recebem um **plano** (`Plan`/`Subscription`) com entitlements (VPN, containers, Mongo, forge, …).
+2. **Operadores** (`User.Role` + `User.Products`) gerem a plataforma no **xadmin** (back office + infra).
+3. **Produtos** (XVPN, XHUB, XGIT, XCONTAINERS, Compute, DNS, XDRIVER, …) partilham o mesmo control-plane, IAM, DNS e rede overlay — sem reinventar auth/tenancy por app.
+4. A superfície pública de máquina (CLI `xg`/`xa`, futuros SDK/Terraform) fala **API versionada**, não só o console humano.
 
-**Não funcionais (o que você descreveu como "rápido, estável e seguro")**
-- **Rápido**: implica WireGuard (não OpenVPN/IPSec — ver comparação em §3.1), rodando em kernel space quando possível.
-- **Estável**: reconexão automática, keepalive para NAT, serviço gerenciado por `systemd`, não depender de sessões de terminal.
-- **Seguro**: chave privada nunca sai do dispositivo do cliente, Samba/compartilhamento **nunca exposto na internet pública** (só dentro do túnel), firewall padrão-nega, hardening de SSH, TLS no painel.
+**Funcionais (herdados do MVP VPN — ainda válidos como produto XVPN)**
+1. Entrar numa rede privada com exit no hub; full-tunnel ou split conforme política.
+2. Ficheiros via Samba + XDRIVER só no overlay.
+3. Cliente desktop (Windows/Linux) enroll + connect com um clique.
+4. Console de operação na intranet (`xadmin.corp`).
 
-**Premissas confirmadas com você:**
-- Escala: uso pessoal, 1–3 dispositivos (mas o desenho já deixa margem para crescer sem retrabalho).
-- Você tem domínio próprio para apontar ao VPS (TLS via Let's Encrypt).
-- Prioridade: ir direto para a arquitetura "produto completo" no cliente (engine WireGuard embarcada + helper privilegiado + kill switch), não uma versão descartável.
-- Compartilhamento: **ambos** — unidade de rede (Samba) e painel web de arquivos.
-- Convivência com outra aplicação Go (`landpages-ops`) atrás do mesmo Nginx — **descontinuada** (Fase 68.5); Nginx segue multi-*server block* por produto ihuull.
+**Não funcionais (plataforma)**
+- **Rápido / estável / seguro** no transporte: WireGuard em kernel quando possível; kill switch; systemd.
+- **Isolamento de tenant:** rede `/26` por cliente + deny cross-cliente (já); runtime e storage por tenant (alvo — data plane separado).
+- **API-first:** `/api/v1` estável, resource IDs opacos, service accounts — console e CLI são clientes da API.
+- **Medição e cobrança:** `UsageRecord` → fatura; sem gateway na primeira leva, mas sem fatura inventada sem uso.
+- **Confiabilidade vendável:** backup off-site, restore drill, status — single-node deixa de ser “aceitável por uso pessoal”.
+
+### 2.1 Premissas revogadas (2026-08-29)
+
+Estas frases estavam no plano original e **deixam de ser verdade**. Mantidas aqui para agentes não as reintroduzirem:
+
+| Premissa antiga | Por que caiu |
+|---|---|
+| Escala: uso pessoal, 1–3 dispositivos | Tenancy multi-cliente (#48–#56); produto comercial / XPORTAL |
+| “VPS ponto único de falha — aceitável para uso pessoal” (§10) | Cliente externo → risco contratual; precisa data plane + restore |
+| “Exit node / ToS do provedor — risco baixo porque sou eu” (§10) | Exit partilhado com tenants → processo de abuso obrigatório |
+| “A VPN é domínio de confiança única” (Samba guest / ttyd sem JWE) (§6.9) | Compatível com uso interno; **incompatível** com tenant não confiável |
+| “Serviços no mesmo host — sem segundo VPS” como arquitectura (§6.16) | Control plane ≠ data plane passa a ser requisito para vender compute |
+
+### 2.2 Premissas actuais
+
+- Domínios ihuull / `*.corp` + TLS (Certbot / DNS-01) — mantidos.
+- Monólito modular `xvpn-server` (§6.13) — **mantido** até um produto precisar de ciclo de release/escala próprios.
+- Binário/cliente/helper privilegiado do XVPN — mantidos como produto de rede.
+- Nginx multi-*server block* — mantido (`landpages-ops` descontinuado).
+- Invariantes AGENTS.md (chave WG no cliente; Samba/Mongo/dnsmasq só overlay/`lo`; firewall padrão-nega; sem secrets no Git) — **não negociáveis**.
 
 ---
 
@@ -299,6 +319,74 @@ Hardcode de IP no app **não** substitui (1)+(2). `/etc/hosts` sozinho também n
 ---
 
 ## 6. Especificação do Servidor (`xvpn-server`)
+
+### 6.0 Contrato da plataforma (Fase 77+)
+
+**Problema:** o monólito cresceu produto a produto (§6.1–§6.21) com auth JWE humana, IDs `uint` GORM e quotas ad hoc. Isso basta para operação interna; **não** basta para API pública, clientes externos nem CLI/SDK/Terraform.
+
+**Decisão:** todo produto novo ou API estabilizada obedece a este contrato. XHUB (§6.21) é a primeira instância do padrão “ownership de produto + IAM”; a fundação abaixo é transversal.
+
+```mermaid
+flowchart TB
+  subgraph clients [Clientes da API]
+    Console[xadmin_XPORTAL]
+    CLI[xg_xa]
+    SDK[SDK_Terraform_futuro]
+  end
+  subgraph cp [Control plane — xvpn-server]
+    APIv1["/api/v1"]
+    IAM[IAM_roles_products]
+    Ent[Plan_entitlements]
+    Meter[UsageRecord]
+  end
+  subgraph dp [Data plane — alvo]
+    Nodes[MeshServer_região]
+    Workloads[containers_services]
+  end
+  Console --> APIv1
+  CLI --> APIv1
+  SDK --> APIv1
+  APIv1 --> IAM
+  APIv1 --> Ent
+  APIv1 --> Meter
+  APIv1 --> Nodes
+  Nodes --> Workloads
+```
+
+| Peça | Regra |
+|---|---|
+| **Produto** | Slug IAM (`User.Products`) + host(s) §5 + doc em `docs/areas/` (ou secção §6.x). Ownership explícito: quem cria recurso vs quem consome. |
+| **IAM ≠ entitlement ≠ ACL** | Inalterado — §6.7. `User.Products` nunca é plano comercial. |
+| **Resource ID** | Opaco estável por tipo (`xc-…`, `net-…`, `svc-…`, `cli-…`) além do `uint` interno. Tags chave/valor. List/filter/paginação uniforme. |
+| **Auth de máquina** | `ServiceAccount` / `ApiKey` (bearer ou HMAC) + rate limit por credencial. JWE humano continua para SSO/console. `xg`/`xa` migram para SA. |
+| **API versionada** | Superfície estável sob `/api/v1/…` (ou prefixo documentado). Rotas legacy `/api/…` permanecem até migrar. OpenAPI gerado/publicado. |
+| **Quotas** | Derivadas do `Plan.Entitlements` do `Client` — não constantes soltas no código (excepto tetos de segurança do host). |
+| **Metering** | `UsageRecord` (cliente, produto, métrica, quantidade, janela) alimenta billing (#57 / #67). |
+| **Região / zona** | Vocabulário: `br-1` (região lógica). Hoje = single-node `.100`. Data plane multi-node = Fase 79. |
+| **Control ≠ data plane** | Control-plane (API, IAM, DNS, hub WG) **não** deve partilhar o mesmo kernel de workloads de tenant pagantes. Estado actual: partilha — dívida explícita §2.1. |
+
+**Mapa produto → análogo AWS (inventário, não roadmap):**
+
+| Produto ihuull | Análogo | § / doc |
+|---|---|---|
+| XVPN + XHUB | Client VPN + VPC | §6.21 · `networks.md` |
+| Compute | EC2 (revenda BitLaunch) | §6.16 · `compute.md` |
+| XCONTAINERS | App Runner / Cloud Run | §6.20 · `xcontainers.md` |
+| XCODESPACES | Cloud9 | §3.6 / §6.15 |
+| XGIT + Actions | CodeCommit + CodeBuild | §6.15 · `xgit.md` |
+| registry + Packages | ECR + CodeArtifact | §6.15 |
+| XMONGODB / XREDIS / XMQ / XLB | DocumentDB / ElastiCache / MQ / ELB | §6.18 |
+| XDRIVER + Samba | EFS / WorkDocs | §6.4 / §6.9 |
+| DNS | Route 53 | §6.17 |
+| XMONITOR | CloudWatch (parcial) | — |
+| Marketplace | Marketplace | §6.8 |
+| xauth + IAM | Cognito + IAM | §6.7 / §6.13 |
+| XPORTAL + Plan | Billing console / Orgs | #48 |
+| Models (LLM) | Bedrock | — |
+
+**Lacunas P0/P1 (não inventário):** API v1 + SA ([#66](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/66), Fase 77); metering→billing ([#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67)/[#57](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/57), 75/78); data plane + isolamento tenant ([#68](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/68), 79); object storage + confiabilidade/legal ([#69](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/69), 80). Docs de carta: [#65](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/65).
+
+**Fora desta secção:** fatiar o binário agora; multi-região geográfica; K8s.
 
 ### 6.1 Control-plane (Go)
 - Framework HTTP: **Gin** (`v1.10.1`, fixado deliberadamente — a `v1.12.x` exige Go ≥1.25 e traz um grafo de dependências bem mais pesado por causa de suporte a HTTP/3, desnecessário para uma API administrativa pequena).
@@ -1020,9 +1108,9 @@ sequenceDiagram
 
 ---
 
-## 9. Correção de segurança imediata recomendada (independente do resto do projeto)
+## 9. Correção de segurança imediata (apêndice histórico — Fase 0)
 
-**Aplicada na Fase 0 (ver `ROADMAP.md`).** Antes mesmo de começar a construir o XVPN, valia corrigir a ambiguidade do SSH encontrada em §1, já que ela afetava a segurança do servidor **hoje**:
+**Aplicada na Fase 0 (ver `ROADMAP.md`).** Antes de construir o XVPN, corrigiu-se a ambiguidade do SSH encontrada no diagnóstico §1:
 
 ```bash
 # Verificar o efetivo:
@@ -1044,12 +1132,16 @@ Isso era de baixo risco (a chave já estava configurada, então não havia risco
 
 | Risco | Impacto | Mitigação |
 |---|---|---|
-| Wails v3 ainda em **beta** (não é v2, que é a versão estável) | Possíveis breaking changes entre versões beta | Fixar a versão exata no `go.mod`/`package.json`; acompanhar changelog antes de atualizar; a API "desktop" já é considerada estável pelo próprio time do Wails |
-| Driver `wintun` no Windows sem certificado de assinatura EV | Windows SmartScreen/antivírus pode alertar na instalação | Aceitável para uso pessoal/piloto; se for distribuir para terceiros no futuro, avaliar certificado de assinatura de código |
-| VPS é ponto único de falha (1 servidor) | Se o VPS cair, toda a VPN e os arquivos ficam inacessíveis | Aceitável para o escopo atual (uso pessoal); backups do `xvpn.db` e documentação de restauração mitigam o pior caso |
-| Termos de uso do provedor VPS quanto a atuar como "saída de internet" (proxy/exit) | Uso indevido por terceiros poderia gerar reclamações de abuso ao provedor | Como é uso pessoal (1–3 dispositivos, você mesmo), risco é baixo; ainda assim, vale checar a ToS da DigitalOcean/provedor atual |
-| Cliente atrás de CGNAT/firewall corporativo restritivo pode bloquear UDP | Falha de conexão em certas redes | WireGuard usa só UDP; documentar isso como limitação conhecida; porta pode ser trocada de `51820` para uma menos filtrada (ex. `443/udp`) se necessário no futuro |
-| Samba tem histórico de vulnerabilidades quando exposto à internet | Risco alto **se mal configurado** | Mitigado por design (§3.4): bind exclusivo em `wg0`, nunca no firewall público |
+| Wails v3 ainda em **beta** | Breaking changes no cliente desktop | Fixar versão no `go.mod`/`package.json`; changelog antes de bump |
+| Driver `wintun` sem assinatura EV | SmartScreen no Windows | Piloto interno OK; certificado se distribuição externa (70.4 cancelada) |
+| **Single-node = SPOF** | Queda do `.100` derruba VPN, forge, containers, DNS | Deixa de ser “aceitável”; data plane multi-node (Fase 79) + backup off-site (#19) + restore drill |
+| **Exit node partilhado** | Abuso / reclamação no provedor VPS | Processo de abuso + ToS; rate/ACL por cliente; revogar peer rápido |
+| **Trust-domain VPN** (Samba guest, ttyd sem JWE) | Tenant malicioso lê shares / consoles de outros | Isolamento de tenant (Fase 79); revogar “VPN = auth” para storage/console |
+| Workloads no **mesmo kernel** do control-plane | Escape de container = plataforma inteira | Control ≠ data plane (Fase 79); tetos cgroup; sem `docker.sock` no codespace |
+| Cliente atrás de CGNAT/firewall bloqueia UDP | Sem túnel | Documentar; futuro `443/udp` se necessário |
+| Samba exposto à internet | RCE histórico | Bind só `wg0` (§3.4) — invariante |
+| Fatura sem **metering** | Cobrança inventada / reescrever billing | `UsageRecord` antes de gateway (#57 reformulada) |
+| Auth só JWE humano | CLI/SDK/Terraform frágeis | Service accounts + `/api/v1` (Fase 77) |
 
 ---
 
@@ -1284,4 +1376,6 @@ O monorepo distribui `server/cmd/xg`, equivalente operacional ao `gh` **no forge
 
 **Fase 30 — design system:** `shared/ui` (SASS) é a fonte de tokens; painel web, xvpn e xchat importam o mesmo color system. Catálogo em `shared/ui/COMPONENTS.md`.
 
-Aplicar no VPS pelos runbooks (Cloudflare, dnsmasq, Mongo) **sem** ligar Mongo no mesmo instante que o binário JWE. Fluxo: branch → PR → squash (`CONTRIBUTING.md`). Backlog (Windows real, `LICENSE`) permanece no `ROADMAP.md`.
+**Reformulação plataforma (2026-08-29):** §2 objectivo + premissas revogadas; §6.0 contrato (`/api/v1`, resource IDs, service accounts, quotas, metering, região, control≠data); §10 riscos multi-tenant. ROADMAP Fases **74** (XPORTAL — entregue via #48–#56), **75** (Billing), **77** (fundação API [#66](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/66)), **78** (metering [#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67)), **79** (data plane [#68](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/68)), **80** (object storage / legal [#69](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/69)). XHUB = Fase **76**. Carta docs: [#65](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/65). P0 seguinte: **77**.
+
+Aplicar no VPS pelos runbooks (Cloudflare, dnsmasq, Mongo) **sem** ligar Mongo no mesmo instante que o binário JWE. Fluxo: branch → PR → squash (`CONTRIBUTING.md`). Backlog (Windows E2E #1) permanece no `ROADMAP.md` — não é P0 de plataforma.

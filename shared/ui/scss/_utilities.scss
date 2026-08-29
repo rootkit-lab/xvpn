@@ -16,6 +16,10 @@
   --product: var(--product-xvpn);
 }
 
+[data-product="xportal"] {
+  --product: var(--product-xvpn);
+}
+
 [data-product="xchat"] {
   --product: var(--product-xchat);
 }

@@ -26,6 +26,7 @@ const AdminOrigin = "https://xadmin.corp.ihuull.com"
 var safeReturnHosts = map[string]struct{}{
 	"xauth.ihuull.com":            {},
 	"xvpn.ihuull.com":             {},
+	"xportal.ihuull.com":          {},
 	"marketplace.ihuull.com":      {},
 	"xdriver.ihuull.com":          {},
 	"xdriver.corp.ihuull.com":     {},
@@ -43,6 +44,7 @@ var safeReturnHosts = map[string]struct{}{
 	"ihuull.com":                  {},
 	"xauth.localhost":             {},
 	"xvpn.localhost":              {},
+	"xportal.localhost":           {},
 	"xadmin.corp.localhost":       {},
 	"xgit.corp.localhost":         {},
 	"xcodespaces.corp.localhost":  {},

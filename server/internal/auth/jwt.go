@@ -20,6 +20,7 @@ const (
 	LegacyIssuerURL = "https://xvpn.ihuull.com"
 
 	AudXvpn        = "xvpn"
+	AudXportal     = "xportal"
 	AudXchat       = "xchat"
 	AudXgroup      = "xgroup"
 	AudXdriver     = "xdriver"
@@ -179,6 +180,8 @@ func IsPackagesScoped(c *Claims) bool {
 
 func NormalizeAudience(aud string) string {
 	switch strings.ToLower(strings.TrimSpace(aud)) {
+	case AudXportal:
+		return AudXportal
 	case AudXchat:
 		return AudXchat
 	case AudXgroup:

@@ -23,6 +23,8 @@ describe('productKind', () => {
     expect(productKind('xdriver.ihuull.com')).toBe('xdriver')
     expect(productKind('xdriver.corp.ihuull.com')).toBe('xdriver-corp')
     expect(productKind('xvpn.ihuull.com')).toBe('xvpn')
+    expect(productKind('xportal.ihuull.com')).toBe('xportal')
+    expect(productKind('xportal.localhost')).toBe('xportal')
     expect(productKind('xvpn.localhost')).toBe('xvpn')
     expect(productKind('localhost')).toBe('xvpn')
     expect(productKind('xgroup.ihuull.com')).toBe('xgroup')
@@ -95,6 +97,7 @@ describe('loginAudience', () => {
     expect(loginAudience('xmonitor.corp.ihuull.com')).toBe('xmonitor')
     expect(loginAudience('xadmin.corp.ihuull.com')).toBe('xadmin')
     expect(loginAudience('xvpn.ihuull.com')).toBe('xvpn')
+    expect(loginAudience('xportal.ihuull.com')).toBe('xportal')
   })
 })
 

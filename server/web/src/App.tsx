@@ -222,6 +222,18 @@ const BillingInvoicesStub = lazy(() =>
 const IAMDashboard = lazy(() =>
   import('@/pages/business-admin-pages').then((m) => ({ default: m.IAMDashboard })),
 )
+const XPortalShell = lazy(() =>
+  import('@/components/layout/xportal-shell').then((m) => ({ default: m.XPortalShell })),
+)
+const XPortalDashboardPage = lazy(() =>
+  import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalDashboardPage })),
+)
+const XPortalAccountPage = lazy(() =>
+  import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalAccountPage })),
+)
+const XPortalBillingStub = lazy(() =>
+  import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalBillingStub })),
+)
 const SocialFeedPage = lazy(() => import('@/pages/social-feed-page').then((m) => ({ default: m.SocialFeedPage })))
 const SocialDirectoryPage = lazy(() =>
   import('@/pages/social-directory-page').then((m) => ({ default: m.SocialDirectoryPage })),
@@ -750,6 +762,25 @@ function BrandLandingApp() {
   )
 }
 
+function XPortalApp() {
+  return (
+    <ChatHost>
+      <Routes>
+        <Route path="/login" element={<SSOLoginRedirect />} />
+        <Route element={<ProtectedRoute />}>
+          <Route path="/" element={<XPortalShell />}>
+            <Route index element={<XPortalDashboardPage />} />
+            <Route path="devices" element={<PortalPage />} />
+            <Route path="account" element={<XPortalAccountPage />} />
+            <Route path="billing" element={<XPortalBillingStub />} />
+          </Route>
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </ChatHost>
+  )
+}
+
 function PanelApp() {
   return (
     <ChatHost>
@@ -831,6 +862,8 @@ export default function App() {
               <XmonitorCorpApp />
             ) : kind === 'xvpn' ? (
               <PanelApp />
+            ) : kind === 'xportal' ? (
+              <XPortalApp />
             ) : (
               <BrandLandingApp />
             )}

@@ -332,6 +332,7 @@ func NewRouter(app *App) *gin.Engine {
 			authed.PATCH("/me/password", rateLimit(app.loginLimiter), app.handleChangeMyPassword)
 			authed.GET("/me/dns-suffixes", app.handleMeDNSSuffixes)
 			authed.GET("/me/client", app.handleMeClient)
+			authed.GET("/me/portal", app.handleMePortal)
 
 			// Marketplace (Fase 11, PLAN.md §6.8): catálogo e download são
 			// liberados a qualquer papel autenticado (inclusive member) —

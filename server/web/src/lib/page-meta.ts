@@ -8,6 +8,33 @@ export type PageMeta = {
 
 const USER_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
   {
+    prefix: '/billing',
+    exact: true,
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'Faturas',
+      description: 'Facturação do cliente — stub até 2027-Q1.',
+    },
+  },
+  {
+    prefix: '/devices',
+    exact: true,
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'Dispositivos',
+      description: 'Peers WireGuard da conta comercial.',
+    },
+  },
+  {
+    prefix: '/account',
+    exact: true,
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'Conta',
+      description: 'Dados do cliente e papel na membership.',
+    },
+  },
+  {
     prefix: '/my/login',
     meta: {
       kicker: 'ihuull',

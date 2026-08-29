@@ -5,13 +5,14 @@
  * Vitrine / marketplace.yaml `name` = productDisplayName(id).
  */
 
-export const PRODUCT_IDS = ['ihuull', 'xvpn', 'xchat', 'marketplace', 'xgroup', 'xdriver', 'xadmin', 'xgit', 'xcodespaces', 'xmonitor', 'xcontainers'] as const
+export const PRODUCT_IDS = ['ihuull', 'xvpn', 'xportal', 'xchat', 'marketplace', 'xgroup', 'xdriver', 'xadmin', 'xgit', 'xcodespaces', 'xmonitor', 'xcontainers'] as const
 
 export type ProductId = (typeof PRODUCT_IDS)[number]
 
 export const PRODUCT_META: Record<ProductId, { label: string; kicker: string }> = {
   ihuull: { label: 'ihuull', kicker: 'plataforma' },
   xvpn: { label: 'XVPN', kicker: 'Client' },
+  xportal: { label: 'XPORTAL', kicker: 'Cliente' },
   xchat: { label: 'XCHAT', kicker: 'Client' },
   marketplace: { label: 'Marketplace', kicker: 'Store' },
   xgroup: { label: 'XGROUP', kicker: 'Social' },

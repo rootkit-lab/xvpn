@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
-import { Activity, Code2, GitBranch, HardDrive, LayoutDashboard, LayoutGrid, MessageCircle, MessagesSquare, Shield, Store } from 'lucide-react'
+import { Activity, Building2, Code2, GitBranch, HardDrive, LayoutDashboard, LayoutGrid, MessageCircle, MessagesSquare, Shield, Store } from 'lucide-react'
 import { PRODUCT_META } from '@xvpn/ui/react/products'
 import { useAuth } from '@/lib/auth-context'
 import { isViewerUpRole } from '@/lib/roles'
@@ -13,6 +13,7 @@ import {
   XCODESPACES_CORP_ORIGIN,
   XGROUP_CORP_ORIGIN,
   XMONITOR_CORP_ORIGIN,
+  XPORTAL_ORIGIN,
   productKind,
 } from '@/lib/product-host'
 import { Button } from '@/components/ui/button'
@@ -65,6 +66,13 @@ export function AppLauncher({ variant }: { variant: LauncherVariant }) {
       ...panel('/'),
       icon: Shield,
       current: kind === 'xvpn' && variant === 'user' && !onMarketplace && !onXDriver,
+    },
+    {
+      id: 'xportal',
+      label: PRODUCT_META.xportal.label,
+      ...(kind === 'xportal' ? { to: '/' } : { href: XPORTAL_ORIGIN }),
+      icon: Building2,
+      current: kind === 'xportal',
     },
     {
       id: 'xgroup',

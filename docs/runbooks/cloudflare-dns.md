@@ -22,6 +22,7 @@ Manter **DNS only** (nuvem cinza) em tudo que for API, WebSocket ou VPN. Cloudfl
 | A | `@` | `66.29.147.100` | DNS only (laranja só se for landing pura) | `ihuull.com` → landing |
 | A | `www` | `66.29.147.100` | igual | landing |
 | A | `xvpn` | `66.29.147.100` | **DNS only** | painel, enroll, JWE |
+| A | `xportal` | `66.29.147.100` | **DNS only** | portal do cliente (XPORTAL). Sem WS. #51 |
 | A | `marketplace` | `66.29.147.100` | **DNS only** | loja (Play Store). Download autenticado — laranja quebra? não, mas DNS only por consistência com API |
 | A | `xdriver` | `66.29.147.100` | **DNS only** | Nome residual (wildcard). Nginx **444** — Drive só em `xdriver.corp` |
 | A | `xchat` | `66.29.147.100` | DNS only | **só landing** “conecte a VPN / abra o app” — **não** é o WS |

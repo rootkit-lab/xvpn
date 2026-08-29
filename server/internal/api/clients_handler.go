@@ -135,6 +135,70 @@ func (a *App) handleMeClient(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
+type portalUsageCounter struct {
+	Product string `json:"product"`
+	Used    int64  `json:"used"`
+	Limit   int    `json:"limit"`
+}
+
+type portalResponse struct {
+	Client       clientResponse        `json:"client"`
+	Plan         *planResponse         `json:"plan,omitempty"`
+	Entitlements []entitlementResponse `json:"entitlements"`
+	Usage        []portalUsageCounter  `json:"usage"`
+}
+
+// GET /api/me/portal — XPORTAL dashboard payload (own client only).
+func (a *App) handleMePortal(c *gin.Context) {
+	uid := callerUserID(c)
+	client, membership, err := store.ClientForUser(a.Store.DB, uid)
+	if err != nil {
+		if errors.Is(err, store.ErrNoClientMembership) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "sem conta de cliente"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	detail, err := loadClientDetail(a.Store.DB, *client, false)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	detail.MemberRole = membership.Role
+
+	var plan *planResponse
+	ents := []entitlementResponse{}
+	var planModel *store.Plan
+	if detail.Subscription != nil && detail.Subscription.Plan != nil {
+		plan = detail.Subscription.Plan
+		ents = plan.Entitlements
+		sub, subErr := store.ActiveSubscription(a.Store.DB, client.ID)
+		if subErr == nil {
+			planModel = &sub.Plan
+		}
+	}
+
+	var deviceCount int64
+	_ = a.Store.DB.Model(&store.Device{}).Where("user_id = ?", uid).Count(&deviceCount).Error
+	xvpnLimit, _ := store.EffectiveLimit(callerRole(c), planModel, store.EntitlementXVPN)
+	usage := []portalUsageCounter{
+		{Product: string(store.EntitlementXVPN), Used: deviceCount, Limit: xvpnLimit},
+	}
+	if lim, ok := store.HasEntitlement(planModel, store.EntitlementXGIT); ok {
+		var repoCount int64
+		_ = a.Store.DB.Model(&store.ProjectMember{}).Where("user_id = ?", uid).Count(&repoCount).Error
+		usage = append(usage, portalUsageCounter{Product: string(store.EntitlementXGIT), Used: repoCount, Limit: lim})
+	}
+
+	c.JSON(http.StatusOK, portalResponse{
+		Client:       detail,
+		Plan:         plan,
+		Entitlements: ents,
+		Usage:        usage,
+	})
+}
+
 // GET /api/admin/clients
 func (a *App) handleListClients(c *gin.Context) {
 	p := parsePage(c)

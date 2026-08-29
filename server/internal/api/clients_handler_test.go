@@ -47,6 +47,32 @@ func TestMeClientOwnOnly(t *testing.T) {
 	}
 }
 
+func TestMePortalOwnOnly(t *testing.T) {
+	app, _ := newTestApp(t)
+	router := NewRouter(app)
+
+	_ = createTestUserWithRole(t, app, "portal-mem", "senha-mem-12345", store.RoleMember)
+	if err := store.SeedLegacyClient(app.Store.DB); err != nil {
+		t.Fatal(err)
+	}
+	tok := loginAndGetToken(t, app, router, "portal-mem", "senha-mem-12345")
+
+	rec := doJSON(t, router, http.MethodGet, "/api/me/portal", nil, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("me/portal: want 200, got %d %s", rec.Code, rec.Body.String())
+	}
+	var got portalResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Client.Slug != store.LegacyClientSlug {
+		t.Fatalf("client slug: %s", got.Client.Slug)
+	}
+	if len(got.Usage) == 0 {
+		t.Fatal("esperava usage counters")
+	}
+}
+
 func TestAdminClientsForbiddenForMember(t *testing.T) {
 	app, _ := newTestApp(t)
 	router := NewRouter(app)

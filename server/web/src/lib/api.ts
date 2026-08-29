@@ -424,6 +424,19 @@ export interface ClientAccount {
   member_role?: string
 }
 
+export interface PortalUsage {
+  product: string
+  used: number
+  limit: number
+}
+
+export interface PortalDashboard {
+  client: ClientAccount
+  plan?: Plan
+  entitlements: PlanEntitlement[]
+  usage: PortalUsage[]
+}
+
 export interface ConfigResponse {
   wireguard_interface: string
   wireguard_address: string
@@ -1722,6 +1735,7 @@ export const api = {
   // PLAN.md §6.7): qualquer papel autenticado gerencia os próprios
   // dispositivos, sem precisar das telas administrativas.
   listMyDevices: () => request<Device[]>('/me/devices'),
+  getMyPortal: () => request<PortalDashboard>('/me/portal'),
   createMyInvite: () => request<InviteResponse>('/me/invite', { method: 'POST' }),
   deleteMyDevice: (id: number) => request<void>(`/me/devices/${id}`, { method: 'DELETE' }),
   // Chave SSH manual no portal (Fase 15) — distinta das chaves automáticas

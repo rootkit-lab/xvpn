@@ -233,6 +233,14 @@ function MongoDatabasesPanel({ slug, canWrite }: { slug: string; canWrite: boole
   const { data, loading, reload } = usePollingData(fetchDbs, 15_000)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  const [db, setDb] = useState('')
+  const [coll, setColl] = useState('')
+  const [filterText, setFilterText] = useState('{}')
+  const [skip, setSkip] = useState(0)
+  const [docs, setDocs] = useState<unknown[] | null>(null)
+  const [count, setCount] = useState<number | null>(null)
+  const [cols, setCols] = useState<{ name: string; count: number }[]>([])
+  const [exploring, setExploring] = useState(false)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -249,11 +257,56 @@ function MongoDatabasesPanel({ slug, canWrite }: { slug: string; canWrite: boole
     }
   }
 
+  async function loadCollections(dbName: string) {
+    setDb(dbName)
+    setColl('')
+    setDocs(null)
+    setCount(null)
+    setExploring(true)
+    try {
+      const res = await api.listServiceMongoCollections(slug, dbName)
+      setCols(res.items)
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao listar collections')
+      setCols([])
+    } finally {
+      setExploring(false)
+    }
+  }
+
+  async function runFind() {
+    if (!db || !coll) return
+    let filter: Record<string, unknown> = {}
+    try {
+      filter = JSON.parse(filterText || '{}') as Record<string, unknown>
+      if (filter === null || Array.isArray(filter) || typeof filter !== 'object') {
+        toast.error('Filter deve ser um object JSON')
+        return
+      }
+    } catch {
+      toast.error('Filter JSON inválido')
+      return
+    }
+    setExploring(true)
+    try {
+      const [found, counted] = await Promise.all([
+        api.findServiceMongoDocs(slug, db, coll, { filter, skip, limit: 20 }),
+        api.countServiceMongoDocs(slug, db, coll, { filter }),
+      ])
+      setDocs(found.items)
+      setCount(counted.count)
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha no find')
+    } finally {
+      setExploring(false)
+    }
+  }
+
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Databases</CardTitle>
-        <CardDescription>Cria um DB vazio na instância (collection `_xvpn`).</CardDescription>
+        <CardDescription>Cria um DB e explora collections / documentos (read-only).</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {canWrite ? (
@@ -270,12 +323,81 @@ function MongoDatabasesPanel({ slug, canWrite }: { slug: string; canWrite: boole
         {loading && !data ? <Skeleton className="h-16 w-full" /> : null}
         <ul className="flex flex-col gap-2 text-sm">
           {(data?.items ?? []).map((d: ServiceMongoDatabase) => (
-            <li key={d.name} className="font-mono text-xs">
-              {d.name}
+            <li key={d.name} className="flex items-center gap-2 font-mono text-xs">
+              <button
+                type="button"
+                className={`underline-offset-2 hover:underline ${db === d.name ? 'text-primary' : ''}`}
+                onClick={() => void loadCollections(d.name)}
+              >
+                {d.name}
+              </button>
             </li>
           ))}
           {data && data.items.length === 0 ? <li className="text-muted-foreground">Nenhum database ainda.</li> : null}
         </ul>
+
+        {db ? (
+          <div className="flex flex-col gap-3 border-t border-border/40 pt-4">
+            <p className="text-sm font-medium">Explorer · {db}</p>
+            {exploring && cols.length === 0 && !docs ? <Skeleton className="h-10 w-full" /> : null}
+            <div className="flex flex-wrap gap-2">
+              {cols.map((c) => (
+                <Button
+                  key={c.name}
+                  type="button"
+                  size="sm"
+                  variant={coll === c.name ? 'default' : 'outline'}
+                  onClick={() => {
+                    setColl(c.name)
+                    setDocs(null)
+                    setCount(null)
+                  }}
+                >
+                  {c.name}
+                  <span className="ml-1 opacity-60">({c.count})</span>
+                </Button>
+              ))}
+              {cols.length === 0 && !exploring ? (
+                <p className="text-xs text-muted-foreground">Sem collections (ou DB vazio).</p>
+              ) : null}
+            </div>
+            {coll ? (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="mongo-filter">Filter JSON</Label>
+                <Input
+                  id="mongo-filter"
+                  className="font-mono text-xs"
+                  value={filterText}
+                  onChange={(e) => setFilterText(e.target.value)}
+                />
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="mongo-skip">Skip</Label>
+                    <Input
+                      id="mongo-skip"
+                      type="number"
+                      min={0}
+                      className="w-24"
+                      value={skip}
+                      onChange={(e) => setSkip(Number(e.target.value) || 0)}
+                    />
+                  </div>
+                  <Button type="button" disabled={exploring} onClick={() => void runFind()}>
+                    {exploring ? 'Buscando…' : 'Buscar'}
+                  </Button>
+                  {count !== null ? (
+                    <span className="text-xs text-muted-foreground">count: {count}</span>
+                  ) : null}
+                </div>
+                {docs ? (
+                  <pre className="max-h-80 overflow-auto rounded-md bg-muted/40 p-3 font-mono text-xs">
+                    {JSON.stringify(docs, null, 2)}
+                  </pre>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </CardContent>
     </Card>
   )

@@ -50,6 +50,11 @@ type SvcSpec struct {
 	UserPassword string          `json:"user_password,omitempty"`
 	Database     string          `json:"database,omitempty"`
 	Roles        []MongoRoleSpec `json:"roles,omitempty"`
+	// Explorer (#44): list-collections / find / count.
+	Collection string `json:"collection,omitempty"`
+	FilterJSON string `json:"filter_json,omitempty"` // JSON object string; empty = {}
+	Skip       int64  `json:"skip,omitempty"`
+	Limit      int64  `json:"limit,omitempty"`
 }
 
 // SvcRunner isola apt/systemctl/arquivos para ApplyService ser testável
@@ -185,7 +190,8 @@ func ParseSvcSpec(raw []byte) (SvcSpec, error) {
 			return SvcSpec{}, fmt.Errorf("mongo-admin só para kind=mongo")
 		}
 		switch spec.Op {
-		case "ensure-db", "create-user", "drop-user", "metrics":
+		case "ensure-db", "create-user", "drop-user", "metrics",
+			"list-collections", "find", "count":
 		default:
 			return SvcSpec{}, fmt.Errorf("op mongo-admin inválida")
 		}

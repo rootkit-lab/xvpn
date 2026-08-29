@@ -240,28 +240,72 @@ func (a *App) handleMeDeleteService(c *gin.Context) {
 
 // GET /api/me/services/:slug/mongo/metrics
 func (a *App) handleMeGetMongoMetrics(c *gin.Context) {
-	ctx, ok := a.loadPortalClient(c)
+	row, ok := a.loadMeMongoService(c)
 	if !ok {
 		return
+	}
+	a.writeMongoMetrics(c, row)
+}
+
+func (a *App) loadMeMongoService(c *gin.Context) (store.ServiceInstance, bool) {
+	ctx, ok := a.loadPortalClient(c)
+	if !ok {
+		return store.ServiceInstance{}, false
 	}
 	slug := strings.ToLower(strings.TrimSpace(c.Param("slug")))
 	var row store.ServiceInstance
 	if err := a.Store.DB.Where("slug = ?", slug).First(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "serviço não encontrado"})
-			return
+			return store.ServiceInstance{}, false
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
-		return
+		return store.ServiceInstance{}, false
 	}
 	if !a.assertPortalClientOwnsService(c, ctx, row) {
-		return
+		return store.ServiceInstance{}, false
 	}
 	if row.Kind != store.ServiceKindMongo {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "só disponível para kind=mongo"})
+		return store.ServiceInstance{}, false
+	}
+	return row, true
+}
+
+func (a *App) handleMeListMongoDatabases(c *gin.Context) {
+	row, ok := a.loadMeMongoService(c)
+	if !ok {
 		return
 	}
-	a.writeMongoMetrics(c, row)
+	a.writeMongoDatabasesList(c, row)
+}
+
+func (a *App) handleMeListMongoCollections(c *gin.Context) {
+	row, ok := a.loadMeMongoService(c)
+	if !ok {
+		return
+	}
+	a.writeMongoCollections(c, row, c.Param("db"))
+}
+
+func (a *App) handleMeFindMongoDocs(c *gin.Context) {
+	row, ok := a.loadMeMongoService(c)
+	if !ok {
+		return
+	}
+	var req mongoFindRequest
+	_ = c.ShouldBindJSON(&req)
+	a.writeMongoFind(c, row, c.Param("db"), c.Param("coll"), req)
+}
+
+func (a *App) handleMeCountMongoDocs(c *gin.Context) {
+	row, ok := a.loadMeMongoService(c)
+	if !ok {
+		return
+	}
+	var req mongoFindRequest
+	_ = c.ShouldBindJSON(&req)
+	a.writeMongoCount(c, row, c.Param("db"), c.Param("coll"), req)
 }
 
 // GET /api/me/xcontainers

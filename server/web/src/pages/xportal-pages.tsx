@@ -288,7 +288,10 @@ export function XPortalServicesPage() {
                     {s.kind} · {s.status} · {s.endpoint || s.listen}
                   </CardDescription>
                   {s.kind === 'mongo' && s.status === 'ready' ? (
-                    <PortalMongoMetrics slug={s.slug} />
+                    <>
+                      <PortalMongoMetrics slug={s.slug} />
+                      <PortalMongoExplorer slug={s.slug} />
+                    </>
                   ) : null}
                 </div>
                 <Button variant="outline" size="sm" disabled={busy} onClick={() => onDelete(s)}>
@@ -324,6 +327,108 @@ function PortalMongoMetrics({ slug }: { slug: string }) {
       {data.connections.current}/{data.connections.available} conn · {fmt(data.data_size)} data ·{' '}
       {fmt(data.index_size)} idx
     </p>
+  )
+}
+
+function PortalMongoExplorer({ slug }: { slug: string }) {
+  const [open, setOpen] = useState(false)
+  const [db, setDb] = useState('')
+  const [coll, setColl] = useState('')
+  const [dbs, setDbs] = useState<string[]>([])
+  const [cols, setCols] = useState<{ name: string; count: number }[]>([])
+  const [docs, setDocs] = useState<unknown[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  async function toggle() {
+    if (open) {
+      setOpen(false)
+      return
+    }
+    setBusy(true)
+    setErr('')
+    try {
+      const res = await api.listMyServiceMongoDatabases(slug)
+      setDbs(res.items.map((d) => d.name))
+      setOpen(true)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function pickDb(name: string) {
+    setDb(name)
+    setColl('')
+    setDocs(null)
+    setBusy(true)
+    setErr('')
+    try {
+      const res = await api.listMyServiceMongoCollections(slug, name)
+      setCols(res.items)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+      setCols([])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function pickColl(name: string) {
+    setColl(name)
+    setBusy(true)
+    setErr('')
+    try {
+      const res = await api.findMyServiceMongoDocs(slug, db, name, { filter: {}, skip: 0, limit: 20 })
+      setDocs(res.items)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+      setDocs(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mt-2">
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void toggle()}>
+        {open ? 'Fechar explorer' : 'Explorar dados'}
+      </Button>
+      {err ? <p className="mt-1 text-xs text-destructive">{err}</p> : null}
+      {open ? (
+        <div className="mt-2 flex flex-col gap-2 rounded-md border border-white/10 p-2">
+          <div className="flex flex-wrap gap-1">
+            {dbs.map((n) => (
+              <Button key={n} type="button" size="sm" variant={db === n ? 'default' : 'ghost'} onClick={() => void pickDb(n)}>
+                {n}
+              </Button>
+            ))}
+            {dbs.length === 0 ? <span className="text-xs text-muted-foreground">Sem databases.</span> : null}
+          </div>
+          {db ? (
+            <div className="flex flex-wrap gap-1">
+              {cols.map((c) => (
+                <Button
+                  key={c.name}
+                  type="button"
+                  size="sm"
+                  variant={coll === c.name ? 'default' : 'outline'}
+                  onClick={() => void pickColl(c.name)}
+                >
+                  {c.name}
+                </Button>
+              ))}
+            </div>
+          ) : null}
+          {docs ? (
+            <pre className="max-h-48 overflow-auto font-mono text-[10px] text-muted-foreground">
+              {JSON.stringify(docs, null, 2)}
+            </pre>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   )
 }
 

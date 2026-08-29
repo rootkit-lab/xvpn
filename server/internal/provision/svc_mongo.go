@@ -285,9 +285,153 @@ func applyMongoAdmin(r SvcRunner, spec SvcSpec) error {
 		return mongoDropUser(r, spec)
 	case "metrics":
 		return mongoCollectMetrics(r, spec)
+	case "list-collections":
+		return mongoListCollections(r, spec)
+	case "find":
+		return mongoFind(r, spec)
+	case "count":
+		return mongoCount(r, spec)
 	default:
 		return fmt.Errorf("op mongo-admin inválida")
 	}
+}
+
+const mongoFindMaxLimit = 50
+
+func mongoFilterLiteral(filterJSON string) (string, error) {
+	s := strings.TrimSpace(filterJSON)
+	if s == "" {
+		return "{}", nil
+	}
+	var v any
+	if err := json.Unmarshal([]byte(s), &v); err != nil {
+		return "", fmt.Errorf("filter JSON inválido")
+	}
+	obj, ok := v.(map[string]any)
+	if !ok {
+		return "", fmt.Errorf("filter deve ser um object JSON")
+	}
+	if err := rejectUnsafeMongoFilter(obj); err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(obj)
+	if err != nil {
+		return "", fmt.Errorf("filter JSON inválido")
+	}
+	return string(b), nil
+}
+
+// ValidateMongoFilterJSON rejects non-object filters and unsafe operators ($where, …).
+func ValidateMongoFilterJSON(filterJSON string) error {
+	_, err := mongoFilterLiteral(filterJSON)
+	return err
+}
+
+func rejectUnsafeMongoFilter(v any) error {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, child := range t {
+			lk := strings.ToLower(k)
+			switch lk {
+			case "$where", "$function", "$accumulator", "$expr":
+				return fmt.Errorf("operador Mongo bloqueado: %s", k)
+			}
+			if err := rejectUnsafeMongoFilter(child); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for _, child := range t {
+			if err := rejectUnsafeMongoFilter(child); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func mongoListCollections(r SvcRunner, spec SvcSpec) error {
+	db := strings.TrimSpace(spec.Database)
+	if !validMongoIdent(db) {
+		return fmt.Errorf("nome de database inválido")
+	}
+	eval := fmt.Sprintf(`(function(){
+  var names = db.getSiblingDB(%s).getCollectionNames();
+  var items = [];
+  names.forEach(function(n){
+    if (String(n).indexOf("system.") === 0) return;
+    var c = 0;
+    try { c = db.getSiblingDB(%s).getCollection(n).estimatedDocumentCount(); } catch (e) {}
+    items.push({name: n, count: c});
+  });
+  return JSON.stringify({items: items});
+})()`, jsonQuote(db), jsonQuote(db))
+	return mongoPrintJSONLine(r, spec, eval)
+}
+
+func mongoFind(r SvcRunner, spec SvcSpec) error {
+	db := strings.TrimSpace(spec.Database)
+	coll := strings.TrimSpace(spec.Collection)
+	if !validMongoIdent(db) || !validMongoIdent(coll) {
+		return fmt.Errorf("database/collection inválidos")
+	}
+	filterLit, err := mongoFilterLiteral(spec.FilterJSON)
+	if err != nil {
+		return err
+	}
+	skip := spec.Skip
+	if skip < 0 {
+		skip = 0
+	}
+	limit := spec.Limit
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > mongoFindMaxLimit {
+		limit = mongoFindMaxLimit
+	}
+	eval := fmt.Sprintf(`(function(){
+  var filter = %s;
+  var skip = %d;
+  var limit = %d;
+  var cur = db.getSiblingDB(%s).getCollection(%s).find(filter).skip(skip).limit(limit);
+  var items = cur.toArray();
+  return JSON.stringify({items: items, skip: skip, limit: limit, returned: items.length});
+})()`, filterLit, skip, limit, jsonQuote(db), jsonQuote(coll))
+	return mongoPrintJSONLine(r, spec, eval)
+}
+
+func mongoCount(r SvcRunner, spec SvcSpec) error {
+	db := strings.TrimSpace(spec.Database)
+	coll := strings.TrimSpace(spec.Collection)
+	if !validMongoIdent(db) || !validMongoIdent(coll) {
+		return fmt.Errorf("database/collection inválidos")
+	}
+	filterLit, err := mongoFilterLiteral(spec.FilterJSON)
+	if err != nil {
+		return err
+	}
+	eval := fmt.Sprintf(`(function(){
+  var filter = %s;
+  var n = db.getSiblingDB(%s).getCollection(%s).countDocuments(filter);
+  return JSON.stringify({count: n});
+})()`, filterLit, jsonQuote(db), jsonQuote(coll))
+	return mongoPrintJSONLine(r, spec, eval)
+}
+
+func mongoPrintJSONLine(r SvcRunner, spec SvcSpec, eval string) error {
+	out, err := runMongosh(r, spec, true, eval)
+	if err != nil {
+		return err
+	}
+	line := strings.TrimSpace(out)
+	if i := strings.LastIndex(line, "{"); i >= 0 {
+		line = line[i:]
+	}
+	if _, err := fmt.Fprintln(os.Stdout, line); err != nil {
+		return err
+	}
+	return nil
 }
 
 // mongoCollectMetrics prints one JSON line to stdout (captured by ApplySvcOut).

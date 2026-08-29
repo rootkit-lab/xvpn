@@ -908,6 +908,18 @@ export interface ServiceMongoMetrics {
   fetched_at: string
 }
 
+export interface ServiceMongoCollection {
+  name: string
+  count: number
+}
+
+export interface ServiceMongoFindResult {
+  items: unknown[]
+  skip: number
+  limit: number
+  returned: number
+}
+
 export type XContainerStatus = 'stopped' | 'starting' | 'running' | 'error'
 
 export interface XContainerSettings {
@@ -2729,6 +2741,48 @@ export const api = {
     request<ServiceMongoMetrics>(`/services/${encodeURIComponent(slug)}/mongo/metrics`),
   getMyServiceMongoMetrics: (slug: string) =>
     request<ServiceMongoMetrics>(`/me/services/${encodeURIComponent(slug)}/mongo/metrics`),
+  listServiceMongoCollections: (slug: string, db: string) =>
+    request<{ items: ServiceMongoCollection[] }>(
+      `/services/${encodeURIComponent(slug)}/mongo/databases/${encodeURIComponent(db)}/collections`,
+    ),
+  findServiceMongoDocs: (
+    slug: string,
+    db: string,
+    coll: string,
+    body: { filter?: Record<string, unknown>; skip?: number; limit?: number },
+  ) =>
+    request<ServiceMongoFindResult>(
+      `/services/${encodeURIComponent(slug)}/mongo/databases/${encodeURIComponent(db)}/collections/${encodeURIComponent(coll)}/find`,
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
+  countServiceMongoDocs: (
+    slug: string,
+    db: string,
+    coll: string,
+    body: { filter?: Record<string, unknown> },
+  ) =>
+    request<{ count: number }>(
+      `/services/${encodeURIComponent(slug)}/mongo/databases/${encodeURIComponent(db)}/collections/${encodeURIComponent(coll)}/count`,
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
+  listMyServiceMongoDatabases: (slug: string) =>
+    request<{ items: ServiceMongoDatabase[] }>(
+      `/me/services/${encodeURIComponent(slug)}/mongo/databases`,
+    ),
+  listMyServiceMongoCollections: (slug: string, db: string) =>
+    request<{ items: ServiceMongoCollection[] }>(
+      `/me/services/${encodeURIComponent(slug)}/mongo/databases/${encodeURIComponent(db)}/collections`,
+    ),
+  findMyServiceMongoDocs: (
+    slug: string,
+    db: string,
+    coll: string,
+    body: { filter?: Record<string, unknown>; skip?: number; limit?: number },
+  ) =>
+    request<ServiceMongoFindResult>(
+      `/me/services/${encodeURIComponent(slug)}/mongo/databases/${encodeURIComponent(db)}/collections/${encodeURIComponent(coll)}/find`,
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
   listProjectServices: (slug: string) =>
     request<{ items: ManagedService[] }>(projectAPI(slug, `/services`)),
   listXContainers: (scope?: 'all' | 'mine') =>

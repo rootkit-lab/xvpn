@@ -109,6 +109,10 @@ func (a *App) handleListMongoDatabases(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
 		return
 	}
+	a.writeMongoDatabasesList(c, row)
+}
+
+func (a *App) writeMongoDatabasesList(c *gin.Context, row store.ServiceInstance) {
 	var dbs []store.ServiceMongoDatabase
 	if err := a.Store.DB.Where("service_id = ?", row.ID).Order("name ASC").Find(&dbs).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
@@ -412,6 +416,14 @@ func (a *App) writeMongoMetrics(c *gin.Context, row store.ServiceInstance) {
 }
 
 func (a *App) fetchMongoMetricsRaw(ctx context.Context, row store.ServiceInstance) (string, error) {
+	return a.fetchMongoAdminJSON(ctx, row, provision.SvcSpec{
+		Action: "mongo-admin", Op: "metrics", Slug: row.Slug, Kind: string(row.Kind),
+		Bind: "", Port: row.Port, Password: row.AuthSecret,
+	})
+}
+
+// fetchMongoAdminJSON runs mongo-admin via ApplySvcOut and returns the last JSON object line.
+func (a *App) fetchMongoAdminJSON(ctx context.Context, row store.ServiceInstance, base provision.SvcSpec) (string, error) {
 	if a.UserProvisioner == nil {
 		return "", errors.New("provisionamento privilegiado não configurado")
 	}
@@ -419,11 +431,13 @@ func (a *App) fetchMongoMetricsRaw(ctx context.Context, row store.ServiceInstanc
 	if err != nil {
 		return "", err
 	}
-	spec := provision.SvcSpec{
-		Action: "mongo-admin", Op: "metrics", Slug: row.Slug, Kind: string(row.Kind),
-		Bind: listen, Port: row.Port, Password: row.AuthSecret,
-	}
-	raw, err := json.Marshal(spec)
+	base.Action = "mongo-admin"
+	base.Slug = row.Slug
+	base.Kind = string(row.Kind)
+	base.Bind = listen
+	base.Port = row.Port
+	base.Password = row.AuthSecret
+	raw, err := json.Marshal(base)
 	if err != nil {
 		return "", err
 	}
@@ -432,8 +446,6 @@ func (a *App) fetchMongoMetricsRaw(ctx context.Context, row store.ServiceInstanc
 		return "", err
 	}
 	out = strings.TrimSpace(out)
-	// Prefer the last line that looks like a JSON object (mongosh may print
-	// warnings first). Never use LastIndex("{") — nested objects break it.
 	chosen := ""
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimSpace(line)
@@ -448,6 +460,200 @@ func (a *App) fetchMongoMetricsRaw(ctx context.Context, row store.ServiceInstanc
 		return out[i:], nil
 	}
 	return out, nil
+}
+
+func (a *App) requireMongoExplorerReady(c *gin.Context, row store.ServiceInstance) bool {
+	if row.Host != store.ServiceHostLocal {
+		c.JSON(http.StatusNotImplemented, gin.H{"error": "explorer Mongo só em host local nesta versão"})
+		return false
+	}
+	if row.Status != store.SvcReady {
+		c.JSON(http.StatusConflict, gin.H{"error": "serviço não está ready"})
+		return false
+	}
+	return true
+}
+
+func (a *App) assertCatalogMongoDB(c *gin.Context, row store.ServiceInstance, dbName string) bool {
+	if !store.ValidMongoDBName(dbName) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "nome de database inválido"})
+		return false
+	}
+	var n int64
+	if err := a.Store.DB.Model(&store.ServiceMongoDatabase{}).
+		Where("service_id = ? AND name = ?", row.ID, dbName).Count(&n).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return false
+	}
+	if n == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "database não encontrado"})
+		return false
+	}
+	return true
+}
+
+func (a *App) handleListMongoCollections(c *gin.Context) {
+	row, user, ok := a.requireMongoService(c)
+	if !ok {
+		return
+	}
+	if !a.canViewMongoData(user, row) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return
+	}
+	a.writeMongoCollections(c, row, c.Param("db"))
+}
+
+func (a *App) writeMongoCollections(c *gin.Context, row store.ServiceInstance, dbName string) {
+	dbName = strings.TrimSpace(dbName)
+	if !a.requireMongoExplorerReady(c, row) || !a.assertCatalogMongoDB(c, row, dbName) {
+		return
+	}
+	raw, err := a.fetchMongoAdminJSON(c.Request.Context(), row, provision.SvcSpec{
+		Op: "list-collections", Database: dbName,
+	})
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": provisionerErrMsg(err)})
+		return
+	}
+	var body struct {
+		Items []struct {
+			Name  string `json:"name"`
+			Count int64  `json:"count"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(raw), &body); err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "resposta de collections inválida"})
+		return
+	}
+	if body.Items == nil {
+		body.Items = []struct {
+			Name  string `json:"name"`
+			Count int64  `json:"count"`
+		}{}
+	}
+	c.JSON(http.StatusOK, body)
+}
+
+type mongoFindRequest struct {
+	Filter map[string]any `json:"filter"`
+	Skip   int64          `json:"skip"`
+	Limit  int64          `json:"limit"`
+}
+
+func (a *App) handleFindMongoDocs(c *gin.Context) {
+	row, user, ok := a.requireMongoService(c)
+	if !ok {
+		return
+	}
+	if !a.canViewMongoData(user, row) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return
+	}
+	var req mongoFindRequest
+	_ = c.ShouldBindJSON(&req)
+	a.writeMongoFind(c, row, c.Param("db"), c.Param("coll"), req)
+}
+
+func (a *App) writeMongoFind(c *gin.Context, row store.ServiceInstance, dbName, coll string, req mongoFindRequest) {
+	dbName = strings.TrimSpace(dbName)
+	coll = strings.TrimSpace(coll)
+	if !a.requireMongoExplorerReady(c, row) || !a.assertCatalogMongoDB(c, row, dbName) {
+		return
+	}
+	if !store.ValidMongoDBName(coll) { // same charset as DB names
+		c.JSON(http.StatusBadRequest, gin.H{"error": "nome de collection inválido"})
+		return
+	}
+	filterJSON := "{}"
+	if req.Filter != nil {
+		b, err := json.Marshal(req.Filter)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "filter inválido"})
+			return
+		}
+		filterJSON = string(b)
+	}
+	if err := provision.ValidateMongoFilterJSON(filterJSON); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	raw, err := a.fetchMongoAdminJSON(c.Request.Context(), row, provision.SvcSpec{
+		Op: "find", Database: dbName, Collection: coll,
+		FilterJSON: filterJSON, Skip: req.Skip, Limit: req.Limit,
+	})
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": provisionerErrMsg(err)})
+		return
+	}
+	var body struct {
+		Items    []json.RawMessage `json:"items"`
+		Skip     int64             `json:"skip"`
+		Limit    int64             `json:"limit"`
+		Returned int               `json:"returned"`
+	}
+	if err := json.Unmarshal([]byte(raw), &body); err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "resposta find inválida"})
+		return
+	}
+	if body.Items == nil {
+		body.Items = []json.RawMessage{}
+	}
+	c.JSON(http.StatusOK, body)
+}
+
+func (a *App) handleCountMongoDocs(c *gin.Context) {
+	row, user, ok := a.requireMongoService(c)
+	if !ok {
+		return
+	}
+	if !a.canViewMongoData(user, row) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return
+	}
+	var req mongoFindRequest
+	_ = c.ShouldBindJSON(&req)
+	a.writeMongoCount(c, row, c.Param("db"), c.Param("coll"), req)
+}
+
+func (a *App) writeMongoCount(c *gin.Context, row store.ServiceInstance, dbName, coll string, req mongoFindRequest) {
+	dbName = strings.TrimSpace(dbName)
+	coll = strings.TrimSpace(coll)
+	if !a.requireMongoExplorerReady(c, row) || !a.assertCatalogMongoDB(c, row, dbName) {
+		return
+	}
+	if !store.ValidMongoDBName(coll) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "nome de collection inválido"})
+		return
+	}
+	filterJSON := "{}"
+	if req.Filter != nil {
+		b, err := json.Marshal(req.Filter)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "filter inválido"})
+			return
+		}
+		filterJSON = string(b)
+	}
+	if err := provision.ValidateMongoFilterJSON(filterJSON); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	raw, err := a.fetchMongoAdminJSON(c.Request.Context(), row, provision.SvcSpec{
+		Op: "count", Database: dbName, Collection: coll, FilterJSON: filterJSON,
+	})
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": provisionerErrMsg(err)})
+		return
+	}
+	var body struct {
+		Count int64 `json:"count"`
+	}
+	if err := json.Unmarshal([]byte(raw), &body); err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "resposta count inválida"})
+		return
+	}
+	c.JSON(http.StatusOK, body)
 }
 
 func (a *App) cachedMongoMetrics(slug string) (mongoMetricsJSON, bool) {

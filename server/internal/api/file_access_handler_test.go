@@ -60,8 +60,15 @@ func (f *fakeUserProvisioner) ApplySvcOut(_ context.Context, payload string) (st
 	if err := f.record("ApplySvcOut(" + payload + ")"); err != nil {
 		return "", err
 	}
-	if strings.Contains(payload, "metrics") {
+	switch {
+	case strings.Contains(payload, `"op":"metrics"`):
 		return `{"connections":{"current":12,"available":100},"mem_mb":{"resident":64,"virtual":128},"storage_engine":"wiredTiger","data_size":1288490188,"index_size":67108864}`, nil
+	case strings.Contains(payload, `"op":"list-collections"`):
+		return `{"items":[{"name":"_xvpn","count":1},{"name":"users","count":2}]}`, nil
+	case strings.Contains(payload, `"op":"find"`):
+		return `{"items":[{"_id":"1","active":true},{"_id":"2","active":false}],"skip":0,"limit":20,"returned":2}`, nil
+	case strings.Contains(payload, `"op":"count"`):
+		return `{"count":2}`, nil
 	}
 	return "", nil
 }

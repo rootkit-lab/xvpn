@@ -2186,6 +2186,66 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 ---
 
+## Fase 76 — XHUB (plano de redes separado do XVPN)
+
+> **Status: em curso.** Épico [#60](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/60). Milestone XGIT `2027-Q1 — XHUB (redes)` (#4). Contrato: [`PLAN.md` §6.21](./PLAN.md) · [`docs/areas/networks.md`](./docs/areas/networks.md).
+>
+> Mesmo binário `xvpn-server`. Sem processo XHUB separado, sem multi-hub, sem segundo listen WG nesta fase.
+
+### 76.0 — Contrato docs
+
+**Checklist**
+
+- [x] `PLAN.md` §6.21 (XHUB vs XVPN vs IAM) + sidebar §6.14 target
+- [x] `docs/areas/networks.md` ownership XHUB
+- [x] Entrada Fase 76 neste ROADMAP
+- [x] Nota de prioridade em `AGENTS.md`
+- [ ] Issue [#61](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/61) mergeada (`Closes #61`)
+
+**Critério de saída:** leitor novo distingue topologia (XHUB), transporte (XVPN) e autorização (IAM); código de produto ainda não mudou.
+
+### 76.1 — Produto `hub` no xadmin
+
+**Checklist**
+
+- [ ] `ProductHub = "hub"` + Valid/AllProducts
+- [ ] Nav **XHUB → Redes**; fora do grupo XVPN/`core`
+- [ ] `RequireProduct(hub)` nas mutações `/networks*`
+- [ ] IAM UI + `docs/api.md` listam `hub`
+- [ ] Testes scope 403/200
+- [ ] Issue [#62](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/62)
+
+**Critério de saída:** admin só-`core` não escreve redes; admin com `hub` gere `/admin/networks`.
+
+### 76.2 — Fronteira de domínio (XVPN só consome)
+
+**Checklist**
+
+- [ ] Enroll / `HomeNetworkForUser` / `ClientAllowedIPs` / exit consomem overlay
+- [ ] Handlers de redes = superfície XHUB (ownership documentado; pacote `internal/xhub` opcional)
+- [ ] Testes regressão overlay + cross-cliente + enroll
+- [ ] Issue [#63](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/63)
+
+**Critério de saída:** criar `Client` aloca `/26` + seed rules; device enroll ok; nenhum handler WG inventa CIDR de tenancy.
+
+### 76.3 — IAM fino (redes e regras)
+
+**Checklist**
+
+- [ ] System rules imutáveis via API
+- [ ] Política cross-cliente documentada + enforced
+- [ ] Auditoria nas mutações
+- [ ] Testes 403 / imutabilidade
+- [ ] Issue [#64](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/64)
+
+**Critério de saída:** member e admin sem `hub` → 403; system rules (`corp`, `samba`, `cli-*-ops`, …) não apagáveis; audit presente.
+
+---
+
+**Fora da Fase 76:** daemon/repo XHUB separado; multi-hub; entitlements “N redes” no XPORTAL; rename `core` → `xvpn` (dívida documentada).
+
+---
+
 ## Como usar este arquivo
 
 - **Parte I (0–8):** histórica / concluída — não reabrir checkboxes sem motivo.
@@ -2209,6 +2269,7 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 - **Parte XIX (68–69):** single-node (68) e Actions multi-workflow no XGIT (69) — `xcorp/xvpn` deixa de depender do GitHub Actions.
 - **Parte XX (70–71):** v0.8 — releases, Windows real, ops (70); imagem CI `registry.corp` (71.1); depois Actions checks por job (71.0). Residual PR UX = Fase 47.1 (não misturar com 70). Mongo overlay (67.4) = futuro.
 - **Parte XXI (73):** Modo Ofensivo — red-team integral. 73.0 (docs+regra) → 73.1 (XGIT verify) → 73.2 (catálogo `rootkit-lab/vulns`) → 73.3 (auto-update skills) → 73.4 (swarms ofensivos com #20). Épico #35. Invariantes (autorização, sandbox, sem secrets) preservadas.
+- **Parte XXII (76):** XHUB — plano de redes separado do transporte XVPN. 76.0 (contrato docs) → 76.1 (produto `hub`) → 76.2 (fronteira domínio) → 76.3 (IAM fino). Épico #60. Mesmo binário; sem multi-hub nesta fase.
 - Trabalho → branch → PR → squash (`CONTRIBUTING.md`). Atualize checkboxes **na mesma PR**.
 - Mudança de arquitetura → atualizar `PLAN.md` na mesma branch.
 

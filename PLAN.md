@@ -257,7 +257,7 @@ Resolvem **somente** no DNS interno (`10.66.66.1:53`). Nginx: `listen 10.66.66.1
 |---|---|---|
 | Overlay **infra** | `10.66.66.0/24` | Hub `10.66.66.1`; malha/data/runners; **`.254` VIP codespace**. Kind `infra`. Sem exit/NAT. Não apagável |
 | Overlay **users** | `10.66.80.0/24` | Device enroll legado. Kind `users`, `exit=true`. Não apagável. Sem peer de usuário em `10.66.66.x`. Clientes comerciais → rede **/26** dedicada (abaixo) |
-| Pool custom / **cliente** | `10.66.80.0/20` | `/24`–`/28` em `10.66.81.0`–`10.66.95.192`. **Tenancy (#48/#50):** uma `OverlayNetwork` **/26 por cliente** (~60 fatias); deny cross-cliente; `infra → cliente` liberado para ops. Sem overlap, sem `10.10`/`10.136`. UI `/admin/networks` |
+| Pool custom / **cliente** | `10.66.80.0/20` | `/24`–`/28` em `10.66.81.0`–`10.66.95.192`. **Tenancy (#48/#50):** uma `OverlayNetwork` **/26 por cliente** (~60 fatias); deny cross-cliente; `infra → cliente` liberado para ops. Sem overlap, sem `10.10`/`10.136`. UI `/admin/networks` — ownership **XHUB** (§6.21); até Fase 76.1 o escopo IAM ainda é `core` |
 | Listen WG | um `wg0` | Porta `51820/udp`. Sem `wg1`. FORWARD default-deny entre CIDRs; seed `users`→`infra` 443/53 + Samba 445. **Redes de cliente: sem regra 445** (Samba/XDriver só users/infra legadas — #48/#56). Sem 27017 |
 | ~~`10.10.0.0/24`~~ | **Evitar** | Já roteada no `eth0` |
 | ~~`10.136.0.0/16`~~ | **Evitar** | Já usada pelo `eth1` (VPC DigitalOcean) |
@@ -397,7 +397,7 @@ Sidebar, header e status bar são **do sistema** (fixos no viewport). O `main` s
 | Login | `/my/login` | mesmo JWE; entra autenticado | `/admin/login` |
 | Shell | `UserShell` / MyShell | `SocialShell` | `AdminShell` |
 | Destino pós-login | `member` → `/` (portal) | atalho no waffle | `viewer+` → `xadmin.corp` `/admin` |
-| Conteúdo | dispositivos, Marketplace, conta (senha/SSH). XDriver só no waffle se Samba/SFTP ativo | **rede social:** perfis, follow, grupos (páginas). Chat não é o produto — ver §6.11 | **XVPN** · **DNS** · **XGIT** · **Compute** · **XMONGODB/XREDIS/XMQ/XLB** · **XCONTAINERS** · **Marketplace** (Catálogo ≠ ACL) · **XGROUP** · **XDRIVER** · **IAM**. Navegação filtrada pelo escopo `products` |
+| Conteúdo | dispositivos, Marketplace, conta (senha/SSH). XDriver só no waffle se Samba/SFTP ativo | **rede social:** perfis, follow, grupos (páginas). Chat não é o produto — ver §6.11 | **XVPN** · **XHUB** · **DNS** · **XGIT** · **Compute** · **XMONGODB/XREDIS/XMQ/XLB** · **XCONTAINERS** · **Marketplace** (Catálogo ≠ ACL) · **XGROUP** · **XDRIVER** · **IAM**. Navegação filtrada pelo escopo `products` |
 | Autosserviço | `GET/DELETE /api/me/devices`, `PUT /api/me/ssh-public-key`, `PATCH /api/me/password` | perfil social próprio | reset de senha de *outros* via `POST /api/users/:id/reset-password` |
 
 Páginas do membro (`/my`): em `xvpn.ihuull.com` o índice `/my` redireciona para o portal `/`; dispositivos ficam em `/my/devices`. Marketplace (catálogo — o cliente VPN também vive aqui; `/my/download` redireciona), conta (senha + chave SSH). XDriver (`/my/files`) não fica no nav — só no waffle de apps, e só se Samba ou SFTP estiver ligado. XGIT no waffle **Seus apps** só se o usuário participa de um projeto ou tem ACL do app `xgit`; a UI do membro é `xgit.corp`, não o xadmin. Perfil **social** editável vive em `https://xgroup.ihuull.com/<username>` (produto **xgroup**); `/social/u/:username` redireciona. Não mistura com SSH/cota. Chat autenticado: **contatos** no rail direito (lista RTL), **conversas abertas** em janelas no rodapé (estilo Facebook, sem overlay), gatilho na status bar do `SystemChrome` (Fase 20).
@@ -739,7 +739,8 @@ Fonte: `shared/ui/react/products.ts`. Header autenticado: waffle de apps **sempr
 Sidebar (escopos entre parênteses) — padrão **Dashboard · recursos · Configurações** por produto. Grupos (#48/#54):
 
 **INFRA**
-- XVPN (`core`) — Dashboard · Redes · Dispositivos · **Configurações** (tabs: Gerais · Models · Backups · Assistente). Redirects `/admin/models` e `/admin/backups` → tabs. **Sem** Lista de espera (foi para CLIENTES).
+- XVPN (`core`) — Dashboard · Dispositivos · **Configurações** (tabs: Gerais · Models · Backups · Assistente). Redirects `/admin/models` e `/admin/backups` → tabs. Transporte WG (peers, enroll, exit). **Sem** Lista de espera (foi para CLIENTES). **Sem** Redes (XHUB).
+- XHUB (`hub`) — **Redes** (`/admin/networks`: CIDRs, membership, `NetworkRule`). Target Fase 76; até 76.1 o código ainda lista Redes sob `core` — ver §6.21.
 - DNS (`dns`) — Dashboard · Intranet · Zonas · Configurações.
 - XGIT (`forge`) — Dashboard · Repositórios (`/admin/xgit/repos`) · Configurações. App de sistema em `xgit.corp`.
 - Compute (`compute`) — Dashboard · Servidores · Configurações.
@@ -934,6 +935,37 @@ O que entra no job (opt-in): Mongo control-plane, blobs do marketplace, git do f
 | Fora de escopo | K8s, Compose multi-serviço livre, SSH público, multi-host |
 
 Doc: [`docs/areas/xcontainers.md`](./docs/areas/xcontainers.md). Nginx ref: `server/deploy/nginx/containers.conf`.
+
+### 6.21 XHUB (plano de redes — separado do transporte XVPN)
+
+**Problema:** overlay (`OverlayNetwork`, `NetworkRule`, alocação `/26`, `overlay-apply`) vive no mesmo produto IAM `core` que peers/dispositivos. O produto “VPN” mistura topologia L3 com transporte WireGuard.
+
+**Decisão (Fase 76 — épico [#60](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/60)):** três papéis explícitos, **mesmo** binário `xvpn-server` (sem daemon/repo XHUB separado nesta leva; sem segundo listen WG / multi-hub):
+
+```mermaid
+flowchart LR
+  IAM[IAM_xadmin] -->|"autoriza"| XHUB[XHUB_topologia]
+  XHUB -->|"CIDR_AllowedIPs_rules"| XVPN[XVPN_transporte]
+  XVPN -->|"wg0_peers_exit"| Kernel[kernel_nft_WG]
+```
+
+| Papel | Dono | Responsabilidade |
+|---|---|---|
+| **IAM** | xadmin (scopes `User.Products`, roles) | Quem pode criar/editar redes, membership e regras. Sem produto “policy” separado. |
+| **XHUB** | produto IAM `hub` (UI **XHUB**) | Topologia: CIDRs `infra`/`users`/`cli-*`, membership, `NetworkRule`, apply nft FORWARD. Fonte da verdade de home network. |
+| **XVPN** | produto IAM `core` (UI **XVPN**; rename slug→`xvpn` = follow-up) | Transporte: peers WG, enroll, `AllowedIPs`/exit **consomem** o overlay; não inventam CIDR de tenancy. |
+
+**Estado actual vs target**
+
+| | Actual (pré-76.1) | Target (pós-76.1+) |
+|---|---|---|
+| Escopo IAM Redes | `core` | `hub` |
+| Sidebar | XVPN → Redes · Dispositivos · Config | XVPN → Dispositivos · Config; **XHUB → Redes** |
+| Código overlay | `store/overlay.go` + `networks_handler.go` | mesma superfície; ownership documentado / fronteira enroll (§76.2) |
+
+**Invariantes (não mudam com XHUB):** chave privada WG só no cliente; Samba/Mongo/dnsmasq só overlay/`lo`; FORWARD default-deny; cross-cliente drop; um `51820/udp`. Doc operacional: [`docs/areas/networks.md`](./docs/areas/networks.md). Issues: [#61](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/61) contrato · [#62](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/62) produto · [#63](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/63) fronteira · [#64](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/64) IAM fino.
+
+**Fora desta leva:** processo/serviço XHUB separado; multi-hub; entitlements de plano “N redes” no XPORTAL.
 
 ---
 

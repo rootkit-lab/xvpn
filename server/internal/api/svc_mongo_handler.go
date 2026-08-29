@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -676,4 +677,154 @@ func (a *App) storeMongoMetrics(slug string, body mongoMetricsJSON) {
 		a.mongoMetricsCache = map[string]mongoMetricsCacheEntry{}
 	}
 	a.mongoMetricsCache[slug] = mongoMetricsCacheEntry{at: time.Now(), body: body}
+}
+
+func (a *App) mongoSvcBackupParent(row store.ServiceInstance) string {
+	clientSlug := "orphan"
+	if row.ClientID != nil {
+		var cl store.Client
+		if a.Store.DB.First(&cl, *row.ClientID).Error == nil && store.ValidProjectSlug(cl.Slug) {
+			clientSlug = cl.Slug
+		}
+	}
+	return filepath.Join("/opt/xvpn/backups", "cli-"+clientSlug, "svc-"+row.Slug)
+}
+
+type mongoRestoreRequest struct {
+	DryRun  bool   `json:"dry_run"`
+	Confirm bool   `json:"confirm"`
+	ID      string `json:"id"`
+}
+
+func (a *App) handleListMongoBackups(c *gin.Context) {
+	row, user, ok := a.requireMongoService(c)
+	if !ok {
+		return
+	}
+	if !a.canViewMongoData(user, row) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return
+	}
+	a.writeMongoBackupsList(c, row)
+}
+
+func (a *App) writeMongoBackupsList(c *gin.Context, row store.ServiceInstance) {
+	if !a.requireMongoExplorerReady(c, row) {
+		return
+	}
+	parent := a.mongoSvcBackupParent(row)
+	raw, err := a.fetchMongoAdminJSON(c.Request.Context(), row, provision.SvcSpec{
+		Op: "list-dumps", BackupPath: parent,
+	})
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": provisionerErrMsg(err)})
+		return
+	}
+	var body struct {
+		Items []struct {
+			ID   string `json:"id"`
+			Path string `json:"path"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(raw), &body); err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "resposta list-dumps inválida"})
+		return
+	}
+	if body.Items == nil {
+		body.Items = []struct {
+			ID   string `json:"id"`
+			Path string `json:"path"`
+		}{}
+	}
+	c.JSON(http.StatusOK, gin.H{"items": body.Items, "root": parent})
+}
+
+func (a *App) handleBackupMongo(c *gin.Context) {
+	row, user, ok := a.requireMongoService(c)
+	if !ok {
+		return
+	}
+	if !a.canManageMongoData(user, row) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return
+	}
+	a.writeMongoBackup(c, row, callerUsername(c))
+}
+
+func (a *App) writeMongoBackup(c *gin.Context, row store.ServiceInstance, actor string) {
+	if !a.requireMongoExplorerReady(c, row) {
+		return
+	}
+	parent := a.mongoSvcBackupParent(row)
+	raw, err := a.fetchMongoAdminJSON(c.Request.Context(), row, provision.SvcSpec{
+		Op: "dump", BackupPath: parent,
+	})
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": provisionerErrMsg(err)})
+		return
+	}
+	var body struct {
+		ID        string `json:"id"`
+		Path      string `json:"path"`
+		CreatedAt string `json:"created_at"`
+	}
+	if err := json.Unmarshal([]byte(raw), &body); err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "resposta dump inválida"})
+		return
+	}
+	_ = a.Store.LogAudit(actor, "svc.mongo.backup", row.Slug+":"+body.ID)
+	c.JSON(http.StatusOK, body)
+}
+
+func (a *App) handleRestoreMongo(c *gin.Context) {
+	row, user, ok := a.requireMongoService(c)
+	if !ok {
+		return
+	}
+	if !a.canManageMongoData(user, row) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return
+	}
+	var req mongoRestoreRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "payload inválido"})
+		return
+	}
+	a.writeMongoRestore(c, row, req, callerUsername(c))
+}
+
+func (a *App) writeMongoRestore(c *gin.Context, row store.ServiceInstance, req mongoRestoreRequest, actor string) {
+	if !req.DryRun && !req.Confirm {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "confirm obrigatório (ou dry_run)"})
+		return
+	}
+	id := strings.TrimSpace(req.ID)
+	if len(id) != 15 || id[8] != '-' {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de snapshot inválido"})
+		return
+	}
+	if !a.requireMongoExplorerReady(c, row) {
+		return
+	}
+	parent := a.mongoSvcBackupParent(row)
+	snap := filepath.Join(parent, id)
+	raw, err := a.fetchMongoAdminJSON(c.Request.Context(), row, provision.SvcSpec{
+		Op: "restore-dump", BackupPath: snap, DryRun: req.DryRun,
+	})
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": provisionerErrMsg(err)})
+		return
+	}
+	var body struct {
+		OK     bool   `json:"ok"`
+		DryRun bool   `json:"dry_run"`
+		Detail string `json:"detail"`
+	}
+	_ = json.Unmarshal([]byte(raw), &body)
+	action := "svc.mongo.restore"
+	if req.DryRun {
+		action = "svc.mongo.restore.dry_run"
+	}
+	_ = a.Store.LogAudit(actor, action, row.Slug+":"+id)
+	c.JSON(http.StatusOK, gin.H{"ok": true, "dry_run": req.DryRun, "id": id, "detail": body.Detail})
 }

@@ -69,6 +69,12 @@ func (f *fakeUserProvisioner) ApplySvcOut(_ context.Context, payload string) (st
 		return `{"items":[{"_id":"1","active":true},{"_id":"2","active":false}],"skip":0,"limit":20,"returned":2}`, nil
 	case strings.Contains(payload, `"op":"count"`):
 		return `{"count":2}`, nil
+	case strings.Contains(payload, `"op":"list-dumps"`):
+		return `{"items":[{"id":"20260829-120000","path":"/opt/xvpn/backups/cli-legacy/svc-appdb/20260829-120000"}]}`, nil
+	case strings.Contains(payload, `"op":"dump"`):
+		return `{"id":"20260829-120000","path":"/opt/xvpn/backups/cli-legacy/svc-appdb/20260829-120000","created_at":"2026-08-29T12:00:00Z"}`, nil
+	case strings.Contains(payload, `"op":"restore-dump"`):
+		return `{"ok":true,"dry_run":true,"detail":"dry-run ok"}`, nil
 	}
 	return "", nil
 }

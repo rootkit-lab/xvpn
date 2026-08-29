@@ -308,6 +308,35 @@ func (a *App) handleMeCountMongoDocs(c *gin.Context) {
 	a.writeMongoCount(c, row, c.Param("db"), c.Param("coll"), req)
 }
 
+func (a *App) handleMeListMongoBackups(c *gin.Context) {
+	row, ok := a.loadMeMongoService(c)
+	if !ok {
+		return
+	}
+	a.writeMongoBackupsList(c, row)
+}
+
+func (a *App) handleMeBackupMongo(c *gin.Context) {
+	row, ok := a.loadMeMongoService(c)
+	if !ok {
+		return
+	}
+	a.writeMongoBackup(c, row, callerUsername(c))
+}
+
+func (a *App) handleMeRestoreMongo(c *gin.Context) {
+	row, ok := a.loadMeMongoService(c)
+	if !ok {
+		return
+	}
+	var req mongoRestoreRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "payload inválido"})
+		return
+	}
+	a.writeMongoRestore(c, row, req, callerUsername(c))
+}
+
 // GET /api/me/xcontainers
 func (a *App) handleMeListXContainers(c *gin.Context) {
 	ctx, ok := a.loadPortalClient(c)

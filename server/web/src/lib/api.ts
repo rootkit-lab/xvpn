@@ -2741,6 +2741,34 @@ export const api = {
     request<ServiceMongoMetrics>(`/services/${encodeURIComponent(slug)}/mongo/metrics`),
   getMyServiceMongoMetrics: (slug: string) =>
     request<ServiceMongoMetrics>(`/me/services/${encodeURIComponent(slug)}/mongo/metrics`),
+  listServiceMongoBackups: (slug: string) =>
+    request<{ items: { id: string; path: string }[]; root: string }>(
+      `/services/${encodeURIComponent(slug)}/mongo/backups`,
+    ),
+  backupServiceMongo: (slug: string) =>
+    request<{ id: string; path: string; created_at: string }>(
+      `/services/${encodeURIComponent(slug)}/mongo/backup`,
+      { method: 'POST', body: '{}' },
+    ),
+  restoreServiceMongo: (slug: string, body: { dry_run?: boolean; confirm?: boolean; id: string }) =>
+    request<{ ok: boolean; dry_run: boolean; id: string; detail?: string }>(
+      `/services/${encodeURIComponent(slug)}/mongo/restore`,
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
+  listMyServiceMongoBackups: (slug: string) =>
+    request<{ items: { id: string; path: string }[]; root: string }>(
+      `/me/services/${encodeURIComponent(slug)}/mongo/backups`,
+    ),
+  backupMyServiceMongo: (slug: string) =>
+    request<{ id: string; path: string; created_at: string }>(
+      `/me/services/${encodeURIComponent(slug)}/mongo/backup`,
+      { method: 'POST', body: '{}' },
+    ),
+  restoreMyServiceMongo: (slug: string, body: { dry_run?: boolean; confirm?: boolean; id: string }) =>
+    request<{ ok: boolean; dry_run: boolean; id: string; detail?: string }>(
+      `/me/services/${encodeURIComponent(slug)}/mongo/restore`,
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
   listServiceMongoCollections: (slug: string, db: string) =>
     request<{ items: ServiceMongoCollection[] }>(
       `/services/${encodeURIComponent(slug)}/mongo/databases/${encodeURIComponent(db)}/collections`,

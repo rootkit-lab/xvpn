@@ -348,6 +348,9 @@ func NewRouter(app *App) *gin.Engine {
 			authed.GET("/me/services/:slug/mongo/databases/:db/collections", app.handleMeListMongoCollections)
 			authed.POST("/me/services/:slug/mongo/databases/:db/collections/:coll/find", app.handleMeFindMongoDocs)
 			authed.POST("/me/services/:slug/mongo/databases/:db/collections/:coll/count", app.handleMeCountMongoDocs)
+			authed.GET("/me/services/:slug/mongo/backups", app.handleMeListMongoBackups)
+			authed.POST("/me/services/:slug/mongo/backup", app.handleMeBackupMongo)
+			authed.POST("/me/services/:slug/mongo/restore", app.handleMeRestoreMongo)
 			authed.GET("/me/xcontainers", app.handleMeListXContainers)
 			authed.POST("/me/xcontainers", app.handleMeCreateXContainer)
 			authed.GET("/me/xcontainers/:name", app.handleMeGetXContainer)
@@ -620,6 +623,7 @@ func NewRouter(app *App) *gin.Engine {
 			viewerUp.POST("/services/:slug/mongo/databases/:db/collections/:coll/count", app.handleCountMongoDocs)
 			viewerUp.GET("/services/:slug/mongo/users", app.handleListMongoUsers)
 			viewerUp.GET("/services/:slug/mongo/metrics", app.handleGetMongoMetrics)
+			viewerUp.GET("/services/:slug/mongo/backups", app.handleListMongoBackups)
 			coreRead := viewerUp.Group("")
 			coreRead.Use(auth.RequireReadableProduct(store.ProductCore))
 			{
@@ -796,6 +800,8 @@ func NewRouter(app *App) *gin.Engine {
 			// Database Access Mongo (43.x): managed OU ProjectMember developer+.
 			adminOnly.POST("/services/:slug/mongo/databases", app.handleCreateMongoDatabase)
 			adminOnly.POST("/services/:slug/mongo/users", app.handleCreateMongoUser)
+			adminOnly.POST("/services/:slug/mongo/backup", app.handleBackupMongo)
+			adminOnly.POST("/services/:slug/mongo/restore", app.handleRestoreMongo)
 			adminOnly.DELETE("/services/:slug/mongo/users/:username", app.handleDeleteMongoUser)
 		}
 

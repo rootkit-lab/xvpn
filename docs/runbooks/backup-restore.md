@@ -45,3 +45,15 @@ Mongo: `mongorestore --uri="$XVPN_MONGO_URI" …`. Forge: copiar `*.git` para `/
 ## Dry-run
 
 **Dry-run** na UI chama `restic backup --dry-run` (ou lista alvo local). Não grava snapshot.
+
+## Mongo gerenciado por instância (#32)
+
+Independente do full-env (#19). Path: `/opt/xvpn/backups/cli-<client>/svc-<slug>/<YYYYMMDD-HHMMSS>/` (fora de `/opt/xvpn/data/backups` e do `[shared]` guest).
+
+- API: `POST /api/services/:slug/mongo/backup`, `GET …/mongo/backups`, `POST …/mongo/restore` (`dry_run` ou `confirm` + `id`)
+- Portal: mesmos paths sob `/api/me/services/:slug/mongo/…` (só dono `ClientID`)
+- Auth xadmin: produto `managed` / project developer+
+- UI: Overview do serviço + card XPORTAL
+
+O job CP (#19) **não** inclui estes dumps por omissão.
+

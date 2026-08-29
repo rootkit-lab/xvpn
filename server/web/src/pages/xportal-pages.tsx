@@ -291,6 +291,7 @@ export function XPortalServicesPage() {
                     <>
                       <PortalMongoMetrics slug={s.slug} />
                       <PortalMongoExplorer slug={s.slug} />
+                      <PortalMongoBackup slug={s.slug} />
                     </>
                   ) : null}
                 </div>
@@ -428,6 +429,72 @@ function PortalMongoExplorer({ slug }: { slug: string }) {
           ) : null}
         </div>
       ) : null}
+    </div>
+  )
+}
+
+function PortalMongoBackup({ slug }: { slug: string }) {
+  const [busy, setBusy] = useState('')
+  const [msg, setMsg] = useState('')
+  const [latest, setLatest] = useState('')
+
+  async function refresh() {
+    try {
+      const res = await api.listMyServiceMongoBackups(slug)
+      setLatest(res.items[0]?.id ?? '')
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function onBackup() {
+    setBusy('b')
+    setMsg('')
+    try {
+      const res = await api.backupMyServiceMongo(slug)
+      setMsg(`Backup ${res.id}`)
+      setLatest(res.id)
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function onRestore(dry: boolean) {
+    if (!latest) return
+    if (!dry && !window.confirm(`Restaurar ${latest}?`)) return
+    setBusy(dry ? 'd' : 'r')
+    setMsg('')
+    try {
+      await api.restoreMyServiceMongo(slug, dry ? { dry_run: true, id: latest } : { confirm: true, id: latest })
+      setMsg(dry ? 'Dry-run OK' : 'Restore OK')
+      await refresh()
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  return (
+    <div className="mt-2 flex flex-col gap-1">
+      <div className="flex flex-wrap gap-1">
+        <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={() => void onBackup()}>
+          {busy === 'b' ? '…' : 'Backup'}
+        </Button>
+        <Button type="button" size="sm" variant="outline" disabled={!!busy || !latest} onClick={() => void onRestore(true)}>
+          Dry-run
+        </Button>
+        <Button type="button" size="sm" variant="outline" disabled={!!busy || !latest} onClick={() => void onRestore(false)}>
+          Restore
+        </Button>
+        <Button type="button" size="sm" variant="ghost" disabled={!!busy} onClick={() => void refresh()}>
+          Listar
+        </Button>
+      </div>
+      {latest ? <p className="font-mono text-[10px] text-muted-foreground">último: {latest}</p> : null}
+      {msg ? <p className="text-[10px] text-muted-foreground">{msg}</p> : null}
     </div>
   )
 }

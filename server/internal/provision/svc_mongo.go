@@ -291,9 +291,189 @@ func applyMongoAdmin(r SvcRunner, spec SvcSpec) error {
 		return mongoFind(r, spec)
 	case "count":
 		return mongoCount(r, spec)
+	case "dump":
+		return mongoDumpBackup(r, spec)
+	case "restore-dump":
+		return mongoRestoreBackup(r, spec)
+	case "list-dumps":
+		return mongoListBackups(r, spec)
 	default:
 		return fmt.Errorf("op mongo-admin inválida")
 	}
+}
+
+const mongoBackupRoot = "/opt/xvpn/backups"
+
+func validMongoBackupPath(p string) bool {
+	p = filepath.Clean(p)
+	prefix := mongoBackupRoot + string(os.PathSeparator)
+	if p != mongoBackupRoot && !strings.HasPrefix(p, prefix) {
+		return false
+	}
+	rel, err := filepath.Rel(mongoBackupRoot, p)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return false
+	}
+	for _, part := range strings.Split(rel, string(os.PathSeparator)) {
+		if part == "" || part == "." {
+			continue
+		}
+		switch {
+		case backupStampOK(part):
+		case strings.HasPrefix(part, "cli-") && validMongoIdent(strings.TrimPrefix(part, "cli-")):
+		case strings.HasPrefix(part, "svc-") && validSvcSlug(strings.TrimPrefix(part, "svc-")):
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func backupStampOK(s string) bool {
+	// 20060102-150405
+	if len(s) != 15 || s[8] != '-' {
+		return false
+	}
+	for i, c := range s {
+		if i == 8 {
+			continue
+		}
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func mongoDumpBackup(r SvcRunner, spec SvcSpec) error {
+	parent := strings.TrimSpace(spec.BackupPath)
+	if !validMongoBackupPath(parent) {
+		return fmt.Errorf("backup_path inválido")
+	}
+	if err := r.MkdirAll(parent, 0o750); err != nil {
+		return err
+	}
+	stamp := time.Now().UTC().Format("20060102-150405")
+	outDir := filepath.Join(parent, stamp)
+	if err := r.MkdirAll(outDir, 0o750); err != nil {
+		return err
+	}
+	// Prefer docker exec mongodump inside the container.
+	cname := mongoContainerName(spec.Slug)
+	uri := spec.mongoURIInContainer(true)
+	var out string
+	var err error
+	if _, lookErr := r.LookPath("docker"); lookErr == nil {
+		out, err = r.Run("docker", "exec", cname, "mongodump", "--uri="+uri, "--out=/tmp/xvpn-dump")
+		if err == nil {
+			_, err = r.Run("docker", "cp", cname+":/tmp/xvpn-dump/.", outDir)
+			_, _ = r.Run("docker", "exec", cname, "rm", "-rf", "/tmp/xvpn-dump")
+		}
+	}
+	if err != nil {
+		// Host mongodump fallback
+		bin, lookErr := r.LookPath("mongodump")
+		if lookErr != nil {
+			return fmt.Errorf("mongodump falhou: %w", err)
+		}
+		cfg := filepath.Join(outDir, ".mongodump.yaml")
+		body := "uri: " + strconv.Quote(spec.mongoURIHost(true)) + "\n"
+		if werr := r.WriteFile(cfg, body, 0o600); werr != nil {
+			return werr
+		}
+		_, err = r.Run(bin, "--config="+cfg, "--out="+outDir)
+		_ = r.RemoveFile(cfg)
+		if err != nil {
+			return fmt.Errorf("mongodump: %w", err)
+		}
+	}
+	line := fmt.Sprintf(`{"id":%s,"path":%s,"created_at":%s}`,
+		jsonQuote(stamp), jsonQuote(outDir), jsonQuote(time.Now().UTC().Format(time.RFC3339)))
+	_, _ = fmt.Fprintln(os.Stdout, line)
+	_ = out
+	return nil
+}
+
+func mongoRestoreBackup(r SvcRunner, spec SvcSpec) error {
+	snap := strings.TrimSpace(spec.BackupPath)
+	if !validMongoBackupPath(snap) || !backupStampOK(filepath.Base(snap)) {
+		return fmt.Errorf("backup_path inválido")
+	}
+	ok, err := r.FileExists(snap)
+	if err != nil || !ok {
+		// FileExists on dir may fail — try listing via Run
+		if _, err := r.Run("test", "-d", snap); err != nil {
+			return fmt.Errorf("snapshot não encontrado")
+		}
+	}
+	cname := mongoContainerName(spec.Slug)
+	uri := spec.mongoURIInContainer(true)
+	args := []string{"mongorestore", "--uri=" + uri, "--drop"}
+	if spec.DryRun {
+		args = append(args, "--dryRun")
+	}
+	args = append(args, "/tmp/xvpn-restore")
+	if _, lookErr := r.LookPath("docker"); lookErr == nil {
+		_, _ = r.Run("docker", "exec", cname, "rm", "-rf", "/tmp/xvpn-restore")
+		if _, err := r.Run("docker", "cp", snap+"/.", cname+":/tmp/xvpn-restore"); err != nil {
+			return fmt.Errorf("copiar dump: %w", err)
+		}
+		out, err := r.Run("docker", append([]string{"exec", cname}, args...)...)
+		_, _ = r.Run("docker", "exec", cname, "rm", "-rf", "/tmp/xvpn-restore")
+		if err != nil {
+			return fmt.Errorf("mongorestore: %w", err)
+		}
+		line := fmt.Sprintf(`{"ok":true,"dry_run":%v,"detail":%s}`, spec.DryRun, jsonQuote(strings.TrimSpace(out)))
+		_, _ = fmt.Fprintln(os.Stdout, line)
+		return nil
+	}
+	bin, err := r.LookPath("mongorestore")
+	if err != nil {
+		return fmt.Errorf("mongorestore não encontrado")
+	}
+	hostArgs := []string{"--uri=" + spec.mongoURIHost(true), "--drop"}
+	if spec.DryRun {
+		hostArgs = append(hostArgs, "--dryRun")
+	}
+	hostArgs = append(hostArgs, snap)
+	out, err := r.Run(bin, hostArgs...)
+	if err != nil {
+		return fmt.Errorf("mongorestore: %w", err)
+	}
+	line := fmt.Sprintf(`{"ok":true,"dry_run":%v,"detail":%s}`, spec.DryRun, jsonQuote(strings.TrimSpace(out)))
+	_, _ = fmt.Fprintln(os.Stdout, line)
+	return nil
+}
+
+func mongoListBackups(r SvcRunner, spec SvcSpec) error {
+	parent := strings.TrimSpace(spec.BackupPath)
+	if !validMongoBackupPath(parent) {
+		return fmt.Errorf("backup_path inválido")
+	}
+	out, err := r.Run("sh", "-c", fmt.Sprintf(
+		`if [ -d %s ]; then ls -1 %s; fi`,
+		strconv.Quote(parent), strconv.Quote(parent),
+	))
+	if err != nil {
+		return err
+	}
+	var items []map[string]string
+	for _, name := range strings.Split(out, "\n") {
+		name = strings.TrimSpace(name)
+		if !backupStampOK(name) {
+			continue
+		}
+		items = append(items, map[string]string{
+			"id":   name,
+			"path": filepath.Join(parent, name),
+		})
+	}
+	if items == nil {
+		items = []map[string]string{}
+	}
+	b, _ := json.Marshal(map[string]any{"items": items})
+	_, _ = fmt.Fprintln(os.Stdout, string(b))
+	return nil
 }
 
 const mongoFindMaxLimit = 50

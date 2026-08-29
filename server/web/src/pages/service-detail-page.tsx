@@ -127,6 +127,9 @@ export function ServiceDetailPage() {
             ) : null}
             {data.error ? <p className="text-destructive">{data.error}</p> : null}
             {isMongo && data.status === 'ready' ? <MongoMetricsCards slug={data.slug} /> : null}
+            {isMongo && data.status === 'ready' ? (
+              <MongoBackupPanel slug={data.slug} canWrite={canMongoWrite} />
+            ) : null}
             {once ? (
               <pre className="watch-complication overflow-x-auto rounded-[18px] p-4 font-mono text-xs">
                 {`senha root (copie agora):\n${once}`}
@@ -224,6 +227,82 @@ function MetricsGrid({ data }: { data: ServiceMongoMetrics }) {
           <p className="mt-1 text-xs text-muted-foreground">{data.storage_engine}</p>
         ) : null}
       </div>
+    </div>
+  )
+}
+
+function MongoBackupPanel({ slug, canWrite }: { slug: string; canWrite: boolean }) {
+  const fetchBackups = useCallback(() => api.listServiceMongoBackups(slug), [slug])
+  const { data, loading, reload } = usePollingData(fetchBackups, 30_000)
+  const [busy, setBusy] = useState('')
+
+  async function runBackup() {
+    setBusy('backup')
+    try {
+      const res = await api.backupServiceMongo(slug)
+      toast.success(`Backup ${res.id}`)
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha no backup')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function runRestore(id: string, dryRun: boolean) {
+    if (!dryRun && !window.confirm(`Restaurar ${id}? Isto substitui dados (mongorestore --drop).`)) return
+    setBusy(id + (dryRun ? '-dry' : '-go'))
+    try {
+      await api.restoreServiceMongo(slug, dryRun ? { dry_run: true, id } : { confirm: true, id })
+      toast.success(dryRun ? 'Dry-run OK' : 'Restore concluído')
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha no restore')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const latest = data?.items?.[0]
+
+  return (
+    <div className="rounded-[18px] border border-white/5 p-3">
+      <p className="text-xs text-muted-foreground">Backup (isolado por cliente)</p>
+      <p className="mt-1 font-mono text-xs break-all text-muted-foreground">{data?.root ?? '…'}</p>
+      {latest ? (
+        <p className="mt-1 font-mono text-xs">último: {latest.id}</p>
+      ) : (
+        <p className="mt-1 text-xs text-muted-foreground">{loading ? 'A carregar…' : 'Nenhum snapshot.'}</p>
+      )}
+      {canWrite ? (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={() => void runBackup()}>
+            {busy === 'backup' ? 'A fazer backup…' : 'Backup agora'}
+          </Button>
+          {latest ? (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!!busy}
+                onClick={() => void runRestore(latest.id, true)}
+              >
+                Restore dry-run
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!!busy}
+                onClick={() => void runRestore(latest.id, false)}
+              >
+                Restore…
+              </Button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   )
 }

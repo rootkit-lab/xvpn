@@ -55,6 +55,9 @@ type SvcSpec struct {
 	FilterJSON string `json:"filter_json,omitempty"` // JSON object string; empty = {}
 	Skip       int64  `json:"skip,omitempty"`
 	Limit      int64  `json:"limit,omitempty"`
+	// Backup (#32): dump / restore-dump / list-dumps.
+	BackupPath string `json:"backup_path,omitempty"` // parent or snapshot dir under /opt/xvpn/backups
+	DryRun     bool   `json:"dry_run,omitempty"`
 }
 
 // SvcRunner isola apt/systemctl/arquivos para ApplyService ser testável
@@ -191,7 +194,8 @@ func ParseSvcSpec(raw []byte) (SvcSpec, error) {
 		}
 		switch spec.Op {
 		case "ensure-db", "create-user", "drop-user", "metrics",
-			"list-collections", "find", "count":
+			"list-collections", "find", "count",
+			"dump", "restore-dump", "list-dumps":
 		default:
 			return SvcSpec{}, fmt.Errorf("op mongo-admin inválida")
 		}

@@ -27,10 +27,10 @@ export function PanelStatusBar({ variant }: { variant: 'user' | 'admin' }) {
         <span
           className={cn(
             'size-1.5 rounded-full',
-            online ? 'status-safe-dot' : 'bg-destructive',
+            status?.maintenance ? 'bg-amber-400' : online ? 'status-safe-dot' : 'bg-destructive',
           )}
         />
-        {online ? 'API' : 'API offline'}
+        {status?.maintenance ? 'Manutenção' : online ? 'API' : 'API offline'}
       </span>
       {status && (
         <>

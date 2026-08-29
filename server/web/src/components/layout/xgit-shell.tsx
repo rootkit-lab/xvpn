@@ -8,6 +8,7 @@ import { AccountMenu } from '@/components/layout/account-menu'
 import { AppLauncher } from '@/components/layout/app-launcher'
 import { AppSettingsButton } from '@/components/layout/app-settings-button'
 import { PanelStatusBar } from '@/components/layout/panel-status-bar'
+import { MaintenanceBanner } from '@/components/layout/maintenance-banner'
 import { useChatPanel } from '@/components/layout/use-chat-panel'
 
 /** Home do forge em xgit.corp — chrome de produto + chat (skill chat-chrome). */
@@ -19,6 +20,7 @@ export function XgitShell() {
   return (
     <div data-product="xgit" className="watch-face relative flex h-svh flex-col overflow-hidden">
       <div className="watch-vignette pointer-events-none absolute inset-0" aria-hidden="true" />
+      <MaintenanceBanner />
       <ProductHeader
         product="xgit"
         href="/"

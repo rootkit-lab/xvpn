@@ -628,6 +628,19 @@ func putLog(c *http.Client, base, token string, id uint, body string, appendMode
 }
 
 func finish(c *http.Client, base, token string, id uint, status, logText string) error {
+	var last error
+	for attempt := 1; attempt <= 12; attempt++ {
+		last = finishOnce(c, base, token, id, status, logText)
+		if last == nil {
+			return nil
+		}
+		log.Printf("finish job %d attempt %d: %v", id, attempt, last)
+		time.Sleep(time.Duration(attempt) * 2 * time.Second)
+	}
+	return last
+}
+
+func finishOnce(c *http.Client, base, token string, id uint, status, logText string) error {
 	payload, _ := json.Marshal(map[string]string{"status": status, "log": logText})
 	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/api/ci/jobs/%d/finish", base, id), bytes.NewReader(payload))
 	if err != nil {

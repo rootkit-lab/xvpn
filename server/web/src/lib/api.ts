@@ -341,6 +341,14 @@ export interface StatusResponse {
   total_peers: number
   receive_bytes_total: number
   transmit_bytes_total: number
+  maintenance?: boolean
+  maintenance_message?: string
+}
+
+export interface MaintenanceFlag {
+  active: boolean
+  message?: string
+  started_at?: string
 }
 
 export interface AuditLog {
@@ -1606,6 +1614,14 @@ export const api = {
   me: () => request<User>('/auth/me'),
 
   status: () => request<StatusResponse>('/status'),
+
+  /** Nginx static flag — works while xvpn-server is restarting. */
+  maintenance: async (): Promise<MaintenanceFlag> => {
+    const res = await fetch('/maintenance.json', { credentials: 'omit', cache: 'no-store' })
+    if (res.status === 404) return { active: false }
+    if (!res.ok) throw new ApiError(res.status, `maintenance ${res.status}`)
+    return (await res.json()) as MaintenanceFlag
+  },
 
   listUsers: (params?: PageParams) => request<PageEnvelope<User>>(withQuery('/users', params)),
   getUser: (id: number) => request<User>(`/users/${id}`),

@@ -99,6 +99,11 @@ type Config struct {
 	// /opt/xvpn/data/pages/<org>/<slug>/). Servido em pages.corp.
 	PagesDir string
 
+	// MaintenanceFile is the JSON flag for deploy windows (Fase 71.4).
+	// Nginx serves the same path as /maintenance.json when the Go process
+	// is down. Empty disables the check (tests).
+	MaintenanceFile string
+
 	// MongoURI, se definido, torna o Mongo a fonte da verdade (Fase 28).
 	// Bind só 127.0.0.1:27017 em produção. Vazio = SQLite (testes/CI).
 	MongoURI string
@@ -212,6 +217,7 @@ func Load() (*Config, error) {
 		SocialMediaDir:           getEnv("XVPN_SOCIAL_MEDIA_DIR", "social-media-data"),
 		PackagesDir:              getEnv("XVPN_PACKAGES_DIR", "/opt/xvpn/data/packages"),
 		PagesDir:                 getEnv("XVPN_PAGES_DIR", "/opt/xvpn/data/pages"),
+		MaintenanceFile:          getEnv("XVPN_MAINTENANCE_FILE", "/var/www/xvpn-maintenance/maintenance.json"),
 		PublishToken:             os.Getenv("XVPN_PUBLISH_TOKEN"),
 		MongoURI:                 os.Getenv("XVPN_MONGO_URI"),
 		XbotToken:                os.Getenv("XVPN_XBOT_TOKEN"),

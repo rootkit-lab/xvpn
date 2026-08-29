@@ -331,6 +331,18 @@ for c in "\${COMP_ARR[@]}"; do
   esac
 done
 systemctl reset-failed xvpn-server xvpn-runner || true
+MAINT_FILE=/var/www/xvpn-maintenance/maintenance.json
+set_maintenance() {
+  mkdir -p /var/www/xvpn-maintenance
+  printf '%s\n' "{\"active\":true,\"message\":\"Sistema em manutenção — atualização em andamento\",\"started_at\":\"\$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > "\$MAINT_FILE"
+  echo "maintenance=on"
+}
+clear_maintenance() {
+  mkdir -p /var/www/xvpn-maintenance
+  printf '%s\n' '{"active":false}' > "\$MAINT_FILE"
+  echo "maintenance=off"
+}
+if test "\$restart_server" -eq 1; then set_maintenance; fi
 if test "\$restart_server" -eq 1; then systemctl restart xvpn-server; fi
 restart_runner_graceful() {
   echo "=== CI: stop gracioso xvpn-runner ==="
@@ -352,6 +364,20 @@ restart_runner_graceful() {
 if test "\$restart_runner" -eq 1; then restart_runner_graceful; fi
 if test "\$restart_server" -eq 1 || test "\$restart_runner" -eq 1; then sleep 4; fi
 echo "active=\$(systemctl is-active xvpn-server) runner=\$(systemctl is-active xvpn-runner)"
+if test "\$restart_server" -eq 1; then
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    if curl -sf -o /dev/null http://127.0.0.1:8080/api/status; then
+      clear_maintenance
+      break
+    fi
+    sleep 2
+  done
+  if curl -sf -o /dev/null http://127.0.0.1:8080/api/status; then
+    :
+  else
+    echo "WARN: API ainda down — flag maintenance permanece activa" >&2
+  fi
+fi
 EOF
 }
 
@@ -372,6 +398,18 @@ swap_one() {
 }
 $upload_list
 systemctl reset-failed xvpn-server xvpn-runner || true
+MAINT_FILE=/var/www/xvpn-maintenance/maintenance.json
+set_maintenance() {
+  mkdir -p /var/www/xvpn-maintenance
+  printf '%s\n' "{\"active\":true,\"message\":\"Sistema em manutenção — atualização em andamento\",\"started_at\":\"\$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > "\$MAINT_FILE"
+  echo "maintenance=on"
+}
+clear_maintenance() {
+  mkdir -p /var/www/xvpn-maintenance
+  printf '%s\n' '{"active":false}' > "\$MAINT_FILE"
+  echo "maintenance=off"
+}
+if test "$restart_server" -eq 1; then set_maintenance; fi
 if test "$restart_server" -eq 1; then systemctl restart xvpn-server; fi
 restart_runner_graceful() {
   echo "=== CI: stop gracioso xvpn-runner ==="
@@ -393,6 +431,20 @@ restart_runner_graceful() {
 if test "$restart_runner" -eq 1; then restart_runner_graceful; fi
 if test "$restart_server" -eq 1 || test "$restart_runner" -eq 1; then sleep 4; fi
 echo "active=\$(systemctl is-active xvpn-server) runner=\$(systemctl is-active xvpn-runner)"
+if test "$restart_server" -eq 1; then
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    if curl -sf -o /dev/null http://127.0.0.1:8080/api/status; then
+      clear_maintenance
+      break
+    fi
+    sleep 2
+  done
+  if curl -sf -o /dev/null http://127.0.0.1:8080/api/status; then
+    :
+  else
+    echo "WARN: API ainda down — flag maintenance permanece activa" >&2
+  fi
+fi
 EOF
 }
 

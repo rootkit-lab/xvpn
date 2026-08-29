@@ -2059,6 +2059,21 @@ Jobs `running` órfãos após restart do runner; `concurrency: cancel-in-progres
 
 **Critério de saída:** restart do runner durante CI → job `failed` em ≤ N min sem cancel manual; push novo cancela run anterior da mesma ref; deploy runner não deixa órfãos.
 
+### 71.4 — Action de deploy + manutenção (#58)
+
+Workflow `deploy-xvpn-server.yml` (`workflow_dispatch`); flag Nginx `/maintenance.json`; banner nos shells; finish CI com retry.
+
+**Checklist**
+
+- [x] Workflow `deploy-xvpn-server.yml` (SSH ao hub; job sobrevive ao restart)
+- [x] Flag `/var/www/xvpn-maintenance/maintenance.json` + snippet Nginx
+- [x] `GET /api/status` com `maintenance` + banner `MaintenanceBanner`
+- [x] `deploy.sh` set/clear flag em torno do restart
+- [x] `xvpn-runner` finish com retry/backoff
+- [x] Runbook actualizado
+
+**Critério de saída:** `xg actions run deploy-xvpn-server --input only=server` completa com restart a meio; painel mostra aviso durante a janela.
+
 ---
 
 ## Fase 72 — XCONTAINERS MVP + CLI `xa`

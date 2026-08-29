@@ -87,6 +87,41 @@ cp -a /opt/xvpn/bin/xvpn-server.bak-<TS> /opt/xvpn/bin/xvpn-server
 systemctl restart xvpn-server
 ```
 
+## Action `deploy-xvpn-server` (Fase 71.4)
+
+Dispatch manual (XGIT Actions / `xg actions run`):
+
+```bash
+xg actions run deploy-xvpn-server --repo xcorp/xvpn --ref main --input only=server
+```
+
+O job corre no **container act**. O restart do `xvpn-server` no host **não** mata o job; o `xvpn-runner` faz retry do `POST …/finish` enquanto a API sobe.
+
+### Bootstrap one-shot no VPS (Nginx + dir)
+
+```bash
+ssh root@66.29.147.100
+install -d -m 0755 /var/www/xvpn-maintenance
+printf '%s\n' '{"active":false}' > /var/www/xvpn-maintenance/maintenance.json
+install -m 0644 /opt/xvpn/src/xvpn/server/deploy/nginx/snippets/xvpn-maintenance.conf \
+  /etc/nginx/snippets/xvpn-maintenance.conf
+# Actualizar sites (xvpn.conf + corp) a partir do repo e:
+nginx -t && systemctl reload nginx
+```
+
+SSH a partir do container act → hub: no peer single-node, `vars.XVPN_DEPLOY_HOST` vazio usa `root@127.0.0.1` (chave do user do runner em `authorized_keys` de root).
+
+### Manutenção (UX)
+
+Antes do `systemctl restart xvpn-server`, o deploy grava  
+`/var/www/xvpn-maintenance/maintenance.json` com `active:true`.  
+Frontends (`MaintenanceBanner`) fazem poll a `/maintenance.json` (Nginx) e a `/api/status`.  
+Após health OK, `active:false`. Se a API não voltar, a flag **fica** activa — limpar à mão:
+
+```bash
+printf '%s\n' '{"active":false}' > /var/www/xvpn-maintenance/maintenance.json
+```
+
 ## Health check pós-deploy
 
 O script verifica (quando `server` foi tocado):

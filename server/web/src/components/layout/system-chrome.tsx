@@ -9,6 +9,7 @@ import { isSocialProfilePath } from '@/lib/social-profile'
 import { PanelHeader } from '@/components/layout/panel-header'
 import { PageHeading } from '@/components/layout/page-heading'
 import { PanelStatusBar } from '@/components/layout/panel-status-bar'
+import { MaintenanceBanner } from '@/components/layout/maintenance-banner'
 import { useChatPanel } from '@/components/layout/use-chat-panel'
 
 /** Chrome de sistema compartilhado — nav esquerda, chat no rail direito. */
@@ -40,6 +41,7 @@ export function SystemChrome({
       className={cn('watch-face relative flex h-svh w-full flex-col overflow-hidden', className)}
     >
       <div className="watch-vignette pointer-events-none absolute inset-0" aria-hidden="true" />
+      <MaintenanceBanner />
       <PanelHeader variant={variant} />
       <div className="relative z-10 flex min-h-0 flex-1">
         {!hideNav && (

@@ -1,0 +1,59 @@
+# Deploy production xvpn-server via Action (Fase 71.4 / issue #58).
+#
+# O job corre no container act do runner: o restart do systemd xvpn-server
+# no host NÃO mata este job. O finish do CiJob tem retry no xvpn-runner.
+#
+# Pré-requisitos: ver docs/runbooks/deploy-xvpn-server.md § Action.
+name: deploy-xvpn-server
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Componentes (server|runner|all|auto|…)
+        required: false
+        default: server
+        type: string
+      force:
+        description: "true para --force (modo local); ignore no remote"
+        required: false
+        default: "false"
+        type: string
+
+concurrency:
+  group: deploy-xvpn-server
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy remoto (sobrevive ao restart do host API)
+        env:
+          ONLY: ${{ inputs.only }}
+          FORCE: ${{ inputs.force }}
+          XVPN_DEPLOY_HOST: ${{ vars.XVPN_DEPLOY_HOST }}
+        run: |
+          set -euo pipefail
+          HOST="${XVPN_DEPLOY_HOST:-root@127.0.0.1}"
+          ONLY="${ONLY:-server}"
+          echo "=== deploy Action only=${ONLY} host=${HOST} ==="
+          FORCE_FLAG=""
+          if [ "${FORCE:-false}" = "true" ]; then FORCE_FLAG="--force"; fi
+          # SSH para o hub — o container act não partilha PID/systemd com o host.
+          # O script no host faz: maintenance on → build/swap/restart → health → maintenance off.
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            "${HOST}" \
+            "ONLY=${ONLY} FORCE_FLAG='${FORCE_FLAG}' bash -s" <<'REMOTE'
+          set -euo pipefail
+          SRC=/opt/xvpn/src/xvpn
+          test -d "$SRC/.git"
+          cd "$SRC"
+          git fetch origin main
+          git checkout main
+          git pull --ff-only origin main
+          # shellcheck disable=SC2086
+          .cursor/skills/deploy-xvpn-server/scripts/deploy.sh \
+            --mode remote --only "${ONLY}" ${FORCE_FLAG}
+          REMOTE
+          echo "=== deploy Action OK ==="

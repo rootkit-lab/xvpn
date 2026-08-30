@@ -181,6 +181,9 @@ type AuditLog struct {
 	Actor     string `gorm:"not null"`
 	Action    string `gorm:"not null"`
 	Detail    string
+	ClientID  *uint  `gorm:"index"`         // tenant (PLAN §6.0 / Fase 77)
+	AuthKind  string `gorm:"size:16;index"` // jwe | apikey | ""
+	ActorID   string `gorm:"size:64;index"` // user id decimal or sa-/key- public id
 	CreatedAt time.Time
 }
 

@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -169,7 +170,7 @@ func (a *App) handleCreateServiceAccount(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	_ = a.Store.LogAudit(callerUsername(c), "service_account.create", "id="+sa.PublicID+" name="+sa.Name)
+	_ = a.logV1Audit(c, "service_account.create", "id="+sa.PublicID+" name="+sa.Name, sa.ClientID)
 	c.JSON(http.StatusCreated, saToResp(*sa))
 }
 
@@ -187,7 +188,7 @@ func (a *App) handleDeleteServiceAccount(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro desativando service account"})
 		return
 	}
-	_ = a.Store.LogAudit(callerUsername(c), "service_account.disable", "id="+sa.PublicID)
+	_ = a.logV1Audit(c, "service_account.disable", "id="+sa.PublicID, sa.ClientID)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -217,7 +218,7 @@ func (a *App) handleCreateAPIKey(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro criando api key"})
 		return
 	}
-	_ = a.Store.LogAudit(callerUsername(c), "api_key.create", "id="+key.PublicID+" sa="+sa.PublicID+" prefix="+key.Prefix)
+	_ = a.logV1Audit(c, "api_key.create", "id="+key.PublicID+" sa="+sa.PublicID+" prefix="+key.Prefix, sa.ClientID)
 	c.JSON(http.StatusCreated, keyCreatedResponse{
 		ID:        key.PublicID,
 		Prefix:    key.Prefix,
@@ -243,7 +244,7 @@ func (a *App) handleRevokeAPIKey(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro revogando api key"})
 		return
 	}
-	_ = a.Store.LogAudit(callerUsername(c), "api_key.revoke", "id="+key.PublicID+" sa="+sa.PublicID)
+	_ = a.logV1Audit(c, "api_key.revoke", "id="+key.PublicID+" sa="+sa.PublicID, sa.ClientID)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -283,8 +284,8 @@ func (a *App) handleUpsertResourceTags(c *gin.Context) {
 		writeResourceTagError(c, err)
 		return
 	}
-	_ = a.Store.LogAudit(callerUsername(c), "resource_tag.upsert",
-		"type="+c.Param("type")+" id="+c.Param("id"))
+	_ = a.logV1Audit(c, "resource_tag.upsert",
+		"type="+c.Param("type")+" id="+c.Param("id"), a.clientIDForResource(c.Param("type"), c.Param("id")))
 	c.JSON(http.StatusOK, gin.H{"tags": tags})
 }
 
@@ -294,8 +295,9 @@ func (a *App) handleDeleteResourceTag(c *gin.Context) {
 		writeResourceTagError(c, err)
 		return
 	}
-	_ = a.Store.LogAudit(callerUsername(c), "resource_tag.delete",
-		"type="+c.Param("type")+" id="+c.Param("id")+" key="+c.Param("key"))
+	_ = a.logV1Audit(c, "resource_tag.delete",
+		"type="+c.Param("type")+" id="+c.Param("id")+" key="+c.Param("key"),
+		a.clientIDForResource(c.Param("type"), c.Param("id")))
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -308,4 +310,41 @@ func writeResourceTagError(c *gin.Context, err error) {
 	default:
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	}
+}
+
+// logV1Audit writes audit with auth_kind + actor_id + optional tenant.
+func (a *App) logV1Audit(c *gin.Context, action, detail string, clientID *uint) error {
+	kind := auth.AuthKindFromContext(c)
+	if kind == "" {
+		kind = auth.AuthKindJWE
+	}
+	entry := store.AuditEntry{
+		Actor:    callerUsername(c),
+		Action:   action,
+		Detail:   detail,
+		ClientID: clientID,
+		AuthKind: kind,
+	}
+	if kind == auth.AuthKindAPIKey {
+		if v, ok := c.Get(auth.ContextServiceAccountPID); ok {
+			if pid, ok := v.(string); ok && pid != "" {
+				entry.Actor = pid
+				entry.ActorID = pid
+			}
+		}
+	} else if uid := callerUserID(c); uid != 0 {
+		entry.ActorID = strconv.FormatUint(uint64(uid), 10)
+	}
+	return a.Store.LogAuditEntry(entry)
+}
+
+func (a *App) clientIDForResource(resourceType, publicID string) *uint {
+	if store.NormalizeResourceType(resourceType) != store.PrefixServiceAccount {
+		return nil
+	}
+	sa, err := a.findSA(publicID)
+	if err != nil {
+		return nil
+	}
+	return sa.ClientID
 }

@@ -18,6 +18,7 @@ Auth no browser: cookie `ihuull_session` (`Domain=.ihuull.com`, Secure, HttpOnly
 | GET | `/api/auth/me` | Bearer ou cookie | Papel atual do banco (não só o claim). `xgit_enabled` se `ProjectMember` ou ACL do app `xgit`. |
 | POST | `/api/devices/enroll` | convite | Devolve IP, pubkey do server, `dns: ["10.66.66.1"]`. |
 | GET | `/api/status` | público | Saúde, `api_version`, peers. |
+| GET | `/api/audit` | admin+ | Lista paginada; `q` (actor/action), `client_id`, `auth_kind` (`jwe`\|`apikey`); campos `actor_id` / `client_id` / `auth_kind` (Fase 77) |
 
 ## API v1 (plataforma)
 

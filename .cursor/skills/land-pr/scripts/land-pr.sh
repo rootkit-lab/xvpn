@@ -33,10 +33,10 @@ fi
 
 echo "=== PR #$pr ==="
 view="$(xg pr view "$pr")"
-echo "$view" | jq -r '"\(.title // "")\n\(.html_url // .url // "")\nstatus=\(.status) can_merge=\(.can_merge) checks_block=\(.checks_block // "") head=\(.headRefName // .source_branch)"'
-head_ref="$(echo "$view" | jq -r '.headRefName // .source_branch // empty')"
-html_url="$(echo "$view" | jq -r '.html_url // .url // empty')"
-desc="$(echo "$view" | jq -r '.description // empty' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+printf '%s\n' "$view" | jq -r '"\(.title // "")\n\(.html_url // .url // "")\nstatus=\(.status) can_merge=\(.can_merge) checks_block=\(.checks_block // "") head=\(.headRefName // .source_branch)"'
+head_ref="$(printf '%s\n' "$view" | jq -r '.headRefName // .source_branch // empty')"
+html_url="$(printf '%s\n' "$view" | jq -r '.html_url // .url // empty')"
+desc="$(printf '%s\n' "$view" | jq -r '.description // empty' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 
 if [ -z "$desc" ]; then
   echo >&2
@@ -52,9 +52,9 @@ if ! reviews_json="$(xg pr reviews "$pr" 2>/dev/null)"; then
   echo "Aviso: não foi possível listar reviews (atualize o xg: server/deploy/install-xg.sh)." >&2
   reviews_json='{"items":[]}'
 fi
-count="$(echo "$reviews_json" | jq -r '(.items // []) | length')"
-changes="$(echo "$reviews_json" | jq -r '[.items[]? | select(.state=="request_changes")] | length')"
-echo "$reviews_json" | jq -r '
+count="$(printf '%s\n' "$reviews_json" | jq -r '(.items // []) | length')"
+changes="$(printf '%s\n' "$reviews_json" | jq -r '[.items[]? | select(.state=="request_changes")] | length')"
+printf '%s\n' "$reviews_json" | jq -r '
   (.items // [])
   | if length==0 then "  (nenhuma conversa / review ainda)"
     else .[] | "  #\(.id) @\(.author) [\(.state)] \((.body // "") | gsub("\n"; " ") | .[0:120])"

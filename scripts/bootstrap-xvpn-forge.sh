@@ -49,7 +49,7 @@ bootstrap_repo() {
     else
       issue_json=$(xg issue create --repo "$REPO" --title "$title" --labels "$labels" --milestone 1 --body "$body_file")
     fi
-    issue_num=$(echo "$issue_json" | jq -r .number)
+    issue_num=$(printf '%s\n' "$issue_json" | jq -r .number)
     echo "  issue #$issue_num: $title"
 
     if [[ "$close_it" == "close" ]]; then

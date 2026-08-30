@@ -137,6 +137,8 @@ xg pr create --title "fix: ..." --body-file /tmp/body.md --head feat/x --base ma
 
 xg pr list --state open          # open|closed|merged|all
 xg pr view 12
+xg pr view 12 --jq .checks_status
+xg pr view 12 --jq '.status + " " + (.checks_status // "")'
 xg pr close 12
 xg pr edit 12 --title "feat(x): …" --body "## Summary"
 xg pr edit 12 --body-file /tmp/body.md
@@ -150,6 +152,18 @@ xg pr merge 12 --squash --delete-branch
 # admin: força merge apesar de checks failed (maintainer/forge; auditado)
 xg pr merge 12 --squash --admin --delete-branch
 ```
+
+### JSON e shells (zsh `echo`)
+
+O `xg` imprime JSON pretty-print com escapes `\n` em descriptions multilinha. Em **zsh**, o builtin `echo` interpreta esses escapes e **corrompe** o JSON — `json.loads` / `jq` falham com *Invalid control character*.
+
+Mitigações (qualquer uma):
+
+1. Preferir `printf '%s\n' "$json" | jq …` (nunca `echo "$json" | jq`)
+2. `xg pr view N --jq '.checks_status'` (filtra sem re-parse no shell)
+3. Wait-CI canónico: `xg actions list --mr N --watch` (não pollar `pr view` só para checks)
+
+Não há encoding JSON que sobreviva ao `echo` do zsh e continue válido no pipe directo — use `printf` / `--jq` / pipe.
 
 ### Default branch (Settings)
 
@@ -189,7 +203,9 @@ Exemplo para scripts:
 
 ```bash
 num=$(xg pr create --title "$TITLE" --body "$BODY" | jq -r .number)
-url=$(xg pr view "$num" | jq -r .html_url)
+status=$(xg pr view "$num" --jq .status)
+# ou: printf '%s\n' "$(xg pr view "$num")" | jq -r .html_url
+xg actions list --mr "$num" --watch
 ```
 
 ### Exit codes (PR / merge)

@@ -638,7 +638,8 @@ func prCommand(args []string) error {
 		fs := flag.NewFlagSet("xg pr view", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
 		repo := fs.String("repo", "", "org/slug")
-		if fs.Parse(reorderFlagArgs(args[1:], "repo")) != nil {
+		jqExpr := fs.String("jq", "", "filtro jq (ex.: .checks_status)")
+		if fs.Parse(reorderFlagArgs(args[1:], "repo", "jq")) != nil {
 			return errUsage
 		}
 		pos := fs.Args()
@@ -653,7 +654,7 @@ func prCommand(args []string) error {
 		if err := c.request(http.MethodGet, "/projects/"+org+"/"+slug+"/merge-requests/"+pos[0], nil, &out); err != nil {
 			return err
 		}
-		return printJSON(out)
+		return printJSONJQ(out, *jqExpr)
 	case "create":
 		fs := flag.NewFlagSet("xg pr create", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
@@ -1318,15 +1319,6 @@ func parseOrgSlug(remote string) (string, string, error) {
 	return org, slug, nil
 }
 
-func printJSON(v any) error {
-	data, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
-	fmt.Println(string(data))
-	return nil
-}
-
 func tokenPath() string {
 	root := os.Getenv("XDG_CONFIG_HOME")
 	if strings.TrimSpace(root) == "" {
@@ -1360,7 +1352,7 @@ repo:
 
 issue:
   xg issue list [--state open|closed] [--repo org/slug]
-  xg issue view <n> [--repo org/slug]
+  xg issue view <n> [--repo org/slug] [--jq EXPR]
   xg issue create --title T [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--parent N] [--milestone N] [--repo org/slug]
   xg issue edit <n> [--title T] [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N] [--state open|closed] [--repo org/slug]
   xg issue close <n> [--repo org/slug]
@@ -1391,7 +1383,7 @@ project:
 
 pr:
   xg pr list [--state open|closed|merged|all] [--repo org/slug]
-  xg pr view <n> [--repo org/slug]
+  xg pr view <n> [--repo org/slug] [--jq EXPR]
   xg pr create --title T [--body B|--body-file F] [--head BRANCH] [--base BRANCH] [--repo org/slug]
   xg pr edit <n> [--title T] [--body B|--body-file F] [--repo org/slug]
   xg pr comment <n> --body B|--body-file F [--repo org/slug]

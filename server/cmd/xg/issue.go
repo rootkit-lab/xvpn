@@ -47,7 +47,8 @@ func issueCommand(args []string) error {
 		fs := flag.NewFlagSet("xg issue view", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
 		repo := fs.String("repo", "", "org/slug")
-		if fs.Parse(reorderFlagArgs(args[1:], "repo")) != nil {
+		jqExpr := fs.String("jq", "", "filtro jq (ex.: .status)")
+		if fs.Parse(reorderFlagArgs(args[1:], "repo", "jq")) != nil {
 			return errUsage
 		}
 		pos := fs.Args()
@@ -62,7 +63,7 @@ func issueCommand(args []string) error {
 		if err := c.request(http.MethodGet, "/projects/"+org+"/"+slug+"/issues/"+pos[0], nil, &out); err != nil {
 			return err
 		}
-		return printJSON(out)
+		return printJSONJQ(out, *jqExpr)
 	case "create":
 		fs := flag.NewFlagSet("xg issue create", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)

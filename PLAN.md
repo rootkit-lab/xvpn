@@ -1051,7 +1051,7 @@ flowchart LR
 | Sidebar | XVPN → Redes · Dispositivos · Config | XVPN → Dispositivos · Config; **XHUB → Redes** |
 | Código overlay | `store/overlay.go` + `networks_handler.go` | mesma superfície; ownership documentado / fronteira enroll (§76.2) |
 
-**Invariantes (não mudam com XHUB):** chave privada WG só no cliente; Samba/Mongo/dnsmasq só overlay/`lo`; FORWARD default-deny; cross-cliente drop; um `51820/udp`. Doc operacional: [`docs/areas/networks.md`](./docs/areas/networks.md). Issues: [#61](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/61) contrato · [#62](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/62) produto · [#63](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/63) fronteira · [#64](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/64) IAM fino.
+**Invariantes (não mudam com XHUB):** chave privada WG só no cliente; Samba/Mongo/dnsmasq só overlay/`lo`; FORWARD default-deny; cross-cliente drop; um `51820/udp`. **Allow API cross-cliente** (duas redes com `ClientID` distintos): só `super_admin` (#64). Doc operacional: [`docs/areas/networks.md`](./docs/areas/networks.md). Issues: [#61](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/61) contrato · [#62](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/62) produto · [#63](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/63) fronteira · [#64](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/64) IAM fino.
 
 **Fora desta leva:** processo/serviço XHUB separado; multi-hub; entitlements de plano “N redes” no XPORTAL.
 

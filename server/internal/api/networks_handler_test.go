@@ -129,3 +129,54 @@ func TestAdminWithoutCoreCannotCreateNetwork(t *testing.T) {
 		t.Fatalf("esperado 403, obtido %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestXhubIAM_SystemRuleImmutableAndCrossClient(t *testing.T) {
+	app, _ := withProvisioner(t, &fakeUserProvisioner{})
+	router := NewRouter(app)
+	hubAdmin := createTestUserWithRole(t, app, "hubop", "senha-admin-123", store.RoleAdmin)
+	_ = app.Store.DB.Model(&hubAdmin).Select("Products").Updates(store.User{Products: []store.Product{store.ProductHub}}).Error
+	hubTok := loginAndGetToken(t, app, router, hubAdmin.Username, "senha-admin-123")
+	super := createTestUserWithRole(t, app, "boss", "senha-boss-123", store.RoleSuperAdmin)
+	superTok := loginAndGetToken(t, app, router, super.Username, "senha-boss-123")
+	member := createTestUserWithRole(t, app, "mem", "senha-mem-123", store.RoleMember)
+	memTok := loginAndGetToken(t, app, router, member.Username, "senha-mem-123")
+
+	rec := doJSON(t, router, http.MethodPost, "/api/networks", createNetworkRequest{Slug: "lab-iam"}, memTok)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("member create: %d %s", rec.Code, rec.Body.String())
+	}
+
+	var sysRule store.NetworkRule
+	if err := app.Store.DB.Where("system = ?", true).First(&sysRule).Error; err != nil {
+		t.Fatal(err)
+	}
+	rec = doJSON(t, router, http.MethodDelete, "/api/networks/rules/"+strconv.FormatUint(uint64(sysRule.ID), 10), nil, hubTok)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("system rule delete: %d %s", rec.Code, rec.Body.String())
+	}
+
+	c1 := store.Client{Slug: "iam-a", DisplayName: "A", Status: store.ClientStatusActive}
+	c2 := store.Client{Slug: "iam-b", DisplayName: "B", Status: store.ClientStatusActive}
+	_ = app.Store.DB.Create(&c1).Error
+	_ = app.Store.DB.Create(&c2).Error
+	n1, err := store.EnsureClientOverlayNetwork(app.Store.DB, &c1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n2, err := store.EnsureClientOverlayNetwork(app.Store.DB, &c2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec = doJSON(t, router, http.MethodPost, "/api/networks/rules", createRuleRequest{
+		Slug: "xcli-deny", SrcNetworkID: n1.ID, DstNetworkID: n2.ID, Action: "allow", Proto: "tcp", Ports: "443",
+	}, hubTok)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("hub cross-client: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, router, http.MethodPost, "/api/networks/rules", createRuleRequest{
+		Slug: "xcli-ok", SrcNetworkID: n1.ID, DstNetworkID: n2.ID, Action: "allow", Proto: "tcp", Ports: "443",
+	}, superTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("super cross-client: %d %s", rec.Code, rec.Body.String())
+	}
+}

@@ -2238,7 +2238,7 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 ## Fase 76 — XHUB (plano de redes separado do XVPN)
 
-> **Status: em curso.** Épico [#60](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/60). Milestone XGIT `2027-Q1 — XHUB (redes)` (#4). Contrato: [`PLAN.md` §6.21](./PLAN.md) · [`docs/areas/networks.md`](./docs/areas/networks.md).
+> **Status: entregue (2026-08-30).** Épico [#60](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/60). Milestone XGIT `2027-Q1 — XHUB (redes)` (#4). Contrato: [`PLAN.md` §6.21](./PLAN.md) · [`docs/areas/networks.md`](./docs/areas/networks.md).
 >
 > Mesmo binário `xvpn-server`. Sem processo XHUB separado, sem multi-hub, sem segundo listen WG nesta fase.
 
@@ -2283,11 +2283,11 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 **Checklist**
 
-- [ ] System rules imutáveis via API
-- [ ] Política cross-cliente documentada + enforced
-- [ ] Auditoria nas mutações
-- [ ] Testes 403 / imutabilidade
-- [ ] Issue [#64](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/64)
+- [x] System rules imutáveis via API
+- [x] Política cross-cliente documentada + enforced (só `super_admin`)
+- [x] Auditoria nas mutações (create + delete rule/member)
+- [x] Testes 403 / imutabilidade
+- [x] Issue [#64](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/64)
 
 **Critério de saída:** member e admin sem `hub` → 403; system rules (`corp`, `samba`, `cli-*-ops`, …) não apagáveis; audit presente.
 

@@ -55,6 +55,16 @@ UI: `xadmin.corp` → **XHUB → Redes** (`/admin/networks`). Compute cadastra *
 
 Pacote doc: `server/internal/xhub` (contrato; implementação em `store/overlay.go`).
 
+## IAM fino (Fase 76.3)
+
+| Acção | Quem |
+|---|---|
+| Mutar redes / membership / regras | admin+ com produto `hub` (ou irrestrito / `super_admin`) |
+| Apagar/editar `NetworkRule` com `System: true` | **proibido** (409) — seed only |
+| Apagar `infra` / `users` | **proibido** (`System` na rede) |
+| `allow` entre duas redes de **Client**s distintos | só **`super_admin`** (+ audit `network.rule`) |
+| lab↔infra / users↔lab | admin `hub` OK |
+
 ## Apply
 
 `xvpn-user-provision overlay-apply` grava `/etc/xvpn/overlay.nft` (`nft -f`). NAT de exit só para redes com `exit=true` (`oif != wg0`). Chains entre CIDRs distintos terminam em `drop` — isolamento cross-cliente por construção.

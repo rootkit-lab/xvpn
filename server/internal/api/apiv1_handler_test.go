@@ -239,3 +239,52 @@ func TestAPIv1_ServiceAccountQuota(t *testing.T) {
 		t.Fatalf("body: %s", rec.Body.String())
 	}
 }
+
+func TestAPIv1_ListServiceAccountsPaged(t *testing.T) {
+	app, _ := newTestApp(t)
+	createTestUser(t, app, "admin", "senha-forte-123")
+	router := NewRouter(app)
+	login := doJSON(t, router, http.MethodPost, "/api/auth/login", loginRequest{Username: "admin", Password: "senha-forte-123"}, "")
+	var lr loginResponse
+	_ = json.Unmarshal(login.Body.Bytes(), &lr)
+
+	for _, name := range []string{"alpha-bot", "beta-bot", "gamma-other"} {
+		rec := doJSON(t, router, http.MethodPost, "/api/v1/service-accounts", createSARequest{Name: name}, lr.Token)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create %s: %d %s", name, rec.Code, rec.Body.String())
+		}
+	}
+
+	rec := doJSON(t, router, http.MethodGet, "/api/v1/service-accounts?page=1&per_page=2", nil, lr.Token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list %d: %s", rec.Code, rec.Body.String())
+	}
+	env := decodePage[saResponse](t, rec.Body.Bytes())
+	if env.Page != 1 || env.PerPage != 2 || env.Total != 3 {
+		t.Fatalf("envelope: %+v", env)
+	}
+	items := pageItems[saResponse](t, env)
+	if len(items) != 2 {
+		t.Fatalf("items=%d", len(items))
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/v1/service-accounts?per_page=999", nil, lr.Token)
+	env = decodePage[saResponse](t, rec.Body.Bytes())
+	if env.PerPage != maxPerPage {
+		t.Fatalf("cap per_page: %d", env.PerPage)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/v1/service-accounts?q=beta", nil, lr.Token)
+	env = decodePage[saResponse](t, rec.Body.Bytes())
+	items = pageItems[saResponse](t, env)
+	if env.Total != 1 || len(items) != 1 || items[0].Name != "beta-bot" {
+		t.Fatalf("q filter: %+v items=%+v", env, items)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/v1/service-accounts?page=9&per_page=25", nil, lr.Token)
+	env = decodePage[saResponse](t, rec.Body.Bytes())
+	items = pageItems[saResponse](t, env)
+	if env.Total != 3 || len(items) != 0 {
+		t.Fatalf("empty page: total=%d items=%d", env.Total, len(items))
+	}
+}

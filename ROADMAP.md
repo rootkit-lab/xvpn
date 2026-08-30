@@ -2305,11 +2305,11 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 - [x] Prefixo estável `/api/v1` (ou mapeamento documentado) + OpenAPI mínimo _(piloto #70; OpenAPI completo ainda pendente)_
 - [x] Resource IDs opacos por tipo (`sa-…`, `key-…`, …) + tags _(IDs #70; tags piloto `sa` #72)_
-- [ ] List/filter/paginação uniforme (padrão 69.7 alargado)
+- [x] List/filter/paginação uniforme (padrão 69.7 alargado) — [#75](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/75) (`GET /api/v1/service-accounts`)
 - [x] `ServiceAccount` / `ApiKey` + rate limit por credencial; `xg`/`xa` podem autenticar sem JWE humano _(SA/ApiKey #70; rate limit #72; `xg auth --token` #74; forge ACL SA ainda pendente)_
 - [x] Quotas derivadas de `Plan.Entitlements` (tetos de host continuam como safety) — [#73](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/73) (`service_accounts` + host safety 100)
 - [ ] Audit por `ClientID` / actor máquina
-- [ ] Testes: 401/403 SA; isolamento; paginação
+- [ ] Testes: 401/403 SA; isolamento; paginação _(paginação SA #75; isolamento/audit ainda pendente)_
 
 **Critério de saída:** criar um container ou rede via API v1 com API key; listar com cursor/page; quota do plano aplicada.
 

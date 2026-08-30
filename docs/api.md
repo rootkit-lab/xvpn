@@ -25,7 +25,7 @@ Auth no browser: cookie `ihuull_session` (`Domain=.ihuull.com`, Secure, HttpOnly
 |---|---|---|---|
 | GET | `/api/v1/status` | público | `api_version`, `api_surface: v1`, maintenance |
 | GET | `/api/v1/me` | JWE ou API key | Identidade humana ou `service_account_id` (`sa-…`) + scopes |
-| GET/POST | `/api/v1/service-accounts` | JWE admin+ | Lista / cria SA (`id` opaco `sa-…`). Create aplica quota `service_accounts` do plano do `client_id` (ou teto host se platform-scoped); `403` + `code: quota_exceeded` |
+| GET/POST | `/api/v1/service-accounts` | JWE admin+ | Lista paginada (`page`/`per_page`/`q`/`disabled`) / cria SA (`id` opaco `sa-…`). Create aplica quota `service_accounts` do plano do `client_id` (ou teto host se platform-scoped); `403` + `code: quota_exceeded` |
 | DELETE | `/api/v1/service-accounts/:id` | JWE admin+ | Desactiva SA + keys |
 | POST | `/api/v1/service-accounts/:id/keys` | JWE admin+ | Cria key; `secret` (`xvpn_…`) **só na resposta** |
 | DELETE | `/api/v1/service-accounts/:id/keys/:keyId` | JWE admin+ | Revoga key |

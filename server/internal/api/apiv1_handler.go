@@ -122,8 +122,24 @@ func saToResp(sa store.ServiceAccount) saResponse {
 }
 
 func (a *App) handleListServiceAccounts(c *gin.Context) {
+	p := parsePage(c)
+	q := a.Store.DB.Model(&store.ServiceAccount{})
+	if p.Q != "" {
+		q = q.Where("name LIKE ? OR public_id LIKE ?", p.like(), p.like())
+	}
+	switch strings.TrimSpace(strings.ToLower(c.Query("disabled"))) {
+	case "true", "1":
+		q = q.Where("disabled = ?", true)
+	case "false", "0":
+		q = q.Where("disabled = ?", false)
+	}
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro listando service accounts"})
+		return
+	}
 	var list []store.ServiceAccount
-	if err := a.Store.DB.Order("id desc").Find(&list).Error; err != nil {
+	if err := p.apply(q.Order("id desc")).Find(&list).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro listando service accounts"})
 		return
 	}
@@ -131,7 +147,7 @@ func (a *App) handleListServiceAccounts(c *gin.Context) {
 	for _, sa := range list {
 		out = append(out, saToResp(sa))
 	}
-	c.JSON(http.StatusOK, gin.H{"items": out})
+	writePage(c, out, total, p)
 }
 
 func (a *App) handleCreateServiceAccount(c *gin.Context) {

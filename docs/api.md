@@ -369,6 +369,22 @@ Produto `business`. Métricas canónicas: `container.hours`, `vpn.peers`, `stora
 | GET | `/api/admin/usage/aggregate?client_id=&from=&to=` | viewer+ `business` | soma por product+metric (RFC3339) |
 | GET | `/api/me/usage` | sessão | só o `Client` do caller |
 
+## Invoices (Fase 75.1)
+
+Produto `business`. Números `INV-YYYY-NNNN` (sequência atómica). Draft só a partir de usage no período (sem fatura inventada). `external_ref` no schema (vazio até gateway).
+
+| Método | Path | Auth | Notas |
+|---|---|---|---|
+| POST | `/api/admin/invoices` | admin `business` | `{client_id, period_start, period_end}` → draft |
+| GET | `/api/admin/invoices` | viewer+ `business` | `client_id`, `status` |
+| GET | `/api/admin/invoices/:id` | viewer+ `business` | detalhe + linhas |
+| POST | `/api/admin/invoices/:id/issue` | admin `business` | draft → issued |
+| POST | `/api/admin/invoices/:id/mark-paid` | admin `business` | issued/overdue → paid |
+| POST | `/api/admin/invoices/:id/void` | admin `business` | draft/issued/overdue → void |
+| GET | `/api/me/invoices` | sessão | só o `Client` do caller |
+
+UI: `/admin/billing/invoices`, XPORTAL `/billing`.
+
 ## Waitlist
 
 `POST /api/waitlist` — único write público além de login/enroll. Rate limit por IP.

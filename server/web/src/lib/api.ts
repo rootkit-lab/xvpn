@@ -425,6 +425,35 @@ export interface ClientAccount {
   member_role?: string
 }
 
+export interface InvoiceLine {
+  product: string
+  metric: string
+  quantity: number
+  unit_cents: number
+  amount_cents: number
+  description?: string
+}
+
+export interface Invoice {
+  id: number
+  public_id: string
+  client_id: number
+  subscription_id?: number
+  number: string
+  amount_cents: number
+  currency: string
+  status: 'draft' | 'issued' | 'paid' | 'void' | 'overdue'
+  external_ref: string
+  period_start: string
+  period_end: string
+  issued_at?: string
+  due_at?: string
+  paid_at?: string
+  notes?: string
+  lines: InvoiceLine[]
+  created_at: string
+}
+
 export interface PortalUsage {
   product: string
   used: number
@@ -1985,6 +2014,29 @@ export const api = {
     request<Plan>('/admin/plans', { method: 'POST', body: JSON.stringify(body) }),
   patchPlan: (id: number, body: { name?: string; entitlements?: PlanEntitlement[]; active?: boolean }) =>
     request<Plan>(`/admin/plans/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  listAdminInvoices: (params?: { client_id?: number; status?: string }) => {
+    const sp = new URLSearchParams()
+    if (params?.client_id != null) sp.set('client_id', String(params.client_id))
+    if (params?.status) sp.set('status', params.status)
+    const qs = sp.toString()
+    return request<{ items: Invoice[] }>(`/admin/invoices${qs ? `?${qs}` : ''}`)
+  },
+  getAdminInvoice: (id: number) => request<Invoice>(`/admin/invoices/${id}`),
+  createInvoiceFromUsage: (body: {
+    client_id: number
+    period_start: string
+    period_end: string
+    notes?: string
+  }) => request<Invoice>('/admin/invoices', { method: 'POST', body: JSON.stringify(body) }),
+  issueInvoice: (id: number) => request<Invoice>(`/admin/invoices/${id}/issue`, { method: 'POST' }),
+  markInvoicePaid: (id: number) => request<Invoice>(`/admin/invoices/${id}/mark-paid`, { method: 'POST' }),
+  voidInvoice: (id: number) => request<Invoice>(`/admin/invoices/${id}/void`, { method: 'POST' }),
+  listMyInvoices: (params?: { status?: string }) => {
+    const sp = new URLSearchParams()
+    if (params?.status) sp.set('status', params.status)
+    const qs = sp.toString()
+    return request<{ items: Invoice[]; client_id: number }>(`/me/invoices${qs ? `?${qs}` : ''}`)
+  },
 
   // Catálogo do marketplace (Fases 11/16): listagem já filtrada por ACL;
   // publicação só via POST /marketplace/sync (CI). No painel resta ACL + download.

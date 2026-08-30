@@ -159,6 +159,10 @@ export function XPortalAccountPage() {
 }
 
 export function XPortalBillingStub() {
+  const fetchInvoices = useCallback(() => api.listMyInvoices(), [])
+  const { data, loading, error } = usePollingData(fetchInvoices, 30_000)
+  const items = data?.items ?? []
+
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -166,8 +170,32 @@ export function XPortalBillingStub() {
         <h1 className="font-display mt-1 text-2xl font-semibold">Billing</h1>
       </div>
       <p className="text-sm text-muted-foreground">
-        Checkout e faturas manuais chegam em 2027-Q1. Para upgrade de plano, contacte o suporte.
+        Faturas do seu cliente. Pagamento offline — sem gateway nesta versão.
       </p>
+      {error ? <p className="text-sm text-destructive">{String(error)}</p> : null}
+      {loading && items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">A carregar…</p>
+      ) : items.length === 0 ? (
+        <Card className="border-dashed border-white/15 bg-card/40">
+          <CardContent className="py-10 text-center text-sm text-muted-foreground">Sem faturas.</CardContent>
+        </Card>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {items.map((inv) => (
+            <Card key={inv.id} className="border-white/5">
+              <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
+                <div>
+                  <p className="font-mono text-xs">{inv.number}</p>
+                  <p className="text-muted-foreground">
+                    {(inv.amount_cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: inv.currency || 'BRL' })}
+                  </p>
+                </div>
+                <Badge variant="secondary">{inv.status}</Badge>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
       <Button asChild variant="outline">
         <Link to="/">Voltar ao dashboard</Link>
       </Button>

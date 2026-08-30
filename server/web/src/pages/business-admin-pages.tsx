@@ -375,27 +375,168 @@ export function BillingDashboard() {
     <AdminProductDashboard
       kicker="BILLING"
       title="Facturação"
-      description="Invoices manuais chegam em 2027-Q1 (#57). Stub navegável."
+      description="Faturas manuais a partir de UsageRecord (#57). Sem gateway."
       links={[
-        { to: '/admin/billing/invoices', label: 'Faturas', description: 'Tabela vazia até Q1.' },
+        { to: '/admin/billing/invoices', label: 'Faturas', description: 'Emitir, marcar pago e void.' },
         { to: '/admin/billing/settings', label: 'Configurações', description: 'Política de billing.' },
       ]}
     />
   )
 }
 
+function formatBRL(cents: number) {
+  return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+}
+
 export function BillingInvoicesStub() {
+  const { user } = useAuth()
+  const canWrite = isAdminRole(user?.role) && canWriteAdminProduct(user?.role, user?.products, 'business')
+  const [status, setStatus] = useState('all')
+  const [clientId, setClientId] = useState('')
+  const [periodStart, setPeriodStart] = useState(() => new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10))
+  const [periodEnd, setPeriodEnd] = useState(() => new Date().toISOString().slice(0, 10))
+  const [busy, setBusy] = useState(false)
+
+  const fetchInvoices = useCallback(
+    () =>
+      api.listAdminInvoices({
+        status: status === 'all' ? undefined : status,
+        client_id: clientId ? Number(clientId) : undefined,
+      }),
+    [status, clientId],
+  )
+  const { data, loading, error, reload } = usePollingData(fetchInvoices, 20_000)
+  const items = data?.items ?? []
+
+  async function emitFromUsage(e: FormEvent) {
+    e.preventDefault()
+    const cid = Number(clientId)
+    if (!cid) {
+      toast.error('Informe client_id')
+      return
+    }
+    setBusy(true)
+    try {
+      await api.createInvoiceFromUsage({
+        client_id: cid,
+        period_start: new Date(periodStart + 'T00:00:00Z').toISOString(),
+        period_end: new Date(periodEnd + 'T23:59:59Z').toISOString(),
+      })
+      toast.success('Draft criada')
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao emitir')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function act(id: number, kind: 'issue' | 'paid' | 'void') {
+    setBusy(true)
+    try {
+      if (kind === 'issue') await api.issueInvoice(id)
+      else if (kind === 'paid') await api.markInvoicePaid(id)
+      else await api.voidInvoice(id)
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div>
         <p className="hud-label text-muted-foreground/70">BILLING</p>
         <h1 className="font-display mt-1 text-2xl font-semibold">Faturas</h1>
       </div>
-      <Card className="border-dashed border-white/15 bg-card/40">
-        <CardContent className="py-10 text-center text-sm text-muted-foreground">
-          Sem faturas nesta versão — milestone 2027-Q1 (#57).
-        </CardContent>
-      </Card>
+      {canWrite ? (
+        <Card className="border-white/5">
+          <CardHeader>
+            <CardTitle className="text-base">Emitir de usage</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form className="flex flex-wrap items-end gap-3" onSubmit={emitFromUsage}>
+              <div>
+                <Label htmlFor="inv-client">client_id</Label>
+                <Input
+                  id="inv-client"
+                  className="w-28"
+                  value={clientId}
+                  onChange={(e) => setClientId(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="inv-from">De</Label>
+                <Input id="inv-from" type="date" value={periodStart} onChange={(e) => setPeriodStart(e.target.value)} />
+              </div>
+              <div>
+                <Label htmlFor="inv-to">Até</Label>
+                <Input id="inv-to" type="date" value={periodEnd} onChange={(e) => setPeriodEnd(e.target.value)} />
+              </div>
+              <Button type="submit" disabled={busy}>
+                Criar draft
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        {(['all', 'draft', 'issued', 'paid', 'void', 'overdue'] as const).map((s) => (
+          <Button
+            key={s}
+            type="button"
+            size="sm"
+            variant={status === s ? 'default' : 'outline'}
+            onClick={() => setStatus(s)}
+          >
+            {s === 'all' ? 'Todos' : s}
+          </Button>
+        ))}
+      </div>
+      {error ? <p className="text-sm text-destructive">{String(error)}</p> : null}
+      {loading && items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">A carregar…</p>
+      ) : items.length === 0 ? (
+        <Card className="border-dashed border-white/15 bg-card/40">
+          <CardContent className="py-10 text-center text-sm text-muted-foreground">Sem faturas.</CardContent>
+        </Card>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {items.map((r) => (
+            <Card key={r.id} className="border-white/5">
+              <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
+                <div>
+                  <p className="font-mono text-xs">{r.number}</p>
+                  <p>
+                    cliente #{r.client_id} · {formatBRL(r.amount_cents)}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="secondary">{r.status}</Badge>
+                  {canWrite && r.status === 'draft' ? (
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(r.id, 'issue')}>
+                      Emitir
+                    </Button>
+                  ) : null}
+                  {canWrite && (r.status === 'issued' || r.status === 'overdue') ? (
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(r.id, 'paid')}>
+                      Pago
+                    </Button>
+                  ) : null}
+                  {canWrite && (r.status === 'draft' || r.status === 'issued' || r.status === 'overdue') ? (
+                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(r.id, 'void')}>
+                      Void
+                    </Button>
+                  ) : null}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

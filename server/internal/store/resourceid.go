@@ -17,6 +17,7 @@ const (
 	PrefixService        = "svc"
 	PrefixClient         = "cli"
 	PrefixUsage          = "usg"
+	PrefixInvoice        = "inv"
 )
 
 const publicIDBytes = 12 // 96 bits → ~16 chars base64url

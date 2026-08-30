@@ -2223,12 +2223,12 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 **Checklist**
 
-- [ ] `Invoice` + numeração `INV-YYYY-NNNN` + estados draft/issued/paid/void/overdue
-- [ ] Geração a partir de `Subscription` **e/ou** agregação de `UsageRecord` (rate card no `Plan`)
-- [ ] Campo `external_ref` (preparação gateway)
-- [ ] API admin + `/api/me/invoices`; UI xadmin BILLING + XPORTAL Faturas
-- [ ] Sem gateway Stripe/PIX nesta fase
-- [ ] Issue [#57](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/57)
+- [x] `Invoice` + numeração `INV-YYYY-NNNN` + estados draft/issued/paid/void/overdue
+- [x] Geração a partir de agregação de `UsageRecord` (rate card no `Plan`); `Subscription` ligada se activa
+- [x] Campo `external_ref` (preparação gateway)
+- [x] API admin + `/api/me/invoices`; UI xadmin BILLING + XPORTAL Faturas
+- [x] Sem gateway Stripe/PIX nesta fase
+- [x] Issue [#57](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/57)
 
 **Critério de saída:** operador emite fatura com base em uso/plano; cliente vê só as suas; mark-paid/void com auditoria.
 

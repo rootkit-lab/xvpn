@@ -34,9 +34,10 @@ var (
 )
 
 var allowedCodespaceImages = map[string]struct{}{
-	"ihuull/codespace":         {},
-	"gitpod/openvscode-server": {},
-	"codercom/code-server":     {},
+	"ihuull/codespace":                    {},
+	"gitpod/openvscode-server":            {},
+	"codercom/code-server":                {},
+	"registry.corp.ihuull.com/xcorp/xvpn": {}, // só tags codespace-* (issue #79)
 }
 
 // CsSpec é o JSON do subcomando cs-apply (stdin).
@@ -335,6 +336,10 @@ func validateCodespaceImage(image string) error {
 	if !codespaceTagRe.MatchString(tag) {
 		return fmt.Errorf("tag inválida")
 	}
+	// registry.corp/xcorp/xvpn:ci-* é imagem CI do act — nunca runtime DX.
+	if repo == "registry.corp.ihuull.com/xcorp/xvpn" && !strings.HasPrefix(tag, "codespace-") {
+		return fmt.Errorf("imagem fora da allowlist")
+	}
 	return nil
 }
 
@@ -585,7 +590,11 @@ func dockerRunArgs(spec CsSpec) []string {
 }
 
 func openvscodeNeedsEntrypoint(image string) bool {
-	return strings.HasPrefix(image, "gitpod/openvscode-server") || strings.HasPrefix(image, "ihuull/codespace")
+	if strings.HasPrefix(image, "gitpod/openvscode-server") || strings.HasPrefix(image, "ihuull/codespace") {
+		return true
+	}
+	repo, tag, ok := strings.Cut(image, ":")
+	return ok && repo == "registry.corp.ihuull.com/xcorp/xvpn" && strings.HasPrefix(tag, "codespace-")
 }
 
 func defaultCodespaceSettings() map[string]any {

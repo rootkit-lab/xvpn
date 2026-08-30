@@ -8,7 +8,15 @@
 ## Operação no VPS
 
 1. Instalar Docker (socket Unix; **não** pôr o user `xvpn` no grupo `docker`).
-2. Build da imagem DX (raiz do clone): `docker build -f server/deploy/codespace/Dockerfile -t ihuull/codespace:1.98.2 .` (FROM `gitpod/openvscode-server:1.98.2`). Sem `docker.sock`.
+2. Build da imagem DX **no host** (issue #79) — não na sessão do agente com timeout:
+   ```bash
+   # na raiz do clone no VPS (ou via Action codespace-image)
+   nohup ./server/deploy/codespace/build-push.sh > /tmp/codespace-build.log 2>&1 &
+   tail -f /tmp/codespace-build.log
+   ```
+   Produz `ihuull/codespace:1.98.2` (local) + `registry.corp.ihuull.com/xcorp/xvpn:codespace-1.98.2`.
+   Equivalente: `docker build -f server/deploy/codespace/Dockerfile -t ihuull/codespace:1.98.2 .`
+   Sem `docker.sock` **dentro** do codespace. **Não** reutilizar esta imagem como CI (`ci-*`).
 3. Deploy do `xvpn-server` **e** do `xvpn-user-provision` (subcomando `cs-apply`).
 4. Nginx: server block `~^cs-[a-f0-9]+\.corp\.ihuull\.com$` em `server/deploy/nginx/corp.conf` — `nginx -t && systemctl reload nginx`.
 5. Catch-all `*.corp` no dnsmasq já resolve `cs-<id>.corp`. Sem A público.
@@ -37,13 +45,18 @@ Sintoma: toast «não foi possível iniciar…» ou mensagem «imagem ihuull/cod
 
 ```bash
 docker image inspect ihuull/codespace:1.98.2
-# se falhar:
+# se falhar — preferir script (tag local + registry):
 cd /caminho/do/clone/xvpn
-docker pull gitpod/openvscode-server:1.98.2   # base
-docker build -f server/deploy/codespace/Dockerfile -t ihuull/codespace:1.98.2 .
+./server/deploy/codespace/build-push.sh
+# ou só local:
+# docker pull gitpod/openvscode-server:1.98.2
+# docker build -f server/deploy/codespace/Dockerfile -t ihuull/codespace:1.98.2 .
+# noutro host com registry:
+# docker pull registry.corp.ihuull.com/xcorp/xvpn:codespace-1.98.2
+# docker tag registry.corp.ihuull.com/xcorp/xvpn:codespace-1.98.2 ihuull/codespace:1.98.2
 ```
 
-A imagem **não** está no Docker Hub; é local (ou futura `registry.corp`). Deploy do `xvpn-server` **não** reconstrói a imagem DX.
+A imagem **não** está no Docker Hub. Publicação canónica: `registry.corp` tag `codespace-*` (Action `codespace-image` ou script). Deploy do `xvpn-server` **não** reconstrói a imagem DX. Após rebuild: **Recreate** do codespace (restart puro não troca a layer).
 
 ## Demo ports (Fase 56)
 

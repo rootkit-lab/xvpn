@@ -92,7 +92,7 @@ curl -sS -X POST "https://xgit.corp.ihuull.com/api/graphql" \
 
 ## CI base image (Fase 71.1)
 
-Imagem slim `registry.corp.ihuull.com/xcorp/xvpn:ci-<tag>` — Go, Node 22, GTK/WebKit, `python3-yaml`, `task` e `wails3` bakeados. Dockerfile: `server/deploy/ci/Dockerfile`. **Não** reutilizar `ihuull/codespace`.
+Imagem slim `registry.corp.ihuull.com/xcorp/xvpn:ci-<tag>` — Go, Node 22, GTK/WebKit, `python3-yaml`, `task` e `wails3` bakeados. Dockerfile: `server/deploy/ci/Dockerfile`. **Não** reutilizar `ihuull/codespace`. Imagem DX do IDE: tag `codespace-*` via `server/deploy/codespace/build-push.sh` / Action `codespace-image` ([codespaces.md](./codespaces.md), issue #79).
 
 ### Build e push (no host runner, com VPN)
 

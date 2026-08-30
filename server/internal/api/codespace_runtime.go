@@ -321,7 +321,7 @@ func codespacePublicError(err error) string {
 	case strings.Contains(msg, "unable to find image") ||
 		strings.Contains(msg, "pull access denied") ||
 		strings.Contains(msg, "ihuull/codespace"):
-		return "imagem ihuull/codespace em falta no host — rebuild (docs/runbooks/codespaces.md)"
+		return "imagem ihuull/codespace em falta no host — ./server/deploy/codespace/build-push.sh (docs/runbooks/codespaces.md)"
 	case strings.Contains(msg, "nginx") || strings.Contains(msg, "unknown directive"):
 		return "falha ao aplicar nginx demo do codespace"
 	case strings.Contains(msg, "clone_url"):

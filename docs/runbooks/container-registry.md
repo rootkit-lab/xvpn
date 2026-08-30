@@ -42,3 +42,22 @@ O Nginx valida via `auth_request` (`/api/registry/auth`) e **não** repassa `Aut
 ## Imagem CI (Fase 71.1)
 
 Runtime bakeado para o `act`: `registry.corp.ihuull.com/xcorp/xvpn:ci-<tag>`. Build/push e `XVPN_ACT_PLATFORMS` no runner: [`xgit-runner.md`](./xgit-runner.md#ci-base-image-fase-711).
+
+## Imagem DX XCODESPACES (issue #79)
+
+Runtime do IDE (`openvscode` + Go/Node/extensões) — **distinto** da imagem CI `ci-*`:
+
+| Tag | Uso |
+|-----|-----|
+| `registry.corp.ihuull.com/xcorp/xvpn:ci-<tag>` | Runner `act` (Fase 71.1) |
+| `registry.corp.ihuull.com/xcorp/xvpn:codespace-<tag>` | XCODESPACES DX |
+| `ihuull/codespace:<tag>` | Tag **local** no host (DefaultCodespaceImage) |
+
+```bash
+# no host do control/runner (VPN + docker login)
+./server/deploy/codespace/build-push.sh 1.98.2
+# ou Action: xg actions run codespace-image
+```
+
+Allowlist do helper: só `…/xcorp/xvpn:codespace-*` (nunca `ci-*`). Após push: **Recreate** do codespace. Detalhe: [`codespaces.md`](./codespaces.md).
+

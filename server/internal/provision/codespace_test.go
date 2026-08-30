@@ -124,6 +124,25 @@ func TestParseDevcontainerImage_Allowlist(t *testing.T) {
 	if _, err := ParseDevcontainerImage([]byte(`{"image":"gitpod/openvscode-server:1.98.2@sha256:abc"}`)); err == nil {
 		t.Fatal("digest @ recusado")
 	}
+	// DX no registry (#79) — só prefixo codespace-; ci-* fica fora.
+	if _, err := ParseDevcontainerImage([]byte(`{"image":"registry.corp.ihuull.com/xcorp/xvpn:codespace-1.98.2"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseDevcontainerImage([]byte(`{"image":"registry.corp.ihuull.com/xcorp/xvpn:ci-2026-08-27"}`)); err == nil {
+		t.Fatal("ci-* não é imagem DX")
+	}
+}
+
+func TestOpenvscodeNeedsEntrypoint_RegistryDX(t *testing.T) {
+	if !openvscodeNeedsEntrypoint("ihuull/codespace:1.98.2") {
+		t.Fatal("local DX precisa entrypoint")
+	}
+	if !openvscodeNeedsEntrypoint("registry.corp.ihuull.com/xcorp/xvpn:codespace-1.98.2") {
+		t.Fatal("registry DX precisa entrypoint")
+	}
+	if openvscodeNeedsEntrypoint("registry.corp.ihuull.com/xcorp/xvpn:ci-1") {
+		t.Fatal("ci-* não é openvscode DX")
+	}
 }
 
 func TestParseDevcontainer_Settings(t *testing.T) {

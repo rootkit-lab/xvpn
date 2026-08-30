@@ -2303,7 +2303,7 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 ### Checklist
 
-- [x] Prefixo estável `/api/v1` (ou mapeamento documentado) + OpenAPI mínimo _(piloto #70; OpenAPI completo ainda pendente)_
+- [x] Prefixo estável `/api/v1` (ou mapeamento documentado) + OpenAPI mínimo — [#70](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/70) + [#77](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/77) (`docs/api-v1.yaml`)
 - [x] Resource IDs opacos por tipo (`sa-…`, `key-…`, …) + tags _(IDs #70; tags piloto `sa` #72)_
 - [x] List/filter/paginação uniforme (padrão 69.7 alargado) — [#75](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/75) (`GET /api/v1/service-accounts`)
 - [x] `ServiceAccount` / `ApiKey` + rate limit por credencial; `xg`/`xa` podem autenticar sem JWE humano _(SA/ApiKey #70; rate limit #72; `xg auth --token` #74; forge ACL SA ainda pendente)_

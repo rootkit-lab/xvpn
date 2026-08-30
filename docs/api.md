@@ -2,7 +2,7 @@
 
 Issuer SSO: `https://xauth.ihuull.com` (leitura ainda aceita o issuer legado `https://xvpn.ihuull.com`). Tokens humanos são **só JWE** (`dir` + `A256GCM`) com `aud` por app (`xvpn`, `xchat`, `xgroup`, `xdriver`, `xadmin`, `xgit`). JWT HMAC é rejeitado.
 
-**API de plataforma (Fase 77):** prefixo estável `/api/v1`. Auth: JWE humano **ou** API key de `ServiceAccount` (`Authorization: Bearer xvpn_…` ou `X-Api-Key`). CRUD de service accounts e escrita de tags exigem sessão JWE `admin+`. Pedidos com API key têm rate limit in-memory (120/min por key PublicID; 429 + `Retry-After`). Ver `PLAN.md` §6.0.
+**API de plataforma (Fase 77):** prefixo estável `/api/v1`. Auth: JWE humano **ou** API key de `ServiceAccount` (`Authorization: Bearer xvpn_…` ou `X-Api-Key`). CRUD de service accounts e escrita de tags exigem sessão JWE `admin+`. Pedidos com API key têm rate limit in-memory (120/min por key PublicID; 429 + `Retry-After`). Spec OpenAPI: [`api-v1.yaml`](./api-v1.yaml). Ver `PLAN.md` §6.0.
 
 Comunicação de app no desktop: `https://xchat.corp.ihuull.com` (intranet). Login web: `https://xauth.ihuull.com`. Portal/enroll: `https://xvpn.ihuull.com` (`/` portal; `/admin` → xadmin). Console: `https://xadmin.corp.ihuull.com` (só VPN; Fases 35+). Loja: `https://marketplace.ihuull.com` — schema em [`marketplace.md`](./marketplace.md). Drive: `https://xdriver.corp.ihuull.com` (só VPN; `xdriver.ihuull.com` não serve). Marketing xgroup: `https://xgroup.ihuull.com` (landing + perfil `/:user` com JWE; sem WS). App: `https://xgroup.corp.ihuull.com`.
 

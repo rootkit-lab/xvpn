@@ -43,10 +43,10 @@ type enrollResponse struct {
 	IntranetHosts []dnsHostJSON `json:"intranet_hosts"`
 }
 
-// handleDeviceEnroll é o único endpoint de escrita que não exige JWT — o
-// cliente ainda não tem sessão, só um código de convite de curto prazo. A
-// chave pública recebida aqui nunca inclui a privada correspondente, que
-// nunca sai do dispositivo (ver AGENTS.md, invariante de segurança).
+// handleDeviceEnroll is the only write endpoint without JWT — the client has
+// only a short-lived invite. The public key never includes the private key
+// (AGENTS.md). IP and AllowedIPs come from XHUB (HomeNetworkForUser /
+// ClientAllowedIPs / allocateInNetwork); this handler does not invent CIDRs.
 // POST /api/devices/enroll
 func (a *App) handleDeviceEnroll(c *gin.Context) {
 	var req enrollRequest

@@ -440,6 +440,7 @@ func (a *App) addCorpRulesFrom(srcID uint) error {
 }
 
 func (a *App) allocateInNetwork(net store.OverlayNetwork) (string, error) {
+	// XHUB supplies OverlayNetwork.CIDR; AllocateIP only finds a free /32 inside it.
 	var devices []store.Device
 	if err := a.Store.DB.Find(&devices).Error; err != nil {
 		return "", err

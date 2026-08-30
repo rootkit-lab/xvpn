@@ -5,14 +5,9 @@ import (
 	"net"
 )
 
-// AllocateIP encontra o primeiro endereço livre dentro de subnetCIDR (ex.:
-// "10.66.66.0/24"), pulando o endereço de rede, o broadcast, e o primeiro
-// host (reservado ao próprio servidor — ver PLAN.md §5), além de qualquer
-// IP já em used (endereços de "/32" ou IPs simples, ambos aceitos).
-//
-// Função pura (sem I/O), pensada para ser fácil de testar isoladamente e
-// para ser chamada dentro de uma transação no handler de enrollment,
-// evitando corrida entre dois enrollments simultâneos.
+// AllocateIP finds the first free address inside subnetCIDR (e.g. an
+// OverlayNetwork.CIDR from XHUB). It does not choose which tenancy pool to use —
+// the caller must pass the network's CIDR (see package xhub / store.HomeNetworkForUser).
 func AllocateIP(subnetCIDR string, used []string) (string, error) {
 	ip, ipNet, err := net.ParseCIDR(subnetCIDR)
 	if err != nil {

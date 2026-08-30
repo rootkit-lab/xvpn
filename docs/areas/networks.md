@@ -10,7 +10,7 @@ Um `wg0` no hub (`51820/udp`). Várias faixas. Sem segundo listen público.
 | **XVPN** | produto IAM `core` (transporte) | peers WG, enroll, exit — **consome** home network / `AllowedIPs` |
 | **IAM** | xadmin scopes/roles | autoriza quem muta redes/regras |
 
-Até a issue [#62](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/62) (produto `hub`) estar mergeada em ambientes antigos, confirme que admins com `core` receberam `hub` via `EnsureHubProductForCoreAdmins` no boot.
+Até a issue [#62](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/62) (produto `hub`) — **mergeada**; em ambientes antigos confirme `EnsureHubProductForCoreAdmins` no boot.
 
 ```mermaid
 flowchart LR
@@ -43,6 +43,17 @@ UI: `xadmin.corp` → **XHUB → Redes** (`/admin/networks`). Compute cadastra *
 - Ao criar `Client` (`POST /api/admin/clients`): `EnsureClientOverlayNetwork` + `overlay-apply`. Slug da rede `cli-<slug>`. Orquestração no path comercial; **ownership** da rede = XHUB.
 - Enroll usa `HomeNetworkForUser` (rede do cliente se houver membership com `NetworkID`) — XVPN consome; não inventa CIDR.
 - Após rehome: o cliente deve chamar `POST /api/me/devices/:id/config` (ou re-enroll) — a chave privada nunca sai do device; só `AllowedIPs`/IP mudam.
+
+## Call graph (Fase 76.2)
+
+| Quem | Chama | Ownership |
+|---|---|---|
+| `POST /api/devices/enroll` | `HomeNetworkForUser` → `allocateInNetwork(net.CIDR)` → `ClientAllowedIPs` → wgctrl | XVPN consome XHUB |
+| `POST /api/admin/clients` | `EnsureClientOverlayNetwork` + overlay-apply | orquestra; rede = XHUB |
+| `GET/POST /api/networks*` | CRUD overlay / rules / members | superfície XHUB (`hub`) |
+| `wireguard.AllocateIP` | só subdivide CIDR recebido | transporte; sem tenancy |
+
+Pacote doc: `server/internal/xhub` (contrato; implementação em `store/overlay.go`).
 
 ## Apply
 

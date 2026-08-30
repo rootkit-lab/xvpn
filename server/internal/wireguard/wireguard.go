@@ -1,7 +1,9 @@
-// Package wireguard é o único ponto do control-plane que fala diretamente
-// com o kernel WireGuard, via wgctrl (nunca via exec.Command("wg", ...) —
-// ver go-backend.mdc). Peers são adicionados/removidos dinamicamente em
-// memória, sem jamais escrever/reler um arquivo wg0.conf.
+// Package wireguard is the only control-plane point that talks to the WireGuard
+// kernel via wgctrl (never exec.Command("wg") — see go-backend.mdc). Peers are
+// added/removed in memory without rewriting wg0.conf.
+//
+// Tenancy CIDRs are owned by XHUB (store/overlay.go). AllocateIP only subdivides
+// a CIDR supplied by the caller (typically OverlayNetwork.CIDR from enroll).
 package wireguard
 
 import (

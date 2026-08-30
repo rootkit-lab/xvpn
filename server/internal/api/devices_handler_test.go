@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"strconv"
 	"testing"
@@ -61,6 +62,73 @@ func TestHandleDeviceEnroll_Success(t *testing.T) {
 	if len(peers) != 1 {
 		t.Fatalf("esperava 1 peer registrado na interface, obtido %d", len(peers))
 	}
+}
+
+// XHUB boundary (#63): member with Client overlay enrolls into that /26, not users /24.
+func TestHandleDeviceEnroll_ClientMemberUsesOverlayCIDR(t *testing.T) {
+	app, _ := newTestApp(t)
+	member := createTestUserWithRole(t, app, "tenant-user", "senha-member-123", store.RoleMember)
+	c := store.Client{Slug: "bound-acme", DisplayName: "Acme", Status: store.ClientStatusActive}
+	if err := app.Store.DB.Create(&c).Error; err != nil {
+		t.Fatal(err)
+	}
+	net, err := store.EnsureClientOverlayNetwork(app.Store.DB, &c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Store.DB.Create(&store.ClientMember{
+		ClientID: c.ID, UserID: member.ID, Role: store.ClientMemberMember,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	invite := createTestInvite(t, app, member.ID)
+	router := NewRouter(app)
+	rec := doJSON(t, router, http.MethodPost, "/api/devices/enroll", enrollRequest{
+		InviteToken: invite, PublicKey: testPublicKey, DeviceName: "lap",
+	}, "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	var resp enrollResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+	ip, _, err := parseCIDRHost(resp.AssignedIP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, n, err := parseCIDRHost(net.CIDR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !n.Contains(ip) {
+		t.Fatalf("assigned %s not in client overlay %s (users leak?)", resp.AssignedIP, net.CIDR)
+	}
+	var device store.Device
+	if err := app.Store.DB.Where("public_key = ?", testPublicKey).First(&device).Error; err != nil {
+		t.Fatal(err)
+	}
+	if device.NetworkID != net.ID {
+		t.Fatalf("network_id=%d want %d (HomeNetworkForUser must pick Client overlay)", device.NetworkID, net.ID)
+	}
+	users, err := store.NetworkByKind(app.Store.DB, store.NetworkKindUsers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if device.NetworkID == users.ID {
+		t.Fatal("enrolled into legacy users instead of Client overlay")
+	}
+}
+
+func parseCIDRHost(s string) (net.IP, *net.IPNet, error) {
+	ip, n, err := net.ParseCIDR(s)
+	if err != nil {
+		// bare IP
+		ip = net.ParseIP(s)
+		if ip == nil {
+			return nil, nil, err
+		}
+		return ip, nil, nil
+	}
+	return ip, n, nil
 }
 
 func TestHandleDeviceEnroll_RejectsReusedToken(t *testing.T) {

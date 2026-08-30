@@ -2264,7 +2264,7 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 - [x] IAM UI + `docs/api.md` listam `hub`
 - [x] Testes scope 403/200
 - [x] Migração: admins com `core` explícito ganham `hub` (`EnsureHubProductForCoreAdmins`)
-- [ ] Issue [#62](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/62) mergeada
+- [x] Issue [#62](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/62) mergeada
 
 **Critério de saída:** admin só-`core` não escreve redes; admin com `hub` gere `/admin/networks`.
 
@@ -2272,10 +2272,10 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 **Checklist**
 
-- [ ] Enroll / `HomeNetworkForUser` / `ClientAllowedIPs` / exit consomem overlay
-- [ ] Handlers de redes = superfície XHUB (ownership documentado; pacote `internal/xhub` opcional)
-- [ ] Testes regressão overlay + cross-cliente + enroll
-- [ ] Issue [#63](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/63)
+- [x] Enroll / `HomeNetworkForUser` / `ClientAllowedIPs` / exit consomem overlay
+- [x] Handlers de redes = superfície XHUB (ownership documentado; pacote `internal/xhub` doc)
+- [x] Testes regressão overlay + cross-cliente + enroll (incl. member → /26 do Client)
+- [x] Issue [#63](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/63)
 
 **Critério de saída:** criar `Client` aloca `/26` + seed rules; device enroll ok; nenhum handler WG inventa CIDR de tenancy.
 

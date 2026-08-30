@@ -1,5 +1,12 @@
 package store
 
+// Overlay topology (XHUB domain — Fase 76 / PLAN §6.21).
+//
+// This file owns CIDR allocation, OverlayNetwork / NetworkRule / membership, and
+// the helpers XVPN consumes (HomeNetworkForUser, ClientAllowedIPs). Do not invent
+// tenant CIDRs in wireguard/ or device enroll — call these APIs instead.
+// See package xhub and docs/areas/networks.md.
+
 import (
 	"fmt"
 	"net"
@@ -314,8 +321,8 @@ func ensureClientSystemRules(db *gorm.DB, net OverlayNetwork) error {
 	return nil
 }
 
-// HomeNetworkForUser returns the commercial client overlay when the user
-// is a ClientMember with NetworkID set; otherwise the system users net.
+// HomeNetworkForUser is the XHUB→XVPN contract for enroll/home: commercial
+// Client overlay when the user is a ClientMember with NetworkID; else system users.
 func HomeNetworkForUser(db *gorm.DB, userID uint) (OverlayNetwork, error) {
 	client, _, err := ClientForUser(db, userID)
 	if err == nil && client.NetworkID != nil && *client.NetworkID > 0 {
@@ -601,8 +608,9 @@ func OverlayContainsIP(db *gorm.DB, ip net.IP) bool {
 	return false
 }
 
-// ClientAllowedIPs is the peer AllowedIPs string. Mesh = infra CIDR.
-// User home with exit = full tunnel. No 10.66.66.0/24 default for users.
+// ClientAllowedIPs is the XHUB→XVPN contract for peer AllowedIPs.
+// Mesh (infra) = infra CIDR. User home with exit = full tunnel.
+// Custom client /26 = home CIDR + rule destinations — never a hardcoded tenancy pool.
 func ClientAllowedIPs(db *gorm.DB, device Device) (string, error) {
 	if device.NetworkID == 0 {
 		return "", fmt.Errorf("dispositivo sem rede")

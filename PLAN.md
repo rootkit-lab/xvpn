@@ -2,7 +2,7 @@
 
 > **Plataforma de nuvem privada** (estilo AWS em hardware próprio): rede (XVPN/XHUB), compute, containers, forge, packages, DNS, storage, IAM e billing — monólito modular `xvpn-server` + clientes desktop. O produto **XVPN** (túnel WireGuard + enroll) é **um** dos serviços; não é mais o enquadramento do plano.
 >
-> **Estado atual (v0.8+):** single-node em `66.29.147.100`. Portal/enroll `https://xvpn.ihuull.com`. Console **xadmin** só em `xadmin.corp.ihuull.com`. XPORTAL `xportal.ihuull.com`. Marketplace `marketplace.ihuull.com`. Auth **só JWE** (`xauth.ihuull.com`). Tenancy `Client`/`Plan`/`Subscription` em produção (#48–#56). **Próximo ciclo P0:** fundação de plataforma (`/api/v1`, resource IDs, service accounts, quotas por entitlement) → metering/billing → data plane multi-node. Runbook DNS: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). API: [`docs/api.md`](./docs/api.md). Checklist: [`ROADMAP.md`](./ROADMAP.md) Fases 74–80.
+> **Estado atual (v0.8+):** single-node em `66.29.147.100`. Portal/enroll `https://xvpn.ihuull.com`. Console **xadmin** só em `xadmin.corp.ihuull.com`. XPORTAL `xportal.ihuull.com`. Marketplace `marketplace.ihuull.com`. Auth **só JWE** (`xauth.ihuull.com`). Tenancy `Client`/`Plan`/`Subscription` em produção (#48–#56). Fundação API v1 (#66) **entregue**. **Próximo ciclo P0:** metering→billing (`UsageRecord` → invoices, [#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67)/[#57](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/57)) → data plane multi-node. Runbook DNS: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). API: [`docs/api.md`](./docs/api.md). Checklist: [`ROADMAP.md`](./ROADMAP.md) Fases 74–80.
 
 ---
 

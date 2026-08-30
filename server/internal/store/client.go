@@ -144,11 +144,12 @@ func (ClientMember) TableName() string { return "client_members" }
 
 // Plan is a commercial SKU with entitlements.
 type Plan struct {
-	ID           uint          `gorm:"primaryKey"`
-	Slug         string        `gorm:"uniqueIndex;not null"`
-	Name         string        `gorm:"not null"`
-	Entitlements []Entitlement `gorm:"serializer:json"`
-	Active       bool          `gorm:"not null;default:true"`
+	ID           uint            `gorm:"primaryKey"`
+	Slug         string          `gorm:"uniqueIndex;not null"`
+	Name         string          `gorm:"not null"`
+	Entitlements []Entitlement   `gorm:"serializer:json"`
+	RateCard     []RateCardEntry `gorm:"serializer:json"`
+	Active       bool            `gorm:"not null;default:true"`
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
@@ -266,7 +267,13 @@ func SeedPlans(db *gorm.DB) error {
 		Slug:         InternalPlanSlug,
 		Name:         "Internal",
 		Entitlements: ents,
-		Active:       true,
+		RateCard: []RateCardEntry{
+			{Product: EntitlementXContainers, Metric: MetricContainerHours, UnitCents: 10},
+			{Product: EntitlementXVPN, Metric: MetricVPNPeers, UnitCents: 50},
+			{Product: EntitlementXVPN, Metric: MetricNetworkCount, UnitCents: 100},
+			{Product: EntitlementXMongoDB, Metric: MetricStorageGBDays, UnitCents: 5},
+		},
+		Active: true,
 	}
 	if err := db.Where("slug = ?", InternalPlanSlug).FirstOrCreate(&plan).Error; err != nil {
 		return err

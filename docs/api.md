@@ -358,6 +358,17 @@ Restore: [`docs/runbooks/backup-restore.md`](./runbooks/backup-restore.md). `bac
 
 Body: `{ "body": "texto", "group": "Sistema" }`. Cria/usa o grupo, adiciona todos os membros humanos, posta como `xbot`. Secret no Actions: `XBOT_TOKEN`. Nunca JWT de pessoa.
 
+## Metering / usage (Fase 75.0)
+
+Produto `business`. Métricas canónicas: `container.hours`, `vpn.peers`, `storage.gb_days`, `network.count`. IDs `usg-…`. Rate card no `Plan` (`unit_cents`). Sem gateway nesta fase.
+
+| Método | Path | Auth | Notas |
+|---|---|---|---|
+| POST | `/api/admin/usage` | admin `business` | grava `UsageRecord` (emissor manual até job/emissores) |
+| GET | `/api/admin/usage?client_id=` | viewer+ `business` | lista; filtros `product`, `metric` |
+| GET | `/api/admin/usage/aggregate?client_id=&from=&to=` | viewer+ `business` | soma por product+metric (RFC3339) |
+| GET | `/api/me/usage` | sessão | só o `Client` do caller |
+
 ## Waitlist
 
 `POST /api/waitlist` — único write público além de login/enroll. Rate limit por IP.

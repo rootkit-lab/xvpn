@@ -16,6 +16,7 @@ const (
 	PrefixNetwork        = "net"
 	PrefixService        = "svc"
 	PrefixClient         = "cli"
+	PrefixUsage          = "usg"
 )
 
 const publicIDBytes = 12 // 96 bits → ~16 chars base64url

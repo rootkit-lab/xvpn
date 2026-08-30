@@ -2213,10 +2213,11 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 **Checklist**
 
-- [ ] Modelo `UsageRecord` (client, product, metric, quantity, window) + store
+- [x] Modelo `UsageRecord` (client, product, metric, quantity, window) + store + API admin/me + `Plan.RateCard`
 - [ ] Emissores mínimos: containers uptime/create, storage, peers VPN (definir métricas no épico)
-- [ ] Quotas runtime leem `Plan.Entitlements` (não só constantes ad hoc)
-- [ ] Testes: isolamento cross-cliente; agregação por janela
+- [x] Quotas runtime leem `Plan.Entitlements` (não só constantes ad hoc) — `service_accounts` (Fase 77 / #73)
+- [x] Testes: isolamento cross-cliente; agregação por janela
+- [ ] Job diário / emissores automáticos (ainda manual via `POST /api/admin/usage`)
 
 ### 75.1 — Invoices manuais
 

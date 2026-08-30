@@ -346,6 +346,7 @@ func NewRouter(app *App) *gin.Engine {
 			authed.GET("/me/dns-suffixes", app.handleMeDNSSuffixes)
 			authed.GET("/me/client", app.handleMeClient)
 			authed.GET("/me/portal", app.handleMePortal)
+			authed.GET("/me/usage", app.handleListMyUsage)
 			authed.GET("/me/services", app.handleMeListServices)
 			authed.POST("/me/services", app.handleMeCreateService)
 			authed.GET("/me/services/:slug", app.handleMeGetService)
@@ -644,6 +645,8 @@ func NewRouter(app *App) *gin.Engine {
 				businessRead.GET("/admin/clients/:id", app.handleGetClient)
 				businessRead.GET("/admin/plans", app.handleListPlans)
 				businessRead.GET("/admin/plans/:id", app.handleGetPlan)
+				businessRead.GET("/admin/usage", app.handleListAdminUsage)
+				businessRead.GET("/admin/usage/aggregate", app.handleAggregateAdminUsage)
 			}
 		}
 
@@ -674,6 +677,7 @@ func NewRouter(app *App) *gin.Engine {
 				businessWrite.DELETE("/admin/clients/:id/members/:mid", app.handleDeleteClientMember)
 				businessWrite.POST("/admin/plans", app.handleCreatePlan)
 				businessWrite.PATCH("/admin/plans/:id", app.handlePatchPlan)
+				businessWrite.POST("/admin/usage", app.handleCreateUsage)
 				businessWrite.POST("/waitlist/:id/approve", app.handleApproveWaitlist)
 				businessWrite.POST("/waitlist/:id/reject", app.handleRejectWaitlist)
 				businessWrite.POST("/waitlist/:id/provision", app.handleProvisionWaitlist)

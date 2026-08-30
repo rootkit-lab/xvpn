@@ -53,6 +53,7 @@ func allModels() []any {
 		&MonitorCheck{}, &MonitorNodeMetric{},
 		&Client{}, &ClientMember{}, &Plan{}, &Subscription{},
 		&ServiceAccount{}, &ApiKey{}, &ResourceTag{},
+		&UsageRecord{},
 	}
 }
 

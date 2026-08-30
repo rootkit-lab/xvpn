@@ -2304,14 +2304,14 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 ### Checklist
 
 - [x] Prefixo estável `/api/v1` (ou mapeamento documentado) + OpenAPI mínimo — [#70](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/70) + [#77](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/77) (`docs/api-v1.yaml`)
-- [x] Resource IDs opacos por tipo (`sa-…`, `key-…`, …) + tags _(IDs #70; tags piloto `sa` #72)_
-- [x] List/filter/paginação uniforme (padrão 69.7 alargado) — [#75](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/75) (`GET /api/v1/service-accounts`)
+- [x] Resource IDs opacos por tipo (`sa-…`, `key-…`, `net-…`, …) + tags _(IDs #70; tags `sa`/`net` #72/#78)_
+- [x] List/filter/paginação uniforme (padrão 69.7 alargado) — [#75](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/75) (`service-accounts`); [#78](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/78) (`networks`)
 - [x] `ServiceAccount` / `ApiKey` + rate limit por credencial; `xg`/`xa` podem autenticar sem JWE humano _(SA/ApiKey #70; rate limit #72; `xg auth --token` #74; forge ACL SA ainda pendente)_
 - [x] Quotas derivadas de `Plan.Entitlements` (tetos de host continuam como safety) — [#73](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/73) (`service_accounts` + host safety 100)
 - [x] Audit por `ClientID` / actor máquina — [#76](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/76)
-- [x] Testes: 401/403 SA; isolamento; paginação _(paginação SA #75; audit #76; isolamento forge SA ainda pendente)_
+- [x] Testes: 401/403 SA; isolamento; paginação _(paginação SA #75; audit #76; networks ApiKey #78; isolamento forge SA ainda pendente)_
 
-**Critério de saída:** criar um container ou rede via API v1 com API key; listar com cursor/page; quota do plano aplicada.
+**Critério de saída:** ~~criar um container ou rede via API v1 com API key; listar com cursor/page; quota do plano aplicada.~~ **Cumprido** via [#78](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/78) (`POST/GET /api/v1/networks` + ApiKey `networks`) + quotas #73 + paginação #75.
 
 **Fora:** Terraform provider completo; multi-região; fatiar binário.
 

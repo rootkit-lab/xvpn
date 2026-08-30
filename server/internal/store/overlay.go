@@ -37,13 +37,15 @@ var (
 
 // OverlayNetwork é uma faixa overlay no mesmo wg0 do hub (Fase 67).
 type OverlayNetwork struct {
-	ID     uint   `gorm:"primaryKey"`
-	Slug   string `gorm:"uniqueIndex;not null"`
-	Name   string `gorm:"not null"`
-	Kind   string `gorm:"not null"`
-	CIDR   string `gorm:"column:cidr;uniqueIndex;not null"`
-	System bool   `gorm:"not null;default:false"`
-	Exit   bool   `gorm:"not null;default:false"`
+	ID       uint   `gorm:"primaryKey"`
+	PublicID string `gorm:"uniqueIndex;size:64"`
+	ClientID *uint  `gorm:"index"`
+	Slug     string `gorm:"uniqueIndex;not null"`
+	Name     string `gorm:"not null"`
+	Kind     string `gorm:"not null"`
+	CIDR     string `gorm:"column:cidr;uniqueIndex;not null"`
+	System   bool   `gorm:"not null;default:false"`
+	Exit     bool   `gorm:"not null;default:false"`
 }
 
 // NetworkMember liga user/device/mesh a uma rede (rota + FORWARD implícito).
@@ -257,7 +259,12 @@ func EnsureClientOverlayNetwork(db *gorm.DB, client *Client) (*OverlayNetwork, e
 		return nil, err
 	}
 	slug := ClientNetworkSlug(client.Slug, client.ID)
+	pid, err := NewPublicID(PrefixNetwork)
+	if err != nil {
+		return nil, err
+	}
 	net := OverlayNetwork{
+		PublicID: pid, ClientID: &client.ID,
 		Slug: slug, Name: "Cliente " + client.DisplayName,
 		Kind: NetworkKindCustom, CIDR: cidr, System: false, Exit: true,
 	}
@@ -353,7 +360,31 @@ func SeedOverlayNetworks(db *gorm.DB) error {
 	if err := ensureSystemRules(db); err != nil {
 		return err
 	}
+	if err := EnsureOverlayPublicIDs(db); err != nil {
+		return err
+	}
 	return RehomeDevices(db)
+}
+
+// EnsureOverlayPublicIDs backfills net-… PublicID on rows that lack one.
+func EnsureOverlayPublicIDs(db *gorm.DB) error {
+	if db == nil {
+		return nil
+	}
+	var rows []OverlayNetwork
+	if err := db.Where("public_id = '' OR public_id IS NULL").Find(&rows).Error; err != nil {
+		return err
+	}
+	for i := range rows {
+		pid, err := NewPublicID(PrefixNetwork)
+		if err != nil {
+			return err
+		}
+		if err := db.Model(&rows[i]).Update("public_id", pid).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func ensureSystemNetworks(db *gorm.DB) error {
@@ -365,12 +396,21 @@ func ensureSystemNetworks(db *gorm.DB) error {
 		var n OverlayNetwork
 		err := db.Where("slug = ?", spec.Slug).First(&n).Error
 		if err == nil {
-			n.Kind = spec.Kind
-			n.CIDR = spec.CIDR
-			n.System = true
-			n.Exit = spec.Exit
-			n.Name = spec.Name
-			if err := db.Save(&n).Error; err != nil {
+			updates := map[string]any{
+				"kind":   spec.Kind,
+				"cidr":   spec.CIDR,
+				"system": true,
+				"exit":   spec.Exit,
+				"name":   spec.Name,
+			}
+			if strings.TrimSpace(n.PublicID) == "" {
+				pid, err := NewPublicID(PrefixNetwork)
+				if err != nil {
+					return err
+				}
+				updates["public_id"] = pid
+			}
+			if err := db.Model(&n).Updates(updates).Error; err != nil {
 				return err
 			}
 			continue
@@ -378,6 +418,11 @@ func ensureSystemNetworks(db *gorm.DB) error {
 		if err != gorm.ErrRecordNotFound {
 			return err
 		}
+		pid, err := NewPublicID(PrefixNetwork)
+		if err != nil {
+			return err
+		}
+		spec.PublicID = pid
 		if err := db.Create(&spec).Error; err != nil {
 			return err
 		}

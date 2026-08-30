@@ -171,6 +171,74 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/networks:
+    get:
+      tags: [platform]
+      summary: Lista overlay networks (paginado)
+      security:
+        - bearerAuth: []
+        - apiKeyHeader: []
+      parameters:
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/perPage"
+        - $ref: "#/components/parameters/q"
+      responses:
+        "200":
+          description: Envelope paginado
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [platform]
+      summary: Cria network custom (ApiKey scope networks|hub|*)
+      security:
+        - bearerAuth: []
+        - apiKeyHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug]
+              properties:
+                slug:
+                  type: string
+                name:
+                  type: string
+                cidr:
+                  type: string
+                exit:
+                  type: boolean
+                corp_access:
+                  type: boolean
+                client_id:
+                  type: integer
+                  nullable: true
+      responses:
+        "201":
+          description: Criado (`id` net-…)
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/networks/{id}:
+    get:
+      tags: [platform]
+      summary: Detalhe por public id net-…
+      security:
+        - bearerAuth: []
+        - apiKeyHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/resources/{type}/{id}/tags:
     get:
       tags: [platform]

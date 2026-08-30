@@ -108,19 +108,33 @@ func RequireJWEOnly() gin.HandlerFunc {
 
 // RequireAPIKeyScope blocks API-key callers missing scope. JWE callers pass.
 func RequireAPIKeyScope(scope string) gin.HandlerFunc {
+	return RequireAPIKeyAnyScope(scope)
+}
+
+// RequireAPIKeyAnyScope allows API-key callers with any of the listed scopes
+// (or "*"). JWE callers pass.
+func RequireAPIKeyAnyScope(scopes ...string) gin.HandlerFunc {
+	allowed := make(map[string]struct{}, len(scopes))
+	for _, s := range scopes {
+		allowed[s] = struct{}{}
+	}
 	return func(c *gin.Context) {
 		if AuthKindFromContext(c) != AuthKindAPIKey {
 			c.Next()
 			return
 		}
 		v, _ := c.Get(ContextAPIKeyScopesKey)
-		scopes, _ := v.([]string)
-		for _, s := range scopes {
-			if s == scope || s == "*" {
+		got, _ := v.([]string)
+		for _, s := range got {
+			if s == "*" {
+				c.Next()
+				return
+			}
+			if _, ok := allowed[s]; ok {
 				c.Next()
 				return
 			}
 		}
-		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "api key sem escopo " + scope})
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "api key sem escopo necessário"})
 	}
 }

@@ -30,7 +30,9 @@ Auth no browser: cookie `ihuull_session` (`Domain=.ihuull.com`, Secure, HttpOnly
 | DELETE | `/api/v1/service-accounts/:id` | JWE admin+ | Desactiva SA + keys |
 | POST | `/api/v1/service-accounts/:id/keys` | JWE admin+ | Cria key; `secret` (`xvpn_…`) **só na resposta** |
 | DELETE | `/api/v1/service-accounts/:id/keys/:keyId` | JWE admin+ | Revoga key |
-| GET | `/api/v1/resources/:type/:id/tags` | JWE ou API key | Tags (`type` piloto: `sa`); 404 se recurso inexistente |
+| GET | `/api/v1/networks` | JWE viewer+ ou ApiKey `networks`/`hub`/`*` | Lista paginada (`page`/`per_page`/`q`); `id` opaco `net-…` |
+| POST | `/api/v1/networks` | JWE admin+ ou ApiKey `networks`/`hub`/`*` | Cria overlay custom; body `{slug,name,cidr?,exit?,corp_access?,client_id?}` |
+| GET | `/api/v1/networks/:id` | JWE viewer+ ou ApiKey `networks`/`hub`/`*` | Detalhe por `net-…` |
 | PUT | `/api/v1/resources/:type/:id/tags` | JWE admin+ | Body `{"tags":{"env":"prod"}}` (upsert parcial) |
 | DELETE | `/api/v1/resources/:type/:id/tags/:key` | JWE admin+ | Remove uma chave |
 

@@ -133,6 +133,12 @@ func (a *App) handleCreateNetwork(c *gin.Context) {
 		Slug: slug, Name: name, Kind: store.NetworkKindCustom,
 		CIDR: cidr, System: false, Exit: req.Exit,
 	}
+	pid, err := store.NewPublicID(store.PrefixNetwork)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	row.PublicID = pid
 	if err := a.Store.DB.Create(&row).Error; err != nil {
 		c.JSON(http.StatusConflict, gin.H{"error": "rede já existe"})
 		return

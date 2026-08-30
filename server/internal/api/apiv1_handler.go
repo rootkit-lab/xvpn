@@ -26,6 +26,18 @@ func (a *App) mountAPIv1(r *gin.Engine) {
 			authed.GET("/me", a.handleV1Me)
 			authed.GET("/resources/:type/:id/tags", a.handleListResourceTags)
 
+			netsRead := authed.Group("")
+			netsRead.Use(requireV1NetworksRead())
+			{
+				netsRead.GET("/networks", a.handleV1ListNetworks)
+				netsRead.GET("/networks/:id", a.handleV1GetNetwork)
+			}
+			netsWrite := authed.Group("")
+			netsWrite.Use(requireV1NetworksWrite())
+			{
+				netsWrite.POST("/networks", a.handleV1CreateNetwork)
+			}
+
 			admin := authed.Group("")
 			admin.Use(auth.RequireJWEOnly(), auth.RequireRole(store.AdminRoles...))
 			{

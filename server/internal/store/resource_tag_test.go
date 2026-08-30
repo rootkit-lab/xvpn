@@ -16,7 +16,7 @@ func testTagDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&ServiceAccount{}, &ResourceTag{}); err != nil {
+	if err := db.AutoMigrate(&ServiceAccount{}, &ResourceTag{}, &OverlayNetwork{}); err != nil {
 		t.Fatal(err)
 	}
 	return db
@@ -51,5 +51,9 @@ func TestResourceTag_CRUD(t *testing.T) {
 	}
 	if _, err := UpsertResourceTags(db, "xc", "xc-abc", map[string]string{"a": "b"}); err != ErrUnsupportedResourceType {
 		t.Fatalf("expected unsupported, got %v", err)
+	}
+	tags, err = UpsertResourceTags(db, "net", "net-missing", map[string]string{"a": "b"})
+	if err != ErrResourceNotFound {
+		t.Fatalf("expected not found for missing net, got %v %v", tags, err)
 	}
 }

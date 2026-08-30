@@ -77,6 +77,15 @@ func ResourceExists(db *gorm.DB, resourceType, publicID string) error {
 			return ErrResourceNotFound
 		}
 		return nil
+	case PrefixNetwork:
+		var n int64
+		if err := db.Model(&OverlayNetwork{}).Where("public_id = ?", publicID).Count(&n).Error; err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrResourceNotFound
+		}
+		return nil
 	default:
 		return ErrUnsupportedResourceType
 	}

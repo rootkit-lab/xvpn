@@ -14,6 +14,7 @@ import (
 	"github.com/rootkit-lab/xvpn/server/internal/auth"
 	"github.com/rootkit-lab/xvpn/server/internal/config"
 	"github.com/rootkit-lab/xvpn/server/internal/marketplace"
+	"github.com/rootkit-lab/xvpn/server/internal/objectstore"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 	"github.com/rootkit-lab/xvpn/server/internal/wireguard"
 )
@@ -127,6 +128,7 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 		&store.BackupSettings{}, &store.BackupDestination{}, &store.BackupJob{},
 		&store.Client{}, &store.ClientMember{}, &store.Plan{}, &store.Subscription{},
 		&store.ServiceAccount{}, &store.ApiKey{}, &store.ResourceTag{},
+		&store.ObjectMeta{},
 		&store.UsageRecord{}, &store.Invoice{}, &store.InvoiceSequence{},
 	); err != nil {
 		t.Fatalf("erro migrando schema: %v", err)
@@ -174,6 +176,11 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 		t.Fatalf("erro criando issue attachments store de teste: %v", err)
 	}
 
+	objectsStore, err := objectstore.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("erro criando object store de teste: %v", err)
+	}
+
 	app := &App{
 		Store:            &store.Store{DB: db},
 		WG:               fakeWG,
@@ -183,6 +190,7 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 		SocialMedia:      socialStore,
 		IssueAttachments: issueAttStore,
 		Packages:         packagesStore,
+		Objects:          objectsStore,
 		ServerPublicKey:  "test-server-public-key=",
 	}
 	return app, fakeWG

@@ -99,6 +99,14 @@ type Config struct {
 	// Sem hostname novo: a API vive em xgit.corp.
 	PackagesDir string
 
+	// ObjectsDir is the content-addressed implant artefact store (#87).
+	// Production: /opt/xvpn/data/objects (inside ReadWritePaths).
+	ObjectsDir string
+
+	// ObjectsPrefixQuotaBytes is the soft per-prefix byte ceiling (#87).
+	// Explicit 413 when exceeded. Default 10 GiB.
+	ObjectsPrefixQuotaBytes int64
+
 	// PagesDir é o blob estático do XGIT Pages (Fase 61 —
 	// /opt/xvpn/data/pages/<org>/<slug>/). Servido em pages.corp.
 	PagesDir string
@@ -201,6 +209,18 @@ func getEnvInt(key string, fallback int) (int, error) {
 	return v, nil
 }
 
+func getEnvInt64(key string, fallback int64) (int64, error) {
+	raw := os.Getenv(key)
+	if raw == "" {
+		return fallback, nil
+	}
+	v, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s inválido (%q): %w", key, raw, err)
+	}
+	return v, nil
+}
+
 // Load lê a configuração do ambiente. Retorna erro se algo obrigatório
 // estiver ausente ou malformado — falha alto e cedo em vez de subir com
 // configuração inconsistente.
@@ -221,6 +241,7 @@ func Load() (*Config, error) {
 		SocialMediaDir:           getEnv("XVPN_SOCIAL_MEDIA_DIR", "social-media-data"),
 		IssueAttachmentsDir:      getEnv("XVPN_ISSUE_ATTACHMENTS_DIR", "issue-attachments-data"),
 		PackagesDir:              getEnv("XVPN_PACKAGES_DIR", "/opt/xvpn/data/packages"),
+		ObjectsDir:               getEnv("XVPN_OBJECTS_DIR", "/opt/xvpn/data/objects"),
 		PagesDir:                 getEnv("XVPN_PAGES_DIR", "/opt/xvpn/data/pages"),
 		MaintenanceFile:          getEnv("XVPN_MAINTENANCE_FILE", "/var/www/xvpn-maintenance/maintenance.json"),
 		PublishToken:             os.Getenv("XVPN_PUBLISH_TOKEN"),
@@ -240,6 +261,9 @@ func Load() (*Config, error) {
 	}
 
 	var err error
+	if cfg.ObjectsPrefixQuotaBytes, err = getEnvInt64("XVPN_OBJECTS_PREFIX_QUOTA_BYTES", 10<<30); err != nil {
+		return nil, err
+	}
 	if cfg.JWTTokenTTLMinutes, err = getEnvInt("XVPN_JWT_TTL_MINUTES", 12*60); err != nil {
 		return nil, err
 	}

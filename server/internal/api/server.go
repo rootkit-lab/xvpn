@@ -18,6 +18,7 @@ import (
 	"github.com/rootkit-lab/xvpn/server/internal/auth"
 	"github.com/rootkit-lab/xvpn/server/internal/config"
 	"github.com/rootkit-lab/xvpn/server/internal/marketplace"
+	"github.com/rootkit-lab/xvpn/server/internal/objectstore"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 	"github.com/rootkit-lab/xvpn/server/internal/wireguard"
 )
@@ -95,6 +96,10 @@ type App struct {
 	// Packages guarda tarballs/artefatos do registry XGIT (Fase 45.1).
 	// Mesmo store SHA-256 do marketplace, raiz XVPN_PACKAGES_DIR.
 	Packages *marketplace.Store
+
+	// Objects is the implant artefact object store (#87) — content-addressed
+	// blobs under XVPN_OBJECTS_DIR, isolated from marketplace paths.
+	Objects *objectstore.Store
 
 	// BitLaunch (Fase 38). Só os testes injetam o fake. Em produção o
 	// cliente sai de BitLaunchAccount (Compute → Configurações).

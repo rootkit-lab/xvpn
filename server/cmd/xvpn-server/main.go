@@ -18,6 +18,7 @@ import (
 	"github.com/rootkit-lab/xvpn/server/internal/config"
 	"github.com/rootkit-lab/xvpn/server/internal/logging"
 	"github.com/rootkit-lab/xvpn/server/internal/marketplace"
+	"github.com/rootkit-lab/xvpn/server/internal/objectstore"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 	"github.com/rootkit-lab/xvpn/server/internal/userprovision"
 	"github.com/rootkit-lab/xvpn/server/internal/wireguard"
@@ -97,6 +98,11 @@ func run() error {
 		return err
 	}
 
+	objectsStore, err := objectstore.NewStore(cfg.ObjectsDir)
+	if err != nil {
+		return err
+	}
+
 	// UserProvisioner (Fase 13, PLAN.md §6.9): cliente do binário
 	// privilegiado xvpn-user-provision. Se o binário não existe no
 	// caminho configurado (XVPN_USER_PROVISION_BIN), o client ainda é
@@ -116,6 +122,7 @@ func run() error {
 		SocialMedia:      socialMediaStore,
 		IssueAttachments: issueAttachmentsStore,
 		Packages:         packagesStore,
+		Objects:          objectsStore,
 		UserProvisioner:  userProvisioner,
 		ServerPublicKey:  privateKey.PublicKey().String(),
 	}

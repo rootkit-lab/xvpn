@@ -33,6 +33,9 @@ Auth no browser: cookie `ihuull_session` (`Domain=.ihuull.com`, Secure, HttpOnly
 | GET | `/api/v1/networks` | JWE viewer+ ou ApiKey `networks`/`hub`/`*` | Lista paginada (`page`/`per_page`/`q`); `id` opaco `net-…` |
 | POST | `/api/v1/networks` | JWE admin+ ou ApiKey `networks`/`hub`/`*` | Cria overlay custom; body `{slug,name,cidr?,exit?,corp_access?,client_id?}` |
 | GET | `/api/v1/networks/:id` | JWE viewer+ ou ApiKey `networks`/`hub`/`*` | Detalhe por `net-…` |
+| POST | `/api/v1/objects?prefix=es-ck` | JWE viewer+ ou ApiKey `objects`/`*` | Upload content-addressed (#87); body raw ou multipart; ver [`object-store.md`](./object-store.md) |
+| GET | `/api/v1/objects/:sha256` | idem | Download by sha; `?meta=1` = JSON |
+| DELETE | `/api/v1/objects/:sha256` | JWE admin+ ou ApiKey `objects`/`*` | Apaga meta + blob |
 | PUT | `/api/v1/resources/:type/:id/tags` | JWE admin+ | Body `{"tags":{"env":"prod"}}` (upsert parcial) |
 | DELETE | `/api/v1/resources/:type/:id/tags/:key` | JWE admin+ | Remove uma chave |
 

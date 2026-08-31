@@ -38,6 +38,23 @@ func (a *App) mountAPIv1(r *gin.Engine) {
 				netsWrite.POST("/networks", a.handleV1CreateNetwork)
 			}
 
+			// Object store for implant artefacts (#87): JWE or ApiKey scope objects.
+			objRead := authed.Group("")
+			objRead.Use(requireV1ObjectsRead())
+			{
+				objRead.GET("/objects/:sha256", a.handleGetObject)
+			}
+			objWrite := authed.Group("")
+			objWrite.Use(requireV1ObjectsWrite())
+			{
+				objWrite.POST("/objects", a.handleUploadObject)
+			}
+			objDel := authed.Group("")
+			objDel.Use(requireV1ObjectsDelete())
+			{
+				objDel.DELETE("/objects/:sha256", a.handleDeleteObject)
+			}
+
 			admin := authed.Group("")
 			admin.Use(auth.RequireJWEOnly(), auth.RequireRole(store.AdminRoles...))
 			{

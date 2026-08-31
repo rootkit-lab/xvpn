@@ -161,43 +161,122 @@ export function XPortalAccountPage() {
 }
 
 export function XPortalBillingStub() {
+  const monthBounds = useMemo(() => {
+    const now = new Date()
+    const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+    const to = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
+    return { from: from.toISOString(), to: to.toISOString() }
+  }, [])
+
   const fetchInvoices = useCallback(() => api.listMyInvoices(), [])
   const { data, loading, error } = usePollingData(fetchInvoices, 30_000)
   const items = data?.items ?? []
 
+  const fetchAgg = useCallback(
+    () => api.aggregateMyUsage(monthBounds.from, monthBounds.to),
+    [monthBounds.from, monthBounds.to],
+  )
+  const { data: aggData, loading: aggLoading, error: aggError } = usePollingData(fetchAgg, 60_000)
+  const aggregates = aggData?.items ?? []
+
+  const fetchUsage = useCallback(() => api.listMyUsage(), [])
+  const { data: usageData, loading: usageLoading, error: usageError } = usePollingData(fetchUsage, 60_000)
+  const usageItems = usageData?.items ?? []
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       <div>
         <p className="hud-label text-muted-foreground/70">FATURAS</p>
         <h1 className="font-display mt-1 text-2xl font-semibold">Billing</h1>
       </div>
       <p className="text-sm text-muted-foreground">
-        Faturas do seu cliente. Pagamento offline — sem gateway nesta versão.
+        Uso medido do mês corrente e faturas do seu cliente. Pagamento offline — sem gateway nesta versão.
       </p>
-      {error ? <p className="text-sm text-destructive">{String(error)}</p> : null}
-      {loading && items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">A carregar…</p>
-      ) : items.length === 0 ? (
-        <Card className="border-dashed border-white/15 bg-card/40">
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">Sem faturas.</CardContent>
-        </Card>
-      ) : (
-        <div className="flex flex-col gap-2">
-          {items.map((inv) => (
-            <Card key={inv.id} className="border-white/5">
-              <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
-                <div>
-                  <p className="font-mono text-xs">{inv.number}</p>
-                  <p className="text-muted-foreground">
-                    {(inv.amount_cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: inv.currency || 'BRL' })}
-                  </p>
-                </div>
-                <Badge variant="secondary">{inv.status}</Badge>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+
+      <section className="flex flex-col gap-3">
+        <h2 className="font-display text-lg font-semibold">Uso (mês corrente)</h2>
+        {aggError ? <p className="text-sm text-destructive">{String(aggError)}</p> : null}
+        {aggLoading && aggregates.length === 0 ? (
+          <p className="text-sm text-muted-foreground">A carregar agregados…</p>
+        ) : aggregates.length === 0 ? (
+          <Card className="border-dashed border-white/15 bg-card/40">
+            <CardContent className="py-6 text-center text-sm text-muted-foreground">
+              Sem uso medido neste mês.
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {aggregates.map((row) => (
+              <Badge key={`${row.product}:${row.metric}`} variant="secondary" className="font-mono text-xs">
+                {row.product} · {row.metric} = {row.quantity}
+              </Badge>
+            ))}
+          </div>
+        )}
+        {usageError ? <p className="text-sm text-destructive">{String(usageError)}</p> : null}
+        {usageLoading && usageItems.length === 0 ? null : usageItems.length > 0 ? (
+          <div className="overflow-x-auto rounded-md border border-white/10">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-white/10 text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Produto</th>
+                  <th className="px-3 py-2 font-medium">Métrica</th>
+                  <th className="px-3 py-2 font-medium">Qtd</th>
+                  <th className="px-3 py-2 font-medium">Janela</th>
+                  <th className="px-3 py-2 font-medium">ID</th>
+                </tr>
+              </thead>
+              <tbody>
+                {usageItems.slice(0, 30).map((u) => (
+                  <tr key={u.id} className="border-b border-white/5">
+                    <td className="px-3 py-2 font-mono text-xs">{u.product}</td>
+                    <td className="px-3 py-2 font-mono text-xs">{u.metric}</td>
+                    <td className="px-3 py-2">{u.quantity}</td>
+                    <td className="px-3 py-2 text-xs text-muted-foreground">
+                      {new Date(u.window_start).toISOString().slice(0, 10)}
+                      {' → '}
+                      {new Date(u.window_end).toISOString().slice(0, 10)}
+                    </td>
+                    <td className="px-3 py-2 font-mono text-[10px] text-muted-foreground">{u.id}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="font-display text-lg font-semibold">Faturas</h2>
+        {error ? <p className="text-sm text-destructive">{String(error)}</p> : null}
+        {loading && items.length === 0 ? (
+          <p className="text-sm text-muted-foreground">A carregar…</p>
+        ) : items.length === 0 ? (
+          <Card className="border-dashed border-white/15 bg-card/40">
+            <CardContent className="py-10 text-center text-sm text-muted-foreground">Sem faturas.</CardContent>
+          </Card>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {items.map((inv) => (
+              <Card key={inv.id} className="border-white/5">
+                <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
+                  <div>
+                    <p className="font-mono text-xs">{inv.number}</p>
+                    <p className="text-muted-foreground">
+                      {(inv.amount_cents / 100).toLocaleString('pt-BR', {
+                        style: 'currency',
+                        currency: inv.currency || 'BRL',
+                      })}
+                    </p>
+                  </div>
+                  <Badge variant="secondary">{inv.status}</Badge>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+      </section>
+
       <Button asChild variant="outline">
         <Link to="/">Voltar ao dashboard</Link>
       </Button>

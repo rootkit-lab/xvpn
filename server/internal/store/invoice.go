@@ -28,6 +28,7 @@ type InvoiceLine struct {
 	UnitCents   int64              `json:"unit_cents"`
 	AmountCents int64              `json:"amount_cents"`
 	Description string             `json:"description,omitempty"`
+	UsageIDs    []string           `json:"usage_ids,omitempty"` // UsageRecord.PublicID contributing to this line (Fase 78)
 }
 
 // Invoice is a manual bill for a Client (PLAN §6.0 / Fase 75.1).
@@ -137,10 +138,15 @@ func CreateInvoiceFromUsage(db *gorm.DB, clientID uint, from, to time.Time, note
 	for _, a := range agg {
 		unit, _ := RateCentsFor(plan, a.Product, a.Metric)
 		amt := int64(math.Round(a.Quantity * float64(unit)))
+		usageIDs, err := ListUsagePublicIDs(db, clientID, a.Product, a.Metric, from, to)
+		if err != nil {
+			return nil, err
+		}
 		lines = append(lines, InvoiceLine{
 			Product: a.Product, Metric: a.Metric, Quantity: a.Quantity,
 			UnitCents: unit, AmountCents: amt,
 			Description: fmt.Sprintf("%s · %s", a.Product, a.Metric),
+			UsageIDs:    usageIDs,
 		})
 		total += amt
 	}

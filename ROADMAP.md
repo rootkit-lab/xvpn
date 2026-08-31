@@ -2214,10 +2214,10 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 **Checklist**
 
 - [x] Modelo `UsageRecord` (client, product, metric, quantity, window) + store + API admin/me + `Plan.RateCard`
-- [ ] Emissores mínimos: containers uptime/create, storage, peers VPN (definir métricas no épico)
+- [x] Emissores mínimos: peers VPN + `container.hours` via job diário (Fase 78 / #86); `storage.gb_days` ainda sem fonte de disco
 - [x] Quotas runtime leem `Plan.Entitlements` (não só constantes ad hoc) — `service_accounts` (Fase 77 / #73)
 - [x] Testes: isolamento cross-cliente; agregação por janela
-- [ ] Job diário / emissores automáticos (ainda manual via `POST /api/admin/usage`)
+- [x] Job diário / emissores automáticos (ainda manual via `POST /api/admin/usage`)
 
 ### 75.1 — Invoices manuais
 
@@ -2320,13 +2320,13 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 ## Fase 78 — Metering contínuo & rate card
 
-> Extensão da Fase 75: pipeline de uso estável, rate card no `Plan`, relatórios no XPORTAL. Depende de 75.0 + 77 (IDs/tenant). Épico [#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67).
+> **Status: entregue (código em #86).** Extensão da Fase 75: pipeline de uso estável, rate card no `Plan`, relatórios no XPORTAL. Depende de 75.0 + 77 (IDs/tenant). Épico [#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67).
 ### Checklist
 
-- [ ] Rate card (preço por métrica) no `Plan` ou tabela associada
-- [ ] Job/agregador diário de `UsageRecord`
-- [ ] Relatório de uso no XPORTAL (read-only)
-- [ ] Ligação fatura ↔ linhas de uso (`external_ref` preenchível)
+- [x] Rate card (preço por métrica) no `Plan` ou tabela associada
+- [x] Job/agregador diário de `UsageRecord`
+- [x] Relatório de uso no XPORTAL (read-only)
+- [x] Ligação fatura ↔ linhas de uso (`InvoiceLine.usage_ids` + `external_ref` preenchível)
 
 **Critério de saída:** fatura mensal reproduzível a partir de usage; sem gateway ainda.
 

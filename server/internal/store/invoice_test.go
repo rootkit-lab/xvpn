@@ -46,6 +46,9 @@ func TestInvoice_FromUsageAndTransitions(t *testing.T) {
 	if len(inv.Lines) != 1 || inv.Lines[0].Quantity != 2 {
 		t.Fatalf("lines %+v", inv.Lines)
 	}
+	if len(inv.Lines[0].UsageIDs) != 1 || inv.Lines[0].UsageIDs[0] == "" {
+		t.Fatalf("usage_ids %+v", inv.Lines[0].UsageIDs)
+	}
 	if inv.SubscriptionID == nil {
 		t.Fatal("expected subscription link")
 	}

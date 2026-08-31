@@ -88,4 +88,25 @@ func TestUsageAPI_AdminAndMeIsolation(t *testing.T) {
 	if len(agg.Items) != 1 || agg.Items[0].Quantity != 2 {
 		t.Fatalf("agg: %+v", agg)
 	}
+
+	rec = doJSON(t, router, http.MethodGet,
+		"/api/me/usage/aggregate?from="+from+"&to="+to, nil, aliceTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("me agg alice %d %s", rec.Code, rec.Body.String())
+	}
+	var meAgg struct {
+		ClientID uint                   `json:"client_id"`
+		Items    []store.UsageAggregate `json:"items"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &meAgg)
+	if meAgg.ClientID != ca.ID || len(meAgg.Items) != 1 || meAgg.Items[0].Quantity != 2 {
+		t.Fatalf("me agg: %+v", meAgg)
+	}
+
+	rec = doJSON(t, router, http.MethodGet,
+		"/api/me/usage/aggregate?from="+from+"&to="+to, nil, bobTok)
+	_ = json.Unmarshal(rec.Body.Bytes(), &meAgg)
+	if meAgg.ClientID != cb.ID || len(meAgg.Items) != 1 || meAgg.Items[0].Quantity != 9 {
+		t.Fatalf("bob me agg leak: %+v", meAgg)
+	}
 }

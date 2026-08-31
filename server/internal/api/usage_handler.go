@@ -119,6 +119,45 @@ func (a *App) handleListMyUsage(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": out, "client_id": client.ID})
 }
 
+// GET /api/me/usage/aggregate?from=&to= — tenant isolation (Fase 78)
+func (a *App) handleAggregateMyUsage(c *gin.Context) {
+	client, _, err := store.ClientForUser(a.Store.DB, callerUserID(c))
+	if err != nil {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem cliente associado"})
+		return
+	}
+	from, to, ok := parseMeUsageWindow(c)
+	if !ok {
+		return
+	}
+	agg, err := store.AggregateUsage(a.Store.DB, client.ID, from, to)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"client_id": client.ID, "from": from, "to": to, "items": agg})
+}
+
+func parseMeUsageWindow(c *gin.Context) (from, to time.Time, ok bool) {
+	fromRaw := strings.TrimSpace(c.Query("from"))
+	toRaw := strings.TrimSpace(c.Query("to"))
+	if fromRaw == "" || toRaw == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "from e to obrigatórios (RFC3339)"})
+		return time.Time{}, time.Time{}, false
+	}
+	from, err := time.Parse(time.RFC3339, fromRaw)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "from inválido"})
+		return time.Time{}, time.Time{}, false
+	}
+	to, err = time.Parse(time.RFC3339, toRaw)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "to inválido"})
+		return time.Time{}, time.Time{}, false
+	}
+	return from, to, true
+}
+
 func parseUsageWindow(c *gin.Context) (clientID uint, from, to time.Time, ok bool) {
 	cidStr := strings.TrimSpace(c.Query("client_id"))
 	cid, err := strconv.ParseUint(cidStr, 10, 64)

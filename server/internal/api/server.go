@@ -351,6 +351,7 @@ func NewRouter(app *App) *gin.Engine {
 			authed.GET("/me/client", app.handleMeClient)
 			authed.GET("/me/portal", app.handleMePortal)
 			authed.GET("/me/usage", app.handleListMyUsage)
+			authed.GET("/me/usage/aggregate", app.handleAggregateMyUsage)
 			authed.GET("/me/invoices", app.handleListMyInvoices)
 			authed.GET("/me/services", app.handleMeListServices)
 			authed.POST("/me/services", app.handleMeCreateService)

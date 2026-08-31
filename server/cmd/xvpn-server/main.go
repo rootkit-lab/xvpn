@@ -148,6 +148,7 @@ func run() error {
 	defer reaperCancel()
 	go app.StartCiReaper(reaperCtx)
 	go app.StartBackupScheduler(reaperCtx)
+	go app.StartUsageAggregator(reaperCtx)
 	if n, err := app.ReconcileStaleCiJobs(context.Background()); err != nil {
 		slog.Error("ci reaper no boot falhou", "err", err)
 	} else if n > 0 {

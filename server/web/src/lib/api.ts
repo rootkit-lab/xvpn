@@ -432,6 +432,25 @@ export interface InvoiceLine {
   unit_cents: number
   amount_cents: number
   description?: string
+  usage_ids?: string[]
+}
+
+export interface UsageAggregate {
+  product: string
+  metric: string
+  quantity: number
+}
+
+export interface UsageRecord {
+  id: string
+  client_id: number
+  product: string
+  metric: string
+  quantity: number
+  window_start: string
+  window_end: string
+  resource_id?: string
+  created_at: string
 }
 
 export interface Invoice {
@@ -2070,6 +2089,19 @@ export const api = {
     if (params?.status) sp.set('status', params.status)
     const qs = sp.toString()
     return request<{ items: Invoice[]; client_id: number }>(`/me/invoices${qs ? `?${qs}` : ''}`)
+  },
+  listMyUsage: (params?: { product?: string; metric?: string }) => {
+    const sp = new URLSearchParams()
+    if (params?.product) sp.set('product', params.product)
+    if (params?.metric) sp.set('metric', params.metric)
+    const qs = sp.toString()
+    return request<{ items: UsageRecord[]; client_id: number }>(`/me/usage${qs ? `?${qs}` : ''}`)
+  },
+  aggregateMyUsage: (from: string, to: string) => {
+    const sp = new URLSearchParams({ from, to })
+    return request<{ client_id: number; from: string; to: string; items: UsageAggregate[] }>(
+      `/me/usage/aggregate?${sp}`,
+    )
   },
 
   // Catálogo do marketplace (Fases 11/16): listagem já filtrada por ACL;

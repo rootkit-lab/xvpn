@@ -1,8 +1,8 @@
 import { type DragEvent, type FormEvent, type KeyboardEvent, useCallback, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { FolderKanban, LayoutGrid, Table2, Bug, Map } from 'lucide-react'
-import { api, ApiError, type ProjectRole, type WorkItem, type WorkProjectTemplate } from '@/lib/api'
+import { FolderKanban, LayoutGrid, Table2, Bug, Map, Plus } from 'lucide-react'
+import { api, ApiError, type ProjectRole, type WorkItem, type WorkProjectTemplate, type WorkProjectView } from '@/lib/api'
 import { formatRelativeTime } from '@/lib/format'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { useAuth } from '@/lib/auth-context'
@@ -216,6 +216,35 @@ export function XgitProjectBoardPage() {
     return error ? <p className="text-sm text-destructive">{error}</p> : <Skeleton className="h-48 w-full" />
   }
   const items = data.items ?? []
+  const views: WorkProjectView[] =
+    data.views && data.views.length > 0
+      ? data.views
+      : [
+          { id: data.layout || 'board', name: data.layout || 'Board', layout: data.layout || 'board' },
+        ]
+  const viewParam = searchParams.get('view')
+  const activeView = views.find((v) => v.id === viewParam) ?? views[0]
+  const activeLayout = activeView?.layout || data.layout || 'board'
+
+  function setView(id: string) {
+    const next = new URLSearchParams(searchParams)
+    next.set('view', id)
+    setSearchParams(next, { replace: true })
+  }
+
+  async function addView() {
+    try {
+      const updated = await api.patchWorkProject(`${org}/${slug}`, number, {
+        add_view: { name: 'List', layout: 'list' },
+      })
+      reload()
+      const last = updated.views?.[updated.views.length - 1]
+      if (last) setView(last.id)
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao criar view')
+    }
+  }
+
   const pane = searchParams.get('pane')
   const paneItemId = Number(searchParams.get('item'))
   const paneIssue = Number(searchParams.get('issue'))
@@ -308,7 +337,6 @@ export function XgitProjectBoardPage() {
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="font-display text-xl font-semibold">{data.title}</h2>
           <Badge variant={data.status === 'open' ? 'default' : 'outline'}>{data.status}</Badge>
-          <span className="text-xs text-muted-foreground">{data.layout}</span>
         </div>
         {data.can_update ? (
           <Button
@@ -317,7 +345,7 @@ export function XgitProjectBoardPage() {
             size="sm"
             onClick={() => {
               void api
-                .patchWorkProject(slug, number, { status: data.status === 'open' ? 'closed' : 'open' })
+                .patchWorkProject(`${org}/${slug}`, number, { status: data.status === 'open' ? 'closed' : 'open' })
                 .then(() => reload())
                 .catch((err) => toast.error(err instanceof ApiError ? err.message : 'Falha'))
             }}
@@ -327,6 +355,26 @@ export function XgitProjectBoardPage() {
         ) : null}
       </div>
       {data.description ? <p className="text-sm text-muted-foreground">{data.description}</p> : null}
+
+      <div className="flex flex-wrap items-center gap-1 border-b border-border/60 pb-2">
+        {views.map((v) => (
+          <Button
+            key={v.id}
+            type="button"
+            size="sm"
+            variant={activeView?.id === v.id ? 'default' : 'ghost'}
+            onClick={() => setView(v.id)}
+          >
+            {v.name}
+          </Button>
+        ))}
+        {data.can_update ? (
+          <Button type="button" size="sm" variant="ghost" onClick={() => void addView()}>
+            <Plus className="size-3.5" />
+            New view
+          </Button>
+        ) : null}
+      </div>
 
       {canCreate && data.status === 'open' ? (
         <div className="flex flex-wrap gap-3">
@@ -358,7 +406,7 @@ export function XgitProjectBoardPage() {
 
       <div className={cn('flex min-h-[28rem] gap-0 overflow-hidden rounded-[18px] border border-border/40', paneOpen && 'watch-complication')}>
         <div className={cn('min-w-0 flex-1 overflow-x-auto', paneOpen && 'max-w-[58%]')}>
-      {data.layout === 'table' ? (
+      {activeLayout === 'table' ? (
         <div className="watch-complication overflow-hidden rounded-[18px]">
           <table className="w-full text-sm">
             <thead>
@@ -395,6 +443,15 @@ export function XgitProjectBoardPage() {
             </tbody>
           </table>
         </div>
+      ) : activeLayout === 'list' ? (
+        <ul className="divide-y divide-border/60">
+          {items.map((it) => (
+            <li key={it.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+              <ItemTitle org={org} slug={slug} item={it} onOpenIssue={openIssuePane} active={paneItemId === it.id} />
+              <Badge variant="outline">{it.column}</Badge>
+            </li>
+          ))}
+        </ul>
       ) : (
         <div className="grid h-full min-h-[24rem] gap-3 p-3 md:grid-cols-3">
           {data.columns.map((col) => {
@@ -450,6 +507,163 @@ export function XgitProjectBoardPage() {
         </div>
         {issuePane}
       </div>
+    </div>
+  )
+}
+
+export function XgitUserProjectBoardPage() {
+  const { n = '' } = useParams()
+  const number = Number(n)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const fetchBoard = useCallback(() => api.getUserWorkProject(number), [number])
+  const { data, loading, error, reload } = usePollingData(fetchBoard, 10_000)
+
+  if (!Number.isFinite(number) || number < 1) {
+    return <p className="text-sm text-destructive">Project inválido.</p>
+  }
+  if (loading || !data) {
+    return error ? <p className="text-sm text-destructive">{error}</p> : <Skeleton className="h-48 w-full" />
+  }
+
+  const items = data.items ?? []
+  const views: WorkProjectView[] =
+    data.views && data.views.length > 0
+      ? data.views
+      : [{ id: 'board', name: 'Board', layout: data.layout || 'board' }]
+  const viewParam = searchParams.get('view')
+  const activeView = views.find((v) => v.id === viewParam) ?? views[0]
+  const activeLayout = activeView?.layout || 'board'
+
+  function setView(id: string) {
+    const next = new URLSearchParams(searchParams)
+    next.set('view', id)
+    setSearchParams(next, { replace: true })
+  }
+
+  async function addDraft(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      await api.createUserWorkItem(number, { title: draft.trim() })
+      setDraft('')
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao adicionar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function move(item: WorkItem, column: string) {
+    try {
+      await api.patchUserWorkItem(number, item.id, { column })
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao mover')
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm text-muted-foreground">
+        <Link to="/projects" className="hover:underline">
+          Projects
+        </Link>
+        <span className="px-1.5">/</span>
+        <span className="text-foreground">{data.title}</span>
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="font-display text-xl font-semibold">{data.title}</h2>
+        <Badge variant={data.status === 'open' ? 'default' : 'outline'}>{data.status}</Badge>
+      </div>
+      <div className="flex flex-wrap items-center gap-1 border-b border-border/60 pb-2">
+        {views.map((v) => (
+          <Button
+            key={v.id}
+            type="button"
+            size="sm"
+            variant={activeView?.id === v.id ? 'default' : 'ghost'}
+            onClick={() => setView(v.id)}
+          >
+            {v.name}
+          </Button>
+        ))}
+      </div>
+      {data.can_update && data.status === 'open' ? (
+        <form onSubmit={addDraft} className="flex max-w-md gap-2">
+          <Input className="field-glass h-9" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Draft item" />
+          <Button type="submit" size="sm" disabled={busy || !draft.trim()}>
+            Add
+          </Button>
+        </form>
+      ) : null}
+      {activeLayout === 'table' ? (
+        <div className="watch-complication overflow-hidden rounded-[18px]">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border/60 text-left text-xs text-muted-foreground">
+                <th className="px-4 py-2">Title</th>
+                <th className="px-4 py-2">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((it) => (
+                <tr key={it.id} className="border-b border-border/40">
+                  <td className="px-4 py-2 text-sm">{it.title}</td>
+                  <td className="px-4 py-2">
+                    {data.can_update ? (
+                      <select
+                        className="field-glass h-8 rounded-md px-2 text-xs"
+                        value={it.column}
+                        onChange={(e) => void move(it, e.target.value)}
+                      >
+                        {data.columns.map((col) => (
+                          <option key={col} value={col}>
+                            {col}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      it.column
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : activeLayout === 'list' ? (
+        <ul className="watch-complication divide-y divide-border/60 overflow-hidden rounded-[18px]">
+          {items.map((it) => (
+            <li key={it.id} className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
+              <span>{it.title}</span>
+              <Badge variant="outline">{it.column}</Badge>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-3">
+          {data.columns.map((col) => {
+            const cards = items.filter((it) => it.column === col)
+            return (
+              <div key={col} className="watch-complication flex min-h-64 flex-col rounded-[14px] p-3">
+                <p className="hud-label mb-2 text-muted-foreground/70">
+                  {col} · {cards.length}
+                </p>
+                <ul className="flex flex-col gap-2">
+                  {cards.map((it) => (
+                    <li key={it.id} className="rounded-xl border border-border/60 bg-background/40 px-3 py-2 text-sm">
+                      {it.title}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

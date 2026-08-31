@@ -24,8 +24,12 @@ type workProjectJSON struct {
 	Layout      string                  `json:"layout"`
 	Template    string                  `json:"template"`
 	Columns     []string                `json:"columns"`
+	Views       []store.WorkProjectView `json:"views"`
 	ItemCount   int64                   `json:"item_count"`
 	Author      string                  `json:"author"`
+	Repo        string                  `json:"repo,omitempty"`
+	Org         string                  `json:"org,omitempty"`
+	Slug        string                  `json:"slug,omitempty"`
 	ClosedAt    *time.Time              `json:"closed_at,omitempty"`
 	CreatedAt   time.Time               `json:"created_at"`
 	UpdatedAt   time.Time               `json:"updated_at"`
@@ -51,9 +55,11 @@ type createWorkProjectRequest struct {
 }
 
 type patchWorkProjectRequest struct {
-	Title       *string `json:"title"`
-	Description *string `json:"description"`
-	Status      *string `json:"status"`
+	Title       *string                `json:"title"`
+	Description *string                `json:"description"`
+	Status      *string                `json:"status"`
+	AddView     *store.WorkProjectView `json:"add_view"`
+	RemoveView  *string                `json:"remove_view"`
 }
 
 type createWorkItemRequest struct {
@@ -75,6 +81,8 @@ func workTemplate(name string) (layout string, columns []string, ok bool) {
 		return "board", []string{"Todo", "In Progress", "Done"}, true
 	case "table":
 		return "table", []string{"Todo", "In Progress", "Done"}, true
+	case "list":
+		return "list", []string{"Todo", "In Progress", "Done"}, true
 	case "bug":
 		return "board", []string{"Triage", "In Progress", "Done"}, true
 	case "roadmap":
@@ -82,6 +90,33 @@ func workTemplate(name string) (layout string, columns []string, ok bool) {
 	default:
 		return "", nil, false
 	}
+}
+
+func defaultWorkViews(primaryLayout string) []store.WorkProjectView {
+	primary := strings.ToLower(strings.TrimSpace(primaryLayout))
+	if primary == "" {
+		primary = "board"
+	}
+	views := []store.WorkProjectView{
+		{ID: "board", Name: "Board", Layout: "board"},
+		{ID: "table", Name: "Table", Layout: "table"},
+		{ID: "list", Name: "List", Layout: "list"},
+	}
+	// Put primary layout first for UX.
+	for i, v := range views {
+		if v.Layout == primary {
+			views[0], views[i] = views[i], views[0]
+			break
+		}
+	}
+	return views
+}
+
+func ensureWorkViews(wp *store.WorkProject) {
+	if len(wp.Views) > 0 {
+		return
+	}
+	wp.Views = defaultWorkViews(wp.Layout)
 }
 
 func matchColumn(columns []string, raw string) (string, bool) {
@@ -98,6 +133,7 @@ func matchColumn(columns []string, raw string) (string, bool) {
 }
 
 func (a *App) workProjectJSON(user store.User, proj store.Project, wp store.WorkProject, withItems bool) workProjectJSON {
+	ensureWorkViews(&wp)
 	out := workProjectJSON{
 		Number:      wp.Number,
 		Title:       wp.Title,
@@ -106,6 +142,7 @@ func (a *App) workProjectJSON(user store.User, proj store.Project, wp store.Work
 		Layout:      wp.Layout,
 		Template:    wp.Template,
 		Columns:     wp.Columns,
+		Views:       wp.Views,
 		ClosedAt:    wp.ClosedAt,
 		CreatedAt:   wp.CreatedAt,
 		UpdatedAt:   wp.UpdatedAt,
@@ -113,12 +150,23 @@ func (a *App) workProjectJSON(user store.User, proj store.Project, wp store.Work
 	if out.Columns == nil {
 		out.Columns = []string{}
 	}
+	if out.Views == nil {
+		out.Views = []store.WorkProjectView{}
+	}
 	var author store.User
 	if a.Store.DB.First(&author, wp.AuthorID).Error == nil {
 		out.Author = author.Username
 	}
+	if wp.ProjectID > 0 {
+		org := a.projectOrgSlug(proj)
+		out.Org = org
+		out.Slug = proj.Slug
+		out.Repo = a.projectRepo(proj)
+	}
 	_ = a.Store.DB.Model(&store.WorkItem{}).Where("work_project_id = ?", wp.ID).Count(&out.ItemCount).Error
-	if user.ID != 0 {
+	if wp.ProjectID == 0 {
+		out.CanUpdate = user.ID == wp.OwnerUserID || user.ID == wp.AuthorID
+	} else {
 		out.CanUpdate = a.canMaintainerWrite(user, proj) || user.ID == wp.AuthorID
 	}
 	if withItems {
@@ -241,7 +289,9 @@ func (a *App) handleCreateWorkProject(c *gin.Context) {
 			Layout:      layout,
 			Template:    tpl,
 			Columns:     columns,
+			Views:       defaultWorkViews(layout),
 			AuthorID:    user.ID,
+			OwnerUserID: user.ID,
 		}
 		return tx.Create(&wp).Error
 	})
@@ -301,6 +351,51 @@ func (a *App) handlePatchWorkProject(c *gin.Context) {
 			wp.Status = store.WorkProjectOpen
 			wp.ClosedAt = nil
 		}
+	}
+	ensureWorkViews(&wp)
+	if req.AddView != nil {
+		name := strings.TrimSpace(req.AddView.Name)
+		layout := strings.ToLower(strings.TrimSpace(req.AddView.Layout))
+		if name == "" || (layout != "board" && layout != "table" && layout != "list") {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "add_view inválido (name + layout board|table|list)"})
+			return
+		}
+		id := strings.TrimSpace(req.AddView.ID)
+		if id == "" {
+			id = fmt.Sprintf("view-%d", time.Now().UnixNano())
+		}
+		for _, v := range wp.Views {
+			if v.ID == id {
+				c.JSON(http.StatusConflict, gin.H{"error": "view id já existe"})
+				return
+			}
+		}
+		wp.Views = append(wp.Views, store.WorkProjectView{ID: id, Name: name, Layout: layout})
+	}
+	if req.RemoveView != nil {
+		rid := strings.TrimSpace(*req.RemoveView)
+		if rid == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "remove_view inválido"})
+			return
+		}
+		if len(wp.Views) <= 1 {
+			c.JSON(http.StatusConflict, gin.H{"error": "é necessário manter pelo menos uma view"})
+			return
+		}
+		next := make([]store.WorkProjectView, 0, len(wp.Views))
+		found := false
+		for _, v := range wp.Views {
+			if v.ID == rid {
+				found = true
+				continue
+			}
+			next = append(next, v)
+		}
+		if !found {
+			c.JSON(http.StatusNotFound, gin.H{"error": "view não encontrada"})
+			return
+		}
+		wp.Views = next
 	}
 	if err := a.Store.DB.Save(&wp).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})

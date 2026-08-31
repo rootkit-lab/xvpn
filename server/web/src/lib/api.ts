@@ -1586,8 +1586,14 @@ export interface ProjectTag {
   has_release: boolean
 }
 
-export type WorkProjectLayout = 'table' | 'board'
-export type WorkProjectTemplate = 'kanban' | 'board' | 'table' | 'bug' | 'roadmap'
+export type WorkProjectLayout = 'table' | 'board' | 'list'
+export type WorkProjectTemplate = 'kanban' | 'board' | 'table' | 'bug' | 'roadmap' | 'list'
+
+export interface WorkProjectView {
+  id: string
+  name: string
+  layout: WorkProjectLayout | string
+}
 
 export interface WorkItem {
   id: number
@@ -1690,8 +1696,12 @@ export interface WorkProject {
   layout: WorkProjectLayout | string
   template: string
   columns: string[]
+  views?: WorkProjectView[]
   item_count: number
   author: string
+  repo?: string
+  org?: string
+  slug?: string
   closed_at?: string
   created_at: string
   updated_at: string
@@ -2551,11 +2561,48 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  patchWorkProject: (slug: string, n: number, body: { title?: string; description?: string; status?: 'open' | 'closed' }) =>
+  patchWorkProject: (
+    slug: string,
+    n: number,
+    body: {
+      title?: string
+      description?: string
+      status?: 'open' | 'closed'
+      add_view?: { id?: string; name: string; layout: WorkProjectLayout | string }
+      remove_view?: string
+    },
+  ) =>
     request<WorkProject>(projectAPI(slug, `/work-projects/${n}`), {
       method: 'PATCH',
       body: JSON.stringify(body),
     }),
+  listUserWorkProjects: (opts?: { status?: 'open' | 'closed'; q?: string }) => {
+    const q = new URLSearchParams()
+    if (opts?.status) q.set('status', opts.status)
+    if (opts?.q) q.set('q', opts.q)
+    const qs = q.toString()
+    return request<{ items: WorkProject[] }>(`/xgit/work-projects${qs ? `?${qs}` : ''}`)
+  },
+  getUserWorkProject: (n: number) => request<WorkProject>(`/xgit/work-projects/${n}`),
+  createUserWorkProject: (body: { title: string; description?: string; template?: WorkProjectTemplate }) =>
+    request<WorkProject>('/xgit/work-projects', { method: 'POST', body: JSON.stringify(body) }),
+  patchUserWorkProject: (
+    n: number,
+    body: {
+      title?: string
+      description?: string
+      status?: 'open' | 'closed'
+      add_view?: { id?: string; name: string; layout: WorkProjectLayout | string }
+      remove_view?: string
+    },
+  ) => request<WorkProject>(`/xgit/work-projects/${n}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  createUserWorkItem: (n: number, body: { title: string; column?: string }) =>
+    request<WorkItem>(`/xgit/work-projects/${n}/items`, { method: 'POST', body: JSON.stringify(body) }),
+  patchUserWorkItem: (n: number, id: number, body: { title?: string; column?: string; position?: number }) =>
+    request<WorkItem>(`/xgit/work-projects/${n}/items/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteUserWorkItem: (n: number, id: number) =>
+    request<void>(`/xgit/work-projects/${n}/items/${id}`, { method: 'DELETE' }),
+  deleteUserWorkProject: (n: number) => request<void>(`/xgit/work-projects/${n}`, { method: 'DELETE' }),
   createWorkItem: (slug: string, n: number, body: { title?: string; issue?: number; mr?: number; column?: string }) =>
     request<WorkItem>(projectAPI(slug, `/work-projects/${n}/items`), {
       method: 'POST',

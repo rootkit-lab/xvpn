@@ -60,6 +60,14 @@ const USER_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
+    prefix: '/projects',
+    meta: {
+      kicker: 'XGIT',
+      title: 'Projects',
+      description: 'Projects de perfil e boards de repositórios — multi-view (board, table, list).',
+    },
+  },
+  {
     prefix: '/packages',
     exact: true,
     meta: {

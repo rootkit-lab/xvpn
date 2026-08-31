@@ -60,6 +60,12 @@ const XgitRepoPackagesPage = lazy(() =>
   import('@/pages/xgit-packages-page').then((m) => ({ default: m.XgitRepoPackagesPage })),
 )
 const XgitStarsPage = lazy(() => import('@/pages/xgit-stars-page').then((m) => ({ default: m.XgitStarsPage })))
+const XgitUserProjectsPage = lazy(() =>
+  import('@/pages/xgit-user-projects-page').then((m) => ({ default: m.XgitUserProjectsPage })),
+)
+const XgitUserProjectBoardPage = lazy(() =>
+  import('@/pages/xgit-projects-page').then((m) => ({ default: m.XgitUserProjectBoardPage })),
+)
 const XgitOrgPage = lazy(() => import('@/pages/xgit-org-page').then((m) => ({ default: m.XgitOrgPage })))
 const XgitSSHKeysPage = lazy(() =>
   import('@/pages/xgit-ssh-keys-page').then((m) => ({ default: m.XgitSSHKeysPage })),
@@ -423,6 +429,8 @@ function XGitCorpApp() {
             <Route element={<XgitHomeLayout />}>
               <Route index element={<XgitOverviewPage />} />
               <Route path="repositories" element={<XgitReposPage />} />
+              <Route path="projects" element={<XgitUserProjectsPage />} />
+              <Route path="projects/:n" element={<XgitUserProjectBoardPage />} />
               <Route path="packages" element={<XgitPackagesPage />} />
               <Route path="stars" element={<XgitStarsPage />} />
             </Route>

@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils'
 const TABS: { to: string; label: string; end?: boolean; count?: 'repos' | 'stars' }[] = [
   { to: '/', label: 'Overview', end: true },
   { to: '/repositories', label: 'Repositórios', count: 'repos' },
+  { to: '/projects', label: 'Projects' },
   { to: '/packages', label: 'Packages' },
   { to: '/stars', label: 'Stars', count: 'stars' },
 ]

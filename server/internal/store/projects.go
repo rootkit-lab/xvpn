@@ -319,19 +319,28 @@ func (s WorkProjectStatus) Valid() bool {
 	return s == WorkProjectOpen || s == WorkProjectClosed
 }
 
+// WorkProjectView is a named layout over the same items (#85 multi-view).
+type WorkProjectView struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Layout string `json:"layout"` // board | table | list
+}
+
 // WorkProject é o Projects do GitHub (board/table). Não confundir com
-// Project (o repositório git).
+// Project (o repositório git). ProjectID=0 = project de perfil (user).
 type WorkProject struct {
 	ID          uint              `gorm:"primaryKey"`
-	ProjectID   uint              `gorm:"uniqueIndex:idx_project_work;not null"`
+	ProjectID   uint              `gorm:"uniqueIndex:idx_project_work;not null;default:0;index"`
 	Number      uint              `gorm:"uniqueIndex:idx_project_work;not null"`
 	Title       string            `gorm:"not null"`
 	Description string            `gorm:"type:text"`
 	Status      WorkProjectStatus `gorm:"not null;default:open;index"`
 	Layout      string            `gorm:"not null;default:board"`
 	Template    string
-	Columns     []string `gorm:"serializer:json"`
-	AuthorID    uint     `gorm:"not null;index"`
+	Columns     []string          `gorm:"serializer:json"`
+	Views       []WorkProjectView `gorm:"serializer:json"`
+	AuthorID    uint              `gorm:"not null;index"`
+	OwnerUserID uint              `gorm:"not null;index;default:0"`
 	ClosedAt    *time.Time
 	CreatedAt   time.Time
 	UpdatedAt   time.Time

@@ -15,7 +15,7 @@ import { openChat } from '@chat/messenger/open-chat'
 import { api, type XgitActivityItem } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { formatRelativeTime } from '@/lib/format'
-import { xgitPath } from '@/lib/xgit'
+import { languageColor, xgitPath } from '@/lib/xgit'
 import { PopularRepoCard } from '@/pages/xgit-repo-card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -346,9 +346,49 @@ function groupDotClass(key: GroupKey): string {
   return 'bg-muted-foreground/40'
 }
 
+interface RepoBucket {
+  slug: string
+  items: XgitActivityItem[]
+  sortAt: number
+  open: number
+  closed: number
+  merged: number
+}
+
+function groupItemsByRepo(items: XgitActivityItem[]): RepoBucket[] {
+  const map = new Map<string, XgitActivityItem[]>()
+  for (const item of items) {
+    const slug = item.slug ?? ''
+    if (!slug) continue
+    const list = map.get(slug)
+    if (list) list.push(item)
+    else map.set(slug, [item])
+  }
+  const buckets: RepoBucket[] = []
+  for (const [slug, list] of map) {
+    list.sort((a, b) => itemTime(b) - itemTime(a))
+    let open = 0
+    let closed = 0
+    let merged = 0
+    for (const item of list) {
+      const s = (item.status ?? '').toLowerCase()
+      if (s === 'merged') merged++
+      else if (s === 'closed') closed++
+      else open++
+    }
+    buckets.push({ slug, items: list, sortAt: maxTime(list), open, closed, merged })
+  }
+  return buckets.sort((a, b) => b.sortAt - a.sortAt || b.items.length - a.items.length)
+}
+
 function ActivityGroup({ group, defaultOpen }: { group: ActivityGroup; defaultOpen: boolean }) {
   const [open, setOpen] = useState(defaultOpen)
   const contentId = `activity-${group.key}`
+  const byRepo =
+    group.key === 'pull_requests' || group.key === 'issues_opened' || group.key === 'issues_closed'
+      ? groupItemsByRepo(group.items)
+      : null
+
   return (
     <div className="relative">
       <span
@@ -371,11 +411,15 @@ function ActivityGroup({ group, defaultOpen }: { group: ActivityGroup; defaultOp
       </button>
       {open ? (
         <div id={contentId} className="ml-6 flex flex-col border-l border-white/5 pl-3">
-          {group.key === 'commits'
-            ? (group.items[0].repos ?? []).map((slug) => <CommitRepoRow key={slug} slug={slug} />)
-            : group.items.map((item, i) => (
-                <ActivityItemRow key={`${group.key}-${item.slug}-${item.number ?? i}`} item={item} groupKey={group.key} />
-              ))}
+          {group.key === 'commits' ? (
+            (group.items[0].repos ?? []).map((slug) => <CommitRepoRow key={slug} slug={slug} />)
+          ) : group.key === 'repos_created' ? (
+            group.items.map((item) => <CreatedRepoRow key={item.slug} item={item} />)
+          ) : byRepo ? (
+            byRepo.map((bucket) => (
+              <RepoActivityBucket key={bucket.slug} bucket={bucket} groupKey={group.key} />
+            ))
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -386,11 +430,108 @@ function CommitRepoRow({ slug }: { slug: string }) {
   return (
     <Link
       to={xgitPath(slug)}
-      className="flex items-center gap-2 rounded-md px-1 py-1 text-sm text-primary transition-colors hover:bg-white/5"
+      className="flex items-center gap-2 rounded-md px-1 py-1.5 text-sm text-primary transition-colors hover:bg-white/5"
     >
-      <GitCommit className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <BookOpen className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
       <span className="truncate">{slug}</span>
     </Link>
+  )
+}
+
+function CreatedRepoRow({ item }: { item: XgitActivityItem }) {
+  return (
+    <div className="flex items-center gap-2 rounded-md px-1 py-1.5 transition-colors hover:bg-white/5">
+      <BookOpen className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <Link to={xgitPath(item.slug ?? '')} className="min-w-0 flex-1 truncate text-sm text-primary hover:underline">
+        {item.slug}
+      </Link>
+      {item.language ? (
+        <span className="hidden shrink-0 items-center gap-1.5 text-xs text-muted-foreground sm:inline-flex">
+          <span className="size-2 rounded-full" style={{ background: languageColor(item.language) }} />
+          {item.language}
+        </span>
+      ) : null}
+      <span className="shrink-0 text-xs text-muted-foreground">{formatRelativeTime(item.created_at)}</span>
+    </div>
+  )
+}
+
+function RepoActivityBucket({ bucket, groupKey }: { bucket: RepoBucket; groupKey: GroupKey }) {
+  const [open, setOpen] = useState(false)
+  const isPr = groupKey === 'pull_requests'
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center gap-2 rounded-md px-1 py-1.5 transition-colors hover:bg-white/5">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={open ? 'Recolher' : 'Expandir'}
+          onClick={() => setOpen((v) => !v)}
+          className="shrink-0 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
+        >
+          {open ? <ChevronDown className="size-3.5" aria-hidden /> : <ChevronRight className="size-3.5" aria-hidden />}
+        </button>
+        <BookOpen className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        <Link to={xgitPath(bucket.slug)} className="min-w-0 flex-1 truncate text-sm text-primary hover:underline">
+          {bucket.slug}
+        </Link>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+          {isPr ? (
+            <>
+              {bucket.merged > 0 ? <StatusCountBadge tone="merged" count={bucket.merged} /> : null}
+              {bucket.closed > 0 ? <StatusCountBadge tone="closed" count={bucket.closed} /> : null}
+              {bucket.open > 0 ? <StatusCountBadge tone="open" count={bucket.open} /> : null}
+            </>
+          ) : (
+            <StatusCountBadge
+              tone={groupKey === 'issues_closed' ? 'closed' : 'open'}
+              count={bucket.items.length}
+              label={
+                groupKey === 'issues_closed'
+                  ? bucket.items.length === 1
+                    ? 'fechada'
+                    : 'fechadas'
+                  : bucket.items.length === 1
+                    ? 'aberta'
+                    : 'abertas'
+              }
+            />
+          )}
+        </div>
+      </div>
+      {open ? (
+        <div className="ml-5 flex flex-col border-l border-white/5 pl-2">
+          {bucket.items.map((item, i) => (
+            <ActivityItemRow key={`${bucket.slug}-${item.number ?? i}`} item={item} groupKey={groupKey} />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function StatusCountBadge({
+  tone,
+  count,
+  label,
+}: {
+  tone: 'merged' | 'closed' | 'open'
+  count: number
+  label?: string
+}) {
+  const text =
+    label ?? (tone === 'merged' ? 'merged' : tone === 'closed' ? 'closed' : 'open')
+  const cls =
+    tone === 'merged'
+      ? 'bg-primary/25 text-primary'
+      : tone === 'closed'
+        ? 'bg-destructive/20 text-destructive'
+        : 'bg-[color-mix(in_oklch,var(--safe)_28%,transparent)] text-[var(--safe)]'
+  return (
+    <span className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium tabular-nums ${cls}`}>
+      {count} {text}
+    </span>
   )
 }
 
@@ -408,9 +549,6 @@ function ActivityItemRow({ item, groupKey }: { item: XgitActivityItem; groupKey:
           {prStatusLabel(item.status)}
         </Badge>
       ) : null}
-      <Link to={xgitPath(item.slug ?? '')} className="hidden shrink-0 text-xs text-muted-foreground hover:text-primary md:inline">
-        {item.slug}
-      </Link>
       {isPr && item.thread_id ? (
         <button
           type="button"

@@ -88,6 +88,10 @@ type App struct {
 	// store content-addressed do marketplace, raiz distinta.
 	SocialMedia *marketplace.Store
 
+	// IssueAttachments guarda imagens de issues do XGIT (#80). Raiz
+	// XVPN_ISSUE_ATTACHMENTS_DIR — ACL = membership da issue, não social.
+	IssueAttachments *marketplace.Store
+
 	// Packages guarda tarballs/artefatos do registry XGIT (Fase 45.1).
 	// Mesmo store SHA-256 do marketplace, raiz XVPN_PACKAGES_DIR.
 	Packages *marketplace.Store
@@ -519,6 +523,9 @@ func NewRouter(app *App) *gin.Engine {
 			authed.PATCH("/projects/:org/:slug/issues/:n", app.handlePatchIssue)
 			authed.GET("/projects/:org/:slug/issues/:n/comments", app.handleListIssueComments)
 			authed.POST("/projects/:org/:slug/issues/:n/comments", app.handleCreateIssueComment)
+			authed.GET("/projects/:org/:slug/issues/:n/attachments", app.handleListIssueAttachments)
+			authed.POST("/projects/:org/:slug/issues/:n/attachments", app.handleUploadIssueAttachment)
+			authed.GET("/projects/:org/:slug/issues/:n/attachments/:id", app.handleDownloadIssueAttachment)
 			authed.GET("/projects/:org/:slug/labels", app.handleListIssueLabels)
 			authed.GET("/projects/:org/:slug/milestones", app.handleListMilestones)
 			authed.POST("/projects/:org/:slug/milestones", app.handleCreateMilestone)

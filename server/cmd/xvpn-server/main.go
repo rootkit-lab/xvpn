@@ -87,6 +87,11 @@ func run() error {
 		return err
 	}
 
+	issueAttachmentsStore, err := marketplace.NewStore(cfg.IssueAttachmentsDir)
+	if err != nil {
+		return err
+	}
+
 	packagesStore, err := marketplace.NewStore(cfg.PackagesDir)
 	if err != nil {
 		return err
@@ -103,15 +108,16 @@ func run() error {
 	tokens := auth.NewTokenManager(cfg.JWTSecret, time.Duration(cfg.JWTTokenTTLMinutes)*time.Minute)
 
 	app := &api.App{
-		Store:           db,
-		WG:              wgManager,
-		Tokens:          tokens,
-		Config:          cfg,
-		Marketplace:     marketplaceStore,
-		SocialMedia:     socialMediaStore,
-		Packages:        packagesStore,
-		UserProvisioner: userProvisioner,
-		ServerPublicKey: privateKey.PublicKey().String(),
+		Store:            db,
+		WG:               wgManager,
+		Tokens:           tokens,
+		Config:           cfg,
+		Marketplace:      marketplaceStore,
+		SocialMedia:      socialMediaStore,
+		IssueAttachments: issueAttachmentsStore,
+		Packages:         packagesStore,
+		UserProvisioner:  userProvisioner,
+		ServerPublicKey:  privateKey.PublicKey().String(),
 	}
 	if err := app.SeedBitLaunchEnvAccount(); err != nil {
 		slog.Error("seed da conta BitLaunch do env falhou", "err", err.Error())

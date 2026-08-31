@@ -83,13 +83,15 @@ Criar org exige produto `forge` ou papel viewer+ no painel. Apagar exige org vaz
 xg issue list [--state open|closed] [--label L] [--repo org/slug]
 xg issue search --query Q [--state open|closed|all] [--limit N] [--repo org/slug]
 xg issue view 12 [--repo org/slug]
-xg issue create --title "bug: …" [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N]
-xg issue edit 12 [--title T] [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N] [--state open|closed]
+xg issue create --title "bug: …" [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N] [--image PATH]…
+xg issue edit 12 [--title T] [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N] [--state open|closed] [--image PATH]…
 xg issue close 12
-xg issue comment 12 --body "reproduzido"
+xg issue comment 12 [--body "reproduzido"] [--image PATH]…
 ```
 
 Body da issue e comentários: até **65 536 runes** (API forge). Preferir `--body-file` para templates longos.
+
+`--image PATH` (repetível): faz upload multipart (`png`/`jpeg`/`webp`/`gif`, ≤8 MiB, máx. 10/issue) e injeta `![nome](/api/projects/…/attachments/id)` no body ou comentário.
 
 ## Labels
 

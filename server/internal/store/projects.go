@@ -217,6 +217,21 @@ type Issue struct {
 	Author User `gorm:"foreignKey:AuthorID"`
 }
 
+// IssueAttachment is a forge-native image blob for an issue (#80).
+// StoragePath is relative to XVPN_ISSUE_ATTACHMENTS_DIR — never a client path.
+type IssueAttachment struct {
+	ID          uint   `gorm:"primaryKey"`
+	ProjectID   uint   `gorm:"not null;index:idx_issue_att_proj_num"`
+	IssueNumber uint   `gorm:"not null;index:idx_issue_att_proj_num"`
+	UploaderID  uint   `gorm:"not null;index"`
+	StoragePath string `gorm:"not null"`
+	Filename    string `gorm:"not null"`
+	Mime        string `gorm:"not null"`
+	SizeBytes   int64  `gorm:"not null"`
+	SHA256      string `gorm:"not null;index"`
+	CreatedAt   time.Time
+}
+
 // MilestoneStatus é o ciclo de um milestone (Fase 46.1).
 type MilestoneStatus string
 

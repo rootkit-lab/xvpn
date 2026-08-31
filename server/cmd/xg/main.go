@@ -1354,10 +1354,10 @@ issue:
   xg issue list [--state open|closed] [--label L] [--repo org/slug]
   xg issue search --query Q [--state open|closed|all] [--limit N] [--repo org/slug]
   xg issue view <n> [--repo org/slug] [--jq EXPR]
-  xg issue create --title T [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--parent N] [--milestone N] [--repo org/slug]
-  xg issue edit <n> [--title T] [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N] [--state open|closed] [--repo org/slug]
+  xg issue create --title T [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--parent N] [--milestone N] [--image PATH]… [--repo org/slug]
+  xg issue edit <n> [--title T] [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N] [--state open|closed] [--image PATH]… [--repo org/slug]
   xg issue close <n> [--repo org/slug]
-  xg issue comment <n> --body B|--body-file F [--repo org/slug]
+  xg issue comment <n> [--body B|--body-file F] [--image PATH]… [--repo org/slug]
 
 label:
   xg label list [--repo org/slug]

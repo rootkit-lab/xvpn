@@ -185,7 +185,7 @@ export function XgitIssueNewPage() {
             )}
             <p className="flex items-center gap-2 border-t border-border/60 px-3 py-2 text-xs text-muted-foreground">
               <Paperclip className="size-3.5" />
-              Markdown no corpo. Anexos ficam no XDRIVER do projeto.
+              Markdown no corpo. Imagens: API ou <code className="text-[10px]">xg --image</code>; ficheiros grandes no XDRIVER.
             </p>
           </div>
         </div>

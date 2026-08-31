@@ -215,6 +215,9 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | GET | `/api/projects/:org/:slug/issues/:n` | sessão + ACL | |
 | GET | `/api/projects/:org/:slug/issues/:n/comments` | sessão + ACL | timeline paginada (`author`, `body`, `created_at`); exclui mensagem bootstrap da thread |
 | POST | `/api/projects/:org/:slug/issues/:n/comments` | reporter+ ou `forge` | comentário na issue (mesmo contrato do `xg issue comment`) |
+| GET | `/api/projects/:org/:slug/issues/:n/attachments` | sessão + ACL | lista anexos de imagem (`items`: id, name, url, content_type, size_bytes) |
+| POST | `/api/projects/:org/:slug/issues/:n/attachments` | reporter+ ou `forge` | multipart `file`; MIME png/jpeg/webp/gif; ≤8 MiB; máx. 10/issue. Resposta: `{ id, name, url, content_type, size_bytes }` |
+| GET | `/api/projects/:org/:slug/issues/:n/attachments/:id` | sessão + ACL | stream do blob (auth = ver a issue) |
 | PATCH | `/api/projects/:org/:slug/issues/:n` | autor, maintainer+ ou `forge` | título, corpo, labels, assignees, milestone, open/closed |
 | GET | `/api/projects/:org/:slug/labels` | sessão + ACL | labels distintas das issues |
 | GET | `/api/projects/:org/:slug/milestones` | sessão + ACL | `?status=open\|closed` |

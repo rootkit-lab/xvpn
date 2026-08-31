@@ -90,6 +90,10 @@ type Config struct {
 	// Em produção: /opt/xvpn/data/social (dentro de ReadWritePaths).
 	SocialMediaDir string
 
+	// IssueAttachmentsDir guarda imagens anexadas a issues do XGIT (#80).
+	// Em produção: /opt/xvpn/data/issue-attachments (dentro de ReadWritePaths).
+	IssueAttachmentsDir string
+
 	// PackagesDir guarda blobs do registry do XGIT (Fase 45.1 — npm/generic).
 	// Em produção: /opt/xvpn/data/packages (dentro de ReadWritePaths).
 	// Sem hostname novo: a API vive em xgit.corp.
@@ -215,6 +219,7 @@ func Load() (*Config, error) {
 		AdminBootstrapPassword:   os.Getenv("XVPN_ADMIN_PASSWORD"),
 		MarketplaceDataDir:       getEnv("XVPN_MARKETPLACE_DIR", "marketplace-data"),
 		SocialMediaDir:           getEnv("XVPN_SOCIAL_MEDIA_DIR", "social-media-data"),
+		IssueAttachmentsDir:      getEnv("XVPN_ISSUE_ATTACHMENTS_DIR", "issue-attachments-data"),
 		PackagesDir:              getEnv("XVPN_PACKAGES_DIR", "/opt/xvpn/data/packages"),
 		PagesDir:                 getEnv("XVPN_PAGES_DIR", "/opt/xvpn/data/pages"),
 		MaintenanceFile:          getEnv("XVPN_MAINTENANCE_FILE", "/var/www/xvpn-maintenance/maintenance.json"),

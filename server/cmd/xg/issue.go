@@ -1,12 +1,38 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"flag"
+	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 )
+
+// stringSlice collects repeatable --image PATH flags.
+type stringSlice []string
+
+func (s *stringSlice) String() string {
+	if s == nil {
+		return ""
+	}
+	return strings.Join(*s, ",")
+}
+
+func (s *stringSlice) Set(value string) error {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return fmt.Errorf("image path vazio")
+	}
+	*s = append(*s, value)
+	return nil
+}
 
 func issueCommand(args []string) error {
 	if len(args) == 0 {
@@ -83,7 +109,9 @@ func issueCommand(args []string) error {
 		parent := fs.Uint("parent", 0, "issue pai (sub-issue)")
 		milestone := fs.Uint("milestone", 0, "número do milestone")
 		repo := fs.String("repo", "", "org/slug")
-		if fs.Parse(reorderFlagArgs(args[1:], "title", "body", "body-file", "labels", "assignee", "parent", "milestone", "repo")) != nil {
+		var images stringSlice
+		fs.Var(&images, "image", "caminho de imagem (repetível)")
+		if fs.Parse(reorderFlagArgs(args[1:], "title", "body", "body-file", "labels", "assignee", "parent", "milestone", "repo", "image")) != nil {
 			return errUsage
 		}
 		if strings.TrimSpace(*title) == "" {
@@ -115,9 +143,26 @@ func issueCommand(args []string) error {
 			n := uint(*milestone)
 			payload["milestone"] = n
 		}
-		var out any
+		var out map[string]any
 		if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/issues", payload, &out); err != nil {
 			return err
+		}
+		if len(images) > 0 {
+			num, err := issueNumberFrom(out)
+			if err != nil {
+				return err
+			}
+			md, err := c.uploadIssueImages(org, slug, num, images)
+			if err != nil {
+				_ = printJSON(out)
+				return err
+			}
+			newBody := appendMarkdownImages(text, md)
+			if err := c.request(http.MethodPatch, "/projects/"+org+"/"+slug+"/issues/"+strconv.FormatUint(uint64(num), 10), map[string]any{
+				"body": newBody,
+			}, &out); err != nil {
+				return err
+			}
 		}
 		return printJSON(out)
 	case "edit":
@@ -131,7 +176,9 @@ func issueCommand(args []string) error {
 		milestone := fs.String("milestone", "", "número do milestone (0 limpa)")
 		state := fs.String("state", "", "open|closed")
 		repo := fs.String("repo", "", "org/slug")
-		if fs.Parse(reorderFlagArgs(args[1:], "title", "body", "body-file", "labels", "assignee", "milestone", "state", "repo")) != nil {
+		var images stringSlice
+		fs.Var(&images, "image", "caminho de imagem (repetível)")
+		if fs.Parse(reorderFlagArgs(args[1:], "title", "body", "body-file", "labels", "assignee", "milestone", "state", "repo", "image")) != nil {
 			return errUsage
 		}
 		pos := fs.Args()
@@ -169,11 +216,33 @@ func issueCommand(args []string) error {
 		if s := strings.TrimSpace(*state); s != "" {
 			payload["status"] = s
 		}
-		if len(payload) == 0 {
+		if len(payload) == 0 && len(images) == 0 {
 			return errUsage
 		}
+		issueNum := pos[0]
+		n, nErr := parseUintArg(issueNum)
+		if nErr != nil {
+			return nErr
+		}
+		if len(images) > 0 {
+			md, upErr := c.uploadIssueImages(org, slug, n, images)
+			if upErr != nil {
+				return upErr
+			}
+			baseBody := text
+			if !bodySet {
+				var cur map[string]any
+				if err := c.request(http.MethodGet, "/projects/"+org+"/"+slug+"/issues/"+issueNum, nil, &cur); err != nil {
+					return err
+				}
+				if b, ok := cur["body"].(string); ok {
+					baseBody = b
+				}
+			}
+			payload["body"] = appendMarkdownImages(baseBody, md)
+		}
 		var out any
-		if err := c.request(http.MethodPatch, "/projects/"+org+"/"+slug+"/issues/"+pos[0], payload, &out); err != nil {
+		if err := c.request(http.MethodPatch, "/projects/"+org+"/"+slug+"/issues/"+issueNum, payload, &out); err != nil {
 			return err
 		}
 		return printJSON(out)
@@ -207,7 +276,9 @@ func issueCommand(args []string) error {
 		body := fs.String("body", "", "texto")
 		bodyFile := fs.String("body-file", "", "arquivo markdown")
 		repo := fs.String("repo", "", "org/slug")
-		if fs.Parse(reorderFlagArgs(args[1:], "body", "body-file", "repo")) != nil {
+		var images stringSlice
+		fs.Var(&images, "image", "caminho de imagem (repetível)")
+		if fs.Parse(reorderFlagArgs(args[1:], "body", "body-file", "repo", "image")) != nil {
 			return errUsage
 		}
 		pos := fs.Args()
@@ -222,8 +293,19 @@ func issueCommand(args []string) error {
 		if bodyErr != nil {
 			return bodyErr
 		}
-		if !bodySet || strings.TrimSpace(text) == "" {
+		if (!bodySet || strings.TrimSpace(text) == "") && len(images) == 0 {
 			return errUsage
+		}
+		if len(images) > 0 {
+			n, nErr := parseUintArg(pos[0])
+			if nErr != nil {
+				return nErr
+			}
+			md, upErr := c.uploadIssueImages(org, slug, n, images)
+			if upErr != nil {
+				return upErr
+			}
+			text = appendMarkdownImages(text, md)
 		}
 		var out any
 		if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/issues/"+pos[0]+"/comments", map[string]string{
@@ -235,4 +317,113 @@ func issueCommand(args []string) error {
 	default:
 		return errUsage
 	}
+}
+
+func issueNumberFrom(out map[string]any) (uint, error) {
+	switch v := out["number"].(type) {
+	case float64:
+		if v <= 0 {
+			return 0, fmt.Errorf("issue sem number")
+		}
+		return uint(v), nil
+	case json.Number:
+		n, err := v.Int64()
+		if err != nil || n <= 0 {
+			return 0, fmt.Errorf("issue sem number")
+		}
+		return uint(n), nil
+	default:
+		return 0, fmt.Errorf("issue sem number")
+	}
+}
+
+func appendMarkdownImages(body string, lines []string) string {
+	if len(lines) == 0 {
+		return body
+	}
+	block := strings.Join(lines, "\n")
+	body = strings.TrimRight(body, "\n")
+	if body == "" {
+		return block
+	}
+	return body + "\n\n" + block
+}
+
+func (c *client) uploadIssueImages(org, slug string, issueNumber uint, paths []string) ([]string, error) {
+	if issueNumber == 0 {
+		return nil, fmt.Errorf("issue inválida")
+	}
+	base := fmt.Sprintf("/projects/%s/%s/issues/%d/attachments", org, slug, issueNumber)
+	out := make([]string, 0, len(paths))
+	for _, p := range paths {
+		att, err := c.uploadIssueAttachment(base, p)
+		if err != nil {
+			return out, err
+		}
+		name := att.Name
+		if name == "" {
+			name = filepath.Base(p)
+		}
+		out = append(out, fmt.Sprintf("![%s](%s)", name, att.URL))
+	}
+	return out, nil
+}
+
+type issueAttUpload struct {
+	ID   uint   `json:"id"`
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+func (c *client) uploadIssueAttachment(apiPath, filePath string) (issueAttUpload, error) {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return issueAttUpload{}, err
+	}
+	defer f.Close()
+
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	part, err := w.CreateFormFile("file", filepath.Base(filePath))
+	if err != nil {
+		return issueAttUpload{}, err
+	}
+	if _, err := io.Copy(part, f); err != nil {
+		return issueAttUpload{}, err
+	}
+	if err := w.Close(); err != nil {
+		return issueAttUpload{}, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, c.base+"/api"+apiPath, &buf)
+	if err != nil {
+		return issueAttUpload{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	res, err := c.http.Do(req)
+	if err != nil {
+		return issueAttUpload{}, fmt.Errorf("%w: provider indisponível: %v", errAuth, err)
+	}
+	defer res.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	if res.StatusCode >= 300 {
+		he := &httpError{status: res.StatusCode, body: strings.TrimSpace(string(data))}
+		switch {
+		case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
+			return issueAttUpload{}, fmt.Errorf("%w: %v", errAuth, he)
+		case res.StatusCode == http.StatusNotFound:
+			return issueAttUpload{}, fmt.Errorf("%w: %v", errNotFound, he)
+		default:
+			return issueAttUpload{}, he
+		}
+	}
+	var att issueAttUpload
+	if err := json.Unmarshal(data, &att); err != nil {
+		return issueAttUpload{}, err
+	}
+	if att.URL == "" {
+		return issueAttUpload{}, fmt.Errorf("upload sem url")
+	}
+	return att, nil
 }

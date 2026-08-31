@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 )
@@ -103,6 +104,50 @@ func TestProjectStarAndOverview(t *testing.T) {
 	}
 	if len(listedProjects.Items) != 1 || listedProjects.Items[0].OpenIssues != 2 || listedProjects.Items[0].OpenPullRequests != 1 {
 		t.Fatalf("list counts: %+v", listedProjects.Items)
+	}
+
+	closedAt := time.Now().UTC()
+	closer := alice.ID
+	_ = app.Store.DB.Model(&store.Issue{}).Where("project_id = ? AND number = ?", lab.ID, 3).Updates(map[string]any{
+		"closed_at":    closedAt,
+		"closed_by_id": closer,
+	}).Error
+
+	rec = doJSON(t, router, http.MethodGet, "/api/xgit/overview", nil, aliceTok)
+	if err := json.Unmarshal(rec.Body.Bytes(), &ov); err != nil {
+		t.Fatal(err)
+	}
+	var openedN, closedN, mrN int
+	for _, it := range ov.Activity {
+		switch it.Kind {
+		case "issue_opened":
+			openedN++
+			if it.Slug != "xcorp/lab" || it.Number == 0 || it.Title == "" {
+				t.Fatalf("issue_opened: %+v", it)
+			}
+		case "issue_closed":
+			closedN++
+			if it.Slug != "xcorp/lab" || it.Status != string(store.IssueClosed) {
+				t.Fatalf("issue_closed: %+v", it)
+			}
+		case "merge_request":
+			mrN++
+			if it.Status != string(store.MROpen) && it.Status != string(store.MRMerged) {
+				t.Fatalf("mr status: %+v", it)
+			}
+			if it.Slug != "xcorp/lab" {
+				t.Fatalf("mr slug: %+v", it)
+			}
+		}
+	}
+	if openedN < 2 {
+		t.Fatalf("expected ≥2 issue_opened, got %d in %+v", openedN, ov.Activity)
+	}
+	if closedN < 1 {
+		t.Fatalf("expected ≥1 issue_closed, got %d in %+v", closedN, ov.Activity)
+	}
+	if mrN < 1 {
+		t.Fatalf("expected ≥1 merge_request, got %d", mrN)
 	}
 
 	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/star", nil, aliceTok)

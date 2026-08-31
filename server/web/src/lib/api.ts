@@ -1291,7 +1291,7 @@ export interface ForgePackage {
 }
 
 export interface XgitActivityItem {
-  kind: 'commits' | 'repos_created' | 'repo_created' | 'merge_request' | string
+  kind: 'commits' | 'repos_created' | 'repo_created' | 'merge_request' | 'issue_opened' | 'issue_closed' | string
   month?: string
   count?: number
   repo_count?: number
@@ -1300,6 +1300,7 @@ export interface XgitActivityItem {
   number?: number
   title?: string
   description?: string
+  status?: string
   comments?: number
   thread_id?: number
   language?: string

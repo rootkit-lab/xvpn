@@ -51,6 +51,7 @@ type xgitActivityItem struct {
 	Number      uint      `json:"number,omitempty"`
 	Title       string    `json:"title,omitempty"`
 	Description string    `json:"description,omitempty"`
+	Status      string    `json:"status,omitempty"`
 	Comments    int64     `json:"comments,omitempty"`
 	ThreadID    uint      `json:"thread_id,omitempty"`
 	Language    string    `json:"language,omitempty"`
@@ -190,16 +191,24 @@ func (a *App) handleXgitOverview(c *gin.Context) {
 	}
 
 	var mrs []store.MergeRequest
+	var issues []store.Issue
 	if len(rows) > 0 {
 		ids := make([]uint, 0, len(rows))
 		for _, p := range rows {
 			ids = append(ids, p.ID)
 		}
-		_ = a.Store.DB.Where("author_id = ? AND project_id IN ? AND created_at >= ?", user.ID, ids, since).
-			Order("created_at desc").Find(&mrs).Error
+		mrs, issues = a.loadXgitActivityTrackers(user.ID, ids, since)
 	}
 	for _, mr := range mrs {
 		dayMap[mr.CreatedAt.UTC().Format("2006-01-02")]++
+	}
+	for _, iss := range issues {
+		if !iss.CreatedAt.Before(since) && iss.AuthorID == user.ID {
+			dayMap[iss.CreatedAt.UTC().Format("2006-01-02")]++
+		}
+		if iss.ClosedAt != nil && !iss.ClosedAt.Before(since) && iss.ClosedByID != nil && *iss.ClosedByID == user.ID {
+			dayMap[iss.ClosedAt.UTC().Format("2006-01-02")]++
+		}
 	}
 	for _, p := range rows {
 		if p.CreatedAt.Before(since) {
@@ -225,7 +234,7 @@ func (a *App) handleXgitOverview(c *gin.Context) {
 		StarCount:         starred,
 		Popular:           popular,
 		Contributions:     xgitContributions{Total: total, Days: days},
-		Activity:          a.xgitActivityForMonth(user, rows, mrs, currentMonth),
+		Activity:          a.xgitActivityForMonth(user, rows, mrs, issues, currentMonth),
 		ActivityMonth:     currentMonth,
 		ActivityHasMore:   xgitActivityHasMore(prevMonth, since),
 		ActivityPrevMonth: prevMonth,
@@ -258,19 +267,19 @@ func (a *App) handleXgitActivity(c *gin.Context) {
 	}
 
 	var mrs []store.MergeRequest
+	var issues []store.Issue
 	if len(rows) > 0 {
 		ids := make([]uint, 0, len(rows))
 		for _, p := range rows {
 			ids = append(ids, p.ID)
 		}
-		_ = a.Store.DB.Where("author_id = ? AND project_id IN ? AND created_at >= ?", user.ID, ids, since).
-			Order("created_at desc").Find(&mrs).Error
+		mrs, issues = a.loadXgitActivityTrackers(user.ID, ids, since)
 	}
 
 	prev := xgitPrevMonth(month)
 	c.JSON(http.StatusOK, xgitActivityResponse{
 		Month:     month,
-		Items:     a.xgitActivityForMonth(user, rows, mrs, month),
+		Items:     a.xgitActivityForMonth(user, rows, mrs, issues, month),
 		HasMore:   xgitActivityHasMore(prev, since),
 		PrevMonth: prev,
 	})
@@ -292,10 +301,42 @@ func xgitActivityHasMore(month string, since time.Time) bool {
 	return month >= oldest
 }
 
-func (a *App) xgitActivityForMonth(user store.User, rows []store.Project, mrs []store.MergeRequest, month string) []xgitActivityItem {
-	bySlug := map[uint]store.Project{}
+func (a *App) loadXgitActivityTrackers(userID uint, projectIDs []uint, since time.Time) ([]store.MergeRequest, []store.Issue) {
+	var mrs []store.MergeRequest
+	_ = a.Store.DB.Where("author_id = ? AND project_id IN ? AND created_at >= ?", userID, projectIDs, since).
+		Order("created_at desc").Find(&mrs).Error
+
+	byID := map[uint]store.Issue{}
+	var opened []store.Issue
+	_ = a.Store.DB.Where("author_id = ? AND project_id IN ? AND created_at >= ?", userID, projectIDs, since).
+		Find(&opened).Error
+	for _, iss := range opened {
+		byID[iss.ID] = iss
+	}
+	var closed []store.Issue
+	_ = a.Store.DB.Where("closed_by_id = ? AND project_id IN ? AND closed_at >= ?", userID, projectIDs, since).
+		Find(&closed).Error
+	for _, iss := range closed {
+		if prev, ok := byID[iss.ID]; ok {
+			prev.ClosedAt = iss.ClosedAt
+			prev.ClosedByID = iss.ClosedByID
+			prev.Status = iss.Status
+			byID[iss.ID] = prev
+			continue
+		}
+		byID[iss.ID] = iss
+	}
+	issues := make([]store.Issue, 0, len(byID))
+	for _, iss := range byID {
+		issues = append(issues, iss)
+	}
+	return mrs, issues
+}
+
+func (a *App) xgitActivityForMonth(user store.User, rows []store.Project, mrs []store.MergeRequest, issues []store.Issue, month string) []xgitActivityItem {
+	byID := map[uint]store.Project{}
 	for _, p := range rows {
-		bySlug[p.ID] = p
+		byID[p.ID] = p
 	}
 
 	commitRepos := map[string]int{}
@@ -311,7 +352,7 @@ func (a *App) xgitActivityForMonth(user store.User, rows []store.Project, mrs []
 			}
 		}
 		if n > 0 {
-			commitRepos[p.Slug] = n
+			commitRepos[a.projectRepo(p)] = n
 			commitTotal += n
 		}
 	}
@@ -340,7 +381,7 @@ func (a *App) xgitActivityForMonth(user store.User, rows []store.Project, mrs []
 		}
 		created = append(created, xgitActivityItem{
 			Kind:      "repo_created",
-			Slug:      p.Slug,
+			Slug:      a.projectRepo(p),
 			Title:     p.Name,
 			Language:  forge.PrimaryLanguage(root, a.projectRepo(p)),
 			CreatedAt: p.CreatedAt,
@@ -357,28 +398,62 @@ func (a *App) xgitActivityForMonth(user store.User, rows []store.Project, mrs []
 		out = append(out, created...)
 	}
 
+	trackerItems := make([]xgitActivityItem, 0)
 	for _, mr := range mrs {
 		if mr.CreatedAt.Format("2006-01") != month {
 			continue
 		}
-		proj := bySlug[mr.ProjectID]
+		proj := byID[mr.ProjectID]
 		var comments int64
 		_ = a.Store.DB.Model(&store.Message{}).
 			Where("thread_kind = ? AND thread_id = ?", "dm", mr.ThreadID).Count(&comments).Error
 		if comments == 0 {
 			_ = a.Store.DB.Model(&store.Message{}).Where("thread_id = ?", mr.ThreadID).Count(&comments).Error
 		}
-		out = append(out, xgitActivityItem{
+		trackerItems = append(trackerItems, xgitActivityItem{
 			Kind:        "merge_request",
-			Slug:        proj.Slug,
+			Slug:        a.projectRepo(proj),
 			Number:      mr.Number,
 			Title:       mr.Title,
 			Description: mr.Description,
+			Status:      string(mr.Status),
 			Comments:    comments,
 			ThreadID:    mr.ThreadID,
 			CreatedAt:   mr.CreatedAt,
 		})
 	}
+
+	for _, iss := range issues {
+		proj := byID[iss.ProjectID]
+		slug := a.projectRepo(proj)
+		if iss.AuthorID == user.ID && iss.CreatedAt.Format("2006-01") == month {
+			trackerItems = append(trackerItems, xgitActivityItem{
+				Kind:      "issue_opened",
+				Slug:      slug,
+				Number:    iss.Number,
+				Title:     iss.Title,
+				Status:    string(store.IssueOpen),
+				ThreadID:  iss.ThreadID,
+				CreatedAt: iss.CreatedAt,
+			})
+		}
+		if iss.ClosedAt != nil && iss.ClosedByID != nil && *iss.ClosedByID == user.ID &&
+			iss.ClosedAt.Format("2006-01") == month {
+			trackerItems = append(trackerItems, xgitActivityItem{
+				Kind:      "issue_closed",
+				Slug:      slug,
+				Number:    iss.Number,
+				Title:     iss.Title,
+				Status:    string(store.IssueClosed),
+				ThreadID:  iss.ThreadID,
+				CreatedAt: *iss.ClosedAt,
+			})
+		}
+	}
+	sort.Slice(trackerItems, func(i, j int) bool {
+		return trackerItems[i].CreatedAt.After(trackerItems[j].CreatedAt)
+	})
+	out = append(out, trackerItems...)
 	return out
 }
 

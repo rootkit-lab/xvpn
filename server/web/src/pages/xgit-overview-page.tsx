@@ -1,12 +1,13 @@
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, GitCommit, GitPullRequest, MessageCircle } from 'lucide-react'
+import { BookOpen, CircleDot, GitCommit, GitPullRequest, MessageCircle } from 'lucide-react'
 import { openChat } from '@chat/messenger/open-chat'
 import { api, type XgitActivityItem } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { formatRelativeTime } from '@/lib/format'
 import { languageColor, xgitPath } from '@/lib/xgit'
 import { PopularRepoCard } from '@/pages/xgit-repo-card'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 
@@ -248,7 +249,21 @@ function ActivityIcon({ kind }: { kind: XgitActivityItem['kind'] }) {
   const className = 'mt-0.5 size-4 shrink-0 text-muted-foreground'
   if (kind === 'commits') return <GitCommit className={className} aria-hidden />
   if (kind === 'merge_request') return <GitPullRequest className={className} aria-hidden />
+  if (kind === 'issue_opened' || kind === 'issue_closed') return <CircleDot className={className} aria-hidden />
   return <BookOpen className={className} aria-hidden />
+}
+
+function prStatusLabel(status?: string): string {
+  switch (status) {
+    case 'merged':
+      return 'Merged'
+    case 'closed':
+      return 'Fechado'
+    case 'open':
+      return 'Aberto'
+    default:
+      return status ? status : 'Aberto'
+  }
 }
 
 function ActivityRow({ item }: { item: XgitActivityItem }) {
@@ -315,6 +330,36 @@ function ActivityRow({ item }: { item: XgitActivityItem }) {
     )
   }
 
+  if (item.kind === 'issue_opened' || item.kind === 'issue_closed') {
+    const opened = item.kind === 'issue_opened'
+    return (
+      <div className="relative flex gap-3">
+        <span
+          className={`absolute -left-[21px] top-1 size-2.5 rounded-full border-2 border-background ${opened ? 'bg-[var(--safe)]' : 'bg-muted-foreground/50'}`}
+        />
+        <ActivityIcon kind={item.kind} />
+        <div className="watch-complication min-w-0 flex-1 rounded-[14px] p-4">
+          <p className="text-sm text-muted-foreground">
+            {opened ? 'Abriu' : 'Fechou'} a issue{' '}
+            <Link to={xgitPath(item.slug ?? '')} className="text-primary hover:underline">
+              {item.slug}
+            </Link>
+          </p>
+          <Link
+            to={xgitPath(`${item.slug}/issues/${item.number}`)}
+            className="mt-2 block text-sm font-medium hover:underline"
+          >
+            #{item.number} {item.title}
+          </Link>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Badge variant="outline">{opened ? 'Aberta' : 'Fechada'}</Badge>
+            <span className="text-xs text-muted-foreground">{formatRelativeTime(item.created_at)}</span>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   if (item.kind === 'merge_request') {
     return (
       <div className="relative flex gap-3">
@@ -338,6 +383,7 @@ function ActivityRow({ item }: { item: XgitActivityItem }) {
             <p className="mt-1 line-clamp-3 text-sm text-muted-foreground">{item.description}</p>
           ) : null}
           <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Badge variant="outline">{prStatusLabel(item.status)}</Badge>
             {item.thread_id ? (
               <Button
                 type="button"

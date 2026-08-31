@@ -1250,6 +1250,22 @@ export interface ForgeOrg {
   root: Project[]
 }
 
+export interface XgitAchievement {
+  id: string
+  title: string
+  description: string
+  target: number
+  progress: number
+  unlocked: boolean
+  unlocked_at?: string
+}
+
+export interface XgitAchievements {
+  version: number
+  items: XgitAchievement[]
+  unlocked_count: number
+}
+
 export interface XgitOverview {
   profile: SocialProfile
   repo_count: number
@@ -1260,6 +1276,7 @@ export interface XgitOverview {
   activity_month: string
   activity_has_more: boolean
   activity_prev_month?: string
+  achievements?: XgitAchievements
 }
 
 export interface XgitActivityPage {

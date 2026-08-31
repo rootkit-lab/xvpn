@@ -23,6 +23,7 @@ type xgitOverviewResponse struct {
 	ActivityMonth     string                `json:"activity_month"`
 	ActivityHasMore   bool                  `json:"activity_has_more"`
 	ActivityPrevMonth string                `json:"activity_prev_month,omitempty"`
+	Achievements      achievementsResponse  `json:"achievements"`
 }
 
 type xgitActivityResponse struct {
@@ -239,6 +240,7 @@ func (a *App) handleXgitOverview(c *gin.Context) {
 		ActivityMonth:     currentMonth,
 		ActivityHasMore:   xgitActivityHasMore(prevMonth, since),
 		ActivityPrevMonth: prevMonth,
+		Achievements:      a.achievementsPayload(user.ID),
 	})
 }
 

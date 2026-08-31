@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { AtSign, Mail, MessageCircle, Package, Star } from 'lucide-react'
+import { AtSign, Mail, MessageCircle, Package, Star, Trophy } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, ApiError } from '@/lib/api'
+import { api, ApiError, type XgitAchievements } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { useAuth } from '@/lib/auth-context'
 import { useOptionalChat } from '@chat/messenger/ChatProvider'
@@ -107,6 +107,7 @@ export function XgitHomeLayout() {
               {overview?.star_count ?? 0} stars
             </span>
           </div>
+          {overview?.achievements ? <AchievementsPanel data={overview.achievements} /> : null}
         </aside>
         <div className="min-w-0">
           <Outlet />
@@ -127,6 +128,50 @@ export function XgitHomeLayout() {
           }}
         />
       ) : null}
+    </div>
+  )
+}
+
+function AchievementsPanel({ data }: { data: XgitAchievements }) {
+  const unlocked = data.items.filter((i) => i.unlocked)
+  const next = data.items.find((i) => !i.unlocked)
+  return (
+    <div className="mt-2 w-full border-t border-border/60 pt-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold">
+          <Trophy className="size-3.5 text-muted-foreground" aria-hidden />
+          Achievements
+        </h2>
+        <span className="text-xs text-muted-foreground">
+          {data.unlocked_count}/{data.items.length}
+        </span>
+      </div>
+      <ul className="flex flex-col gap-2">
+        {unlocked.slice(0, 4).map((item) => (
+          <li key={item.id} className="rounded-md border border-white/10 bg-white/5 px-2 py-1.5">
+            <p className="text-xs font-medium">{item.title}</p>
+            <p className="text-[10px] text-muted-foreground">{item.description}</p>
+          </li>
+        ))}
+        {next ? (
+          <li className="rounded-md border border-dashed border-white/10 px-2 py-1.5 opacity-80">
+            <p className="text-xs font-medium text-muted-foreground">{next.title}</p>
+            <p className="text-[10px] text-muted-foreground">{next.description}</p>
+            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-primary/70"
+                style={{ width: `${Math.min(100, (next.progress / Math.max(1, next.target)) * 100)}%` }}
+              />
+            </div>
+            <p className="mt-1 text-[10px] tabular-nums text-muted-foreground">
+              {next.progress}/{next.target}
+            </p>
+          </li>
+        ) : null}
+        {unlocked.length === 0 && !next ? (
+          <li className="text-xs text-muted-foreground">Sem conquistas ainda.</li>
+        ) : null}
+      </ul>
     </div>
   )
 }

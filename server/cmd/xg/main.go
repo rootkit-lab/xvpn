@@ -1352,6 +1352,7 @@ repo:
 
 issue:
   xg issue list [--state open|closed] [--repo org/slug]
+  xg issue search --query Q [--state open|closed|all] [--limit N] [--repo org/slug]
   xg issue view <n> [--repo org/slug] [--jq EXPR]
   xg issue create --title T [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--parent N] [--milestone N] [--repo org/slug]
   xg issue edit <n> [--title T] [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N] [--state open|closed] [--repo org/slug]
@@ -1368,6 +1369,7 @@ milestone:
 
 wiki:
   xg wiki list [--repo org/slug]
+  xg wiki search --query Q [--limit N] [--repo org/slug]
   xg wiki view <page> [--repo org/slug]
   xg wiki create|edit <page> [--body B|--body-file F] [--message M] [--repo org/slug]
   xg wiki delete <page> [--repo org/slug]

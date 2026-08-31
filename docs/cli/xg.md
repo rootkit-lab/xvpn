@@ -81,6 +81,7 @@ Criar org exige produto `forge` ou papel viewer+ no painel. Apagar exige org vaz
 
 ```bash
 xg issue list [--state open|closed] [--repo org/slug]
+xg issue search --query Q [--state open|closed|all] [--limit N] [--repo org/slug]
 xg issue view 12 [--repo org/slug]
 xg issue create --title "bug: …" [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N]
 xg issue edit 12 [--title T] [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N] [--state open|closed]
@@ -109,6 +110,7 @@ xg milestone close 1
 ```bash
 xg wiki list [--repo org/slug]
 xg wiki view Home
+xg wiki search --query Q [--limit N] [--repo org/slug]
 xg wiki create Home --body-file README.md --message "wiki: Home"
 xg wiki edit Guia --body "## …"
 xg wiki delete Guia

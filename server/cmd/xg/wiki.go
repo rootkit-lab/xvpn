@@ -94,6 +94,8 @@ func wikiCommand(args []string) error {
 			return err
 		}
 		return printJSON(out)
+	case "search":
+		return wikiSearchCommand(c, org, slug, args[1:])
 	case "delete":
 		fs := flag.NewFlagSet("xg wiki delete", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)

@@ -191,6 +191,8 @@ func issueCommand(args []string) error {
 			return err
 		}
 		return printJSON(out)
+	case "search":
+		return issueSearchCommand(c, org, slug, args[1:])
 	case "comment":
 		fs := flag.NewFlagSet("xg issue comment", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)

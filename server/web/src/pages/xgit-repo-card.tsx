@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Star } from 'lucide-react'
+import { CircleDot, GitPullRequest, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, ApiError, type Project } from '@/lib/api'
 import { formatRelativeTime } from '@/lib/format'
@@ -32,6 +32,23 @@ export function LanguageDot({ name }: { name?: string }) {
     <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
       <span className="size-2.5 rounded-full" style={{ background: languageColor(name) }} />
       {name}
+    </span>
+  )
+}
+
+export function TrackerCounts({ project }: { project: Project }) {
+  const issues = project.open_issues ?? 0
+  const prs = project.open_pull_requests ?? 0
+  return (
+    <span className="inline-flex items-center gap-3 text-xs text-muted-foreground">
+      <span className="inline-flex items-center gap-1" title="Issues abertas">
+        <CircleDot className="size-3.5" aria-hidden />
+        {issues}
+      </span>
+      <span className="inline-flex items-center gap-1" title="Pull requests abertos">
+        <GitPullRequest className="size-3.5" aria-hidden />
+        {prs}
+      </span>
     </span>
   )
 }
@@ -72,7 +89,10 @@ export function PopularRepoCard({ project }: { project: Project }) {
         <Badge variant="outline">{project.visibility}</Badge>
       </div>
       <p className="line-clamp-2 min-h-10 text-xs text-muted-foreground">{project.description || project.name}</p>
-      <LanguageDot name={project.language} />
+      <div className="mt-auto flex flex-wrap items-center gap-3">
+        <LanguageDot name={project.language} />
+        <TrackerCounts project={project} />
+      </div>
     </Link>
   )
 }
@@ -97,6 +117,7 @@ export function RepoListRow({
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{project.description || project.name}</p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <LanguageDot name={project.language} />
+          <TrackerCounts project={project} />
           <span className="text-xs text-muted-foreground">Atualizado {formatRelativeTime(updated)}</span>
         </div>
       </div>

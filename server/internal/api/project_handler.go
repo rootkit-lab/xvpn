@@ -68,35 +68,37 @@ type projectMemberResponse struct {
 }
 
 type projectResponse struct {
-	Org            string                  `json:"org"`
-	Slug           string                  `json:"slug"`
-	FullName       string                  `json:"full_name"`
-	Name           string                  `json:"name"`
-	Description    string                  `json:"description"`
-	AppID          *uint                   `json:"app_id,omitempty"`
-	SocialGroupID  uint                    `json:"social_group_id"`
-	FilesEnabled   bool                    `json:"files_enabled"`
-	Visibility     store.AppVisibility     `json:"visibility"`
-	Network        store.AppNetwork        `json:"network"`
-	Runners        []string                `json:"runners"`
-	MemberCount    int                     `json:"member_count"`
-	Members        []projectMemberResponse `json:"members,omitempty"`
-	CreatedAt      time.Time               `json:"created_at"`
-	UpdatedAt      time.Time               `json:"updated_at"`
-	Language       string                  `json:"language,omitempty"`
-	LastCommitAt   *time.Time              `json:"last_commit_at,omitempty"`
-	Starred        bool                    `json:"starred"`
-	StarCount      int64                   `json:"star_count"`
-	Spark          []int                   `json:"spark,omitempty"`
-	Team           string                  `json:"team,omitempty"`
-	DefaultBranch  string                  `json:"default_branch,omitempty"`
-	ArchivedAt     *time.Time              `json:"archived_at,omitempty"`
-	ActionsForkPRs bool                    `json:"actions_fork_prs"`
-	ActPlatforms   []string                `json:"act_platforms,omitempty"`
-	HTMLURL        string                  `json:"html_url,omitempty"`
-	APIURL         string                  `json:"api_url,omitempty"`
-	CloneURL       string                  `json:"clone_url,omitempty"`
-	GitRemote      string                  `json:"git_remote,omitempty"`
+	Org              string                  `json:"org"`
+	Slug             string                  `json:"slug"`
+	FullName         string                  `json:"full_name"`
+	Name             string                  `json:"name"`
+	Description      string                  `json:"description"`
+	AppID            *uint                   `json:"app_id,omitempty"`
+	SocialGroupID    uint                    `json:"social_group_id"`
+	FilesEnabled     bool                    `json:"files_enabled"`
+	Visibility       store.AppVisibility     `json:"visibility"`
+	Network          store.AppNetwork        `json:"network"`
+	Runners          []string                `json:"runners"`
+	MemberCount      int                     `json:"member_count"`
+	Members          []projectMemberResponse `json:"members,omitempty"`
+	CreatedAt        time.Time               `json:"created_at"`
+	UpdatedAt        time.Time               `json:"updated_at"`
+	Language         string                  `json:"language,omitempty"`
+	LastCommitAt     *time.Time              `json:"last_commit_at,omitempty"`
+	Starred          bool                    `json:"starred"`
+	StarCount        int64                   `json:"star_count"`
+	OpenIssues       int64                   `json:"open_issues"`
+	OpenPullRequests int64                   `json:"open_pull_requests"`
+	Spark            []int                   `json:"spark,omitempty"`
+	Team             string                  `json:"team,omitempty"`
+	DefaultBranch    string                  `json:"default_branch,omitempty"`
+	ArchivedAt       *time.Time              `json:"archived_at,omitempty"`
+	ActionsForkPRs   bool                    `json:"actions_fork_prs"`
+	ActPlatforms     []string                `json:"act_platforms,omitempty"`
+	HTMLURL          string                  `json:"html_url,omitempty"`
+	APIURL           string                  `json:"api_url,omitempty"`
+	CloneURL         string                  `json:"clone_url,omitempty"`
+	GitRemote        string                  `json:"git_remote,omitempty"`
 }
 
 func (a *App) canSeeProject(user store.User, proj store.Project) bool {
@@ -288,10 +290,7 @@ func (a *App) handleListProjects(c *gin.Context) {
 		return
 	}
 	cards := c.Query("cards") == "1"
-	items := make([]projectResponse, 0, len(rows))
-	for _, p := range rows {
-		items = append(items, a.decorateProjectCard(user, p, cards))
-	}
+	items := a.decorateProjectCards(user, rows, cards)
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 

@@ -1216,6 +1216,8 @@ export interface Project {
   last_commit_at?: string
   starred?: boolean
   star_count?: number
+  open_issues?: number
+  open_pull_requests?: number
   spark?: number[]
   team?: string
   default_branch?: string

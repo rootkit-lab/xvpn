@@ -98,17 +98,25 @@ func (a *App) handleGetOrg(c *gin.Context) {
 	}
 	var projs []store.Project
 	_ = a.Store.DB.Where("organization_id = ? AND archived_at IS NULL", org.ID).Order("slug").Find(&projs).Error
-	byTeam := map[uint][]projectResponse{}
+	visible := make([]store.Project, 0, len(projs))
 	for i := range projs {
-		if !a.canSeeProject(user, projs[i]) {
-			continue
+		if a.canSeeProject(user, projs[i]) {
+			visible = append(visible, projs[i])
 		}
-		card := a.decorateProjectCard(user, projs[i], true)
-		if projs[i].TeamID == nil || *projs[i].TeamID == 0 {
+	}
+	cards := a.decorateProjectCards(user, visible, true)
+	byID := map[uint]projectResponse{}
+	for i, p := range visible {
+		byID[p.ID] = cards[i]
+	}
+	byTeam := map[uint][]projectResponse{}
+	for i := range visible {
+		card := byID[visible[i].ID]
+		if visible[i].TeamID == nil || *visible[i].TeamID == 0 {
 			out.Root = append(out.Root, card)
 			continue
 		}
-		byTeam[*projs[i].TeamID] = append(byTeam[*projs[i].TeamID], card)
+		byTeam[*visible[i].TeamID] = append(byTeam[*visible[i].TeamID], card)
 	}
 	for i := range teams {
 		item := orgTeamJSON{

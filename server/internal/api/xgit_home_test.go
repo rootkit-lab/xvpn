@@ -58,6 +58,53 @@ func TestProjectStarAndOverview(t *testing.T) {
 		t.Fatalf("overview: %+v", ov)
 	}
 
+	var lab store.Project
+	if err := app.Store.DB.Where("slug = ?", "lab").First(&lab).Error; err != nil {
+		t.Fatal(err)
+	}
+	_ = app.Store.DB.Create(&store.Issue{
+		ProjectID: lab.ID, Number: 1, Title: "open-a", Status: store.IssueOpen, AuthorID: alice.ID, ThreadID: 9001,
+	}).Error
+	_ = app.Store.DB.Create(&store.Issue{
+		ProjectID: lab.ID, Number: 2, Title: "open-b", Status: store.IssueOpen, AuthorID: alice.ID, ThreadID: 9002,
+	}).Error
+	_ = app.Store.DB.Create(&store.Issue{
+		ProjectID: lab.ID, Number: 3, Title: "closed", Status: store.IssueClosed, AuthorID: alice.ID, ThreadID: 9003,
+	}).Error
+	_ = app.Store.DB.Create(&store.MergeRequest{
+		ProjectID: lab.ID, Number: 1, Title: "pr-open", Status: store.MROpen,
+		SourceBranch: "feat", TargetBranch: "main", AuthorID: alice.ID, ThreadID: 9101,
+	}).Error
+	_ = app.Store.DB.Create(&store.MergeRequest{
+		ProjectID: lab.ID, Number: 2, Title: "pr-merged", Status: store.MRMerged,
+		SourceBranch: "fix", TargetBranch: "main", AuthorID: alice.ID, ThreadID: 9102,
+	}).Error
+
+	rec = doJSON(t, router, http.MethodGet, "/api/xgit/overview", nil, aliceTok)
+	if err := json.Unmarshal(rec.Body.Bytes(), &ov); err != nil {
+		t.Fatal(err)
+	}
+	if len(ov.Popular) != 1 {
+		t.Fatalf("popular: %+v", ov.Popular)
+	}
+	if ov.Popular[0].OpenIssues != 2 || ov.Popular[0].OpenPullRequests != 1 {
+		t.Fatalf("counts overview: issues=%d prs=%d", ov.Popular[0].OpenIssues, ov.Popular[0].OpenPullRequests)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects?scope=mine&cards=1", nil, aliceTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body.String())
+	}
+	var listedProjects struct {
+		Items []projectResponse `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listedProjects); err != nil {
+		t.Fatal(err)
+	}
+	if len(listedProjects.Items) != 1 || listedProjects.Items[0].OpenIssues != 2 || listedProjects.Items[0].OpenPullRequests != 1 {
+		t.Fatalf("list counts: %+v", listedProjects.Items)
+	}
+
 	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/star", nil, aliceTok)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("star: %d %s", rec.Code, rec.Body.String())

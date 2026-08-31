@@ -91,6 +91,65 @@ func (a *App) decorateProjectCard(user store.User, proj store.Project, cards boo
 	return out
 }
 
+type projectCountRow struct {
+	ProjectID uint  `gorm:"column:project_id"`
+	N         int64 `gorm:"column:n"`
+}
+
+// countOpenTrackersByProject returns open issue and open MR counts per project_id (batch, no N+1).
+func (a *App) countOpenTrackersByProject(ids []uint) (issues, mrs map[uint]int64) {
+	issues = map[uint]int64{}
+	mrs = map[uint]int64{}
+	if len(ids) == 0 {
+		return issues, mrs
+	}
+	var issueRows []projectCountRow
+	_ = a.Store.DB.Model(&store.Issue{}).Select("project_id, count(*) as n").
+		Where("project_id IN ? AND status = ?", ids, store.IssueOpen).
+		Group("project_id").Scan(&issueRows).Error
+	for _, r := range issueRows {
+		issues[r.ProjectID] = r.N
+	}
+	var mrRows []projectCountRow
+	_ = a.Store.DB.Model(&store.MergeRequest{}).Select("project_id, count(*) as n").
+		Where("project_id IN ? AND status = ?", ids, store.MROpen).
+		Group("project_id").Scan(&mrRows).Error
+	for _, r := range mrRows {
+		mrs[r.ProjectID] = r.N
+	}
+	return issues, mrs
+}
+
+func (a *App) applyOpenTrackerCounts(card *projectResponse, projectID uint, issues, mrs map[uint]int64) {
+	if card == nil {
+		return
+	}
+	card.OpenIssues = issues[projectID]
+	card.OpenPullRequests = mrs[projectID]
+}
+
+func (a *App) decorateProjectCards(user store.User, projs []store.Project, cards bool) []projectResponse {
+	ids := make([]uint, len(projs))
+	for i, p := range projs {
+		ids[i] = p.ID
+	}
+	issues, mrs := a.countOpenTrackersByProject(ids)
+	out := make([]projectResponse, 0, len(projs))
+	for _, p := range projs {
+		card := a.decorateProjectCard(user, p, cards)
+		a.applyOpenTrackerCounts(&card, p.ID, issues, mrs)
+		out = append(out, card)
+	}
+	return out
+}
+
+func (a *App) decorateProjectCardWithCounts(user store.User, proj store.Project, cards bool) projectResponse {
+	card := a.decorateProjectCard(user, proj, cards)
+	issues, mrs := a.countOpenTrackersByProject([]uint{proj.ID})
+	a.applyOpenTrackerCounts(&card, proj.ID, issues, mrs)
+	return card
+}
+
 func (a *App) handleXgitOverview(c *gin.Context) {
 	var user store.User
 	if err := a.Store.DB.First(&user, callerUserID(c)).Error; err != nil {
@@ -106,13 +165,11 @@ func (a *App) handleXgitOverview(c *gin.Context) {
 	var starred int64
 	_ = a.Store.DB.Model(&store.ProjectStar{}).Where("user_id = ?", user.ID).Count(&starred).Error
 
-	popular := make([]projectResponse, 0, 6)
-	for i, p := range rows {
-		if i >= 6 {
-			break
-		}
-		popular = append(popular, a.decorateProjectCard(user, p, true))
+	popularRows := rows
+	if len(popularRows) > 6 {
+		popularRows = popularRows[:6]
 	}
+	popular := a.decorateProjectCards(user, popularRows, true)
 
 	since := time.Now().UTC().AddDate(-1, 0, 0)
 	dayMap := map[string]int{}
@@ -334,6 +391,7 @@ func (a *App) handleXgitStars(c *gin.Context) {
 	var stars []store.ProjectStar
 	_ = a.Store.DB.Where("user_id = ?", user.ID).Order("created_at desc").Find(&stars).Error
 	items := make([]projectResponse, 0, len(stars))
+	var projs []store.Project
 	for _, s := range stars {
 		var p store.Project
 		if err := a.Store.DB.First(&p, s.ProjectID).Error; err != nil || p.ArchivedAt != nil {
@@ -342,8 +400,9 @@ func (a *App) handleXgitStars(c *gin.Context) {
 		if !a.canSeeProject(user, p) {
 			continue
 		}
-		items = append(items, a.decorateProjectCard(user, p, true))
+		projs = append(projs, p)
 	}
+	items = a.decorateProjectCards(user, projs, true)
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 
@@ -356,12 +415,12 @@ func (a *App) handleToggleProjectStar(c *gin.Context) {
 	err := a.Store.DB.Where("project_id = ? AND user_id = ?", proj.ID, user.ID).First(&row).Error
 	if err == nil {
 		_ = a.Store.DB.Delete(&row).Error
-		c.JSON(http.StatusOK, a.decorateProjectCard(user, proj, false))
+		c.JSON(http.StatusOK, a.decorateProjectCardWithCounts(user, proj, false))
 		return
 	}
 	if err := a.Store.DB.Create(&store.ProjectStar{ProjectID: proj.ID, UserID: user.ID}).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
-	c.JSON(http.StatusOK, a.decorateProjectCard(user, proj, false))
+	c.JSON(http.StatusOK, a.decorateProjectCardWithCounts(user, proj, false))
 }

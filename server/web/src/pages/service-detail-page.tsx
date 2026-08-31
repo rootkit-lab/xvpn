@@ -21,6 +21,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ServiceStatusBadge } from '@/pages/services-page'
 import { xgitPath } from '@/lib/xgit'
+import { MongoBsonView } from '@/components/mongo-bson-view'
+import { docsToCsv, downloadCsv } from '@/lib/mongo-csv'
+import { Textarea } from '@/components/ui/textarea'
 
 type Tab = 'overview' | 'databases' | 'users'
 
@@ -307,6 +310,16 @@ function MongoBackupPanel({ slug, canWrite }: { slug: string; canWrite: boolean 
   )
 }
 
+function docIdOf(doc: unknown): string {
+  if (!doc || typeof doc !== 'object') return ''
+  const id = (doc as Record<string, unknown>)._id
+  if (typeof id === 'string') return id
+  if (id && typeof id === 'object' && typeof (id as { $oid?: string }).$oid === 'string') {
+    return (id as { $oid: string }).$oid
+  }
+  return String(id ?? '')
+}
+
 function MongoDatabasesPanel({ slug, canWrite }: { slug: string; canWrite: boolean }) {
   const fetchDbs = useCallback(() => api.listServiceMongoDatabases(slug), [slug])
   const { data, loading, reload } = usePollingData(fetchDbs, 15_000)
@@ -320,6 +333,12 @@ function MongoDatabasesPanel({ slug, canWrite }: { slug: string; canWrite: boole
   const [count, setCount] = useState<number | null>(null)
   const [cols, setCols] = useState<{ name: string; count: number }[]>([])
   const [exploring, setExploring] = useState(false)
+  const [docDraft, setDocDraft] = useState('{\n  \n}')
+  const [editId, setEditId] = useState('')
+  const [indexes, setIndexes] = useState<Record<string, unknown>[] | null>(null)
+  const [indexKeys, setIndexKeys] = useState('{"email":1}')
+  const [indexName, setIndexName] = useState('')
+  const [indexUnique, setIndexUnique] = useState(false)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -341,6 +360,7 @@ function MongoDatabasesPanel({ slug, canWrite }: { slug: string; canWrite: boole
     setColl('')
     setDocs(null)
     setCount(null)
+    setIndexes(null)
     setExploring(true)
     try {
       const res = await api.listServiceMongoCollections(slug, dbName)
@@ -350,6 +370,16 @@ function MongoDatabasesPanel({ slug, canWrite }: { slug: string; canWrite: boole
       setCols([])
     } finally {
       setExploring(false)
+    }
+  }
+
+  async function loadIndexes(collection: string) {
+    try {
+      const res = await api.listServiceMongoIndexes(slug, db, collection)
+      setIndexes(res.items)
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao listar indexes')
+      setIndexes([])
     }
   }
 
@@ -374,6 +404,7 @@ function MongoDatabasesPanel({ slug, canWrite }: { slug: string; canWrite: boole
       ])
       setDocs(found.items)
       setCount(counted.count)
+      void loadIndexes(coll)
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Falha no find')
     } finally {
@@ -381,11 +412,112 @@ function MongoDatabasesPanel({ slug, canWrite }: { slug: string; canWrite: boole
     }
   }
 
+  async function insertDoc() {
+    let document: Record<string, unknown>
+    try {
+      document = JSON.parse(docDraft) as Record<string, unknown>
+      if (!document || Array.isArray(document) || typeof document !== 'object') {
+        toast.error('Documento deve ser object JSON')
+        return
+      }
+    } catch {
+      toast.error('JSON inválido')
+      return
+    }
+    setBusy(true)
+    try {
+      await api.insertServiceMongoDoc(slug, db, coll, document)
+      toast.success('Documento inserido')
+      setDocDraft('{\n  \n}')
+      void runFind()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha no insert')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveEdit() {
+    if (!editId) return
+    let document: Record<string, unknown>
+    try {
+      document = JSON.parse(docDraft) as Record<string, unknown>
+    } catch {
+      toast.error('JSON inválido')
+      return
+    }
+    setBusy(true)
+    try {
+      await api.replaceServiceMongoDoc(slug, db, coll, editId, document)
+      toast.success('Documento actualizado')
+      setEditId('')
+      setDocDraft('{\n  \n}')
+      void runFind()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha no replace')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removeDoc(id: string) {
+    if (!window.confirm(`Apagar documento ${id}?`)) return
+    setBusy(true)
+    try {
+      await api.deleteServiceMongoDoc(slug, db, coll, id)
+      toast.success('Documento apagado')
+      void runFind()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha no delete')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function createIndex() {
+    let keys: Record<string, unknown>
+    try {
+      keys = JSON.parse(indexKeys) as Record<string, unknown>
+    } catch {
+      toast.error('Keys JSON inválido')
+      return
+    }
+    setBusy(true)
+    try {
+      await api.createServiceMongoIndex(slug, db, coll, {
+        keys,
+        name: indexName.trim() || undefined,
+        unique: indexUnique,
+      })
+      toast.success('Index criado')
+      void loadIndexes(coll)
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha create index')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function dropIndex(name: string) {
+    if (name === '_id_') return
+    if (!window.confirm(`Dropar index ${name}?`)) return
+    setBusy(true)
+    try {
+      await api.dropServiceMongoIndex(slug, db, coll, name)
+      toast.success('Index dropado')
+      void loadIndexes(coll)
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha drop index')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Databases</CardTitle>
-        <CardDescription>Cria um DB e explora collections / documentos (read-only).</CardDescription>
+        <CardDescription>Explora collections / documentos; CRUD e indexes com permissão manage.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {canWrite ? (
@@ -430,6 +562,9 @@ function MongoDatabasesPanel({ slug, canWrite }: { slug: string; canWrite: boole
                     setColl(c.name)
                     setDocs(null)
                     setCount(null)
+                    setIndexes(null)
+                    setEditId('')
+                    void loadIndexes(c.name)
                   }}
                 >
                   {c.name}
@@ -464,14 +599,143 @@ function MongoDatabasesPanel({ slug, canWrite }: { slug: string; canWrite: boole
                   <Button type="button" disabled={exploring} onClick={() => void runFind()}>
                     {exploring ? 'Buscando…' : 'Buscar'}
                   </Button>
+                  {docs && docs.length > 0 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        downloadCsv(`${db}-${coll}-page.csv`, docsToCsv(docs))
+                      }
+                    >
+                      Export CSV
+                    </Button>
+                  ) : null}
                   {count !== null ? (
                     <span className="text-xs text-muted-foreground">count: {count}</span>
                   ) : null}
                 </div>
                 {docs ? (
-                  <pre className="max-h-80 overflow-auto rounded-md bg-muted/40 p-3 font-mono text-xs">
-                    {JSON.stringify(docs, null, 2)}
-                  </pre>
+                  <div className="flex flex-col gap-3">
+                    {docs.map((doc, i) => {
+                      const id = docIdOf(doc)
+                      return (
+                        <div key={id || i} className="rounded-md border border-border/40 p-2">
+                          <div className="mb-1 flex flex-wrap gap-2">
+                            {canWrite && id ? (
+                              <>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    setEditId(id)
+                                    setDocDraft(JSON.stringify(doc, null, 2))
+                                  }}
+                                >
+                                  Editar
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={busy}
+                                  onClick={() => void removeDoc(id)}
+                                >
+                                  Apagar
+                                </Button>
+                              </>
+                            ) : null}
+                          </div>
+                          <MongoBsonView value={doc} />
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : null}
+
+                {canWrite ? (
+                  <div className="flex flex-col gap-2 border-t border-border/40 pt-3">
+                    <Label htmlFor="mongo-doc">{editId ? `Replace · ${editId}` : 'Inserir documento'}</Label>
+                    <Textarea
+                      id="mongo-doc"
+                      className="min-h-28 font-mono text-xs"
+                      value={docDraft}
+                      onChange={(e) => setDocDraft(e.target.value)}
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      {editId ? (
+                        <>
+                          <Button type="button" disabled={busy} onClick={() => void saveEdit()}>
+                            Guardar replace
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                              setEditId('')
+                              setDocDraft('{\n  \n}')
+                            }}
+                          >
+                            Cancelar
+                          </Button>
+                        </>
+                      ) : (
+                        <Button type="button" disabled={busy} onClick={() => void insertDoc()}>
+                          Inserir
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
+
+                {indexes ? (
+                  <div className="flex flex-col gap-2 border-t border-border/40 pt-3">
+                    <p className="text-sm font-medium">Indexes</p>
+                    <ul className="flex flex-col gap-1 font-mono text-xs">
+                      {indexes.map((idx, i) => {
+                        const n = String(idx.name ?? `idx-${i}`)
+                        return (
+                          <li key={n} className="flex flex-wrap items-center gap-2">
+                            <span>{n}</span>
+                            <span className="text-muted-foreground">{JSON.stringify(idx.key)}</span>
+                            {canWrite && n !== '_id_' ? (
+                              <Button type="button" size="sm" variant="ghost" onClick={() => void dropIndex(n)}>
+                                Drop
+                              </Button>
+                            ) : null}
+                          </li>
+                        )
+                      })}
+                    </ul>
+                    {canWrite ? (
+                      <div className="flex flex-wrap items-end gap-2">
+                        <div className="flex flex-col gap-1">
+                          <Label htmlFor="idx-keys">Keys JSON</Label>
+                          <Input
+                            id="idx-keys"
+                            className="w-48 font-mono text-xs"
+                            value={indexKeys}
+                            onChange={(e) => setIndexKeys(e.target.value)}
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <Label htmlFor="idx-name">Nome (opcional)</Label>
+                          <Input id="idx-name" value={indexName} onChange={(e) => setIndexName(e.target.value)} />
+                        </div>
+                        <label className="flex items-center gap-1 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={indexUnique}
+                            onChange={(e) => setIndexUnique(e.target.checked)}
+                          />
+                          unique
+                        </label>
+                        <Button type="button" disabled={busy} onClick={() => void createIndex()}>
+                          Criar index
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
             ) : null}

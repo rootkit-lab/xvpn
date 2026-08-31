@@ -2846,6 +2846,46 @@ export const api = {
       `/services/${encodeURIComponent(slug)}/mongo/databases/${encodeURIComponent(db)}/collections/${encodeURIComponent(coll)}/count`,
       { method: 'POST', body: JSON.stringify(body) },
     ),
+  listServiceMongoIndexes: (slug: string, db: string, coll: string) =>
+    request<{ items: Record<string, unknown>[] }>(
+      `/services/${encodeURIComponent(slug)}/mongo/databases/${encodeURIComponent(db)}/collections/${encodeURIComponent(coll)}/indexes`,
+    ),
+  insertServiceMongoDoc: (slug: string, db: string, coll: string, document: Record<string, unknown>) =>
+    request<Record<string, unknown>>(
+      `/services/${encodeURIComponent(slug)}/mongo/databases/${encodeURIComponent(db)}/collections/${encodeURIComponent(coll)}/docs`,
+      { method: 'POST', body: JSON.stringify({ document }) },
+    ),
+  replaceServiceMongoDoc: (
+    slug: string,
+    db: string,
+    coll: string,
+    id: string,
+    document: Record<string, unknown>,
+  ) =>
+    request<Record<string, unknown>>(
+      `/services/${encodeURIComponent(slug)}/mongo/databases/${encodeURIComponent(db)}/collections/${encodeURIComponent(coll)}/docs/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify({ document }) },
+    ),
+  deleteServiceMongoDoc: (slug: string, db: string, coll: string, id: string) =>
+    request<Record<string, unknown>>(
+      `/services/${encodeURIComponent(slug)}/mongo/databases/${encodeURIComponent(db)}/collections/${encodeURIComponent(coll)}/docs/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
+  createServiceMongoIndex: (
+    slug: string,
+    db: string,
+    coll: string,
+    body: { keys: Record<string, unknown>; name?: string; unique?: boolean },
+  ) =>
+    request<{ name: string }>(
+      `/services/${encodeURIComponent(slug)}/mongo/databases/${encodeURIComponent(db)}/collections/${encodeURIComponent(coll)}/indexes`,
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
+  dropServiceMongoIndex: (slug: string, db: string, coll: string, name: string) =>
+    request<{ ok: boolean; name: string }>(
+      `/services/${encodeURIComponent(slug)}/mongo/databases/${encodeURIComponent(db)}/collections/${encodeURIComponent(coll)}/indexes/${encodeURIComponent(name)}`,
+      { method: 'DELETE' },
+    ),
   listMyServiceMongoDatabases: (slug: string) =>
     request<{ items: ServiceMongoDatabase[] }>(
       `/me/services/${encodeURIComponent(slug)}/mongo/databases`,

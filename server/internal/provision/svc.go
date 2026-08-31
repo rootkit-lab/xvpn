@@ -50,11 +50,16 @@ type SvcSpec struct {
 	UserPassword string          `json:"user_password,omitempty"`
 	Database     string          `json:"database,omitempty"`
 	Roles        []MongoRoleSpec `json:"roles,omitempty"`
-	// Explorer (#44): list-collections / find / count.
-	Collection string `json:"collection,omitempty"`
-	FilterJSON string `json:"filter_json,omitempty"` // JSON object string; empty = {}
-	Skip       int64  `json:"skip,omitempty"`
-	Limit      int64  `json:"limit,omitempty"`
+	// Explorer (#44 / #84): list-collections / find / count / CRUD / indexes.
+	Collection   string `json:"collection,omitempty"`
+	FilterJSON   string `json:"filter_json,omitempty"` // JSON object string; empty = {}
+	DocumentJSON string `json:"document_json,omitempty"`
+	DocID        string `json:"doc_id,omitempty"`
+	IndexName    string `json:"index_name,omitempty"`
+	IndexKeys    string `json:"index_keys,omitempty"` // JSON object, e.g. {"email":1}
+	IndexUnique  bool   `json:"index_unique,omitempty"`
+	Skip         int64  `json:"skip,omitempty"`
+	Limit        int64  `json:"limit,omitempty"`
 	// Backup (#32): dump / restore-dump / list-dumps.
 	BackupPath string `json:"backup_path,omitempty"` // parent or snapshot dir under /opt/xvpn/backups
 	DryRun     bool   `json:"dry_run,omitempty"`

@@ -630,6 +630,7 @@ func NewRouter(app *App) *gin.Engine {
 			viewerUp.GET("/services/:slug/mongo/databases/:db/collections", app.handleListMongoCollections)
 			viewerUp.POST("/services/:slug/mongo/databases/:db/collections/:coll/find", app.handleFindMongoDocs)
 			viewerUp.POST("/services/:slug/mongo/databases/:db/collections/:coll/count", app.handleCountMongoDocs)
+			viewerUp.GET("/services/:slug/mongo/databases/:db/collections/:coll/indexes", app.handleListMongoIndexes)
 			viewerUp.GET("/services/:slug/mongo/users", app.handleListMongoUsers)
 			viewerUp.GET("/services/:slug/mongo/metrics", app.handleGetMongoMetrics)
 			viewerUp.GET("/services/:slug/mongo/backups", app.handleListMongoBackups)
@@ -827,6 +828,11 @@ func NewRouter(app *App) *gin.Engine {
 			adminOnly.POST("/services/:slug/mongo/backup", app.handleBackupMongo)
 			adminOnly.POST("/services/:slug/mongo/restore", app.handleRestoreMongo)
 			adminOnly.DELETE("/services/:slug/mongo/users/:username", app.handleDeleteMongoUser)
+			adminOnly.POST("/services/:slug/mongo/databases/:db/collections/:coll/docs", app.handleInsertMongoDoc)
+			adminOnly.PUT("/services/:slug/mongo/databases/:db/collections/:coll/docs/:id", app.handleReplaceMongoDoc)
+			adminOnly.DELETE("/services/:slug/mongo/databases/:db/collections/:coll/docs/:id", app.handleDeleteMongoDoc)
+			adminOnly.POST("/services/:slug/mongo/databases/:db/collections/:coll/indexes", app.handleCreateMongoIndex)
+			adminOnly.DELETE("/services/:slug/mongo/databases/:db/collections/:coll/indexes/:name", app.handleDropMongoIndex)
 		}
 
 		// Sync do catálogo a partir de apps/*/marketplace.yaml (Fase 16).

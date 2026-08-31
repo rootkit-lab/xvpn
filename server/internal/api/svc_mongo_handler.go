@@ -828,3 +828,205 @@ func (a *App) writeMongoRestore(c *gin.Context, row store.ServiceInstance, req m
 	_ = a.Store.LogAudit(actor, action, row.Slug+":"+id)
 	c.JSON(http.StatusOK, gin.H{"ok": true, "dry_run": req.DryRun, "id": id, "detail": body.Detail})
 }
+
+type mongoDocBodyRequest struct {
+	Document map[string]any `json:"document"`
+}
+
+type mongoCreateIndexRequest struct {
+	Keys   map[string]any `json:"keys"`
+	Name   string         `json:"name"`
+	Unique bool           `json:"unique"`
+}
+
+func (a *App) requireMongoWriteExplorer(c *gin.Context) (store.ServiceInstance, store.User, string, string, bool) {
+	row, user, ok := a.requireMongoService(c)
+	if !ok {
+		return store.ServiceInstance{}, store.User{}, "", "", false
+	}
+	if !a.canManageMongoData(user, row) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return store.ServiceInstance{}, store.User{}, "", "", false
+	}
+	dbName := strings.TrimSpace(c.Param("db"))
+	coll := strings.TrimSpace(c.Param("coll"))
+	if !a.requireMongoExplorerReady(c, row) || !a.assertCatalogMongoDB(c, row, dbName) {
+		return store.ServiceInstance{}, store.User{}, "", "", false
+	}
+	if !store.ValidMongoDBName(coll) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "nome de collection inválido"})
+		return store.ServiceInstance{}, store.User{}, "", "", false
+	}
+	return row, user, dbName, coll, true
+}
+
+func (a *App) handleInsertMongoDoc(c *gin.Context) {
+	row, _, dbName, coll, ok := a.requireMongoWriteExplorer(c)
+	if !ok {
+		return
+	}
+	var req mongoDocBodyRequest
+	if err := c.ShouldBindJSON(&req); err != nil || req.Document == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "payload inválido"})
+		return
+	}
+	b, err := json.Marshal(req.Document)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "documento inválido"})
+		return
+	}
+	raw, err := a.fetchMongoAdminJSON(c.Request.Context(), row, provision.SvcSpec{
+		Op: "insert-one", Database: dbName, Collection: coll, DocumentJSON: string(b),
+	})
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": provisionerErrMsg(err)})
+		return
+	}
+	var body map[string]any
+	_ = json.Unmarshal([]byte(raw), &body)
+	_ = a.Store.LogAudit(callerUsername(c), "svc.mongo.doc.insert", row.Slug+"/"+dbName+"/"+coll)
+	c.JSON(http.StatusCreated, body)
+}
+
+func (a *App) handleReplaceMongoDoc(c *gin.Context) {
+	row, _, dbName, coll, ok := a.requireMongoWriteExplorer(c)
+	if !ok {
+		return
+	}
+	id := strings.TrimSpace(c.Param("id"))
+	if id == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "_id obrigatório"})
+		return
+	}
+	var req mongoDocBodyRequest
+	if err := c.ShouldBindJSON(&req); err != nil || req.Document == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "payload inválido"})
+		return
+	}
+	b, err := json.Marshal(req.Document)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "documento inválido"})
+		return
+	}
+	raw, err := a.fetchMongoAdminJSON(c.Request.Context(), row, provision.SvcSpec{
+		Op: "replace-one", Database: dbName, Collection: coll, DocID: id, DocumentJSON: string(b),
+	})
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": provisionerErrMsg(err)})
+		return
+	}
+	var body map[string]any
+	_ = json.Unmarshal([]byte(raw), &body)
+	_ = a.Store.LogAudit(callerUsername(c), "svc.mongo.doc.replace", row.Slug+"/"+dbName+"/"+coll+":"+id)
+	c.JSON(http.StatusOK, body)
+}
+
+func (a *App) handleDeleteMongoDoc(c *gin.Context) {
+	row, _, dbName, coll, ok := a.requireMongoWriteExplorer(c)
+	if !ok {
+		return
+	}
+	id := strings.TrimSpace(c.Param("id"))
+	if id == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "_id obrigatório"})
+		return
+	}
+	raw, err := a.fetchMongoAdminJSON(c.Request.Context(), row, provision.SvcSpec{
+		Op: "delete-one", Database: dbName, Collection: coll, DocID: id,
+	})
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": provisionerErrMsg(err)})
+		return
+	}
+	var body map[string]any
+	_ = json.Unmarshal([]byte(raw), &body)
+	_ = a.Store.LogAudit(callerUsername(c), "svc.mongo.doc.delete", row.Slug+"/"+dbName+"/"+coll+":"+id)
+	c.JSON(http.StatusOK, body)
+}
+
+func (a *App) handleListMongoIndexes(c *gin.Context) {
+	row, user, ok := a.requireMongoService(c)
+	if !ok {
+		return
+	}
+	if !a.canViewMongoData(user, row) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return
+	}
+	dbName := strings.TrimSpace(c.Param("db"))
+	coll := strings.TrimSpace(c.Param("coll"))
+	if !a.requireMongoExplorerReady(c, row) || !a.assertCatalogMongoDB(c, row, dbName) {
+		return
+	}
+	if !store.ValidMongoDBName(coll) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "nome de collection inválido"})
+		return
+	}
+	raw, err := a.fetchMongoAdminJSON(c.Request.Context(), row, provision.SvcSpec{
+		Op: "list-indexes", Database: dbName, Collection: coll,
+	})
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": provisionerErrMsg(err)})
+		return
+	}
+	var body struct {
+		Items []json.RawMessage `json:"items"`
+	}
+	_ = json.Unmarshal([]byte(raw), &body)
+	if body.Items == nil {
+		body.Items = []json.RawMessage{}
+	}
+	c.JSON(http.StatusOK, body)
+}
+
+func (a *App) handleCreateMongoIndex(c *gin.Context) {
+	row, _, dbName, coll, ok := a.requireMongoWriteExplorer(c)
+	if !ok {
+		return
+	}
+	var req mongoCreateIndexRequest
+	if err := c.ShouldBindJSON(&req); err != nil || req.Keys == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "payload inválido"})
+		return
+	}
+	b, err := json.Marshal(req.Keys)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "keys inválidas"})
+		return
+	}
+	raw, err := a.fetchMongoAdminJSON(c.Request.Context(), row, provision.SvcSpec{
+		Op: "create-index", Database: dbName, Collection: coll,
+		IndexKeys: string(b), IndexName: strings.TrimSpace(req.Name), IndexUnique: req.Unique,
+	})
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": provisionerErrMsg(err)})
+		return
+	}
+	var body map[string]any
+	_ = json.Unmarshal([]byte(raw), &body)
+	_ = a.Store.LogAudit(callerUsername(c), "svc.mongo.index.create", row.Slug+"/"+dbName+"/"+coll)
+	c.JSON(http.StatusCreated, body)
+}
+
+func (a *App) handleDropMongoIndex(c *gin.Context) {
+	row, _, dbName, coll, ok := a.requireMongoWriteExplorer(c)
+	if !ok {
+		return
+	}
+	name := strings.TrimSpace(c.Param("name"))
+	if name == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "nome de index obrigatório"})
+		return
+	}
+	raw, err := a.fetchMongoAdminJSON(c.Request.Context(), row, provision.SvcSpec{
+		Op: "drop-index", Database: dbName, Collection: coll, IndexName: name,
+	})
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": provisionerErrMsg(err)})
+		return
+	}
+	var body map[string]any
+	_ = json.Unmarshal([]byte(raw), &body)
+	_ = a.Store.LogAudit(callerUsername(c), "svc.mongo.index.drop", row.Slug+"/"+dbName+"/"+coll+":"+name)
+	c.JSON(http.StatusOK, body)
+}

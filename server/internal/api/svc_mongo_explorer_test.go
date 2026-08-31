@@ -79,6 +79,60 @@ func TestMongoExplorerCollectionsFindCount(t *testing.T) {
 	}
 }
 
+func TestMongoExplorerCRUDAndIndexes(t *testing.T) {
+	app, router, tok, fp := setupSvcApp(t)
+	rec := doJSON(t, router, http.MethodPost, "/api/services", createServiceRequest{
+		Slug: "appdb", Kind: "mongo", Host: "local", Bind: "wg0", Port: 27018,
+	}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	seedMongoDB(t, app, "appdb", "appdata")
+
+	rec = doJSON(t, router, http.MethodPost, "/api/services/appdb/mongo/databases/appdata/collections/users/docs",
+		map[string]any{"document": map[string]any{"email": "a@b.c"}}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("insert: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodPut, "/api/services/appdb/mongo/databases/appdata/collections/users/docs/507f1f77bcf86cd799439011",
+		map[string]any{"document": map[string]any{"email": "x@y.z"}}, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("replace: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodDelete, "/api/services/appdb/mongo/databases/appdata/collections/users/docs/507f1f77bcf86cd799439011", nil, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/services/appdb/mongo/databases/appdata/collections/users/indexes", nil, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list indexes: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/services/appdb/mongo/databases/appdata/collections/users/indexes",
+		map[string]any{"keys": map[string]any{"email": 1}, "unique": true}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create index: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodDelete, "/api/services/appdb/mongo/databases/appdata/collections/users/indexes/email_1", nil, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("drop index: %d %s", rec.Code, rec.Body.String())
+	}
+
+	joined := strings.Join(fp.calls, "\n")
+	for _, op := range []string{"insert-one", "replace-one", "delete-one", "list-indexes", "create-index", "drop-index"} {
+		if !strings.Contains(joined, `"op":"`+op+`"`) {
+			t.Fatalf("missing op %s in %v", op, fp.calls)
+		}
+	}
+	if strings.Contains(rec.Body.String(), "root-secret") {
+		t.Fatal("segredo vazou")
+	}
+}
+
 func TestMeMongoExplorerOwnsClient(t *testing.T) {
 	app, router, tok, _ := setupSvcApp(t)
 	var legacy store.Client

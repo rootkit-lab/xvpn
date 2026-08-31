@@ -291,6 +291,18 @@ func applyMongoAdmin(r SvcRunner, spec SvcSpec) error {
 		return mongoFind(r, spec)
 	case "count":
 		return mongoCount(r, spec)
+	case "insert-one":
+		return mongoInsertOne(r, spec)
+	case "replace-one":
+		return mongoReplaceOne(r, spec)
+	case "delete-one":
+		return mongoDeleteOne(r, spec)
+	case "list-indexes":
+		return mongoListIndexes(r, spec)
+	case "create-index":
+		return mongoCreateIndex(r, spec)
+	case "drop-index":
+		return mongoDropIndex(r, spec)
 	case "dump":
 		return mongoDumpBackup(r, spec)
 	case "restore-dump":
@@ -476,7 +488,10 @@ func mongoListBackups(r SvcRunner, spec SvcSpec) error {
 	return nil
 }
 
-const mongoFindMaxLimit = 50
+const (
+	mongoFindMaxLimit    = 50
+	mongoDocJSONMaxBytes = 256 << 10
+)
 
 func mongoFilterLiteral(filterJSON string) (string, error) {
 	s := strings.TrimSpace(filterJSON)
@@ -576,7 +591,11 @@ func mongoFind(r SvcRunner, spec SvcSpec) error {
   var limit = %d;
   var cur = db.getSiblingDB(%s).getCollection(%s).find(filter).skip(skip).limit(limit);
   var items = cur.toArray();
-  return JSON.stringify({items: items, skip: skip, limit: limit, returned: items.length});
+  var payload = {items: items, skip: skip, limit: limit, returned: items.length};
+  if (typeof EJSON !== "undefined") {
+    return EJSON.stringify(payload);
+  }
+  return JSON.stringify(payload);
 })()`, filterLit, skip, limit, jsonQuote(db), jsonQuote(coll))
 	return mongoPrintJSONLine(r, spec, eval)
 }
@@ -596,6 +615,196 @@ func mongoCount(r SvcRunner, spec SvcSpec) error {
   var n = db.getSiblingDB(%s).getCollection(%s).countDocuments(filter);
   return JSON.stringify({count: n});
 })()`, filterLit, jsonQuote(db), jsonQuote(coll))
+	return mongoPrintJSONLine(r, spec, eval)
+}
+
+func mongoDocumentLiteral(docJSON string) (string, error) {
+	s := strings.TrimSpace(docJSON)
+	if s == "" {
+		return "", fmt.Errorf("documento vazio")
+	}
+	if len(s) > mongoDocJSONMaxBytes {
+		return "", fmt.Errorf("documento excede %d bytes", mongoDocJSONMaxBytes)
+	}
+	var v any
+	if err := json.Unmarshal([]byte(s), &v); err != nil {
+		return "", fmt.Errorf("documento JSON inválido")
+	}
+	obj, ok := v.(map[string]any)
+	if !ok {
+		return "", fmt.Errorf("documento deve ser um object JSON")
+	}
+	if err := rejectUnsafeMongoFilter(obj); err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(obj)
+	if err != nil {
+		return "", fmt.Errorf("documento JSON inválido")
+	}
+	return string(b), nil
+}
+
+func mongoIDLiteral(id string) (string, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return "", fmt.Errorf("_id vazio")
+	}
+	if len(id) > 256 {
+		return "", fmt.Errorf("_id inválido")
+	}
+	// Prefer ObjectId when hex-24; otherwise treat as JSON/string literal via JSON marshal.
+	if len(id) == 24 {
+		ok := true
+		for _, c := range id {
+			if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return fmt.Sprintf(`ObjectId(%s)`, jsonQuote(id)), nil
+		}
+	}
+	b, err := json.Marshal(id)
+	if err != nil {
+		return "", fmt.Errorf("_id inválido")
+	}
+	return string(b), nil
+}
+
+func mongoInsertOne(r SvcRunner, spec SvcSpec) error {
+	db := strings.TrimSpace(spec.Database)
+	coll := strings.TrimSpace(spec.Collection)
+	if !validMongoIdent(db) || !validMongoIdent(coll) {
+		return fmt.Errorf("database/collection inválidos")
+	}
+	docLit, err := mongoDocumentLiteral(spec.DocumentJSON)
+	if err != nil {
+		return err
+	}
+	eval := fmt.Sprintf(`(function(){
+  var doc = %s;
+  if (typeof EJSON !== "undefined") {
+    try { doc = EJSON.deserialize(doc); } catch (e) {}
+  }
+  var res = db.getSiblingDB(%s).getCollection(%s).insertOne(doc);
+  var payload = {inserted_id: String(res.insertedId)};
+  if (typeof EJSON !== "undefined") {
+    return EJSON.stringify({inserted_id: res.insertedId});
+  }
+  return JSON.stringify(payload);
+})()`, docLit, jsonQuote(db), jsonQuote(coll))
+	return mongoPrintJSONLine(r, spec, eval)
+}
+
+func mongoReplaceOne(r SvcRunner, spec SvcSpec) error {
+	db := strings.TrimSpace(spec.Database)
+	coll := strings.TrimSpace(spec.Collection)
+	if !validMongoIdent(db) || !validMongoIdent(coll) {
+		return fmt.Errorf("database/collection inválidos")
+	}
+	idLit, err := mongoIDLiteral(spec.DocID)
+	if err != nil {
+		return err
+	}
+	docLit, err := mongoDocumentLiteral(spec.DocumentJSON)
+	if err != nil {
+		return err
+	}
+	eval := fmt.Sprintf(`(function(){
+  var id = %s;
+  var doc = %s;
+  if (typeof EJSON !== "undefined") {
+    try { doc = EJSON.deserialize(doc); } catch (e) {}
+  }
+  if (doc._id !== undefined) { delete doc._id; }
+  var res = db.getSiblingDB(%s).getCollection(%s).replaceOne({_id: id}, doc);
+  return JSON.stringify({matched: res.matchedCount, modified: res.modifiedCount});
+})()`, idLit, docLit, jsonQuote(db), jsonQuote(coll))
+	return mongoPrintJSONLine(r, spec, eval)
+}
+
+func mongoDeleteOne(r SvcRunner, spec SvcSpec) error {
+	db := strings.TrimSpace(spec.Database)
+	coll := strings.TrimSpace(spec.Collection)
+	if !validMongoIdent(db) || !validMongoIdent(coll) {
+		return fmt.Errorf("database/collection inválidos")
+	}
+	idLit, err := mongoIDLiteral(spec.DocID)
+	if err != nil {
+		return err
+	}
+	eval := fmt.Sprintf(`(function(){
+  var id = %s;
+  var res = db.getSiblingDB(%s).getCollection(%s).deleteOne({_id: id});
+  return JSON.stringify({deleted: res.deletedCount});
+})()`, idLit, jsonQuote(db), jsonQuote(coll))
+	return mongoPrintJSONLine(r, spec, eval)
+}
+
+func mongoListIndexes(r SvcRunner, spec SvcSpec) error {
+	db := strings.TrimSpace(spec.Database)
+	coll := strings.TrimSpace(spec.Collection)
+	if !validMongoIdent(db) || !validMongoIdent(coll) {
+		return fmt.Errorf("database/collection inválidos")
+	}
+	eval := fmt.Sprintf(`(function(){
+  var idxs = db.getSiblingDB(%s).getCollection(%s).getIndexes();
+  return JSON.stringify({items: idxs});
+})()`, jsonQuote(db), jsonQuote(coll))
+	return mongoPrintJSONLine(r, spec, eval)
+}
+
+func mongoCreateIndex(r SvcRunner, spec SvcSpec) error {
+	db := strings.TrimSpace(spec.Database)
+	coll := strings.TrimSpace(spec.Collection)
+	if !validMongoIdent(db) || !validMongoIdent(coll) {
+		return fmt.Errorf("database/collection inválidos")
+	}
+	keysLit, err := mongoDocumentLiteral(spec.IndexKeys)
+	if err != nil {
+		return fmt.Errorf("index keys: %w", err)
+	}
+	name := strings.TrimSpace(spec.IndexName)
+	if name != "" && !validMongoIdent(name) {
+		return fmt.Errorf("nome de index inválido")
+	}
+	opts := "{}"
+	if name != "" || spec.IndexUnique {
+		parts := []string{}
+		if name != "" {
+			parts = append(parts, "name: "+jsonQuote(name))
+		}
+		if spec.IndexUnique {
+			parts = append(parts, "unique: true")
+		}
+		opts = "{" + strings.Join(parts, ", ") + "}"
+	}
+	eval := fmt.Sprintf(`(function(){
+  var keys = %s;
+  var name = db.getSiblingDB(%s).getCollection(%s).createIndex(keys, %s);
+  return JSON.stringify({name: name});
+})()`, keysLit, jsonQuote(db), jsonQuote(coll), opts)
+	return mongoPrintJSONLine(r, spec, eval)
+}
+
+func mongoDropIndex(r SvcRunner, spec SvcSpec) error {
+	db := strings.TrimSpace(spec.Database)
+	coll := strings.TrimSpace(spec.Collection)
+	name := strings.TrimSpace(spec.IndexName)
+	if !validMongoIdent(db) || !validMongoIdent(coll) {
+		return fmt.Errorf("database/collection inválidos")
+	}
+	if name == "" || !validMongoIdent(name) {
+		return fmt.Errorf("nome de index inválido")
+	}
+	if name == "_id_" {
+		return fmt.Errorf("não é permitido dropar o index _id_")
+	}
+	eval := fmt.Sprintf(`(function(){
+  db.getSiblingDB(%s).getCollection(%s).dropIndex(%s);
+  return JSON.stringify({ok: true, name: %s});
+})()`, jsonQuote(db), jsonQuote(coll), jsonQuote(name), jsonQuote(name))
 	return mongoPrintJSONLine(r, spec, eval)
 }
 

@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { MongoBsonView } from '@/components/mongo-bson-view'
+import { docsToCsv, downloadCsv } from '@/lib/mongo-csv'
 
 const PRODUCT_LABEL: Record<string, string> = {
   xvpn: 'XVPN',
@@ -452,9 +454,22 @@ function PortalMongoExplorer({ slug }: { slug: string }) {
             </div>
           ) : null}
           {docs ? (
-            <pre className="max-h-48 overflow-auto font-mono text-[10px] text-muted-foreground">
-              {JSON.stringify(docs, null, 2)}
-            </pre>
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="self-start"
+                onClick={() => downloadCsv(`${db}-${coll}-page.csv`, docsToCsv(docs))}
+              >
+                Export CSV
+              </Button>
+              <div className="flex flex-col gap-2">
+                {docs.map((doc, i) => (
+                  <MongoBsonView key={i} value={doc} />
+                ))}
+              </div>
+            </>
           ) : null}
         </div>
       ) : null}

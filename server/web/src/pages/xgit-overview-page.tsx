@@ -1,11 +1,21 @@
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, CircleDot, GitCommit, GitPullRequest, MessageCircle } from 'lucide-react'
+import {
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  CircleDot,
+  FolderGit2,
+  GitCommit,
+  GitPullRequest,
+  MessageCircle,
+} from 'lucide-react'
 import { openChat } from '@chat/messenger/open-chat'
 import { api, type XgitActivityItem } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { formatRelativeTime } from '@/lib/format'
-import { languageColor, xgitPath } from '@/lib/xgit'
+import { xgitPath } from '@/lib/xgit'
 import { PopularRepoCard } from '@/pages/xgit-repo-card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -219,20 +229,23 @@ function ActivityFeed({
 
   return (
     <div className="flex flex-col gap-6">
-      {sections.map((section) => (
-        <div key={section.month}>
-          <h3 className="mb-3 text-sm font-semibold text-foreground">{formatMonthLabel(section.month)}</h3>
-          {section.items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Sem atividade neste mês.</p>
-          ) : (
-            <div className="relative flex flex-col gap-4 border-l border-white/10 pl-4">
-              {section.items.map((item, i) => (
-                <ActivityRow key={`${section.month}-${item.kind}-${item.slug ?? item.month}-${i}`} item={item} />
-              ))}
-            </div>
-          )}
-        </div>
-      ))}
+      {sections.map((section) => {
+        const groups = buildActivityGroups(section.items)
+        return (
+          <div key={section.month}>
+            <h3 className="mb-3 text-sm font-semibold text-foreground">{formatMonthLabel(section.month)}</h3>
+            {groups.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Sem atividade neste mês.</p>
+            ) : (
+              <div className="relative flex flex-col gap-1 border-l border-white/10 pl-4">
+                {groups.map((group, i) => (
+                  <ActivityGroup key={`${section.month}-${group.key}`} group={group} defaultOpen={i === 0} />
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
 
       {loadError ? <p className="text-sm text-destructive">{loadError}</p> : null}
 
@@ -245,12 +258,182 @@ function ActivityFeed({
   )
 }
 
-function ActivityIcon({ kind }: { kind: XgitActivityItem['kind'] }) {
-  const className = 'mt-0.5 size-4 shrink-0 text-muted-foreground'
-  if (kind === 'commits') return <GitCommit className={className} aria-hidden />
-  if (kind === 'merge_request') return <GitPullRequest className={className} aria-hidden />
-  if (kind === 'issue_opened' || kind === 'issue_closed') return <CircleDot className={className} aria-hidden />
-  return <BookOpen className={className} aria-hidden />
+type GroupKey = 'commits' | 'pull_requests' | 'issues_opened' | 'issues_closed' | 'repos_created'
+
+interface ActivityGroup {
+  key: GroupKey
+  items: XgitActivityItem[]
+  sortAt: number
+}
+
+function itemTime(item: XgitActivityItem): number {
+  const t = item.created_at ? Date.parse(item.created_at) : NaN
+  return Number.isNaN(t) ? 0 : t
+}
+
+function maxTime(items: XgitActivityItem[]): number {
+  return items.reduce((max, item) => Math.max(max, itemTime(item)), 0)
+}
+
+function buildActivityGroups(items: XgitActivityItem[]): ActivityGroup[] {
+  const groups: ActivityGroup[] = []
+  const commits = items.find((i) => i.kind === 'commits')
+  const prs = items.filter((i) => i.kind === 'merge_request')
+  const issuesOpened = items.filter((i) => i.kind === 'issue_opened')
+  const issuesClosed = items.filter((i) => i.kind === 'issue_closed')
+  const repos = items.filter((i) => i.kind === 'repo_created')
+
+  if (commits) groups.push({ key: 'commits', items: [commits], sortAt: itemTime(commits) })
+  if (prs.length) groups.push({ key: 'pull_requests', items: prs, sortAt: maxTime(prs) })
+  if (issuesOpened.length) groups.push({ key: 'issues_opened', items: issuesOpened, sortAt: maxTime(issuesOpened) })
+  if (issuesClosed.length) groups.push({ key: 'issues_closed', items: issuesClosed, sortAt: maxTime(issuesClosed) })
+  if (repos.length) groups.push({ key: 'repos_created', items: repos, sortAt: maxTime(repos) })
+
+  return groups.sort((a, b) => b.sortAt - a.sortAt)
+}
+
+function plural(n: number, one: string, many: string): string {
+  return n === 1 ? one : many
+}
+
+function distinctRepoCount(items: XgitActivityItem[]): number {
+  return new Set(items.map((i) => i.slug).filter(Boolean)).size
+}
+
+function groupIcon(key: GroupKey) {
+  const className = 'size-4 shrink-0 text-muted-foreground'
+  switch (key) {
+    case 'commits':
+      return <GitCommit className={className} aria-hidden />
+    case 'pull_requests':
+      return <GitPullRequest className={className} aria-hidden />
+    case 'issues_opened':
+      return <CircleDot className={className} aria-hidden />
+    case 'issues_closed':
+      return <CheckCircle2 className={className} aria-hidden />
+    case 'repos_created':
+      return <FolderGit2 className={className} aria-hidden />
+    default:
+      return <BookOpen className={className} aria-hidden />
+  }
+}
+
+function groupHeader(group: ActivityGroup): string {
+  const repos = distinctRepoCount(group.items)
+  switch (group.key) {
+    case 'commits': {
+      const c = group.items[0]
+      const count = c.count ?? 0
+      const rc = c.repo_count ?? 0
+      return `Criou ${count.toLocaleString('pt-BR')} ${plural(count, 'commit', 'commits')} em ${rc} ${plural(rc, 'repositório', 'repositórios')}`
+    }
+    case 'pull_requests':
+      return `Abriu ${group.items.length} ${plural(group.items.length, 'pull request', 'pull requests')} em ${repos} ${plural(repos, 'repositório', 'repositórios')}`
+    case 'issues_opened':
+      return `Abriu ${group.items.length} ${plural(group.items.length, 'issue', 'issues')} em ${repos} ${plural(repos, 'repositório', 'repositórios')}`
+    case 'issues_closed':
+      return `Fechou ${group.items.length} ${plural(group.items.length, 'issue', 'issues')} em ${repos} ${plural(repos, 'repositório', 'repositórios')}`
+    case 'repos_created':
+      return `Criou ${group.items.length} ${plural(group.items.length, 'repositório', 'repositórios')}`
+    default:
+      return ''
+  }
+}
+
+function groupDotClass(key: GroupKey): string {
+  if (key === 'issues_opened' || key === 'pull_requests') return 'bg-[var(--safe)]'
+  if (key === 'issues_closed') return 'bg-primary/60'
+  return 'bg-muted-foreground/40'
+}
+
+function ActivityGroup({ group, defaultOpen }: { group: ActivityGroup; defaultOpen: boolean }) {
+  const [open, setOpen] = useState(defaultOpen)
+  const contentId = `activity-${group.key}`
+  return (
+    <div className="relative">
+      <span
+        className={`absolute -left-[21px] top-2.5 size-2.5 rounded-full border-2 border-background ${groupDotClass(group.key)}`}
+      />
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={contentId}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center gap-2 rounded-md py-1.5 pr-2 text-left transition-colors hover:bg-white/5"
+      >
+        {groupIcon(group.key)}
+        <span className="min-w-0 flex-1 truncate text-sm">{groupHeader(group)}</span>
+        {open ? (
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        ) : (
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        )}
+      </button>
+      {open ? (
+        <div id={contentId} className="ml-6 flex flex-col border-l border-white/5 pl-3">
+          {group.key === 'commits'
+            ? (group.items[0].repos ?? []).map((slug) => <CommitRepoRow key={slug} slug={slug} />)
+            : group.items.map((item, i) => (
+                <ActivityItemRow key={`${group.key}-${item.slug}-${item.number ?? i}`} item={item} groupKey={group.key} />
+              ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function CommitRepoRow({ slug }: { slug: string }) {
+  return (
+    <Link
+      to={xgitPath(slug)}
+      className="flex items-center gap-2 rounded-md px-1 py-1 text-sm text-primary transition-colors hover:bg-white/5"
+    >
+      <GitCommit className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="truncate">{slug}</span>
+    </Link>
+  )
+}
+
+function ActivityItemRow({ item, groupKey }: { item: XgitActivityItem; groupKey: GroupKey }) {
+  const isPr = groupKey === 'pull_requests'
+  const to = xgitPath(`${item.slug}/${isPr ? 'pulls' : 'issues'}/${item.number}`)
+  return (
+    <div className="group/row flex items-center gap-2 rounded-md px-1 py-1 transition-colors hover:bg-white/5">
+      <StatusDot groupKey={groupKey} status={item.status} />
+      <Link to={to} className="min-w-0 flex-1 truncate text-sm hover:underline">
+        <span className="text-muted-foreground">#{item.number}</span> <span className="font-medium">{item.title}</span>
+      </Link>
+      {isPr && item.status ? (
+        <Badge variant="outline" className="hidden shrink-0 sm:inline-flex">
+          {prStatusLabel(item.status)}
+        </Badge>
+      ) : null}
+      <Link to={xgitPath(item.slug ?? '')} className="hidden shrink-0 text-xs text-muted-foreground hover:text-primary md:inline">
+        {item.slug}
+      </Link>
+      {isPr && item.thread_id ? (
+        <button
+          type="button"
+          title="Discutir no XCHAT"
+          onClick={() => openChat({ dmId: item.thread_id, title: `!${item.number} ${item.title}` })}
+          className="shrink-0 rounded-md p-1 text-muted-foreground opacity-0 transition hover:text-primary group-hover/row:opacity-100"
+        >
+          <MessageCircle className="size-3.5" />
+        </button>
+      ) : null}
+      <span className="shrink-0 text-xs text-muted-foreground">{formatRelativeTime(item.created_at)}</span>
+    </div>
+  )
+}
+
+function StatusDot({ groupKey, status }: { groupKey: GroupKey; status?: string }) {
+  let color = 'var(--safe)'
+  if (groupKey === 'issues_closed') color = 'color-mix(in oklch, var(--primary) 60%, transparent)'
+  else if (groupKey === 'pull_requests') {
+    if (status === 'merged') color = 'color-mix(in oklch, var(--primary) 80%, transparent)'
+    else if (status === 'closed') color = 'var(--muted-foreground)'
+  }
+  return <span className="size-2 shrink-0 rounded-full" style={{ background: color }} aria-hidden />
 }
 
 function prStatusLabel(status?: string): string {
@@ -264,143 +447,4 @@ function prStatusLabel(status?: string): string {
     default:
       return status ? status : 'Aberto'
   }
-}
-
-function ActivityRow({ item }: { item: XgitActivityItem }) {
-  if (item.kind === 'commits') {
-    return (
-      <div className="relative flex gap-3">
-        <span className="absolute -left-[21px] top-1 size-2.5 rounded-full border-2 border-background bg-muted-foreground/40" />
-        <ActivityIcon kind={item.kind} />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm">
-            Criou <strong>{item.count?.toLocaleString('pt-BR')}</strong> commits em{' '}
-            <strong>{item.repo_count}</strong> repositório{item.repo_count === 1 ? '' : 's'}
-          </p>
-          {item.repos && item.repos.length > 0 ? (
-            <ul className="mt-2 flex flex-wrap gap-2">
-              {item.repos.map((slug) => (
-                <li key={slug}>
-                  <Link
-                    to={xgitPath(slug)}
-                    className="inline-flex items-center gap-1 rounded-md border border-white/10 px-2 py-1 text-xs text-primary hover:bg-white/5"
-                  >
-                    {slug}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      </div>
-    )
-  }
-
-  if (item.kind === 'repos_created') {
-    return (
-      <div className="relative flex gap-3">
-        <span className="absolute -left-[21px] top-1 size-2.5 rounded-full border-2 border-background bg-muted-foreground/40" />
-        <ActivityIcon kind={item.kind} />
-        <p className="text-sm">
-          Criou <strong>{item.count}</strong> repositório{item.count === 1 ? '' : 's'}
-        </p>
-      </div>
-    )
-  }
-
-  if (item.kind === 'repo_created') {
-    return (
-      <div className="relative flex gap-3">
-        <span className="absolute -left-[21px] top-1 size-2.5 rounded-full border-2 border-background bg-muted-foreground/40" />
-        <ActivityIcon kind={item.kind} />
-        <div className="watch-complication min-w-0 flex-1 rounded-[14px] p-3">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <Link to={xgitPath(item.slug ?? '')} className="font-medium text-primary hover:underline">
-              {item.slug}
-            </Link>
-            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span className="size-2 rounded-full" style={{ background: languageColor(item.language) }} />
-              {item.language}
-            </span>
-          </div>
-          {item.title ? <p className="mt-1 text-sm text-muted-foreground">{item.title}</p> : null}
-          <p className="mt-2 text-xs text-muted-foreground">{formatRelativeTime(item.created_at)}</p>
-        </div>
-      </div>
-    )
-  }
-
-  if (item.kind === 'issue_opened' || item.kind === 'issue_closed') {
-    const opened = item.kind === 'issue_opened'
-    return (
-      <div className="relative flex gap-3">
-        <span
-          className={`absolute -left-[21px] top-1 size-2.5 rounded-full border-2 border-background ${opened ? 'bg-[var(--safe)]' : 'bg-muted-foreground/50'}`}
-        />
-        <ActivityIcon kind={item.kind} />
-        <div className="watch-complication min-w-0 flex-1 rounded-[14px] p-4">
-          <p className="text-sm text-muted-foreground">
-            {opened ? 'Abriu' : 'Fechou'} a issue{' '}
-            <Link to={xgitPath(item.slug ?? '')} className="text-primary hover:underline">
-              {item.slug}
-            </Link>
-          </p>
-          <Link
-            to={xgitPath(`${item.slug}/issues/${item.number}`)}
-            className="mt-2 block text-sm font-medium hover:underline"
-          >
-            #{item.number} {item.title}
-          </Link>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Badge variant="outline">{opened ? 'Aberta' : 'Fechada'}</Badge>
-            <span className="text-xs text-muted-foreground">{formatRelativeTime(item.created_at)}</span>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  if (item.kind === 'merge_request') {
-    return (
-      <div className="relative flex gap-3">
-        <span className="absolute -left-[21px] top-1 size-2.5 rounded-full border-2 border-background bg-[var(--safe)]" />
-        <ActivityIcon kind={item.kind} />
-        <div className="watch-complication min-w-0 flex-1 rounded-[14px] p-4">
-          <p className="text-sm text-muted-foreground">
-            Abriu um pull request em{' '}
-            <Link to={xgitPath(item.slug ?? '')} className="text-primary hover:underline">
-              {item.slug}
-            </Link>
-            {item.comments ? ` · ${item.comments} comentário${item.comments === 1 ? '' : 's'} no XCHAT` : ''}
-          </p>
-          <Link
-            to={xgitPath(`${item.slug}/pulls/${item.number}`)}
-            className="mt-2 block text-sm font-medium hover:underline"
-          >
-            {item.title}
-          </Link>
-          {item.description ? (
-            <p className="mt-1 line-clamp-3 text-sm text-muted-foreground">{item.description}</p>
-          ) : null}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Badge variant="outline">{prStatusLabel(item.status)}</Badge>
-            {item.thread_id ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => openChat({ dmId: item.thread_id, title: `!${item.number} ${item.title}` })}
-              >
-                <MessageCircle className="size-3.5" />
-                Discutir no XCHAT
-              </Button>
-            ) : null}
-            <span className="text-xs text-muted-foreground">{formatRelativeTime(item.created_at)}</span>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  return null
 }

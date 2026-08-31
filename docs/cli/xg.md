@@ -88,6 +88,8 @@ xg issue close 12
 xg issue comment 12 --body "reproduzido"
 ```
 
+Body da issue e comentários: até **65 536 runes** (API forge). Preferir `--body-file` para templates longos.
+
 ## Labels
 
 ```bash

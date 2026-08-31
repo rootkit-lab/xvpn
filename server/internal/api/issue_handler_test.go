@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/rootkit-lab/xvpn/server/internal/store"
@@ -371,5 +372,74 @@ func TestIssueCommentsListAndCreate(t *testing.T) {
 	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/ic/issues/1/comments", createIssueCommentRequest{Body: "guest tenta"}, gstTok)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("guest comment: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestIssueBodyRuneLimit(t *testing.T) {
+	app, router, adminTok := setupGitApp(t)
+	reporter := createTestUserWithRole(t, app, "blim", "senha-blim-ok-1", store.RoleMember)
+	tok := loginAndGetToken(t, app, router, "blim", "senha-blim-ok-1")
+
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{Org: "xcorp", Slug: "blim", Name: "BodyLim"}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	var created projectResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	rec = doJSON(t, router, http.MethodPut, "/api/projects/xcorp/blim/members", setProjectMembersRequest{
+		Members: []projectMemberIn{
+			{UserID: created.Members[0].UserID, Role: store.ProjectRoleOwner},
+			{UserID: reporter.ID, Role: store.ProjectRoleReporter},
+		},
+	}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("members: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Former 8k cap must succeed; absolute max+1 must fail.
+	overOld := strings.Repeat("á", 8001)
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/blim/issues", createIssueRequest{
+		Title: "corpo longo", Body: overOld,
+	}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create >8k: %d %s", rec.Code, rec.Body.String())
+	}
+	var issue issueJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &issue); err != nil {
+		t.Fatal(err)
+	}
+	if len([]rune(issue.Body)) != 8001 {
+		t.Fatalf("body runes: %d", len([]rune(issue.Body)))
+	}
+
+	tooBig := strings.Repeat("b", maxIssueBodyRunes+1)
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/blim/issues", createIssueRequest{
+		Title: "overflow", Body: tooBig,
+	}, tok)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("create over max: %d %s", rec.Code, rec.Body.String())
+	}
+
+	atMax := strings.Repeat("c", maxIssueBodyRunes)
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/blim/issues/1/comments", createIssueCommentRequest{Body: atMax}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("comment at max: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/blim/issues/1/comments", createIssueCommentRequest{Body: tooBig}, tok)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("comment over max: %d %s", rec.Code, rec.Body.String())
+	}
+
+	patchOver := tooBig
+	rec = doJSON(t, router, http.MethodPatch, "/api/projects/xcorp/blim/issues/1", patchIssueRequest{Body: &patchOver}, tok)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("patch over max: %d %s", rec.Code, rec.Body.String())
+	}
+	patchOK := overOld
+	rec = doJSON(t, router, http.MethodPatch, "/api/projects/xcorp/blim/issues/1", patchIssueRequest{Body: &patchOK}, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch >8k: %d %s", rec.Code, rec.Body.String())
 	}
 }

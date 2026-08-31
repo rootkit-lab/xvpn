@@ -17,10 +17,12 @@ import (
 
 const (
 	maxIssueTitleRunes = 120
-	maxIssueBodyRunes  = 8000
-	maxIssueLabels     = 20
-	maxLabelRunes      = 32
-	maxAssignees       = 10
+	// maxIssueBodyRunes caps issue body and issue comments (runes, not bytes).
+	// Aligned with GitHub's ~65 536 character description limit (#80).
+	maxIssueBodyRunes = 65536
+	maxIssueLabels    = 20
+	maxLabelRunes     = 32
+	maxAssignees      = 10
 )
 
 type issueJSON struct {

@@ -107,6 +107,48 @@ func RemoveBare(root, repo string) error {
 	return os.RemoveAll(dir)
 }
 
+// CloneBare cria um bare em dstRepo como cópia de srcRepo (fork).
+// Falha se a origem não existir ou o destino já tiver HEAD.
+func CloneBare(root, srcRepo, dstRepo string) error {
+	src, err := RepoPath(root, srcRepo)
+	if err != nil {
+		return err
+	}
+	dst, err := RepoPath(root, dstRepo)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(src, "HEAD")); err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(dst, "HEAD")); err == nil {
+		return os.ErrExist
+	}
+	bin, err := LookGit()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
+		return err
+	}
+	_ = os.RemoveAll(dst)
+	cmd := exec.Command(bin, "clone", "--bare", src, dst)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		_ = os.RemoveAll(dst)
+		return errors.New(strings.TrimSpace(string(out)))
+	}
+	cfg := exec.Command(bin, "--git-dir="+dst, "config", "http.receivepack", "true")
+	if out, err := cfg.CombinedOutput(); err != nil {
+		_ = os.RemoveAll(dst)
+		return errors.New(strings.TrimSpace(string(out)))
+	}
+	if err := ConfigureSharedRepo(dst); err != nil {
+		_ = os.RemoveAll(dst)
+		return err
+	}
+	return nil
+}
+
 // MoveBare renomeia o bare de fromRepo para toRepo (mesma root).
 // No-op se a origem não existir; erro se o destino já tiver HEAD.
 func MoveBare(root, fromRepo, toRepo string) error {

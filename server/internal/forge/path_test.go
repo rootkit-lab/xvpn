@@ -1,6 +1,8 @@
 package forge
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -39,5 +41,21 @@ func TestMoveAndRemoveBare(t *testing.T) {
 	}
 	if Exists(root, "acme/lab") {
 		t.Fatal("remove falhou")
+	}
+}
+
+func TestCloneBare(t *testing.T) {
+	root := t.TempDir()
+	if err := InitBare(root, "xcorp/lab"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CloneBare(root, "xcorp/lab", "acme/lab"); err != nil {
+		t.Fatal(err)
+	}
+	if !Exists(root, "acme/lab") {
+		t.Fatal("clone não criou destino")
+	}
+	if err := CloneBare(root, "xcorp/lab", "acme/lab"); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("segundo clone deveria ErrExist, veio %v", err)
 	}
 }

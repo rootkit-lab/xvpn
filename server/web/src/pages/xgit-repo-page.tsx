@@ -27,6 +27,7 @@ import { GitCard } from '@/pages/project-detail-page'
 import { GitFileIcon } from '@/components/git-file-icon'
 import { MarkdownDoc } from '@/components/markdown-doc'
 import { isMarkdownFile } from '@/lib/git-file'
+import { ForkButton, PinButton, StarButton } from '@/pages/xgit-repo-card'
 
 const TABS = [
   { to: '', label: 'Code', end: true },
@@ -49,7 +50,7 @@ export function XgitRepoLayout() {
   const fetchMRs = useCallback(() => api.listMergeRequests(`${org}/${slug}`, { status: 'open' }), [org, slug])
   const fetchIssues = useCallback(() => api.listIssues(`${org}/${slug}`, { status: 'open' }), [org, slug])
   const fetchWork = useCallback(() => api.listWorkProjects(`${org}/${slug}`, { status: 'open' }), [org, slug])
-  const { data, loading, error } = usePollingData(fetchProject, 20_000)
+  const { data, loading, error, reload } = usePollingData(fetchProject, 20_000)
   const { data: mrs } = usePollingData(fetchMRs, 20_000)
   const { data: issues } = usePollingData(fetchIssues, 20_000)
   const { data: work } = usePollingData(fetchWork, 20_000)
@@ -63,21 +64,36 @@ export function XgitRepoLayout() {
 
   return (
     <div className="flex flex-col gap-0">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Link to={xgitReposPath()} className="text-primary hover:underline">
-            {data.org || org}
-          </Link>
-          <span className="text-muted-foreground">/</span>
-          <span className="font-semibold">{data.slug}</span>
-          <Badge variant="outline">{data.visibility}</Badge>
-          {data.network === 'vpn' ? (
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <Lock className="size-3" /> vpn
-            </span>
+      <div className="flex flex-wrap items-start justify-between gap-3 pb-3">
+        <div className="min-w-0 flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Link to={xgitReposPath()} className="text-primary hover:underline">
+              {data.org || org}
+            </Link>
+            <span className="text-muted-foreground">/</span>
+            <span className="font-semibold">{data.slug}</span>
+            <Badge variant="outline">{data.visibility}</Badge>
+            {data.network === 'vpn' ? (
+              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                <Lock className="size-3" /> vpn
+              </span>
+            ) : null}
+          </div>
+          {data.is_fork && data.parent ? (
+            <p className="text-xs text-muted-foreground">
+              Fork de{' '}
+              <Link to={xgitPath(data.parent)} className="text-primary hover:underline">
+                {data.parent}
+              </Link>
+            </p>
           ) : null}
+          <p className="text-sm text-muted-foreground">{data.name}</p>
         </div>
-        <p className="text-sm text-muted-foreground">{data.name}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <PinButton project={data} onChanged={() => void reload()} />
+          <ForkButton project={data} />
+          <StarButton project={data} onChanged={() => void reload()} />
+        </div>
       </div>
       <nav className="mb-6 flex flex-wrap gap-1 border-b border-border/60">
         {TABS.map((tab) => (

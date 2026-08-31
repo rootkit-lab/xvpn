@@ -87,6 +87,10 @@ type projectResponse struct {
 	LastCommitAt     *time.Time              `json:"last_commit_at,omitempty"`
 	Starred          bool                    `json:"starred"`
 	StarCount        int64                   `json:"star_count"`
+	Pinned           bool                    `json:"pinned"`
+	ForkCount        int64                   `json:"fork_count"`
+	Parent           string                  `json:"parent,omitempty"`
+	IsFork           bool                    `json:"is_fork"`
 	OpenIssues       int64                   `json:"open_issues"`
 	OpenPullRequests int64                   `json:"open_pull_requests"`
 	Spark            []int                   `json:"spark,omitempty"`
@@ -202,10 +206,20 @@ func (a *App) projectResponse(proj store.Project, withMembers bool) projectRespo
 		ArchivedAt:     proj.ArchivedAt,
 		ActionsForkPRs: proj.ActionsForkPRs,
 		ActPlatforms:   proj.ActPlatforms,
+		IsFork:         proj.ParentID != nil,
 		HTMLURL:        a.ghHTMLURL(proj, ""),
 		APIURL:         gitCloneHost + "/api/projects/" + forge.RepoName(org, proj.Slug),
 		CloneURL:       a.projectCloneURL(proj),
 		GitRemote:      "git@xgit.corp.ihuull.com:" + forge.RepoName(org, proj.Slug) + ".git",
+	}
+	var forks int64
+	_ = a.Store.DB.Model(&store.Project{}).Where("parent_id = ?", proj.ID).Count(&forks).Error
+	out.ForkCount = forks
+	if proj.ParentID != nil {
+		var parent store.Project
+		if err := a.Store.DB.First(&parent, *proj.ParentID).Error; err == nil {
+			out.Parent = a.projectRepo(parent)
+		}
 	}
 	if !withMembers {
 		return out
@@ -387,11 +401,15 @@ func (a *App) handleCreateProject(c *gin.Context) {
 }
 
 func (a *App) handleGetProject(c *gin.Context) {
-	proj, _, ok := a.loadProjectBySlug(c)
+	proj, user, ok := a.loadProjectBySlug(c)
 	if !ok {
 		return
 	}
-	c.JSON(http.StatusOK, a.projectResponse(proj, true))
+	out := a.decorateProjectCardWithCounts(user, proj, false)
+	full := a.projectResponse(proj, true)
+	out.Members = full.Members
+	out.MemberCount = full.MemberCount
+	c.JSON(http.StatusOK, out)
 }
 
 func (a *App) handleUpdateProject(c *gin.Context) {

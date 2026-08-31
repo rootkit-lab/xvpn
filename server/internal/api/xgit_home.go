@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -80,6 +81,9 @@ func (a *App) decorateProjectCard(user store.User, proj store.Project, cards boo
 	var mine int64
 	_ = a.Store.DB.Model(&store.ProjectStar{}).Where("project_id = ? AND user_id = ?", proj.ID, user.ID).Count(&mine).Error
 	out.Starred = mine > 0
+	var pinned int64
+	_ = a.Store.DB.Model(&store.ProjectPin{}).Where("project_id = ? AND user_id = ?", proj.ID, user.ID).Count(&pinned).Error
+	out.Pinned = pinned > 0
 	if !cards {
 		return out
 	}
@@ -166,10 +170,7 @@ func (a *App) handleXgitOverview(c *gin.Context) {
 	var starred int64
 	_ = a.Store.DB.Model(&store.ProjectStar{}).Where("user_id = ?", user.ID).Count(&starred).Error
 
-	popularRows := rows
-	if len(popularRows) > 6 {
-		popularRows = popularRows[:6]
-	}
+	popularRows := a.pinnedOrPopularProjects(user, rows)
 	popular := a.decorateProjectCards(user, popularRows, true)
 
 	since := time.Now().UTC().AddDate(-1, 0, 0)
@@ -481,6 +482,39 @@ func (a *App) handleXgitStars(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 
+func (a *App) pinnedOrPopularProjects(user store.User, visible []store.Project) []store.Project {
+	var pins []store.ProjectPin
+	_ = a.Store.DB.Where("user_id = ?", user.ID).Order("created_at asc").Limit(store.MaxPinnedRepos).Find(&pins).Error
+	if len(pins) > 0 {
+		byID := make(map[uint]store.Project, len(visible))
+		for _, p := range visible {
+			byID[p.ID] = p
+		}
+		out := make([]store.Project, 0, len(pins))
+		for _, pin := range pins {
+			if p, ok := byID[pin.ProjectID]; ok {
+				out = append(out, p)
+				continue
+			}
+			var p store.Project
+			if err := a.Store.DB.First(&p, pin.ProjectID).Error; err != nil || p.ArchivedAt != nil {
+				continue
+			}
+			if a.canSeeProject(user, p) {
+				out = append(out, p)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	popularRows := visible
+	if len(popularRows) > store.MaxPinnedRepos {
+		popularRows = popularRows[:store.MaxPinnedRepos]
+	}
+	return popularRows
+}
+
 func (a *App) handleToggleProjectStar(c *gin.Context) {
 	proj, user, ok := a.loadProjectBySlug(c)
 	if !ok {
@@ -494,6 +528,31 @@ func (a *App) handleToggleProjectStar(c *gin.Context) {
 		return
 	}
 	if err := a.Store.DB.Create(&store.ProjectStar{ProjectID: proj.ID, UserID: user.ID}).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	c.JSON(http.StatusOK, a.decorateProjectCardWithCounts(user, proj, false))
+}
+
+func (a *App) handleToggleProjectPin(c *gin.Context) {
+	proj, user, ok := a.loadProjectBySlug(c)
+	if !ok {
+		return
+	}
+	var row store.ProjectPin
+	err := a.Store.DB.Where("project_id = ? AND user_id = ?", proj.ID, user.ID).First(&row).Error
+	if err == nil {
+		_ = a.Store.DB.Delete(&row).Error
+		c.JSON(http.StatusOK, a.decorateProjectCardWithCounts(user, proj, false))
+		return
+	}
+	var n int64
+	_ = a.Store.DB.Model(&store.ProjectPin{}).Where("user_id = ?", user.ID).Count(&n).Error
+	if n >= store.MaxPinnedRepos {
+		c.JSON(http.StatusConflict, gin.H{"error": "limite de " + strconv.Itoa(store.MaxPinnedRepos) + " repositórios fixados"})
+		return
+	}
+	if err := a.Store.DB.Create(&store.ProjectPin{ProjectID: proj.ID, UserID: user.ID}).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}

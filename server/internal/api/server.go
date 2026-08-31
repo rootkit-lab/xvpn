@@ -485,6 +485,8 @@ func NewRouter(app *App) *gin.Engine {
 				packages.GET("/packages/:org/:slug/rubygems/gems/:filename", app.handleRubygemsDownload)
 			}
 			authed.POST("/projects/:org/:slug/star", app.handleToggleProjectStar)
+			authed.POST("/projects/:org/:slug/pin", app.handleToggleProjectPin)
+			authed.POST("/projects/:org/:slug/fork", app.handleForkProject)
 			authed.GET("/xcodespaces", app.handleListCodespaces)
 			authed.POST("/xcodespaces", app.handleCreateCodespace)
 			authed.GET("/xcodespaces/:id", app.handleGetCodespace)

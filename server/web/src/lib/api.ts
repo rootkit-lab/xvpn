@@ -1216,6 +1216,10 @@ export interface Project {
   last_commit_at?: string
   starred?: boolean
   star_count?: number
+  pinned?: boolean
+  fork_count?: number
+  parent?: string
+  is_fork?: boolean
   open_issues?: number
   open_pull_requests?: number
   spark?: number[]
@@ -2088,6 +2092,10 @@ export const api = {
   downloadProjectPackage: (slug: string, id: number, filename: string) =>
     downloadProjectPackage(slug, id, filename),
   toggleProjectStar: (slug: string) => request<Project>(projectAPI(slug, `/star`), { method: 'POST' }),
+  toggleProjectPin: (slug: string) => request<Project>(projectAPI(slug, `/pin`), { method: 'POST' }),
+  forkProject: (slug: string, body: { org: string; slug?: string }) =>
+    request<Project>(projectAPI(slug, `/fork`), { method: 'POST', body: JSON.stringify(body) }),
+  listForgeOrgs: () => request<{ items: { slug: string; name: string; description: string }[] }>('/orgs'),
   createXgitRepo: (body: {
     org: string
     slug: string

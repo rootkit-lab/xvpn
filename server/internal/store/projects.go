@@ -62,14 +62,17 @@ type Project struct {
 	// ActPlatforms mapeia runs-on → imagem Docker para o act (-P), mesmo
 	// formato que XVPN_ACT_PLATFORMS no runner (ex. ubuntu-latest=registry…/org/slug:ci-tag).
 	ActPlatforms []string `gorm:"serializer:json"`
-	ArchivedAt   *time.Time
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// ParentID aponta para o Project original quando este é um fork (#85).
+	ParentID   *uint `gorm:"index"`
+	ArchivedAt *time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 
 	Organization ForgeOrganization `gorm:"foreignKey:OrganizationID"`
 	Team         *OrgTeam          `gorm:"foreignKey:TeamID"`
 	App          *App              `gorm:"foreignKey:AppID"`
 	Group        SocialGroup       `gorm:"foreignKey:SocialGroupID"`
+	Parent       *Project          `gorm:"foreignKey:ParentID"`
 }
 
 // FullName é <org>/<slug>. Vazio se a org não foi pré-carregada.
@@ -99,6 +102,17 @@ type ProjectStar struct {
 	UserID    uint `gorm:"uniqueIndex:idx_project_star;not null"`
 	CreatedAt time.Time
 }
+
+// ProjectPin é um repositório fixado no Overview do usuário (#85).
+type ProjectPin struct {
+	ID        uint `gorm:"primaryKey"`
+	ProjectID uint `gorm:"uniqueIndex:idx_project_pin;not null"`
+	UserID    uint `gorm:"uniqueIndex:idx_project_pin;not null;index"`
+	CreatedAt time.Time
+}
+
+// MaxPinnedRepos is the Overview pin quota (GitHub-like).
+const MaxPinnedRepos = 6
 
 // ProtectedBranch impede push direto (Fase 40). Merge via MR é Fase 41.
 // RequiredApprovals / RequiredStatusChecks = Rulesets MVP (Settings → Branches).

@@ -38,7 +38,9 @@ export function XgitOverviewPage() {
     <div className="flex flex-col gap-8">
       <section>
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-display text-base font-semibold">Repositórios populares</h2>
+          <h2 className="font-display text-base font-semibold">
+            {data.popular.some((p) => p.pinned) ? 'Repositórios fixados' : 'Repositórios populares'}
+          </h2>
           <Link to="/repositories" className="text-xs text-primary hover:underline">
             Ver todos
           </Link>

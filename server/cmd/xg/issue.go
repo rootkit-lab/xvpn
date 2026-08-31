@@ -26,8 +26,9 @@ func issueCommand(args []string) error {
 		fs := flag.NewFlagSet("xg issue list", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
 		state := fs.String("state", "", "open|closed")
+		label := fs.String("label", "", "filtrar por label")
 		repo := fs.String("repo", "", "org/slug")
-		if fs.Parse(reorderFlagArgs(args[1:], "state", "repo")) != nil {
+		if fs.Parse(reorderFlagArgs(args[1:], "state", "label", "repo")) != nil {
 			return errUsage
 		}
 		org, slug, err = resolveRepo(*repo, org, slug)
@@ -35,8 +36,15 @@ func issueCommand(args []string) error {
 			return err
 		}
 		path := "/projects/" + org + "/" + slug + "/issues"
+		q := url.Values{}
 		if s := strings.TrimSpace(*state); s != "" {
-			path += "?status=" + url.QueryEscape(s)
+			q.Set("status", s)
+		}
+		if lb := strings.TrimSpace(*label); lb != "" {
+			q.Set("label", lb)
+		}
+		if enc := q.Encode(); enc != "" {
+			path += "?" + enc
 		}
 		var out any
 		if err := c.request(http.MethodGet, path, nil, &out); err != nil {

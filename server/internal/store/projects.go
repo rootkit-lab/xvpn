@@ -231,6 +231,126 @@ type Issue struct {
 	Author User `gorm:"foreignKey:AuthorID"`
 }
 
+// DiscussionStatus é open/closed (fórum XGIT, estilo GitHub Discussions).
+type DiscussionStatus string
+
+const (
+	DiscussionOpen   DiscussionStatus = "open"
+	DiscussionClosed DiscussionStatus = "closed"
+)
+
+func (s DiscussionStatus) Valid() bool {
+	return s == DiscussionOpen || s == DiscussionClosed
+}
+
+// DiscussionCategory slugs válidos por repo (categorias estilo GitHub Discussions).
+const (
+	DiscussionCategoryGeneral     = "general"
+	DiscussionCategoryIdeas       = "ideas"
+	DiscussionCategoryQAndA       = "q-and-a"
+	DiscussionCategoryShowAndTell = "show-and-tell"
+	DiscussionCategoryPoll        = "poll"
+)
+
+func ValidDiscussionCategory(c string) bool {
+	switch c {
+	case DiscussionCategoryGeneral, DiscussionCategoryIdeas, DiscussionCategoryQAndA,
+		DiscussionCategoryShowAndTell, DiscussionCategoryPoll:
+		return true
+	default:
+		return false
+	}
+}
+
+func NormalizeDiscussionCategory(c string) string {
+	c = strings.ToLower(strings.TrimSpace(c))
+	if c == "" {
+		return DiscussionCategoryGeneral
+	}
+	if ValidDiscussionCategory(c) {
+		return c
+	}
+	return ""
+}
+
+// Discussion é o fórum do XGIT (separado de Issue e MR).
+// ThreadID → DirectThread Kind=discussion; comentários = Message na thread.
+type Discussion struct {
+	ID                 uint             `gorm:"primaryKey"`
+	ProjectID          uint             `gorm:"uniqueIndex:idx_project_discussion;not null"`
+	Number             uint             `gorm:"uniqueIndex:idx_project_discussion;not null"`
+	Title              string           `gorm:"not null"`
+	Body               string           `gorm:"type:text"`
+	Category           string           `gorm:"not null;default:general;index"`
+	Status             DiscussionStatus `gorm:"not null;default:open;index"`
+	AuthorID           uint             `gorm:"not null;index"`
+	ThreadID           uint             `gorm:"not null;index"`
+	SocialPostID       *uint
+	RelatedIssueNumber *uint `gorm:"index"`
+	AnswerMessageID    *uint `gorm:"index"`
+	Pinned             bool  `gorm:"not null;default:false;index"`
+	Locked             bool  `gorm:"not null;default:false"`
+	ClosedAt           *time.Time
+	ClosedByID         *uint
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+
+	Author User `gorm:"foreignKey:AuthorID"`
+}
+
+// DiscussionVote is one upvote per user per discussion.
+type DiscussionVote struct {
+	ID               uint `gorm:"primaryKey"`
+	ProjectID        uint `gorm:"uniqueIndex:idx_disc_vote;not null"`
+	DiscussionNumber uint `gorm:"uniqueIndex:idx_disc_vote;not null"`
+	UserID           uint `gorm:"uniqueIndex:idx_disc_vote;not null"`
+	CreatedAt        time.Time
+}
+
+// DiscussionCommentVote is one upvote per user per comment message.
+type DiscussionCommentVote struct {
+	ID               uint `gorm:"primaryKey"`
+	ProjectID        uint `gorm:"not null;index:idx_disc_cmt_vote_msg"`
+	DiscussionNumber uint `gorm:"not null;index:idx_disc_cmt_vote_msg"`
+	MessageID        uint `gorm:"uniqueIndex:idx_disc_cmt_vote;not null"`
+	UserID           uint `gorm:"uniqueIndex:idx_disc_cmt_vote;not null"`
+	CreatedAt        time.Time
+}
+
+// DiscussionPollOption is one choice on a poll-category discussion.
+type DiscussionPollOption struct {
+	ID               uint   `gorm:"primaryKey"`
+	ProjectID        uint   `gorm:"not null;index:idx_disc_poll_opt"`
+	DiscussionNumber uint   `gorm:"not null;index:idx_disc_poll_opt"`
+	Position         uint   `gorm:"not null"`
+	Label            string `gorm:"not null"`
+	CreatedAt        time.Time
+}
+
+// DiscussionPollVote is one vote per user per poll discussion (option chosen).
+type DiscussionPollVote struct {
+	ID               uint `gorm:"primaryKey"`
+	ProjectID        uint `gorm:"uniqueIndex:idx_disc_poll_vote;not null"`
+	DiscussionNumber uint `gorm:"uniqueIndex:idx_disc_poll_vote;not null"`
+	UserID           uint `gorm:"uniqueIndex:idx_disc_poll_vote;not null"`
+	OptionID         uint `gorm:"not null;index"`
+	CreatedAt        time.Time
+}
+
+// DiscussionAttachment is a forge-native image blob for a discussion.
+type DiscussionAttachment struct {
+	ID               uint   `gorm:"primaryKey"`
+	ProjectID        uint   `gorm:"not null;index:idx_disc_att_proj_num"`
+	DiscussionNumber uint   `gorm:"not null;index:idx_disc_att_proj_num"`
+	UploaderID       uint   `gorm:"not null;index"`
+	StoragePath      string `gorm:"not null"`
+	Filename         string `gorm:"not null"`
+	Mime             string `gorm:"not null"`
+	SizeBytes        int64  `gorm:"not null"`
+	SHA256           string `gorm:"not null;index"`
+	CreatedAt        time.Time
+}
+
 // IssueAttachment is a forge-native image blob for an issue (#80).
 // StoragePath is relative to XVPN_ISSUE_ATTACHMENTS_DIR — never a client path.
 type IssueAttachment struct {
@@ -479,7 +599,7 @@ func ValidProjectSlug(s string) bool {
 func ReservedProjectSlug(s string) bool {
 	switch s {
 	case "repositories", "packages", "stars", "overview", "settings", "login", "admin",
-		"issues", "pulls", "edit", "projects", "milestones", "labels",
+		"issues", "discussions", "pulls", "edit", "projects", "milestones", "labels",
 		"xcorp", "security", "wiki", "agents", "people", "teams", "orgs", "actions":
 		return true
 	default:

@@ -149,6 +149,8 @@ func run(args []string) error {
 		return repoCommand(args[1:])
 	case "issue":
 		return issueCommand(args[1:])
+	case "discussion":
+		return discussionCommand(args[1:])
 	case "label":
 		return labelCommand(args[1:])
 	case "milestone":
@@ -1411,6 +1413,21 @@ issue:
   xg issue edit <n> [--title T] [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N] [--state open|closed] [--image PATH]… [--repo org/slug]
   xg issue close <n> [--repo org/slug]
   xg issue comment <n> [--body B|--body-file F] [--image PATH]… [--repo org/slug]
+
+discussion:
+  xg discussion list [--state open|closed] [--category C] [--answered true|false] [--sort newest|oldest|top] [--repo org/slug]
+  xg discussion categories [--repo org/slug]
+  xg discussion search --query Q [--limit N] [--repo org/slug]
+  xg discussion view <n> [--repo org/slug] [--jq EXPR]
+  xg discussion create --title T [--body B|--body-file F] [--category C] [--related-issue N] [--poll-options "A|B|C"] [--image PATH]… [--repo org/slug]
+  xg discussion edit <n> [--title T] [--body B|--body-file F] [--category C] [--state open|closed] [--related-issue N|0] [--pinned true|false] [--locked true|false] [--image PATH]… [--repo org/slug]
+  xg discussion close <n> [--repo org/slug]
+  xg discussion pin <n> [--unpin] [--repo org/slug]
+  xg discussion lock <n> [--unlock] [--repo org/slug]
+  xg discussion vote <n> [--repo org/slug]
+  xg discussion answer <n> --message-id ID [--repo org/slug]
+  xg discussion poll-vote <n> --option-id ID [--repo org/slug]
+  xg discussion comment <n> [--body B|--body-file F] [--image PATH]… [--repo org/slug]
 
 label:
   xg label list [--repo org/slug]

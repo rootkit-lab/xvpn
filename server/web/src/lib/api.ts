@@ -1567,6 +1567,71 @@ export interface IssueList {
   closed_count: number
 }
 
+export type DiscussionStatus = 'open' | 'closed'
+
+export interface DiscussionCategory {
+  slug: string
+  label: string
+  emoji: string
+}
+
+export interface DiscussionPollOption {
+  id: number
+  position: number
+  label: string
+  vote_count: number
+  vote_percent?: number
+}
+
+export interface Discussion {
+  number: number
+  title: string
+  body: string
+  category: string
+  status: DiscussionStatus
+  author_id: number
+  author: string
+  thread_id: number
+  related_issue_number?: number
+  related_issue_title?: string
+  answer_message_id?: number
+  answered?: boolean
+  pinned: boolean
+  locked: boolean
+  vote_count: number
+  user_voted?: boolean
+  comment_count?: number
+  poll_options?: DiscussionPollOption[]
+  user_poll_option_id?: number
+  closed_at?: string
+  closed_by?: string
+  created_at: string
+  updated_at: string
+  can_update?: boolean
+  can_close?: boolean
+  can_reopen?: boolean
+  can_pin?: boolean
+  can_lock?: boolean
+  can_mark_answer?: boolean
+}
+
+export interface DiscussionComment {
+  id: number
+  body: string
+  author_id: number
+  author: string
+  vote_count: number
+  user_voted?: boolean
+  is_answer?: boolean
+  created_at: string
+}
+
+export interface DiscussionList {
+  items: Discussion[]
+  open_count: number
+  closed_count: number
+}
+
 export interface Milestone {
   number: number
   title: string
@@ -2541,6 +2606,88 @@ export const api = {
     request<Issue>(projectAPI(slug, `/issues/${n}`), {
       method: 'PATCH',
       body: JSON.stringify(body),
+    }),
+  listDiscussionCategories: (slug: string) =>
+    request<{ items: DiscussionCategory[] }>(projectAPI(slug, `/discussions/categories`)),
+  listDiscussions: (
+    slug: string,
+    opts?: {
+      status?: DiscussionStatus
+      category?: string
+      q?: string
+      author?: string
+      answered?: 'true' | 'false'
+      sort?: 'newest' | 'oldest' | 'top' | 'updated'
+    },
+  ) => {
+    const q = new URLSearchParams()
+    if (opts?.status) q.set('status', opts.status)
+    if (opts?.category) q.set('category', opts.category)
+    if (opts?.q) q.set('q', opts.q)
+    if (opts?.author) q.set('author', opts.author)
+    if (opts?.answered) q.set('answered', opts.answered)
+    if (opts?.sort) q.set('sort', opts.sort)
+    const qs = q.toString()
+    return request<DiscussionList>(projectAPI(slug, `/discussions${qs ? `?${qs}` : ''}`))
+  },
+  getDiscussion: (slug: string, n: number) =>
+    request<Discussion>(projectAPI(slug, `/discussions/${n}`)),
+  createDiscussion: (
+    slug: string,
+    body: {
+      title: string
+      body?: string
+      category?: string
+      related_issue_number?: number
+      poll_options?: string[]
+    },
+  ) =>
+    request<Discussion>(projectAPI(slug, `/discussions`), {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  patchDiscussion: (
+    slug: string,
+    n: number,
+    body: {
+      title?: string
+      body?: string
+      category?: string
+      status?: DiscussionStatus
+      related_issue_number?: number
+      clear_related_issue?: boolean
+      pinned?: boolean
+      locked?: boolean
+    },
+  ) =>
+    request<Discussion>(projectAPI(slug, `/discussions/${n}`), {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  toggleDiscussionVote: (slug: string, n: number) =>
+    request<{ voted: boolean; vote_count: number }>(projectAPI(slug, `/discussions/${n}/vote`), {
+      method: 'POST',
+    }),
+  listDiscussionComments: (slug: string, n: number, params?: PageParams) =>
+    request<PageEnvelope<DiscussionComment>>(withQuery(projectAPI(slug, `/discussions/${n}/comments`), params)),
+  createDiscussionComment: (slug: string, n: number, body: string) =>
+    request<DiscussionComment>(projectAPI(slug, `/discussions/${n}/comments`), {
+      method: 'POST',
+      body: JSON.stringify({ body }),
+    }),
+  toggleDiscussionCommentVote: (slug: string, n: number, cid: number) =>
+    request<{ voted: boolean; vote_count: number }>(projectAPI(slug, `/discussions/${n}/comments/${cid}/vote`), {
+      method: 'POST',
+    }),
+  markDiscussionAnswer: (slug: string, n: number, messageId: number) =>
+    request<Discussion>(projectAPI(slug, `/discussions/${n}/answer`), {
+      method: 'POST',
+      body: JSON.stringify({ message_id: messageId }),
+    }),
+  voteDiscussionPoll: (slug: string, n: number, optionId: number) =>
+    request<Discussion>(projectAPI(slug, `/discussions/${n}/poll/vote`), {
+      method: 'POST',
+      body: JSON.stringify({ option_id: optionId }),
     }),
   listIssueLabels: (slug: string) =>
     request<{ items: string[] }>(projectAPI(slug, `/labels`)),

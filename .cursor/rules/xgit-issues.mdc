@@ -46,3 +46,13 @@ Permite ao utilizador continuar trabalhando sem replanejar do zero.
 **Proibido** implementar sem comentário na issue. Board Backlog (#1) deve reflectir estado real (Todo / In Progress / Done).
 
 Não deixar divergência entre chat, código e issue.
+
+## Discussions vs Issues
+
+| Canal | Uso |
+|-------|-----|
+| `xg discussion` | Debate, Q&A, polls, decisões exploratórias |
+| `xg issue` | Trabalho executável: board, milestone, `Closes #N` |
+| `xg pr` | Review de código |
+
+Progresso de implementação → comentário na **issue**. Brainstorm/alinhamento → **discussion** (com `--related-issue N` se ligado a uma issue).

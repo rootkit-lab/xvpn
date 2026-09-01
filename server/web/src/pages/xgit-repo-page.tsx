@@ -33,6 +33,7 @@ const TABS = [
   { to: '', label: 'Code', end: true },
   { to: 'issues', label: 'Issues', end: false },
   { to: 'pulls', label: 'Pull requests', end: false },
+  { to: 'discussions', label: 'Discussions', end: false },
   { to: 'agents', label: 'Agents', end: false },
   { to: 'projects', label: 'Projects', end: false },
   { to: 'packages', label: 'Packages', end: false },
@@ -749,7 +750,9 @@ export function XgitCommitsPage() {
 
 export { XgitIssuesPage, XgitIssuePage, XgitPullsPage } from '@/pages/xgit-issues-page'
 export { XgitMrsPage } from '@/pages/xgit-issues-page'
+export { XgitDiscussionsPage, XgitDiscussionPage } from '@/pages/xgit-discussions-page'
 export { XgitIssueNewPage } from '@/pages/xgit-issue-new-page'
+export { XgitDiscussionNewPage } from '@/pages/xgit-discussion-new-page'
 export { XgitMilestonesPage, XgitLabelsPage } from '@/pages/xgit-milestones-page'
 export { XgitProjectsPage, XgitProjectBoardPage } from '@/pages/xgit-projects-page'
 

@@ -93,6 +93,28 @@ Body da issue e comentários: até **65 536 runes** (API forge). Preferir `--b
 
 `--image PATH` (repetível): faz upload multipart (`png`/`jpeg`/`webp`/`gif`, ≤8 MiB, máx. 10/issue) e injeta `![nome](/api/projects/…/attachments/id)` no body ou comentário.
 
+## Discussions
+
+Fórum por repo — **debate, Q&A, polls**. Não substituir issues (tracker) nem PRs (review).
+
+```bash
+xg discussion list [--state open|closed] [--category general|ideas|q-and-a|show-and-tell|poll] [--answered true|false] [--sort newest|oldest|top] [--repo org/slug]
+xg discussion categories [--repo org/slug]
+xg discussion search --query Q [--limit N] [--repo org/slug]
+xg discussion view 3 [--repo org/slug]
+xg discussion create --title "…" [--body B|--body-file F] [--category general] [--related-issue N] [--poll-options "A|B|C"] [--image PATH]…
+xg discussion edit 3 [--title T] [--pinned true|false] [--locked true|false] [--related-issue N|0] [--state open|closed] [--image PATH]…
+xg discussion close 3
+xg discussion pin 3 [--unpin]
+xg discussion lock 3 [--unlock]
+xg discussion vote 3
+xg discussion answer 3 --message-id ID    # Q&A: marcar resposta aceite
+xg discussion poll-vote 3 --option-id ID
+xg discussion comment 3 [--body B|--body-file F] [--image PATH]…
+```
+
+**Quando usar:** brainstorm, dúvidas, decisões exploratórias, polls → `xg discussion`. Trabalho executável (board, milestone, PR) → `xg issue`.
+
 ## Labels
 
 ```bash

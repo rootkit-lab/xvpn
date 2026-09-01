@@ -448,12 +448,13 @@ type SocialGroupMember struct {
 }
 
 const (
-	ThreadKindDM    = "dm"
-	ThreadKindMR    = "mr"
-	ThreadKindIssue = "issue"
+	ThreadKindDM         = "dm"
+	ThreadKindMR         = "mr"
+	ThreadKindIssue      = "issue"
+	ThreadKindDiscussion = "discussion"
 )
 
-// DirectThread é uma conversa 1:1 (Kind=dm), thread de MR (Kind=mr) ou de issue (Kind=issue).
+// DirectThread é uma conversa 1:1 (Kind=dm), thread de MR (Kind=mr), issue (Kind=issue) ou discussion (Kind=discussion).
 // findOrCreateDM só casa Kind=dm — senão um MR/issue com 2 membros vira a DM deles.
 type DirectThread struct {
 	ID        uint   `gorm:"primaryKey"`

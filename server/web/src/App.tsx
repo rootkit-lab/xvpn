@@ -85,6 +85,9 @@ const XgitMrsPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ d
 const XgitIssuesPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitIssuesPage })))
 const XgitIssueNewPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitIssueNewPage })))
 const XgitIssuePage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitIssuePage })))
+const XgitDiscussionsPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitDiscussionsPage })))
+const XgitDiscussionNewPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitDiscussionNewPage })))
+const XgitDiscussionPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitDiscussionPage })))
 const XgitMilestonesPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitMilestonesPage })))
 const XgitLabelsPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitLabelsPage })))
 const XgitProjectsPage = lazy(() => import('@/pages/xgit-repo-page').then((m) => ({ default: m.XgitProjectsPage })))
@@ -450,6 +453,9 @@ function XGitCorpApp() {
               <Route path="issues" element={<XgitIssuesPage />} />
               <Route path="issues/new" element={<XgitIssueNewPage />} />
               <Route path="issues/:n" element={<XgitIssuePage />} />
+              <Route path="discussions" element={<XgitDiscussionsPage />} />
+              <Route path="discussions/new" element={<XgitDiscussionNewPage />} />
+              <Route path="discussions/:n" element={<XgitDiscussionPage />} />
               <Route path="milestones" element={<XgitMilestonesPage />} />
               <Route path="labels" element={<XgitLabelsPage />} />
               <Route path="projects" element={<XgitProjectsPage />} />
@@ -717,6 +723,9 @@ function XAdminCorpApp() {
                 <Route path="issues" element={<XgitIssuesPage />} />
                 <Route path="issues/new" element={<XgitIssueNewPage />} />
                 <Route path="issues/:n" element={<XgitIssuePage />} />
+                <Route path="discussions" element={<XgitDiscussionsPage />} />
+                <Route path="discussions/new" element={<XgitDiscussionNewPage />} />
+                <Route path="discussions/:n" element={<XgitDiscussionPage />} />
                 <Route path="milestones" element={<XgitMilestonesPage />} />
                 <Route path="labels" element={<XgitLabelsPage />} />
                 <Route path="projects" element={<XgitProjectsPage />} />

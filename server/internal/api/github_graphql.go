@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -65,6 +66,8 @@ func (a *App) handleGitHubGraphQL(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"data": gin.H{"repository": a.ghGQLPullRequests(proj, req.Variables)}})
 	case strings.Contains(q, "history("):
 		c.JSON(http.StatusOK, gin.H{"data": gin.H{"repository": a.ghGQLCommitHistory(proj, req.Variables)}})
+	case strings.Contains(q, "discussions("):
+		c.JSON(http.StatusOK, gin.H{"data": gin.H{"repository": a.ghGQLDiscussions(proj, req.Variables)}})
 	default:
 		c.JSON(http.StatusOK, gin.H{"data": gin.H{"repository": a.ghGQLRepositoryShell(proj, req.Variables)}})
 	}
@@ -489,6 +492,53 @@ func (a *App) ghGQLReleases(proj store.Project, vars map[string]any) gin.H {
 	}
 	return gin.H{
 		"releases": gin.H{
+			"nodes": nodes,
+			"pageInfo": gin.H{
+				"hasNextPage": hasNext,
+				"endCursor":   endCursor,
+			},
+		},
+	}
+}
+
+func (a *App) ghGQLDiscussions(proj store.Project, vars map[string]any) gin.H {
+	first := ghVarInt(vars, "first", 25)
+	if first <= 0 {
+		first = 25
+	}
+	if first > 100 {
+		first = 100
+	}
+	var rows []store.Discussion
+	q := a.Store.DB.Where("project_id = ?", proj.ID).Order("pinned desc, updated_at desc").Limit(first + 1)
+	if after := ghDecodeCursor(ghVarString(vars, "after")); after != "" {
+		q = q.Where("number < ?", after)
+	}
+	_ = q.Find(&rows).Error
+	hasNext := len(rows) > first
+	if hasNext {
+		rows = rows[:first]
+	}
+	nodes := make([]gin.H, 0, len(rows))
+	for _, d := range rows {
+		nodes = append(nodes, gin.H{
+			"number":      d.Number,
+			"title":       d.Title,
+			"body":        d.Body,
+			"category":    gin.H{"name": d.Category},
+			"url":         a.ghHTMLURL(proj, fmt.Sprintf("discussions/%d", d.Number)),
+			"createdAt":   d.CreatedAt.UTC().Format(time.RFC3339),
+			"updatedAt":   d.UpdatedAt.UTC().Format(time.RFC3339),
+			"isAnswered":  d.AnswerMessageID != nil && *d.AnswerMessageID > 0,
+			"upvoteCount": a.discussionVoteCount(proj, d.Number),
+		})
+	}
+	endCursor := ""
+	if len(rows) > 0 {
+		endCursor = ghEncodeCursor(strconv.FormatUint(uint64(rows[len(rows)-1].Number), 10))
+	}
+	return gin.H{
+		"discussions": gin.H{
 			"nodes": nodes,
 			"pageInfo": gin.H{
 				"hasNextPage": hasNext,

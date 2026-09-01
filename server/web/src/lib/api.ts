@@ -1744,12 +1744,16 @@ export interface DriverEntry {
   is_dir: boolean
   size: number
   mod_time: number
+  /** Atalho do hub Compartilhado: muda o root em vez de navegar path. */
+  target_root?: DriverRoot
+  virtual?: boolean
 }
 
 export interface DriverList {
   root: DriverRoot
   path: string
   items: DriverEntry[]
+  hub?: boolean
 }
 
 export interface SocialGroup {

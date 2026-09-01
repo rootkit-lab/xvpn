@@ -366,10 +366,12 @@ func discussionCommand(args []string) error {
 		fs.SetOutput(io.Discard)
 		body := fs.String("body", "", "texto")
 		bodyFile := fs.String("body-file", "", "arquivo markdown")
+		asCursor := fs.Bool("cursor", false, "atribuir opinião a Cursor (<modelo>)")
+		model := fs.String("model", "", "nome do modelo (default: CURSOR_MODEL)")
 		repo := fs.String("repo", "", "org/slug")
 		var images stringSlice
 		fs.Var(&images, "image", "caminho de imagem (repetível)")
-		if fs.Parse(reorderFlagArgs(args[1:], "body", "body-file", "repo", "image")) != nil {
+		if fs.Parse(reorderFlagArgs(args[1:], "body", "body-file", "cursor", "model", "repo", "image")) != nil {
 			return errUsage
 		}
 		pos := fs.Args()
@@ -399,9 +401,11 @@ func discussionCommand(args []string) error {
 			text = appendMarkdownImages(text, md)
 		}
 		var out any
-		if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/discussions/"+pos[0]+"/comments", map[string]string{
-			"body": text,
-		}, &out); err != nil {
+		payload := map[string]string{"body": text}
+		if *asCursor {
+			payload["agent_label"] = cursorAgentLabel(*model)
+		}
+		if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/discussions/"+pos[0]+"/comments", payload, &out); err != nil {
 			return err
 		}
 		return printJSON(out)
@@ -521,4 +525,18 @@ func discussionSearchCommand(c *client, org, slug string, args []string) error {
 		items = items[:*limit]
 	}
 	return printJSON(map[string]any{"items": items})
+}
+
+func cursorAgentLabel(model string) string {
+	model = strings.TrimSpace(model)
+	if model == "" {
+		model = strings.TrimSpace(os.Getenv("CURSOR_MODEL"))
+	}
+	if model == "" {
+		model = strings.TrimSpace(os.Getenv("CURSOR_AGENT_MODEL"))
+	}
+	if model == "" {
+		model = "Agent"
+	}
+	return "Cursor (" + model + ")"
 }

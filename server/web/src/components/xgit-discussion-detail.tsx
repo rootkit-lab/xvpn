@@ -271,7 +271,14 @@ function DiscussionCommentSection({
           <li key={c.id} className={cn('watch-complication rounded-[14px] p-4', c.is_answer && 'ring-1 ring-primary/40')}>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm">
-                <span className="font-medium">{c.author}</span>
+                {c.agent_label ? (
+                  <>
+                    <span className="font-medium text-primary">{c.agent_label}</span>
+                    <span className="text-xs text-muted-foreground">via {c.author}</span>
+                  </>
+                ) : (
+                  <span className="font-medium">{c.author}</span>
+                )}
                 <span className="text-muted-foreground">{formatRelativeTime(c.created_at)}</span>
                 {c.is_answer ? <Badge>Answer</Badge> : null}
               </div>

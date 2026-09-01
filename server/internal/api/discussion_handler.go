@@ -93,18 +93,34 @@ type patchDiscussionRequest struct {
 }
 
 type createDiscussionCommentRequest struct {
-	Body string `json:"body"`
+	Body       string `json:"body"`
+	AgentLabel string `json:"agent_label"`
+}
+
+func normalizeDiscussionAgentLabel(label string) (string, error) {
+	label = strings.TrimSpace(label)
+	if label == "" {
+		return "", nil
+	}
+	if !strings.HasPrefix(label, "Cursor (") || !strings.HasSuffix(label, ")") {
+		return "", fmt.Errorf("agent_label deve ser Cursor (<modelo>)")
+	}
+	if utf8.RuneCountInString(label) > 80 {
+		return "", fmt.Errorf("agent_label longo demais")
+	}
+	return label, nil
 }
 
 type discussionCommentJSON struct {
-	ID        uint      `json:"id"`
-	Body      string    `json:"body"`
-	AuthorID  uint      `json:"author_id"`
-	Author    string    `json:"author"`
-	VoteCount int       `json:"vote_count"`
-	UserVoted bool      `json:"user_voted,omitempty"`
-	IsAnswer  bool      `json:"is_answer,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	ID         uint      `json:"id"`
+	Body       string    `json:"body"`
+	AuthorID   uint      `json:"author_id"`
+	Author     string    `json:"author"`
+	AgentLabel string    `json:"agent_label,omitempty"`
+	VoteCount  int       `json:"vote_count"`
+	UserVoted  bool      `json:"user_voted,omitempty"`
+	IsAnswer   bool      `json:"is_answer,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 type pollVoteRequest struct {
@@ -662,7 +678,8 @@ func (a *App) discussionCommentsFromMessages(proj store.Project, disc store.Disc
 		isAnswer := disc.AnswerMessageID != nil && *disc.AnswerMessageID == m.ID
 		items = append(items, discussionCommentJSON{
 			ID: m.ID, Body: m.Body, AuthorID: m.AuthorID,
-			Author: names[m.AuthorID], VoteCount: a.commentVoteCount(proj, disc.Number, m.ID),
+			Author: names[m.AuthorID], AgentLabel: strings.TrimSpace(m.AgentLabel),
+			VoteCount: a.commentVoteCount(proj, disc.Number, m.ID),
 			UserVoted: a.userCommentVoted(proj, disc.Number, m.ID, user.ID),
 			IsAnswer:  isAnswer, CreatedAt: m.CreatedAt,
 		})
@@ -720,6 +737,11 @@ func (a *App) handleCreateDiscussionComment(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "comentário inválido"})
 		return
 	}
+	agentLabel, err := normalizeDiscussionAgentLabel(req.AgentLabel)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	if disc.ThreadID == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "discussion sem thread"})
 		return
@@ -730,6 +752,7 @@ func (a *App) handleCreateDiscussionComment(c *gin.Context) {
 		AuthorID:   user.ID,
 		Kind:       "text",
 		Body:       body,
+		AgentLabel: agentLabel,
 	}
 	if err := a.Store.DB.Create(&msg).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
@@ -739,7 +762,7 @@ func (a *App) handleCreateDiscussionComment(c *gin.Context) {
 	_ = a.Store.LogAudit(callerUsername(c), "project.discussion.comment", fmt.Sprintf("%s#%d", proj.Slug, disc.Number))
 	c.JSON(http.StatusCreated, discussionCommentJSON{
 		ID: msg.ID, Body: msg.Body, AuthorID: user.ID, Author: user.Username,
-		VoteCount: 0, CreatedAt: msg.CreatedAt,
+		AgentLabel: agentLabel, VoteCount: 0, CreatedAt: msg.CreatedAt,
 	})
 }
 

@@ -1620,6 +1620,7 @@ export interface DiscussionComment {
   body: string
   author_id: number
   author: string
+  agent_label?: string
   vote_count: number
   user_voted?: boolean
   is_answer?: boolean
@@ -2670,10 +2671,10 @@ export const api = {
     }),
   listDiscussionComments: (slug: string, n: number, params?: PageParams) =>
     request<PageEnvelope<DiscussionComment>>(withQuery(projectAPI(slug, `/discussions/${n}/comments`), params)),
-  createDiscussionComment: (slug: string, n: number, body: string) =>
+  createDiscussionComment: (slug: string, n: number, body: string, agentLabel?: string) =>
     request<DiscussionComment>(projectAPI(slug, `/discussions/${n}/comments`), {
       method: 'POST',
-      body: JSON.stringify({ body }),
+      body: JSON.stringify({ body, ...(agentLabel ? { agent_label: agentLabel } : {}) }),
     }),
   toggleDiscussionCommentVote: (slug: string, n: number, cid: number) =>
     request<{ voted: boolean; vote_count: number }>(projectAPI(slug, `/discussions/${n}/comments/${cid}/vote`), {

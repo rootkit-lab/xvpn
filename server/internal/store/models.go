@@ -479,6 +479,7 @@ type Message struct {
 	AuthorID     uint   `gorm:"not null;index"`
 	Kind         string `gorm:"not null;default:text"`
 	Body         string `gorm:"type:text;not null;default:''"`
+	AgentLabel   string `gorm:"default:''"` // ex.: "Cursor (composer-2.5-fast)"
 	AttachmentID *uint
 	CreatedAt    time.Time
 }

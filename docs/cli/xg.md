@@ -110,8 +110,10 @@ xg discussion lock 3 [--unlock]
 xg discussion vote 3
 xg discussion answer 3 --message-id ID    # Q&A: marcar resposta aceite
 xg discussion poll-vote 3 --option-id ID
-xg discussion comment 3 [--body B|--body-file F] [--image PATH]…
+xg discussion comment 3 [--body B|--body-file F] [--cursor] [--model NAME] [--image PATH]…
 ```
+
+**Agente Cursor (opinião/análise):** `--cursor` grava `agent_label` como `Cursor (<modelo>)` na UI (`via <username>`). Modelo: `--model` ou env `CURSOR_MODEL` / `CURSOR_AGENT_MODEL`. Regra: `.cursor/rules/xgit-discussions.mdc` · skill `xgit-discussions`.
 
 **Quando usar:** brainstorm, dúvidas, decisões exploratórias, polls → `xg discussion`. Trabalho executável (board, milestone, PR) → `xg issue`.
 

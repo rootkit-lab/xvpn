@@ -95,11 +95,21 @@ cp docs/templates/issue-body.md /tmp/issue-body.md  # editar
 .cursor/skills/tasks/scripts/update-issue.sh assign 12 rootkit
 ```
 
+## Discussions vs Issues (agente Cursor)
+
+| Canal | Quando |
+|-------|--------|
+| `xg issue comment` | Progresso de **implementação** ligada à issue |
+| `xg discussion comment N --cursor` | **Opinião/análise** no fórum — identidade `Cursor (modelo)` |
+
+Antes de comentar numa discussion: `xg discussion view N`, ler participantes, responder de forma produtiva (ver `.cursor/rules/xgit-discussions.mdc` e skill `xgit-discussions`).
+
 ## Relação com outros arquivos
 
 | Recurso | Papel |
 |---|---|
 | Issue XGIT | Trabalho **desta branch/PR** (fonte da verdade operacional) |
+| Discussion XGIT | Debate / opinião Cursor (`--cursor`) |
 | `ROADMAP.md` | Fases longo prazo |
 | `PLAN.md` | Arquitectura |
 | `docs/templates/issue-body.md` | Template copy-paste |

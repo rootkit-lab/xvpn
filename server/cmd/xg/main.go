@@ -1427,7 +1427,7 @@ discussion:
   xg discussion vote <n> [--repo org/slug]
   xg discussion answer <n> --message-id ID [--repo org/slug]
   xg discussion poll-vote <n> --option-id ID [--repo org/slug]
-  xg discussion comment <n> [--body B|--body-file F] [--image PATH]… [--repo org/slug]
+  xg discussion comment <n> [--body B|--body-file F] [--cursor] [--model NAME] [--image PATH]… [--repo org/slug]
 
 label:
   xg label list [--repo org/slug]

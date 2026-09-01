@@ -193,3 +193,50 @@ func TestDiscussionRelatedIssue(t *testing.T) {
 		t.Fatalf("list: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestDiscussionCommentAgentLabel(t *testing.T) {
+	_, router, _, repTok := setupDiscussionProject(t)
+
+	rec := doJSON(t, router, http.MethodPost, "/api/projects/xcorp/disc/discussions", createDiscussionRequest{
+		Title: "Agent label test", Body: "debate", Category: "general",
+	}, repTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+
+	label := "Cursor (composer-2.5-fast)"
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/disc/discussions/1/comments", createDiscussionCommentRequest{
+		Body: "Minha análise como agente", AgentLabel: label,
+	}, repTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("comment with label: %d %s", rec.Code, rec.Body.String())
+	}
+	var cmt discussionCommentJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &cmt); err != nil {
+		t.Fatal(err)
+	}
+	if cmt.AgentLabel != label {
+		t.Fatalf("agent_label: got %q want %q", cmt.AgentLabel, label)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/disc/discussions/1/comments", nil, repTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list comments: %d %s", rec.Code, rec.Body.String())
+	}
+	var listed struct {
+		Items []discussionCommentJSON `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Items) != 1 || listed.Items[0].AgentLabel != label {
+		t.Fatalf("comments: %+v", listed.Items)
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/disc/discussions/1/comments", createDiscussionCommentRequest{
+		Body: "bad", AgentLabel: "GPT-4",
+	}, repTok)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid label expected 400: %d %s", rec.Code, rec.Body.String())
+	}
+}

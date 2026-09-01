@@ -57,7 +57,7 @@ func projectCommand(args []string) error {
 			return err
 		}
 		var out any
-		if err := c.request(http.MethodGet, "/projects/"+org+"/"+slug+"/work-projects/"+pos[0], nil, &out); err != nil {
+		if err := c.requestWithRetry(http.MethodGet, "/projects/"+org+"/"+slug+"/work-projects/"+pos[0], nil, &out); err != nil {
 			return err
 		}
 		return printJSON(out)

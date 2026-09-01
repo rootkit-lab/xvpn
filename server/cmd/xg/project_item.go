@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -60,7 +62,13 @@ func projectItemCommand(args []string) error {
 		}
 		var out any
 		path := "/projects/" + org + "/" + slug + "/work-projects/" + pos[0] + "/items"
-		if err := c.request(http.MethodPost, path, payload, &out); err != nil {
+		if err := c.requestWithRetry(http.MethodPost, path, payload, &out); err != nil {
+			// Idempotent add: first attempt may have succeeded (502 lost the 201) → 409.
+			if *issue > 0 && errors.Is(err, errBlocked) {
+				if existing, findErr := c.findWorkItemByIssue(org, slug, pos[0], uint(*issue)); findErr == nil {
+					return printJSON(existing)
+				}
+			}
 			return err
 		}
 		return printJSON(out)
@@ -93,7 +101,7 @@ func projectItemCommand(args []string) error {
 		}
 		var out any
 		path := "/projects/" + org + "/" + slug + "/work-projects/" + pos[0] + "/items/" + pos[1]
-		if err := c.request(http.MethodPatch, path, payload, &out); err != nil {
+		if err := c.requestWithRetry(http.MethodPatch, path, payload, &out); err != nil {
 			return err
 		}
 		return printJSON(out)
@@ -113,8 +121,49 @@ func projectItemCommand(args []string) error {
 			return err
 		}
 		path := "/projects/" + org + "/" + slug + "/work-projects/" + pos[0] + "/items/" + pos[1]
-		return c.request(http.MethodDelete, path, nil, nil)
+		return c.requestWithRetry(http.MethodDelete, path, nil, nil)
 	default:
 		return errUsage
+	}
+}
+
+// findWorkItemByIssue loads the board and returns the card for issue N (idempotent add).
+func (c *client) findWorkItemByIssue(org, slug, projectN string, issue uint) (any, error) {
+	var wp struct {
+		Items []map[string]any `json:"items"`
+	}
+	path := "/projects/" + org + "/" + slug + "/work-projects/" + projectN
+	if err := c.requestWithRetry(http.MethodGet, path, nil, &wp); err != nil {
+		return nil, err
+	}
+	for _, it := range wp.Items {
+		raw, ok := it["issue"]
+		if !ok || raw == nil {
+			continue
+		}
+		n, ok := asUint(raw)
+		if ok && n == issue {
+			return it, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: issue #%d não está no project %s", errNotFound, issue, projectN)
+}
+
+func asUint(v any) (uint, bool) {
+	switch n := v.(type) {
+	case float64:
+		if n < 0 {
+			return 0, false
+		}
+		return uint(n), true
+	case int:
+		if n < 0 {
+			return 0, false
+		}
+		return uint(n), true
+	case uint:
+		return n, true
+	default:
+		return 0, false
 	}
 }

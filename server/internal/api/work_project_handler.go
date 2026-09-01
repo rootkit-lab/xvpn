@@ -172,29 +172,55 @@ func (a *App) workProjectJSON(user store.User, proj store.Project, wp store.Work
 	if withItems {
 		var rows []store.WorkItem
 		_ = a.Store.DB.Where("work_project_id = ?", wp.ID).Order("position asc, id asc").Find(&rows).Error
-		out.Items = make([]workItemJSON, 0, len(rows))
-		for _, it := range rows {
-			out.Items = append(out.Items, a.workItemJSON(it))
+		out.Items = a.workItemsJSON(rows)
+	}
+	return out
+}
+
+// workItemsJSON serializes items with a single author lookup (avoids N+1 on large boards).
+func (a *App) workItemsJSON(rows []store.WorkItem) []workItemJSON {
+	authorIDs := make([]uint, 0, len(rows))
+	seen := make(map[uint]struct{}, len(rows))
+	for _, it := range rows {
+		if it.AuthorID == 0 {
+			continue
 		}
+		if _, ok := seen[it.AuthorID]; ok {
+			continue
+		}
+		seen[it.AuthorID] = struct{}{}
+		authorIDs = append(authorIDs, it.AuthorID)
+	}
+	names := make(map[uint]string, len(authorIDs))
+	if len(authorIDs) > 0 {
+		var users []store.User
+		_ = a.Store.DB.Select("id", "username").Where("id IN ?", authorIDs).Find(&users).Error
+		for _, u := range users {
+			names[u.ID] = u.Username
+		}
+	}
+	out := make([]workItemJSON, 0, len(rows))
+	for _, it := range rows {
+		out = append(out, workItemJSON{
+			ID:        it.ID,
+			Title:     it.Title,
+			Column:    it.Column,
+			Position:  it.Position,
+			Issue:     it.IssueNumber,
+			MR:        it.MRNumber,
+			Author:    names[it.AuthorID],
+			CreatedAt: it.CreatedAt,
+		})
 	}
 	return out
 }
 
 func (a *App) workItemJSON(it store.WorkItem) workItemJSON {
-	out := workItemJSON{
-		ID:        it.ID,
-		Title:     it.Title,
-		Column:    it.Column,
-		Position:  it.Position,
-		Issue:     it.IssueNumber,
-		MR:        it.MRNumber,
-		CreatedAt: it.CreatedAt,
+	items := a.workItemsJSON([]store.WorkItem{it})
+	if len(items) == 0 {
+		return workItemJSON{}
 	}
-	var author store.User
-	if a.Store.DB.First(&author, it.AuthorID).Error == nil {
-		out.Author = author.Username
-	}
-	return out
+	return items[0]
 }
 
 func (a *App) loadWorkProject(c *gin.Context) (store.Project, store.User, store.WorkProject, bool) {
@@ -418,11 +444,7 @@ func (a *App) handleListWorkItems(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
-	items := make([]workItemJSON, 0, len(rows))
-	for _, it := range rows {
-		items = append(items, a.workItemJSON(it))
-	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	c.JSON(http.StatusOK, gin.H{"items": a.workItemsJSON(rows)})
 }
 
 func (a *App) handleCreateWorkItem(c *gin.Context) {

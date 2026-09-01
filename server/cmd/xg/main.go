@@ -244,6 +244,59 @@ func (c *client) request(method, path string, payload any, out any) error {
 	return nil
 }
 
+// retrySleep is overridden in tests (default time.Sleep).
+var retrySleep = time.Sleep
+
+const maxTransientRetries = 3
+
+func isTransientHTTP(status int) bool {
+	return status == http.StatusBadGateway ||
+		status == http.StatusServiceUnavailable ||
+		status == http.StatusGatewayTimeout
+}
+
+func isTransientErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	var he *httpError
+	if errors.As(err, &he) && isTransientHTTP(he.status) {
+		return true
+	}
+	// Dial / timeout from request(): wrapped as errAuth + "provider indisponível".
+	if errors.Is(err, errAuth) && strings.Contains(err.Error(), "provider indisponível") {
+		return true
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return true
+	}
+	return false
+}
+
+// requestWithRetry retries 502/503/504 and network blips (max 3, backoff 1s/2s).
+// Use for idempotent board mutations and project view (agent scripts).
+func (c *client) requestWithRetry(method, path string, payload any, out any) error {
+	var last error
+	for attempt := 1; attempt <= maxTransientRetries; attempt++ {
+		if attempt > 1 {
+			backoff := time.Duration(1<<(attempt-2)) * time.Second
+			fmt.Fprintf(os.Stderr, "xg: retry %d/%d %s %s (backoff %s)\n",
+				attempt, maxTransientRetries, method, path, backoff)
+			retrySleep(backoff)
+		}
+		err := c.request(method, path, payload, out)
+		if err == nil {
+			return nil
+		}
+		last = err
+		if !isTransientErr(err) {
+			return err
+		}
+	}
+	return fmt.Errorf("%w (após %d tentativas)", last, maxTransientRetries)
+}
+
 func (c *client) requestText(method, path string, out *string) error {
 	req, err := http.NewRequest(method, c.base+"/api"+path, nil)
 	if err != nil {

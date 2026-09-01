@@ -14,9 +14,30 @@ PROJECT="${XGIT_PROJECT:-1}"
 CMD="${1:-}"
 NUM="${2:-}"
 
+# Retry wrapper for transient forge/VPN blips (xg also retries 502/503/504).
+with_retry() {
+  local attempt=1
+  local max=3
+  local delay=1
+  local ec=0
+  while true; do
+    if "$@"; then
+      return 0
+    fi
+    ec=$?
+    if (( attempt >= max )); then
+      return "$ec"
+    fi
+    echo "update-issue.sh: retry $((attempt + 1))/$max after exit $ec (sleep ${delay}s)" >&2
+    sleep "$delay"
+    delay=$((delay * 2))
+    attempt=$((attempt + 1))
+  done
+}
+
 project_item_id() {
   local issue_num="$1"
-  xg project view "$PROJECT" --repo "$REPO" | jq -r --argjson n "$issue_num" '
+  with_retry xg project view "$PROJECT" --repo "$REPO" | jq -r --argjson n "$issue_num" '
     (.items // [])[] | select(.issue == $n) | .id // empty' | head -1
 }
 
@@ -73,7 +94,7 @@ case "$CMD" in
       echo "Erro: issue #$NUM não está no project $PROJECT" >&2
       exit 1
     fi
-    xg project item move "$PROJECT" "$ITEM" --column "$COL" --repo "$REPO"
+    with_retry xg project item move "$PROJECT" "$ITEM" --column "$COL" --repo "$REPO"
     ;;
   start)
     shift 2
@@ -92,7 +113,7 @@ Agente a trabalhar nesta issue."
     fi
     ITEM=$(project_item_id "$NUM")
     if [[ -n "$ITEM" ]]; then
-      xg project item move "$PROJECT" "$ITEM" --column "In Progress" --repo "$REPO"
+      with_retry xg project item move "$PROJECT" "$ITEM" --column "In Progress" --repo "$REPO"
     fi
     ;;
   done)
@@ -109,7 +130,7 @@ Agente a trabalhar nesta issue."
 Critérios de aceite cumpridos."
     ITEM=$(project_item_id "$NUM")
     if [[ -n "$ITEM" ]]; then
-      xg project item move "$PROJECT" "$ITEM" --column "Done" --repo "$REPO"
+      with_retry xg project item move "$PROJECT" "$ITEM" --column "Done" --repo "$REPO"
     fi
     if [[ "$CLOSE" -eq 1 ]]; then
       xg issue close --repo "$REPO" "$NUM"

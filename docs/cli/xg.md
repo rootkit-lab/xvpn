@@ -130,6 +130,19 @@ xg project item move 1 42 --column Done
 xg project item remove 1 42
 ```
 
+### Retry em 502/503/504
+
+`xg project view` e `xg project item add|move|remove` fazem até **3 tentativas** com backoff
+1s → 2s quando o forge/Nginx devolve Bad Gateway / Unavailable / Gateway Timeout (ou falha de rede).
+
+- **stderr:** `xg: retry 2/3 PATCH /projects/... (backoff 1s)`
+- **add** com `--issue N`: se a 1ª tentativa criou o card mas a resposta se perdeu (502 → 409 no retry),
+  o CLI resolve o item existente e imprime o JSON (idempotente).
+- Erros 4xx (excepto o caso acima) e 500 **não** são repetidos.
+- Mensagem final se esgotar: `HTTP 502: … (após 3 tentativas)`
+
+Scripts de agente (`update-issue.sh`) também envolvem `project view` / `item move` com retry shell.
+
 ## Pull requests
 
 O CLI usa o repositório do diretório atual (remote XGIT). Flags Go aceitam `-title` e `--title`.

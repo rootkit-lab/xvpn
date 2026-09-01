@@ -31,6 +31,7 @@ Skill: [`.cursor/skills/vps-security-audit/`](../../.cursor/skills/vps-security-
 - [ ] `smb.conf`: `interfaces = 10.66.66.1/24 127.0.0.1/8` + `bind interfaces only = yes`
 - [ ] `xvpn-server` em `127.0.0.1:8080` e `10.66.66.1:8080` (não `0.0.0.0`)
 - [ ] `dnsmasq` `:53` só em `10.66.66.1` (não público)
+- [ ] UFW: `53/udp` + `53/tcp` **só** `in on wg0` (nunca `Anywhere`); peers devem conseguir `dig @10.66.66.1 corp.ihuull.com`
 - [ ] Mongo `:27017` só loopback se existir (nunca público)
 - [ ] `ip_forward=1`; fail2ban activo
 - [ ] Nenhuma porta não listada em [`PLAN.md` §5](../../PLAN.md)
@@ -47,6 +48,7 @@ Corrido via skill após alinhar default ao `.100`. Resumo:
 | `smbd` `10.66.66.1:445` + `127.0.0.1:445`; `bind interfaces only` | OK |
 | `xvpn-server` `127.0.0.1` + `10.66.66.1:8080` | OK |
 | dnsmasq `:53` em `10.66.66.1` / loopback | OK |
+| UFW `53/udp`+`53/tcp` só `in on wg0` | **corrigido 2026-09-01** (#95) — faltava; peers tinham `dig @10.66.66.1` em timeout |
 | `ip_forward=1`; fail2ban | OK |
 | `passwordauthentication` / `permitrootlogin` | **corrigido 2026-08-27:** `PasswordAuthentication no`; `PermitRootLogin prohibit-password` (`sshd -T` = `without-password`); drop-in `50-cloud-init.conf` deixou de forçar `yes` |
 | `nmbd` UDP `137`/`138` em `0.0.0.0` | NetBIOS broadcast (legado Samba) — avaliar disable se não usado |

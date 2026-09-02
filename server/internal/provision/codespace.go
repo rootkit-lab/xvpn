@@ -57,6 +57,8 @@ type CsSpec struct {
 	ConnectionToken string            `json:"connection_token,omitempty"`
 	Env             map[string]string `json:"env,omitempty"`
 	DemoName        string            `json:"demo_name,omitempty"`
+	// KeepIDs (action=gc): public_ids que devem permanecer; resto com label xvpn.codespace é removido.
+	KeepIDs []string `json:"keep_ids,omitempty"`
 }
 
 // CsRunner isola git/docker para ApplyCodespace ser testável sem root.
@@ -215,9 +217,30 @@ func ParseCsSpec(raw []byte, codespacesRoot, gitRoot string) (CsSpec, error) {
 		spec.DemoName = n
 	}
 	switch spec.Action {
+	case "gc":
+		keep := make([]string, 0, len(spec.KeepIDs))
+		seen := map[string]struct{}{}
+		for _, id := range spec.KeepIDs {
+			id = strings.ToLower(strings.TrimSpace(id))
+			if id == "" {
+				continue
+			}
+			if !codespaceIDRe.MatchString(id) {
+				return CsSpec{}, fmt.Errorf("keep_id inválido")
+			}
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			seen[id] = struct{}{}
+			keep = append(keep, id)
+		}
+		spec.KeepIDs = keep
+		spec.ID = ""
+		spec.Workspace = ""
+		return spec, nil
 	case "create", "start", "stop", "rm", "demo":
 	default:
-		return CsSpec{}, fmt.Errorf("action deve ser create, start, stop, rm ou demo")
+		return CsSpec{}, fmt.Errorf("action deve ser create, start, stop, rm, demo ou gc")
 	}
 	if !codespaceIDRe.MatchString(spec.ID) {
 		return CsSpec{}, fmt.Errorf("id inválido")
@@ -430,9 +453,43 @@ func ApplyCodespace(r CsRunner, stdin io.Reader, codespacesRoot, gitRoot string)
 		return nil
 	case "demo":
 		return applyDemoForward(r, spec)
+	case "gc":
+		return csGC(r, spec)
 	default:
 		return fmt.Errorf("action inválida")
 	}
+}
+
+// csGC remove containers com label xvpn.codespace cujo id não está em KeepIDs
+// (órfãos após delete DB falhado ou wipe parcial — issue #105/#106).
+func csGC(r CsRunner, spec CsSpec) error {
+	keep := map[string]struct{}{}
+	for _, id := range spec.KeepIDs {
+		keep[id] = struct{}{}
+	}
+	out, err := r.DockerOutput("ps", "-aq", "--filter", "label=xvpn.codespace")
+	if err != nil {
+		return err
+	}
+	for _, line := range strings.Split(out, "\n") {
+		cid := strings.TrimSpace(line)
+		if cid == "" {
+			continue
+		}
+		label, err := r.DockerOutput("inspect", "-f", `{{index .Config.Labels "xvpn.codespace"}}`, cid)
+		if err != nil {
+			continue
+		}
+		id := strings.ToLower(strings.TrimSpace(label))
+		if !codespaceIDRe.MatchString(id) {
+			continue
+		}
+		if _, ok := keep[id]; ok {
+			continue
+		}
+		_ = r.Docker("rm", "-f", cid)
+	}
+	return nil
 }
 
 func csCreate(r CsRunner, spec CsSpec) error {

@@ -708,6 +708,7 @@ func (a *App) spawnRemoteCodespace(c *gin.Context, user store.User, proj store.P
 	}
 	publicID := hex.EncodeToString(raw)
 	rel := filepath.Join(sanitizePathPart(user.Username), proj.Slug, publicID)
+	a.gcOrphanCodespaces(c.Request.Context())
 	port, err := a.allocateCodespacePort()
 	if err != nil {
 		return store.CodeSpace{}, fmt.Errorf("sem porta livre")

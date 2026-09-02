@@ -252,6 +252,7 @@ func (a *App) handleCreateCodespace(c *gin.Context) {
 		Image:     provision.DefaultCodespaceImage,
 	}
 	if kind == store.CodespaceKindRemote {
+		a.gcOrphanCodespaces(c.Request.Context())
 		if a.runningCodespaceCount() >= 1 {
 			c.JSON(http.StatusConflict, gin.H{"error": "já existe um codespace em execução"})
 			return
@@ -343,6 +344,7 @@ func (a *App) handleStartCodespace(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "já existe um codespace em execução"})
 		return
 	}
+	a.gcOrphanCodespaces(c.Request.Context())
 	port, err := a.allocateCodespacePort()
 	if err != nil {
 		c.JSON(http.StatusConflict, gin.H{"error": "sem porta livre"})

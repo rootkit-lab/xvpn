@@ -213,17 +213,49 @@ func (a *App) allocateCodespacePort() (int, error) {
 		taken[p] = struct{}{}
 	}
 	for p := provision.CodespacePortMin; p <= provision.CodespacePortMax; p++ {
-		if _, ok := taken[p]; !ok {
-			return p, nil
+		if _, ok := taken[p]; ok {
+			continue
 		}
+		if !codespacePortBindable(p) {
+			continue
+		}
+		return p, nil
 	}
 	return 0, fmt.Errorf("sem porta livre")
+}
+
+// codespacePortBindable probes 127.0.0.1:p so orphan Docker/proxy holding the
+// port (DB desync — #105) is skipped even when code_spaces has no running row.
+func codespacePortBindable(port int) bool {
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return false
+	}
+	_ = ln.Close()
+	return true
 }
 
 func (a *App) runningCodespaceCount() int64 {
 	var n int64
 	_ = a.Store.DB.Model(&store.CodeSpace{}).Where("status = ?", store.CodespaceRunning).Count(&n)
 	return n
+}
+
+// gcOrphanCodespaces asks cs-apply to remove Docker containers labeled
+// xvpn.codespace whose public id is not in code_spaces. Best-effort.
+func (a *App) gcOrphanCodespaces(ctx context.Context) {
+	if a == nil || a.UserProvisioner == nil || a.Store == nil {
+		return
+	}
+	var ids []string
+	_ = a.Store.DB.Model(&store.CodeSpace{}).Pluck("public_id", &ids)
+	raw, err := json.Marshal(provision.CsSpec{Action: "gc", KeepIDs: ids})
+	if err != nil {
+		return
+	}
+	if err := a.UserProvisioner.ApplyCodespace(ctx, string(raw)); err != nil {
+		slog.Warn("codespace gc falhou", "err", err)
+	}
 }
 
 func (a *App) maybeIdleStop(cs *store.CodeSpace) {

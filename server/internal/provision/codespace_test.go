@@ -10,20 +10,23 @@ import (
 )
 
 type fakeCsRunner struct {
-	bins      map[string]string
-	git       [][]string
-	docker    [][]string
-	host      [][]string
-	hostFail  map[string]error
-	writes    map[string]string
-	mkdirs    []string
-	inspectIP string
+	bins       map[string]string
+	git        [][]string
+	docker     [][]string
+	host       [][]string
+	hostFail   map[string]error
+	writes     map[string]string
+	mkdirs     []string
+	inspectIP  string
+	psOut      string
+	labelByCID map[string]string
 }
 
 func newFakeCs() *fakeCsRunner {
 	return &fakeCsRunner{
-		bins:   map[string]string{"docker": "/usr/bin/docker", "git": "/usr/bin/git"},
-		writes: map[string]string{},
+		bins:       map[string]string{"docker": "/usr/bin/docker", "git": "/usr/bin/git"},
+		writes:     map[string]string{},
+		labelByCID: map[string]string{},
 	}
 }
 
@@ -47,6 +50,15 @@ func (f *fakeCsRunner) Docker(args ...string) error {
 }
 func (f *fakeCsRunner) DockerOutput(args ...string) (string, error) {
 	f.docker = append(f.docker, append([]string{}, args...))
+	if len(args) >= 1 && args[0] == "ps" {
+		return f.psOut, nil
+	}
+	if len(args) >= 4 && args[0] == "inspect" && f.labelByCID != nil {
+		cid := args[len(args)-1]
+		if lab, ok := f.labelByCID[cid]; ok {
+			return lab, nil
+		}
+	}
 	if f.inspectIP != "" {
 		return f.inspectIP, nil
 	}
@@ -576,5 +588,41 @@ func TestChownRecursive_DoesNotFollowSymlink(t *testing.T) {
 	}
 	if st.Uid == 1000 {
 		t.Fatal("chown seguiu o symlink e alterou o alvo")
+	}
+}
+
+func TestParseCsSpec_GC(t *testing.T) {
+	raw := `{"action":"gc","keep_ids":["aabbccddeeff","AABBCCDDEEFF","", "112233445566"]}`
+	spec, err := ParseCsSpec([]byte(raw), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spec.KeepIDs) != 2 {
+		t.Fatalf("keep=%v", spec.KeepIDs)
+	}
+	if _, err := ParseCsSpec([]byte(`{"action":"gc","keep_ids":["not-hex"]}`), "", ""); err == nil {
+		t.Fatal("deveria rejeitar keep_id inválido")
+	}
+}
+
+func TestApplyCodespace_GCRemovesOrphans(t *testing.T) {
+	f := newFakeCs()
+	f.psOut = "cid-orphan\ncid-keep\n"
+	f.labelByCID = map[string]string{
+		"cid-orphan": "aabbccddeeff",
+		"cid-keep":   "112233445566",
+	}
+	payload := `{"action":"gc","keep_ids":["112233445566"]}`
+	if err := ApplyCodespace(f, strings.NewReader(payload), "", ""); err != nil {
+		t.Fatal(err)
+	}
+	var rms []string
+	for _, args := range f.docker {
+		if len(args) >= 3 && args[0] == "rm" && args[1] == "-f" {
+			rms = append(rms, args[2])
+		}
+	}
+	if len(rms) != 1 || rms[0] != "cid-orphan" {
+		t.Fatalf("rm calls=%v docker=%v", rms, f.docker)
 	}
 }

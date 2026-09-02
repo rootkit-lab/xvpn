@@ -58,6 +58,23 @@ cd /caminho/do/clone/xvpn
 
 A imagem **não** está no Docker Hub. Publicação canónica: `registry.corp` tag `codespace-*` (Action `codespace-image` ou script). Deploy do `xvpn-server` **não** reconstrói a imagem DX. Após rebuild: **Recreate** do codespace (restart puro não troca a layer).
 
+### Órfãos Docker / porta ocupada (#105 / #106)
+
+Sintoma: popover “No codespaces” mas Create falha (porta `19000` ocupada) — containers `xvpn-cs-*` sem linha em `code_spaces`.
+
+O create/start dispara **GC** (`cs-apply` action `gc`): remove containers com `label=xvpn.codespace` cujo id não está na DB. O allocate também faz **bind-check** em `127.0.0.1:19000–19007` e salta portas já em uso.
+
+Limpeza manual (read-only → rm):
+
+```bash
+docker ps -a --filter label=xvpn.codespace
+sqlite3 /opt/xvpn/data/xvpn.db "SELECT public_id,status,host_port,rel_path FROM code_spaces;"
+# órfão = no docker, não na DB
+docker rm -f xvpn-cs-<id>
+```
+
+Dirs em `/opt/xvpn/data/codespaces/…` podem ficar; o GC não apaga disco.
+
 ## Demo ports (Fase 56)
 
 O botão **Ports → Forward a Port** do OpenVSCode tenta túnel Microsoft (internet). Não use.

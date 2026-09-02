@@ -444,6 +444,7 @@ type WorkProjectView struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Layout string `json:"layout"` // board | table | list
+	Filter string `json:"filter,omitempty"`
 }
 
 // WorkProject é o Projects do GitHub (board/table). Não confundir com

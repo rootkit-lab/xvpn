@@ -64,15 +64,16 @@ type createWorkProjectRequest struct {
 }
 
 type patchWorkProjectRequest struct {
-	Title        *string                `json:"title"`
-	Description  *string                `json:"description"`
-	Status       *string                `json:"status"`
-	Columns      *[]string              `json:"columns"`
-	AddColumn    *string                `json:"add_column"`
-	RenameColumn *renameColumnRequest   `json:"rename_column"`
-	RemoveColumn *removeColumnRequest   `json:"remove_column"`
-	AddView      *store.WorkProjectView `json:"add_view"`
-	RemoveView   *string                `json:"remove_view"`
+	Title            *string                `json:"title"`
+	Description      *string                `json:"description"`
+	Status           *string                `json:"status"`
+	Columns          *[]string              `json:"columns"`
+	AddColumn        *string                `json:"add_column"`
+	RenameColumn     *renameColumnRequest   `json:"rename_column"`
+	RemoveColumn     *removeColumnRequest   `json:"remove_column"`
+	AddView          *store.WorkProjectView `json:"add_view"`
+	RemoveView       *string                `json:"remove_view"`
+	SeedRoadmapViews *bool                  `json:"seed_roadmap_views"`
 }
 
 type createWorkItemRequest struct {
@@ -123,6 +124,22 @@ func defaultWorkViews(primaryLayout string) []store.WorkProjectView {
 		}
 	}
 	return views
+}
+
+func roadmapWorkViews() []store.WorkProjectView {
+	return []store.WorkProjectView{
+		{ID: "all", Name: "All Items", Layout: "board"},
+		{ID: "in-progress", Name: "In Progress", Layout: "board", Filter: "label:phase/active OR label:phase/in-review"},
+		{ID: "shipped", Name: "Recently Shipped", Layout: "board", Filter: "label:phase/shipped"},
+		{ID: "planning", Name: "Planning", Layout: "board", Filter: "label:phase/planning"},
+	}
+}
+
+func workViewsForTemplate(template, primaryLayout string) []store.WorkProjectView {
+	if strings.ToLower(strings.TrimSpace(template)) == "roadmap" {
+		return roadmapWorkViews()
+	}
+	return defaultWorkViews(primaryLayout)
 }
 
 func ensureWorkViews(wp *store.WorkProject) {
@@ -382,7 +399,7 @@ func (a *App) handleCreateWorkProject(c *gin.Context) {
 			Layout:      layout,
 			Template:    tpl,
 			Columns:     columns,
-			Views:       defaultWorkViews(layout),
+			Views:       workViewsForTemplate(tpl, layout),
 			AuthorID:    user.ID,
 			OwnerUserID: user.ID,
 		}
@@ -463,7 +480,19 @@ func (a *App) handlePatchWorkProject(c *gin.Context) {
 				return
 			}
 		}
-		wp.Views = append(wp.Views, store.WorkProjectView{ID: id, Name: name, Layout: layout})
+		wp.Views = append(wp.Views, store.WorkProjectView{
+			ID:     id,
+			Name:   name,
+			Layout: layout,
+			Filter: strings.TrimSpace(req.AddView.Filter),
+		})
+	}
+	if req.SeedRoadmapViews != nil && *req.SeedRoadmapViews {
+		if strings.ToLower(strings.TrimSpace(wp.Template)) != "roadmap" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "seed_roadmap_views só aplica a projects template roadmap"})
+			return
+		}
+		wp.Views = roadmapWorkViews()
 	}
 	if req.RemoveView != nil {
 		rid := strings.TrimSpace(*req.RemoveView)

@@ -1685,6 +1685,7 @@ export interface WorkProjectView {
   id: string
   name: string
   layout: WorkProjectLayout | string
+  filter?: string
 }
 
 export interface WorkItemLabel {
@@ -2778,8 +2779,9 @@ export const api = {
       add_column?: string
       rename_column?: { from: string; to: string }
       remove_column?: { column: string; move_items_to?: string }
-      add_view?: { id?: string; name: string; layout: WorkProjectLayout | string }
+      add_view?: { id?: string; name: string; layout: WorkProjectLayout | string; filter?: string }
       remove_view?: string
+      seed_roadmap_views?: boolean
     },
   ) =>
     request<WorkProject>(projectAPI(slug, `/work-projects/${n}`), {
@@ -2806,8 +2808,9 @@ export const api = {
       add_column?: string
       rename_column?: { from: string; to: string }
       remove_column?: { column: string; move_items_to?: string }
-      add_view?: { id?: string; name: string; layout: WorkProjectLayout | string }
+      add_view?: { id?: string; name: string; layout: WorkProjectLayout | string; filter?: string }
       remove_view?: string
+      seed_roadmap_views?: boolean
     },
   ) => request<WorkProject>(`/xgit/work-projects/${n}`, { method: 'PATCH', body: JSON.stringify(body) }),
   createUserWorkItem: (n: number, body: { title: string; column?: string }) =>

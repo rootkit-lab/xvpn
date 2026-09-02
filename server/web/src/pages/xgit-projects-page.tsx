@@ -30,6 +30,7 @@ import {
 import { XgitTrackerNav } from '@/pages/xgit-tracker-nav'
 import { IssueDetailPanel } from '@/components/xgit-issue-detail'
 import { XgitLabelRow } from '@/components/xgit-label-pill'
+import { filterWorkItems } from '@/lib/work-project-filter'
 import { cn } from '@/lib/utils'
 
 const ROLE_RANK: Record<ProjectRole, number> = {
@@ -232,11 +233,23 @@ export function XgitProjectBoardPage() {
   const viewParam = searchParams.get('view')
   const activeView = views.find((v) => v.id === viewParam) ?? views[0]
   const activeLayout = activeView?.layout || data.layout || 'board'
+  const visibleItems = filterWorkItems(items, activeView?.filter)
 
   function setView(id: string) {
     const next = new URLSearchParams(searchParams)
     next.set('view', id)
     setSearchParams(next, { replace: true })
+  }
+
+  async function seedRoadmapViews() {
+    try {
+      await api.patchWorkProject(`${org}/${slug}`, number, { seed_roadmap_views: true })
+      reload()
+      setView('all')
+      toast.success('Views roadmap aplicadas')
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao aplicar views roadmap')
+    }
   }
 
   async function addView() {
@@ -423,7 +436,23 @@ export function XgitProjectBoardPage() {
             New view
           </Button>
         ) : null}
+        {data.can_update && data.template === 'roadmap' && !views.some((v) => v.id === 'in-progress') ? (
+          <Button type="button" size="sm" variant="outline" onClick={() => void seedRoadmapViews()}>
+            Roadmap views
+          </Button>
+        ) : null}
       </div>
+
+      {activeView?.filter ? (
+        <p className="font-mono text-xs text-muted-foreground">
+          Filter: <span className="text-foreground">{activeView.filter}</span>
+          {visibleItems.length !== items.length ? (
+            <span className="ml-2 text-muted-foreground/80">
+              ({visibleItems.length}/{items.length} items)
+            </span>
+          ) : null}
+        </p>
+      ) : null}
 
       {canCreate && data.status === 'open' ? (
         <div className="flex flex-wrap gap-3">
@@ -465,7 +494,7 @@ export function XgitProjectBoardPage() {
               </tr>
             </thead>
             <tbody>
-              {items.map((it) => (
+              {visibleItems.map((it) => (
                 <tr key={it.id} className="border-b border-border/40">
                   <td className="px-4 py-2">
                     <ItemTitle org={org} slug={slug} item={it} onOpenIssue={openIssuePane} active={paneItemId === it.id} />
@@ -507,7 +536,7 @@ export function XgitProjectBoardPage() {
           style={{ gridTemplateColumns: `repeat(${Math.max(data.columns.length, 1)}, minmax(220px, 1fr))` }}
         >
           {data.columns.map((col) => {
-            const cards = items.filter((it) => it.column === col)
+            const cards = visibleItems.filter((it) => it.column === col)
             return (
               <div
                 key={col}
@@ -548,7 +577,6 @@ export function XgitProjectBoardPage() {
                     >
                       <ItemTitle org={org} slug={slug} item={it} onOpenIssue={openIssuePane} active={paneItemId === it.id} />
                       {it.labels?.length ? <XgitLabelRow labels={it.labels} className="mt-2" /> : null}
-                      <WorkItemLabels labels={it.labels} />
                       {canCreate ? (
                         <div className="mt-2 flex flex-wrap gap-1">
                           {data.columns
@@ -612,6 +640,7 @@ export function XgitUserProjectBoardPage() {
   const viewParam = searchParams.get('view')
   const activeView = views.find((v) => v.id === viewParam) ?? views[0]
   const activeLayout = activeView?.layout || 'board'
+  const visibleItems = filterWorkItems(items, activeView?.filter)
 
   function setView(id: string) {
     const next = new URLSearchParams(searchParams)
@@ -668,6 +697,11 @@ export function XgitUserProjectBoardPage() {
           </Button>
         ))}
       </div>
+      {activeView?.filter ? (
+        <p className="font-mono text-xs text-muted-foreground">
+          Filter: <span className="text-foreground">{activeView.filter}</span>
+        </p>
+      ) : null}
       {data.can_update && data.status === 'open' ? (
         <form onSubmit={addDraft} className="flex max-w-md gap-2">
           <Input className="field-glass h-9" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Draft item" />
@@ -686,7 +720,7 @@ export function XgitUserProjectBoardPage() {
               </tr>
             </thead>
             <tbody>
-              {items.map((it) => (
+              {visibleItems.map((it) => (
                 <tr key={it.id} className="border-b border-border/40">
                   <td className="px-4 py-2 text-sm">{it.title}</td>
                   <td className="px-4 py-2">
@@ -723,7 +757,7 @@ export function XgitUserProjectBoardPage() {
       ) : (
         <div className="grid gap-3 md:grid-cols-3">
           {data.columns.map((col) => {
-            const cards = items.filter((it) => it.column === col)
+            const cards = visibleItems.filter((it) => it.column === col)
             return (
               <div key={col} className="watch-complication flex min-h-64 flex-col rounded-[14px] p-3">
                 <p className="hud-label mb-2 text-muted-foreground/70">
@@ -784,22 +818,4 @@ function ItemTitle({
     )
   }
   return <p className="text-sm">{item.title}</p>
-}
-
-function WorkItemLabels({ labels }: { labels?: WorkItem['labels'] }) {
-  if (!labels?.length) return null
-  return (
-    <div className="mt-2 flex flex-wrap gap-1">
-      {labels.map((label) => (
-        <span
-          key={label.name}
-          className="inline-flex max-w-full truncate rounded-full px-2 py-0.5 text-[10px] font-medium text-white"
-          style={{ backgroundColor: `#${label.color}` }}
-          title={label.name}
-        >
-          {label.name}
-        </span>
-      ))}
-    </div>
-  )
 }

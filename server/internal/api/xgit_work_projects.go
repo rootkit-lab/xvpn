@@ -105,7 +105,7 @@ func (a *App) handleCreateUserWorkProject(c *gin.Context) {
 			Layout:      layout,
 			Template:    tpl,
 			Columns:     columns,
-			Views:       defaultWorkViews(layout),
+			Views:       workViewsForTemplate(tpl, layout),
 			AuthorID:    user.ID,
 			OwnerUserID: user.ID,
 		}
@@ -201,7 +201,19 @@ func (a *App) handlePatchUserWorkProject(c *gin.Context) {
 				return
 			}
 		}
-		wp.Views = append(wp.Views, store.WorkProjectView{ID: id, Name: name, Layout: layout})
+		wp.Views = append(wp.Views, store.WorkProjectView{
+			ID:     id,
+			Name:   name,
+			Layout: layout,
+			Filter: strings.TrimSpace(req.AddView.Filter),
+		})
+	}
+	if req.SeedRoadmapViews != nil && *req.SeedRoadmapViews {
+		if strings.ToLower(strings.TrimSpace(wp.Template)) != "roadmap" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "seed_roadmap_views só aplica a projects template roadmap"})
+			return
+		}
+		wp.Views = roadmapWorkViews()
 	}
 	if req.RemoveView != nil {
 		rid := strings.TrimSpace(*req.RemoveView)

@@ -9,7 +9,7 @@ import { xgitPath } from '@/lib/xgit'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Textarea } from '@/components/ui/textarea'
+import { ForgeMarkdownComposer } from '@/components/forge-markdown-composer'
 import { MarkdownPreview } from '@/components/markdown-doc'
 import { cn } from '@/lib/utils'
 
@@ -202,6 +202,8 @@ function DiscussionCommentSection({
   const [loadError, setLoadError] = useState('')
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
+  const fetchProject = useCallback(() => api.getProject(`${org}/${slug}`), [org, slug])
+  const { data: project } = usePollingData(fetchProject, 30_000)
 
   const loadComments = useCallback(async () => {
     try {
@@ -299,9 +301,17 @@ function DiscussionCommentSection({
         ))}
       </ul>
       {!discussion.locked ? (
-        <form onSubmit={(e) => void submitComment(e)} className="watch-complication space-y-2 rounded-[18px] p-4">
+        <form onSubmit={(e) => void submitComment(e)} className="watch-complication space-y-3 rounded-[18px] p-4">
           <p className="text-sm font-medium">{label}</p>
-          <Textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder={discussion.category === 'q-and-a' ? 'Add your answer here…' : 'Leave a comment…'} rows={4} />
+          <ForgeMarkdownComposer
+            org={org}
+            slug={slug}
+            value={body}
+            onChange={setBody}
+            placeholder={discussion.category === 'q-and-a' ? 'Add your answer here…' : 'Leave a comment…'}
+            rows={4}
+            members={project?.members ?? []}
+          />
           <Button type="submit" disabled={busy || !body.trim()}>Comment</Button>
         </form>
       ) : (

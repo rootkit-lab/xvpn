@@ -8,8 +8,8 @@ import { canWriteAdminProduct, isAdminRole } from '@/lib/roles'
 import { xgitPath } from '@/lib/xgit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
+import { ForgeMarkdownComposer } from '@/components/forge-markdown-composer'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 const ROLE_RANK: Record<ProjectRole, number> = {
@@ -102,7 +102,16 @@ export function XgitDiscussionNewPage() {
         </div>
         <div className="space-y-2">
           <Label htmlFor="disc-body">Body</Label>
-          <Textarea id="disc-body" value={body} onChange={(e) => setBody(e.target.value)} rows={8} placeholder="Descreva o tópico…" />
+          <ForgeMarkdownComposer
+            org={org}
+            slug={slug}
+            value={body}
+            onChange={setBody}
+            editorId="disc-body"
+            placeholder="Descreva o tópico…"
+            rows={8}
+            members={project?.members ?? []}
+          />
         </div>
         <div className="space-y-2">
           <Label htmlFor="disc-related">Related issue (opcional)</Label>

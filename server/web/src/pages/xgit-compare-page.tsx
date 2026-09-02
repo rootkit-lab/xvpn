@@ -9,13 +9,11 @@ import { canWriteAdminProduct, isAdminRole } from '@/lib/roles'
 import { xgitPath } from '@/lib/xgit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
-import { MarkdownPreview } from '@/components/markdown-doc'
-import { autolinkForgeMarkdown } from '@/lib/forge-autolink'
+import { ForgeMarkdownComposer } from '@/components/forge-markdown-composer'
 import { cn } from '@/lib/utils'
 
 const ROLE_RANK: Record<ProjectRole, number> = {
@@ -33,7 +31,6 @@ export function XgitComparePage() {
   const { user } = useAuth()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [tab, setTab] = useState<'write' | 'preview'>('write')
   const [assignees, setAssignees] = useState<string[]>([])
   const [labels, setLabels] = useState<string[]>([])
   const [labelDraft, setLabelDraft] = useState('')
@@ -284,34 +281,16 @@ export function XgitComparePage() {
               </div>
               <div className="space-y-2">
                 <Label>Description</Label>
-                <div className="watch-complication overflow-hidden rounded-[18px]">
-                  <div className="flex gap-1 border-b border-border/60 px-2 py-1">
-                    <Button type="button" size="sm" variant={tab === 'write' ? 'default' : 'ghost'} onClick={() => setTab('write')}>
-                      Write
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={tab === 'preview' ? 'default' : 'ghost'}
-                      onClick={() => setTab('preview')}
-                    >
-                      Preview
-                    </Button>
-                  </div>
-                  {tab === 'write' ? (
-                    <Textarea
-                      className="min-h-36 rounded-none border-0"
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      rows={8}
-                      placeholder="Describe your changes…"
-                    />
-                  ) : (
-                    <div className="min-h-36 p-4">
-                      <MarkdownPreview text={autolinkForgeMarkdown(description || '_No description_', org, slug)} />
-                    </div>
-                  )}
-                </div>
+                <ForgeMarkdownComposer
+                  org={org}
+                  slug={slug}
+                  value={description}
+                  onChange={setDescription}
+                  placeholder="Describe your changes…"
+                  rows={8}
+                  minHeight="min-h-36"
+                  members={project?.members ?? []}
+                />
               </div>
               <label className="inline-flex items-center gap-2 text-sm">
                 <Checkbox checked={draft} onCheckedChange={(v) => setDraft(v === true)} />

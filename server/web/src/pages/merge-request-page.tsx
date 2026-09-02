@@ -9,9 +9,9 @@ import { useAuth } from '@/lib/auth-context'
 import { xgitPath, xgitReposPath } from '@/lib/xgit'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ForgeMarkdownComposer } from '@/components/forge-markdown-composer'
 import { cn } from '@/lib/utils'
 import { CiRunStatusIcon } from '@/pages/ci-job-page'
 import { MarkdownPreview } from '@/components/markdown-doc'
@@ -32,7 +32,6 @@ export function MergeRequestPage() {
   const [tab, setTab] = useState<Tab>('conversation')
   const [busy, setBusy] = useState(false)
   const [reviewBody, setReviewBody] = useState('')
-  const [reviewTab, setReviewTab] = useState<'write' | 'preview'>('write')
   const [selectedFile, setSelectedFile] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState('')
@@ -233,7 +232,15 @@ export function MergeRequestPage() {
             {editing ? (
               <div className="flex flex-col gap-2">
                 <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
-                <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
+                <ForgeMarkdownComposer
+                  org={org}
+                  slug={slug}
+                  value={description}
+                  onChange={setDescription}
+                  rows={3}
+                  minHeight="min-h-24"
+                  members={members}
+                />
                 <div className="flex gap-2">
                   <Button type="button" size="sm" disabled={busy} onClick={() => void saveMeta()}>
                     Save
@@ -424,40 +431,16 @@ export function MergeRequestPage() {
             ) : null}
             {data.status === 'open' ? (
               <div className="watch-complication flex flex-col gap-3 rounded-[18px] p-4">
-                <div className="flex flex-wrap items-center gap-1 border-b border-border/60 pb-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={reviewTab === 'write' ? 'default' : 'ghost'}
-                    onClick={() => setReviewTab('write')}
-                  >
-                    Write
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={reviewTab === 'preview' ? 'default' : 'ghost'}
-                    onClick={() => setReviewTab('preview')}
-                  >
-                    Preview
-                  </Button>
-                </div>
-                {reviewTab === 'write' ? (
-                  <Textarea
-                    value={reviewBody}
-                    onChange={(e) => setReviewBody(e.target.value)}
-                    rows={3}
-                    placeholder="Leave a comment"
-                  />
-                ) : (
-                  <div className="min-h-24 rounded-md border border-border/40 p-3">
-                    {reviewBody.trim() ? (
-                      <MarkdownPreview text={reviewBody} />
-                    ) : (
-                      <p className="text-sm text-muted-foreground">Nothing to preview</p>
-                    )}
-                  </div>
-                )}
+                <ForgeMarkdownComposer
+                  org={org}
+                  slug={slug}
+                  value={reviewBody}
+                  onChange={setReviewBody}
+                  placeholder="Leave a comment"
+                  rows={3}
+                  minHeight="min-h-24"
+                  members={members}
+                />
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" disabled={busy} onClick={() => void review('comment')}>
                     Comment

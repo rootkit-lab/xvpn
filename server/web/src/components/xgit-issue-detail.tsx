@@ -9,7 +9,7 @@ import { xgitPath } from '@/lib/xgit'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Textarea } from '@/components/ui/textarea'
+import { ForgeMarkdownComposer } from '@/components/forge-markdown-composer'
 import { MarkdownPreview } from '@/components/markdown-doc'
 import { cn } from '@/lib/utils'
 
@@ -221,9 +221,10 @@ export function IssueDetailPanel({ org, slug, issueNumber, variant = 'page', onC
 function IssueCommentSection({ org, slug, issueNumber }: { org: string; slug: string; issueNumber: number }) {
   const [items, setItems] = useState<IssueComment[] | null>(null)
   const [loadError, setLoadError] = useState('')
-  const [tab, setTab] = useState<'write' | 'preview'>('write')
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
+  const fetchProject = useCallback(() => api.getProject(`${org}/${slug}`), [org, slug])
+  const { data: project } = usePollingData(fetchProject, 30_000)
 
   const loadComments = useCallback(async () => {
     try {
@@ -248,7 +249,6 @@ function IssueCommentSection({ org, slug, issueNumber }: { org: string; slug: st
     try {
       await api.createIssueComment(`${org}/${slug}`, issueNumber, text)
       setBody('')
-      setTab('write')
       toast.success('Comentário publicado')
       await loadComments()
     } catch (err) {
@@ -282,25 +282,16 @@ function IssueCommentSection({ org, slug, issueNumber }: { org: string; slug: st
         </ul>
       )}
       <div className="watch-complication flex flex-col gap-3 rounded-[18px] p-4">
-        <div className="flex flex-wrap items-center gap-1 border-b border-border/60 pb-2">
-          <Button type="button" size="sm" variant={tab === 'write' ? 'default' : 'ghost'} onClick={() => setTab('write')}>
-            Write
-          </Button>
-          <Button type="button" size="sm" variant={tab === 'preview' ? 'default' : 'ghost'} onClick={() => setTab('preview')}>
-            Preview
-          </Button>
-        </div>
-        {tab === 'write' ? (
-          <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} placeholder="Leave a comment" />
-        ) : (
-          <div className="min-h-24 rounded-md border border-border/40 p-3">
-            {body.trim() ? (
-              <MarkdownPreview text={body} />
-            ) : (
-              <p className="text-sm text-muted-foreground">Nothing to preview</p>
-            )}
-          </div>
-        )}
+        <ForgeMarkdownComposer
+          org={org}
+          slug={slug}
+          value={body}
+          onChange={setBody}
+          placeholder="Leave a comment"
+          rows={3}
+          minHeight="min-h-24"
+          members={project?.members ?? []}
+        />
         <div>
           <Button type="button" size="sm" disabled={busy || !body.trim()} onClick={() => void submitComment()}>
             Comment

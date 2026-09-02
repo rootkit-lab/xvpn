@@ -8,10 +8,9 @@ import { canWriteAdminProduct, isAdminRole } from '@/lib/roles'
 import { xgitPath } from '@/lib/xgit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
-import { MarkdownPreview } from '@/components/markdown-doc'
+import { ForgeMarkdownComposer } from '@/components/forge-markdown-composer'
 import { ReleasesTagsToggle } from '@/pages/xgit-releases-page'
 
 const ROLE_RANK: Record<ProjectRole, number> = {
@@ -32,7 +31,6 @@ export function XgitReleaseNewPage() {
   const [body, setBody] = useState('')
   const [draft, setDraft] = useState(false)
   const [prerelease, setPrerelease] = useState(false)
-  const [tab, setTab] = useState<'write' | 'preview'>('write')
   const [busy, setBusy] = useState(false)
 
   const fetchProject = useCallback(() => api.getProject(`${org}/${slug}`), [org, slug])
@@ -140,34 +138,16 @@ export function XgitReleaseNewPage() {
 
       <div className="space-y-2">
         <Label>Describe this release</Label>
-        <div className="watch-complication overflow-hidden rounded-[18px]">
-          <div className="flex gap-1 border-b border-border/60 px-2 py-1">
-            <Button type="button" size="sm" variant={tab === 'write' ? 'default' : 'ghost'} onClick={() => setTab('write')}>
-              Write
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={tab === 'preview' ? 'default' : 'ghost'}
-              onClick={() => setTab('preview')}
-            >
-              Preview
-            </Button>
-          </div>
-          {tab === 'write' ? (
-            <Textarea
-              className="min-h-48 rounded-none border-0"
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              placeholder="## What's Changed&#10;- …"
-              rows={10}
-            />
-          ) : (
-            <div className="min-h-48 p-4">
-              <MarkdownPreview text={body} />
-            </div>
-          )}
-        </div>
+        <ForgeMarkdownComposer
+          org={org}
+          slug={slug}
+          value={body}
+          onChange={setBody}
+          placeholder={"## What's Changed\n- …"}
+          rows={10}
+          minHeight="min-h-48"
+          members={project?.members ?? []}
+        />
       </div>
 
       <div className="flex flex-wrap gap-4 text-sm">

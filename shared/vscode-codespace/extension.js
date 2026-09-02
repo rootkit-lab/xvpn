@@ -14,7 +14,7 @@ const { toolsForMode } = require("./tool-specs");
 const { toolCardTitle, exploreLabel } = require("./chat-ui");
 const { mentionContext, slashCommands, listWorkspaceFiles, hashChoices, dollarChoices } = require("./mentions");
 const { runningCount, abortAll } = require("./jobs");
-const { writeArtifact, fileDelta } = require("./artifacts");
+const { writeArtifact, appendAgentEvent, fileDelta } = require("./artifacts");
 const { resolveWorkspacePath } = require("./sandbox");
 const { attachAgentTerminal, looksLikeLongRunning } = require("./terminal-agent");
 const { readHooks } = require("./hooks");
@@ -149,6 +149,23 @@ class AgentViewProvider {
 
   post(msg) {
     this.view?.webview.postMessage(msg);
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    const cwd = folder?.uri.fsPath || "";
+    if (!cwd || !msg || !msg.type) {
+      return;
+    }
+    if (msg.type === "status" && msg.phase) {
+      appendAgentEvent(cwd, { kind: "status", phase: msg.phase, title: msg.phase, text: msg.file || "" });
+    } else if (msg.type === "reply" && msg.text) {
+      appendAgentEvent(cwd, { kind: "reply", title: "reply", text: msg.text });
+    } else if (msg.type === "tool") {
+      appendAgentEvent(cwd, {
+        kind: "tool",
+        name: msg.name || "",
+        title: msg.title || msg.name || "tool",
+        text: msg.text || "",
+      });
+    }
   }
 
   postFile() {

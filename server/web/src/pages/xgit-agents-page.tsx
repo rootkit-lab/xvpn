@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { AgentActivityFeed } from '@/components/agent-activity-feed'
 
 type Filter = 'all' | 'mine' | 'attention' | 'active' | 'completed'
 type Tab = 'sessions' | 'swarms'
@@ -112,6 +113,24 @@ export function XgitAgentsPage() {
               ))}
             </ul>
           )}
+          {items.some((cs) => cs.status === 'running' || cs.status === 'starting') ? (
+            <div className="flex flex-col gap-4">
+              {items
+                .filter((cs) => cs.status === 'running' || cs.status === 'starting')
+                .map((cs) => (
+                  <div key={`activity-${cs.id}`} className="watch-complication rounded-[18px] p-4">
+                    <p className="text-sm font-medium">
+                      Activity · {cs.author} · {cs.branch}
+                    </p>
+                    <AgentActivityFeed
+                      live={cs.status === 'running' || cs.status === 'starting'}
+                      fetchEvents={(since) => api.listCodespaceAgentEvents(cs.id, since)}
+                      pollMs={3000}
+                    />
+                  </div>
+                ))}
+            </div>
+          ) : null}
         </>
       )}
     </div>
@@ -332,6 +351,24 @@ function SwarmsPanel({
                 </div>
               </div>
               {swarm.last_error ? <p className="mt-2 text-xs text-destructive">{swarm.last_error}</p> : null}
+              {(swarm.runs ?? []).length > 0 ? (
+                <ul className="mt-2 flex flex-col gap-1 text-xs">
+                  {(swarm.runs ?? []).map((run) => (
+                    <li key={run.member_id} className="flex flex-wrap items-center gap-2 text-muted-foreground">
+                      <Badge variant="outline">{run.status}</Badge>
+                      {run.codespace_public_id ? <span>{run.codespace_public_id}</span> : null}
+                      {run.runtime_url ? (
+                        <Button asChild size="sm" variant="ghost" className="h-6 px-2 text-xs">
+                          <a href={codespaceOpenHref({ id: run.codespace_public_id || '', runtime_url: run.runtime_url })}>
+                            Abrir IDE
+                          </a>
+                        </Button>
+                      ) : null}
+                      {run.error ? <span className="text-destructive">{run.error}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               <ul className="mt-3 flex flex-col gap-1 text-xs text-muted-foreground">
                 {swarm.members.map((m) => (
                   <li key={`${m.org}/${m.slug}@${m.branch}`}>
@@ -342,6 +379,13 @@ function SwarmsPanel({
                   </li>
                 ))}
               </ul>
+              {swarm.status === 'running' ? (
+                <AgentActivityFeed
+                  live
+                  fetchEvents={(since) => api.listProjectSwarmAgentEvents(repo, swarm.id, since)}
+                  pollMs={3000}
+                />
+              ) : null}
               <div className="mt-3 flex flex-wrap gap-2">
                 {swarm.status !== 'running' ? (
                   <Button size="sm" disabled={busy || !swarm.can_write} onClick={() => void startSwarm(swarm.id)}>

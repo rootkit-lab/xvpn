@@ -96,7 +96,7 @@ func (a *App) handleListProjectSwarms(c *gin.Context) {
 	}
 	items := make([]swarmJSON, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, a.swarmJSON(user, proj, row, false))
+		items = append(items, a.swarmJSON(user, proj, row, true))
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"items": items, "host_cap": swarmHostConcurrentCap,

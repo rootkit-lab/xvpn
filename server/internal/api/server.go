@@ -522,6 +522,7 @@ func NewRouter(app *App) *gin.Engine {
 			authed.DELETE("/xcontainers/:name/ports/:port", app.handleDeleteXContainerPort)
 			authed.DELETE("/xcontainers/:name", app.handleDeleteXContainer)
 			authed.GET("/xcodespaces/:id/tree", app.handleCodespaceTree)
+			authed.GET("/xcodespaces/:id/agent-events", app.handleCodespaceAgentEvents)
 			authed.GET("/xcodespaces/:id/blob", app.handleCodespaceBlob)
 			authed.PUT("/xcodespaces/:id/contents", app.handleCodespaceWrite)
 			authed.POST("/xcodespaces/:id/commit", app.handleCodespaceCommit)
@@ -622,6 +623,7 @@ func NewRouter(app *App) *gin.Engine {
 			authed.DELETE("/projects/:org/:slug/swarms/:id", app.handleDeleteSwarm)
 			authed.POST("/projects/:org/:slug/swarms/:id/start", app.handleStartSwarm)
 			authed.POST("/projects/:org/:slug/swarms/:id/stop", app.handleStopSwarm)
+			authed.GET("/projects/:org/:slug/swarms/:id/agent-events", app.handleSwarmAgentEvents)
 
 			driver := authed.Group("/driver")
 			driver.Use(app.RequireDriverHost())

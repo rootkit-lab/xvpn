@@ -1753,6 +1753,17 @@ export interface AgentSwarmRun {
   runtime_url?: string
 }
 
+export interface AgentEvent {
+  id: string
+  kind: string
+  title?: string
+  text?: string
+  tool?: string
+  at: string
+  member_id?: number
+  source?: string
+}
+
 export interface AgentSwarm {
   id: string
   name: string
@@ -2870,6 +2881,16 @@ export const api = {
     request<AgentSwarm>(projectAPI(repo, `/swarms/${encodeURIComponent(id)}/start`), { method: 'POST' }),
   stopProjectSwarm: (repo: string, id: string) =>
     request<AgentSwarm>(projectAPI(repo, `/swarms/${encodeURIComponent(id)}/stop`), { method: 'POST' }),
+  listProjectSwarmAgentEvents: (repo: string, id: string, since?: string) => {
+    const q = since ? `?since=${encodeURIComponent(since)}` : ''
+    return request<{ items: AgentEvent[]; cursor?: string }>(
+      projectAPI(repo, `/swarms/${encodeURIComponent(id)}/agent-events${q}`),
+    )
+  },
+  listCodespaceAgentEvents: (id: string, since?: string) => {
+    const q = since ? `?since=${encodeURIComponent(since)}` : ''
+    return request<{ items: AgentEvent[]; cursor?: string }>(`/xcodespaces/${encodeURIComponent(id)}/agent-events${q}`)
+  },
   listCodespaces: (repo?: string) => {
     if (!repo) return request<{ items: Codespace[] }>('/xcodespaces')
     const [org, slug] = repo.split('/')

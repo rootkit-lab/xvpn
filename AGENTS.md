@@ -40,7 +40,7 @@ Este arquivo contém o contexto que qualquer agente (Cursor, ou outro compatíve
 
 ## Regras, hooks e skills do Cursor neste repositório
 
-- `.cursor/rules/*.mdc` — convenções específicas por tipo de arquivo (Go do servidor, Go do cliente, frontend React, infraestrutura). São carregadas automaticamente conforme o contexto.
+- `.cursor/rules/*.mdc` — convenções específicas por tipo de arquivo (Go do servidor, Go do cliente, frontend React, infraestrutura). São carregadas automaticamente conforme o contexto. **MCP/`xc` em erro ou sem a tool:** criar issue em `xcorp/xvpn` sem duplicar e **parar** até merge+deploy — regra [`.cursor/rules/mcp-gap.mdc`](./.cursor/rules/mcp-gap.mdc) · [#112](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/112). CLI `xg` continua válida para a issue de gap.
 - `.cursor/hooks.json` — bloqueia comandos de shell claramente destrutivos e formata arquivos Go/TS automaticamente após edição.
 - `.cursor/skills/` — workflows executáveis para tarefas recorrentes:
   - Infraestrutura: auditoria de segurança do VPS (`vps-security-audit`), operações manuais de peer WireGuard (`wireguard-peer-ops`), checagem de colisão de porta/domínio/corp (`port-domain-registry-check`), deploy do binário (`deploy-xvpn-server`), app de intranet novo (`new-intranet-app`) e notify do xbot (`xbot-notify`).

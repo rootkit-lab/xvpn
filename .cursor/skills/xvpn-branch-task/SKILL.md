@@ -27,7 +27,8 @@ Template: [`docs/templates/issue-body.md`](../../docs/templates/issue-body.md)
 ## Criar (ordem fixa)
 
 0. (Melhorias / pesquisa) Consultar MCP **intel-feed** (`search_news` /
-   `related_vulns`) — skill `intel-feed`; fail-soft se down.
+   `related_vulns`) — skill `intel-feed`. Erro MCP persistente → regra
+   `mcp-gap` (issue `xcorp/xvpn`, parar). Resultados vazios: continuar.
 1. `git branch --show-current` — se `main`, parar.
 2. `xg issue list --repo xcorp/xvpn --state open` — dedup.
 3. Preencher [`docs/templates/issue-body.md`](../../docs/templates/issue-body.md) → `/tmp/issue-body.md`.

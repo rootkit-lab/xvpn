@@ -31,7 +31,8 @@ Template canónico: [`docs/templates/issue-body.md`](../../../docs/templates/iss
 Ao pedir **melhorias** / refinar escopo / catalogar vulns: consultar MCP
 `intel-feed` (`https://intel-feed.container.ihuull.com/mcp`) via skill
 `intel-feed` — `search_news` / `related_vulns` — **antes** de propor.
-Fail-soft se MCP down.
+Resultados vazios: seguir sem inventar CVEs. **Erro/timeout persistente**
+(após 1 retry): regra `mcp-gap` — issue em `xcorp/xvpn`, não fail-soft.
 
 ### Board Backlog (#1)
 

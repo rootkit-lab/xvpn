@@ -88,6 +88,7 @@ func (f *fakeCsRunner) ReadFile(path string) ([]byte, error) {
 	return nil, os.ErrNotExist
 }
 func (f *fakeCsRunner) ChownRecursive(string, int, int) error { return nil }
+func (f *fakeCsRunner) Chmod(string, os.FileMode) error       { return nil }
 
 func TestParseCsSpec_RejectsUnsafe(t *testing.T) {
 	root := t.TempDir()
@@ -368,7 +369,11 @@ func TestCodespaceAssistantExtension_HasGenerateCommit(t *testing.T) {
 	if strings.Contains(string(js), `fetch(path,`) {
 		t.Fatal("fetch relativo quebra no Node do extension host")
 	}
-	if !strings.Contains(string(js), "https://cs-") || !strings.Contains(string(js), "xvpn-credentials") {
+	llm, err := os.ReadFile(filepath.Join("..", "..", "..", "shared", "vscode-codespace", "llm-client.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(llm), "https://cs-") || !strings.Contains(string(llm), "xvpn-credentials") {
 		t.Fatal("extensão precisa de origin absoluta e do token Git do codespace")
 	}
 	if !strings.Contains(string(pkg), `"id": "ihuull.agentView"`) {
@@ -585,6 +590,18 @@ func TestApplyCodespace_CreateWritesAgentBootstrap(t *testing.T) {
 	}
 	if !strings.Contains(raw, `"prompt":"scan repo"`) || !strings.Contains(raw, `"consumed":false`) {
 		t.Fatalf("bootstrap inválido: %s", raw)
+	}
+	found := false
+	for _, args := range f.docker {
+		if len(args) >= 5 && args[0] == "exec" && args[1] == "-d" && args[2] == "xvpn-cs-"+id {
+			if args[3] == "node" && args[4] == codespaceHeadlessBootstrap {
+				found = true
+				break
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("headless bootstrap não disparado: %v", f.docker)
 	}
 }
 

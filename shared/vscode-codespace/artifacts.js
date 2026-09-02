@@ -10,7 +10,7 @@ const DUMP_KINDS = new Set(["run_terminal", "grep", "analyze_project", "job_stat
 function artifactDir(root) {
   const cursor = path.join(root || "", ".cursor", "agent");
   try {
-    fs.mkdirSync(cursor, { recursive: true });
+    fs.mkdirSync(cursor, { recursive: true, mode: 0o755 });
     return { dir: cursor, rel: Boolean(root) };
   } catch (_) {
     const tmp = "/tmp/xcs-agent";

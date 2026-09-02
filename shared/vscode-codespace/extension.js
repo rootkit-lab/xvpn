@@ -20,10 +20,9 @@ const { attachAgentTerminal, looksLikeLongRunning } = require("./terminal-agent"
 const { readHooks } = require("./hooks");
 const { listListeningPorts, isDemoPreviewUrl, resolveDemoHost } = require("./ports");
 const { readBootstrap, markBootstrapConsumed } = require("./bootstrap");
+const { ID_RE, llmFetch: llmFetchRemote, readCodespaceAuth: readAuthFromGit } = require("./llm-client");
 
 const execFileAsync = promisify(execFile);
-const ID_RE = /^[a-f0-9]{12}$/;
-const DEFAULT_ORIGIN = "https://xcodespaces.corp.ihuull.com";
 const MAX_AGENT_TURNS = 24;
 const MAX_HISTORY = 40;
 const MAX_LLM_MSGS = 76;
@@ -633,64 +632,19 @@ async function generateCommit() {
 }
 
 function readCodespaceAuth(cwd) {
-  let id = "";
-  let token = "";
-  if (cwd) {
-    try {
-      const raw = fs.readFileSync(path.join(cwd, ".git", "xvpn-credentials"), "utf8");
-      const m = String(raw).match(/https:\/\/codespace-([a-f0-9]{12}):([^@\s]+)@/i);
-      if (m) {
-        id = m[1].toLowerCase();
-        token = m[2];
-      }
-    } catch (_) {
-      /* Create antigo sem credencial */
-    }
+  const auth = readAuthFromGit(cwd, readMachineSettings());
+  if (ID_RE.test(auth.id)) {
+    return auth;
   }
-  if (!ID_RE.test(id)) {
-    const cfg = vscode.workspace.getConfiguration("ihuull.codespace").get("id");
-    if (typeof cfg === "string" && ID_RE.test(cfg)) {
-      id = cfg;
-    } else if (typeof process.env.XCS_CODESPACE_ID === "string" && ID_RE.test(process.env.XCS_CODESPACE_ID)) {
-      id = process.env.XCS_CODESPACE_ID;
-    }
+  const cfg = vscode.workspace.getConfiguration("ihuull.codespace").get("id");
+  if (typeof cfg === "string" && ID_RE.test(cfg)) {
+    return { id: cfg, token: auth.token };
   }
-  return { id, token };
-}
-
-function llmOrigin(id) {
-  if (ID_RE.test(id)) {
-    return "https://cs-" + id + ".corp.ihuull.com";
-  }
-  return DEFAULT_ORIGIN;
+  return auth;
 }
 
 async function llmFetch(cwd, apiPath, body, signal) {
-  const auth = readCodespaceAuth(cwd);
-  if (!auth.token) {
-    throw new Error("sem token do codespace — Recreate o workspace");
-  }
-  const url = llmOrigin(auth.id) + apiPath;
-  const headers = {
-    "Content-Type": "application/json",
-    Authorization: "Bearer " + auth.token,
-  };
-  if (auth.id) {
-    headers["X-Codespace-ID"] = auth.id;
-  }
-  const opts = { method: body === undefined ? "GET" : "POST", headers };
-  if (body !== undefined) {
-    opts.body = JSON.stringify(body);
-  }
-  if (signal) {
-    opts.signal = signal;
-  }
-  const res = await fetch(url, opts);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || "HTTP " + res.status);
-  }
-  return data;
+  return llmFetchRemote(cwd, apiPath, body, signal, readMachineSettings());
 }
 
 function agentHTML() {

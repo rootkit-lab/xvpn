@@ -84,6 +84,7 @@ type CsRunner interface {
 	FileExists(path string) (bool, error)
 	ReadFile(path string) ([]byte, error)
 	ChownRecursive(path string, uid, gid int) error
+	Chmod(path string, perm os.FileMode) error
 }
 
 type osCsRunner struct{}
@@ -193,6 +194,10 @@ func (osCsRunner) ChownRecursive(path string, uid, gid int) error {
 		}
 		return os.Lchown(p, uid, gid)
 	})
+}
+
+func (osCsRunner) Chmod(path string, perm os.FileMode) error {
+	return os.Chmod(path, perm)
 }
 
 // ParseCsSpec valida o JSON antes de qualquer syscall.
@@ -545,6 +550,9 @@ func csCreate(r CsRunner, spec CsSpec) error {
 	if err := r.ChownRecursive(spec.Workspace, 1000, 1000); err != nil {
 		return err
 	}
+	if err := ensureAgentEventsHostPath(r, spec.Workspace); err != nil {
+		return err
+	}
 	args := dockerRunArgs(spec)
 	if err := r.Docker(args...); err != nil {
 		return err
@@ -553,7 +561,18 @@ func csCreate(r CsRunner, spec CsSpec) error {
 		_ = r.Docker("rm", "-f", containerName(spec.ID))
 		return err
 	}
-	return nil
+	return runHeadlessAgentBootstrap(r, spec)
+}
+
+func runHeadlessAgentBootstrap(r CsRunner, spec CsSpec) error {
+	if spec.AgentBootstrap == nil {
+		return nil
+	}
+	cname := containerName(spec.ID)
+	if _, err := r.DockerOutput("exec", cname, "test", "-f", codespaceHeadlessBootstrap); err != nil {
+		return nil
+	}
+	return r.Docker("exec", "-d", cname, "node", codespaceHeadlessBootstrap, codespaceProjectDir)
 }
 
 func csWriteGitCreds(r CsRunner, spec CsSpec) error {
@@ -581,9 +600,10 @@ func csWriteGitIdentity(r CsRunner, spec CsSpec) error {
 }
 
 const (
-	openvscodeServerBin  = "/home/.openvscode-server/bin/openvscode-server"
-	codespaceProjectDir  = "/home/workspace/project"
-	codespaceMachineDest = "/home/.openvscode-server/data/Machine/settings.json"
+	openvscodeServerBin        = "/home/.openvscode-server/bin/openvscode-server"
+	codespaceProjectDir        = "/home/workspace/project"
+	codespaceMachineDest       = "/home/.openvscode-server/data/Machine/settings.json"
+	codespaceHeadlessBootstrap = "/home/.openvscode-server/extensions/ihuull.codespace-0.1.0/headless-bootstrap.js"
 )
 
 func machineSettingsHostPath(workspace string) string {
@@ -603,7 +623,7 @@ func writeAgentBootstrapFile(r CsRunner, workspace string, boot *CsAgentBootstra
 		return nil
 	}
 	dir := filepath.Join(workspace, ".cursor", "agent")
-	if err := r.MkdirAll(dir, 0o750); err != nil {
+	if err := r.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	mode := strings.TrimSpace(boot.Mode)
@@ -626,7 +646,27 @@ func writeAgentBootstrapFile(r CsRunner, workspace string, boot *CsAgentBootstra
 	if err != nil {
 		return err
 	}
-	return r.WriteFile(filepath.Join(dir, "bootstrap.json"), string(raw)+"\n", 0o640)
+	return r.WriteFile(filepath.Join(dir, "bootstrap.json"), string(raw)+"\n", 0o644)
+}
+
+// ensureAgentEventsHostPath deixa .cursor/agent legível pelo xvpn-server (user xvpn) via o+rx.
+func ensureAgentEventsHostPath(r CsRunner, workspace string) error {
+	ws, err := filepath.Abs(filepath.Clean(workspace))
+	if err != nil {
+		return err
+	}
+	idDir := filepath.Dir(ws)
+	slugDir := filepath.Dir(idDir)
+	for _, p := range []string{slugDir, idDir, ws, filepath.Join(ws, ".cursor")} {
+		if err := r.Chmod(p, 0o711); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	agent := filepath.Join(ws, ".cursor", "agent")
+	if err := r.MkdirAll(agent, 0o755); err != nil {
+		return err
+	}
+	return r.Chmod(agent, 0o755)
 }
 
 func writeRuntimeEnvFile(r CsRunner, workspace string, env map[string]string) error {

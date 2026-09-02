@@ -59,6 +59,16 @@ type CsSpec struct {
 	DemoName        string            `json:"demo_name,omitempty"`
 	// KeepIDs (action=gc): public_ids que devem permanecer; resto com label xvpn.codespace é removido.
 	KeepIDs []string `json:"keep_ids,omitempty"`
+	// AgentBootstrap (swarm start): extensão consome bootstrap.json no workspace.
+	AgentBootstrap *CsAgentBootstrap `json:"agent_bootstrap,omitempty"`
+}
+
+// CsAgentBootstrap pede à extensão XCODESPACES que corra o agente ao arrancar (#108).
+type CsAgentBootstrap struct {
+	Prompt   string `json:"prompt"`
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
+	Mode     string `json:"mode,omitempty"`
 }
 
 // CsRunner isola git/docker para ApplyCodespace ser testável sem root.
@@ -528,6 +538,10 @@ func csCreate(r CsRunner, spec CsSpec) error {
 	if err := writeRuntimeEnvFile(r, spec.Workspace, spec.Env); err != nil {
 		return err
 	}
+	if err := writeAgentBootstrapFile(r, spec.Workspace, spec.AgentBootstrap); err != nil {
+		return err
+	}
+	_ = r.MkdirAll(filepath.Join(spec.Workspace, ".cache"), 0o755)
 	if err := r.ChownRecursive(spec.Workspace, 1000, 1000); err != nil {
 		return err
 	}
@@ -578,6 +592,41 @@ func machineSettingsHostPath(workspace string) string {
 
 func runtimeEnvHostPath(workspace string) string {
 	return filepath.Join(filepath.Dir(workspace), "runtime.env")
+}
+
+func writeAgentBootstrapFile(r CsRunner, workspace string, boot *CsAgentBootstrap) error {
+	if boot == nil {
+		return nil
+	}
+	prompt := strings.TrimSpace(boot.Prompt)
+	if prompt == "" {
+		return nil
+	}
+	dir := filepath.Join(workspace, ".cursor", "agent")
+	if err := r.MkdirAll(dir, 0o750); err != nil {
+		return err
+	}
+	mode := strings.TrimSpace(boot.Mode)
+	if mode == "" {
+		mode = "agent"
+	}
+	payload := map[string]any{
+		"v":        1,
+		"prompt":   prompt,
+		"mode":     mode,
+		"consumed": false,
+	}
+	if p := strings.TrimSpace(boot.Provider); p != "" {
+		payload["provider"] = p
+	}
+	if m := strings.TrimSpace(boot.Model); m != "" {
+		payload["model"] = m
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	return r.WriteFile(filepath.Join(dir, "bootstrap.json"), string(raw)+"\n", 0o640)
 }
 
 func writeRuntimeEnvFile(r CsRunner, workspace string, env map[string]string) error {

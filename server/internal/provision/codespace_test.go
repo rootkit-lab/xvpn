@@ -559,6 +559,35 @@ func TestApplyCodespace_StartRewritesCreds(t *testing.T) {
 	}
 }
 
+func TestApplyCodespace_CreateWritesAgentBootstrap(t *testing.T) {
+	root := t.TempDir()
+	csRoot := filepath.Join(root, "codespaces")
+	gitRoot := filepath.Join(root, "git")
+	id := "aabbccddeeff"
+	ws := filepath.Join(csRoot, "alice", "lab", id, "workspace")
+	bare := filepath.Join(gitRoot, "xcorp", "lab.git")
+	payload := `{
+		"action":"create","id":"` + id + `","workspace":"` + ws + `",
+		"bare_path":"` + bare + `","branch":"main","port":19003,
+		"clone_url":"https://xgit.corp.ihuull.com/xcorp/lab",
+		"git_user":"codespace-` + id + `","git_token":"tokentokentoken1",
+		"connection_token":"tokentokentoken1",
+		"agent_bootstrap":{"prompt":"scan repo","provider":"glm","model":"glm-4-flash","mode":"agent"}
+	}`
+	f := newFakeCs()
+	if err := ApplyCodespace(f, strings.NewReader(payload), csRoot, gitRoot); err != nil {
+		t.Fatal(err)
+	}
+	bootPath := filepath.Join(ws, ".cursor", "agent", "bootstrap.json")
+	raw, ok := f.writes[bootPath]
+	if !ok {
+		t.Fatalf("bootstrap.json ausente: %v", f.writes)
+	}
+	if !strings.Contains(raw, `"prompt":"scan repo"`) || !strings.Contains(raw, `"consumed":false`) {
+		t.Fatalf("bootstrap inválido: %s", raw)
+	}
+}
+
 func TestChownRecursive_DoesNotFollowSymlink(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("lchown para outro uid exige root")

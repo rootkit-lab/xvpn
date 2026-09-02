@@ -265,7 +265,7 @@ func (a *App) maybeIdleStop(cs *store.CodeSpace) {
 	if cs.LastActiveAt == nil || time.Since(*cs.LastActiveAt) < codespaceIdle {
 		return
 	}
-	_ = a.applyCodespace(context.Background(), cs, "stop", 0, "", "")
+	_ = a.applyCodespace(context.Background(), cs, "stop", 0, "", "", nil)
 	cs.Status = store.CodespaceStopped
 	cs.HostPort = 0
 	cs.GitTokenHash = ""
@@ -276,7 +276,7 @@ func (a *App) remoteWorkspace(cs store.CodeSpace) string {
 	return filepath.Join(a.codespacesDir(), filepath.FromSlash(cs.RelPath), "workspace")
 }
 
-func (a *App) applyCodespace(ctx context.Context, cs *store.CodeSpace, action string, port int, token, cloneURL string) error {
+func (a *App) applyCodespace(ctx context.Context, cs *store.CodeSpace, action string, port int, token, cloneURL string, bootstrap *provision.CsAgentBootstrap) error {
 	if a.UserProvisioner == nil {
 		return errCodespaceProvision
 	}
@@ -324,6 +324,7 @@ func (a *App) applyCodespace(ctx context.Context, cs *store.CodeSpace, action st
 	}
 	if action == "create" {
 		spec.Env = a.codespaceRuntimeEnvs(cs.ProjectID)
+		spec.AgentBootstrap = bootstrap
 	}
 	spec.DemoName = cs.DemoName
 	raw, err := json.Marshal(spec)

@@ -282,7 +282,7 @@ func (a *App) handleCreateCodespace(c *gin.Context) {
 			return
 		}
 		cloneURL := a.projectCloneURL(proj)
-		if err := a.applyCodespace(c.Request.Context(), &cs, "create", port, tok, cloneURL); err != nil {
+		if err := a.applyCodespace(c.Request.Context(), &cs, "create", port, tok, cloneURL, nil); err != nil {
 			_ = a.Store.DB.Delete(&cs)
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": codespacePublicError(err)})
 			return
@@ -356,8 +356,8 @@ func (a *App) handleStartCodespace(c *gin.Context) {
 		return
 	}
 	cloneURL := a.projectCloneURL(proj)
-	if err := a.applyCodespace(c.Request.Context(), &cs, "start", port, tok, cloneURL); err != nil {
-		if err := a.applyCodespace(c.Request.Context(), &cs, "create", port, tok, cloneURL); err != nil {
+	if err := a.applyCodespace(c.Request.Context(), &cs, "start", port, tok, cloneURL, nil); err != nil {
+		if err := a.applyCodespace(c.Request.Context(), &cs, "create", port, tok, cloneURL, nil); err != nil {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": codespacePublicError(err)})
 			return
 		}
@@ -386,7 +386,7 @@ func (a *App) handleStopCodespace(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
 		return
 	}
-	_ = a.applyCodespace(c.Request.Context(), &cs, "stop", cs.HostPort, "", "")
+	_ = a.applyCodespace(c.Request.Context(), &cs, "stop", cs.HostPort, "", "", nil)
 	cs.Status = store.CodespaceStopped
 	cs.HostPort = 0
 	cs.GitTokenHash = ""
@@ -426,7 +426,7 @@ func (a *App) handlePatchCodespaceDemo(c *gin.Context) {
 	cs.DemoName = name
 	_ = a.Store.DB.Model(&cs).Update("demo_name", name).Error
 	if cs.Status == store.CodespaceRunning {
-		if err := a.applyCodespace(c.Request.Context(), &cs, "demo", cs.HostPort, "", ""); err != nil {
+		if err := a.applyCodespace(c.Request.Context(), &cs, "demo", cs.HostPort, "", "", nil); err != nil {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "não foi possível aplicar o demo"})
 			return
 		}
@@ -445,7 +445,7 @@ func (a *App) handleDeleteCodespace(c *gin.Context) {
 	}
 	dest := filepath.Join(a.codespacesDir(), filepath.FromSlash(cs.RelPath))
 	if cs.Kind == store.CodespaceKindRemote {
-		_ = a.applyCodespace(c.Request.Context(), &cs, "rm", 0, "", "")
+		_ = a.applyCodespace(c.Request.Context(), &cs, "rm", 0, "", "", nil)
 		_ = os.RemoveAll(dest)
 	} else {
 		_ = forge.RemoveWorktree(a.gitDir(), a.projectRepo(proj), dest)

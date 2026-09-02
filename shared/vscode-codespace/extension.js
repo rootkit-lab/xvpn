@@ -19,6 +19,7 @@ const { resolveWorkspacePath } = require("./sandbox");
 const { attachAgentTerminal, looksLikeLongRunning } = require("./terminal-agent");
 const { readHooks } = require("./hooks");
 const { listListeningPorts, isDemoPreviewUrl, resolveDemoHost } = require("./ports");
+const { readBootstrap, markBootstrapConsumed } = require("./bootstrap");
 
 const execFileAsync = promisify(execFile);
 const ID_RE = /^[a-f0-9]{12}$/;
@@ -27,6 +28,7 @@ const MAX_AGENT_TURNS = 24;
 const MAX_HISTORY = 40;
 const MAX_LLM_MSGS = 76;
 const CEILING_PROMPT = "Teto de tools. Responda com o que já descobriu; não peça mais tools.";
+const BOOTSTRAP_DELAY_MS = 3500;
 
 function activate(context) {
   const provider = new AgentViewProvider(context);
@@ -49,7 +51,37 @@ function activate(context) {
   setTimeout(() => {
     stripBannedAssistants().catch(() => {});
     applyCodespaceLayout(vscode).catch(() => {});
+    maybeBootstrapAgent(provider).catch(() => {});
   }, 800);
+}
+
+async function maybeBootstrapAgent(provider) {
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  const cwd = folder?.uri.fsPath || "";
+  if (!cwd) {
+    return;
+  }
+  const boot = readBootstrap(cwd);
+  if (!boot) {
+    return;
+  }
+  markBootstrapConsumed(cwd);
+  appendAgentEvent(cwd, { kind: "status", phase: "started", title: "started", text: "swarm bootstrap" });
+  await new Promise((resolve) => setTimeout(resolve, BOOTSTRAP_DELAY_MS));
+  if (typeof boot.model === "string" && boot.model.trim()) {
+    provider.model = boot.model.trim();
+  }
+  const mode = normalizeMode(typeof boot.mode === "string" ? boot.mode : "agent");
+  provider.mode = mode;
+  try {
+    await provider.handleAsk(cwd, String(boot.prompt), mode, provider.model);
+  } catch (err) {
+    appendAgentEvent(cwd, {
+      kind: "error",
+      title: "bootstrap",
+      text: err instanceof Error ? err.message : "falha no bootstrap",
+    });
+  }
 }
 
 class PortsViewProvider {

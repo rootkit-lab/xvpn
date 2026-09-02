@@ -353,7 +353,7 @@ func (a *App) handleStartSwarm(c *gin.Context) {
 			a.recordSwarmRunError(swarm.ID, member.ID, lastErr.Error())
 			continue
 		}
-		cs, err := a.spawnRemoteCodespace(c, user, memberProj, member.Branch)
+		cs, err := a.spawnRemoteCodespace(c, user, memberProj, member.Branch, swarmMemberBootstrap(member))
 		if err != nil {
 			lastErr = err
 			a.recordSwarmRunError(swarm.ID, member.ID, err.Error())
@@ -425,7 +425,7 @@ func (a *App) handleStopSwarm(c *gin.Context) {
 			continue
 		}
 		if cs.Kind == store.CodespaceKindRemote && cs.Status == store.CodespaceRunning {
-			_ = a.applyCodespace(c.Request.Context(), &cs, "stop", 0, "", "")
+			_ = a.applyCodespace(c.Request.Context(), &cs, "stop", 0, "", "", nil)
 			cs.Status = store.CodespaceStopped
 			cs.HostPort = 0
 			cs.GitTokenHash = ""
@@ -696,7 +696,20 @@ func (a *App) recordSwarmRunError(swarmID, memberID uint, msg string) {
 	_ = a.Store.DB.Create(&run).Error
 }
 
-func (a *App) spawnRemoteCodespace(c *gin.Context, user store.User, proj store.Project, branch string) (store.CodeSpace, error) {
+func swarmMemberBootstrap(m store.AgentSwarmMember) *provision.CsAgentBootstrap {
+	prompt := strings.TrimSpace(m.InitialPrompt)
+	if prompt == "" {
+		return nil
+	}
+	return &provision.CsAgentBootstrap{
+		Prompt:   prompt,
+		Provider: strings.TrimSpace(m.Provider),
+		Model:    strings.TrimSpace(m.Model),
+		Mode:     "agent",
+	}
+}
+
+func (a *App) spawnRemoteCodespace(c *gin.Context, user store.User, proj store.Project, branch string, bootstrap *provision.CsAgentBootstrap) (store.CodeSpace, error) {
 	var n int64
 	_ = a.Store.DB.Model(&store.CodeSpace{}).Where("user_id = ?", user.ID).Count(&n).Error
 	if n >= maxCodespacesPerUser {
@@ -728,7 +741,7 @@ func (a *App) spawnRemoteCodespace(c *gin.Context, user store.User, proj store.P
 		return store.CodeSpace{}, fmt.Errorf("erro interno")
 	}
 	cloneURL := a.projectCloneURL(proj)
-	if err := a.applyCodespace(c.Request.Context(), &cs, "create", port, tok, cloneURL); err != nil {
+	if err := a.applyCodespace(c.Request.Context(), &cs, "create", port, tok, cloneURL, bootstrap); err != nil {
 		_ = a.Store.DB.Delete(&cs)
 		return store.CodeSpace{}, fmt.Errorf("%s", codespacePublicError(err))
 	}

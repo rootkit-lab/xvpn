@@ -373,12 +373,12 @@ export function XgitComparePage() {
                   <div className="mt-2 flex flex-wrap gap-1">
                     {labelData?.items.map((lb) => (
                       <button
-                        key={lb}
+                        key={lb.name}
                         type="button"
                         className="text-xs text-muted-foreground hover:text-foreground"
-                        onClick={() => addLabel(lb)}
+                        onClick={() => addLabel(lb.name)}
                       >
-                        {lb}
+                        {lb.name}
                       </button>
                     ))}
                   </div>

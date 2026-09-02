@@ -37,29 +37,42 @@ type workProjectJSON struct {
 	Items       []workItemJSON          `json:"items,omitempty"`
 }
 
+type workItemLabelJSON struct {
+	Name  string `json:"name"`
+	Color string `json:"color"`
+}
+
 type workItemJSON struct {
-	ID        uint      `json:"id"`
-	Title     string    `json:"title"`
-	Column    string    `json:"column"`
-	Position  int       `json:"position"`
-	Issue     *uint     `json:"issue,omitempty"`
-	MR        *uint     `json:"mr,omitempty"`
-	Author    string    `json:"author"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        uint                `json:"id"`
+	Title     string              `json:"title"`
+	Column    string              `json:"column"`
+	Position  int                 `json:"position"`
+	Issue     *uint               `json:"issue,omitempty"`
+	MR        *uint               `json:"mr,omitempty"`
+	Labels    []workItemLabelJSON `json:"labels,omitempty"`
+	Assignees []string            `json:"assignees,omitempty"`
+	Milestone *uint               `json:"milestone,omitempty"`
+	Author    string              `json:"author"`
+	CreatedAt time.Time           `json:"created_at"`
 }
 
 type createWorkProjectRequest struct {
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	Template    string `json:"template"`
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Template    string   `json:"template"`
+	Columns     []string `json:"columns"`
 }
 
 type patchWorkProjectRequest struct {
-	Title       *string                `json:"title"`
-	Description *string                `json:"description"`
-	Status      *string                `json:"status"`
-	AddView     *store.WorkProjectView `json:"add_view"`
-	RemoveView  *string                `json:"remove_view"`
+	Title        *string                `json:"title"`
+	Description  *string                `json:"description"`
+	Status       *string                `json:"status"`
+	Columns      *[]string              `json:"columns"`
+	AddColumn    *string                `json:"add_column"`
+	RenameColumn *renameColumnRequest   `json:"rename_column"`
+	RemoveColumn *removeColumnRequest   `json:"remove_column"`
+	AddView      *store.WorkProjectView `json:"add_view"`
+	RemoveView   *string                `json:"remove_view"`
 }
 
 type createWorkItemRequest struct {
@@ -86,7 +99,7 @@ func workTemplate(name string) (layout string, columns []string, ok bool) {
 	case "bug":
 		return "board", []string{"Triage", "In Progress", "Done"}, true
 	case "roadmap":
-		return "table", []string{"Todo", "In Progress", "Done"}, true
+		return "board", []string{"Up Next", "Exploring", "Shipped", "Paused"}, true
 	default:
 		return "", nil, false
 	}
@@ -172,24 +185,31 @@ func (a *App) workProjectJSON(user store.User, proj store.Project, wp store.Work
 	if withItems {
 		var rows []store.WorkItem
 		_ = a.Store.DB.Where("work_project_id = ?", wp.ID).Order("position asc, id asc").Find(&rows).Error
-		out.Items = a.workItemsJSON(rows)
+		out.Items = a.workItemsJSON(proj, rows)
 	}
 	return out
 }
 
-// workItemsJSON serializes items with a single author lookup (avoids N+1 on large boards).
-func (a *App) workItemsJSON(rows []store.WorkItem) []workItemJSON {
+// workItemsJSON serializes items with batched author/issue lookups.
+func (a *App) workItemsJSON(proj store.Project, rows []store.WorkItem) []workItemJSON {
 	authorIDs := make([]uint, 0, len(rows))
-	seen := make(map[uint]struct{}, len(rows))
+	seenAuthors := make(map[uint]struct{}, len(rows))
+	issueNums := make([]uint, 0, len(rows))
+	seenIssues := make(map[uint]struct{}, len(rows))
 	for _, it := range rows {
-		if it.AuthorID == 0 {
-			continue
+		if it.AuthorID != 0 {
+			if _, ok := seenAuthors[it.AuthorID]; !ok {
+				seenAuthors[it.AuthorID] = struct{}{}
+				authorIDs = append(authorIDs, it.AuthorID)
+			}
 		}
-		if _, ok := seen[it.AuthorID]; ok {
-			continue
+		if it.IssueNumber != nil && proj.ID > 0 {
+			n := *it.IssueNumber
+			if _, ok := seenIssues[n]; !ok {
+				seenIssues[n] = struct{}{}
+				issueNums = append(issueNums, n)
+			}
 		}
-		seen[it.AuthorID] = struct{}{}
-		authorIDs = append(authorIDs, it.AuthorID)
 	}
 	names := make(map[uint]string, len(authorIDs))
 	if len(authorIDs) > 0 {
@@ -199,9 +219,34 @@ func (a *App) workItemsJSON(rows []store.WorkItem) []workItemJSON {
 			names[u.ID] = u.Username
 		}
 	}
+	issuesByNum := make(map[uint]store.Issue, len(issueNums))
+	assigneeIDs := make([]uint, 0)
+	seenAssignees := make(map[uint]struct{})
+	if len(issueNums) > 0 {
+		var issues []store.Issue
+		_ = a.Store.DB.Where("project_id = ? AND number IN ?", proj.ID, issueNums).Find(&issues).Error
+		for _, iss := range issues {
+			issuesByNum[iss.Number] = iss
+			for _, id := range iss.AssigneeIDs {
+				if _, ok := seenAssignees[id]; ok {
+					continue
+				}
+				seenAssignees[id] = struct{}{}
+				assigneeIDs = append(assigneeIDs, id)
+			}
+		}
+	}
+	assigneeNames := make(map[uint]string, len(assigneeIDs))
+	if len(assigneeIDs) > 0 {
+		var users []store.User
+		_ = a.Store.DB.Select("id", "username").Where("id IN ?", assigneeIDs).Find(&users).Error
+		for _, u := range users {
+			assigneeNames[u.ID] = u.Username
+		}
+	}
 	out := make([]workItemJSON, 0, len(rows))
 	for _, it := range rows {
-		out = append(out, workItemJSON{
+		row := workItemJSON{
 			ID:        it.ID,
 			Title:     it.Title,
 			Column:    it.Column,
@@ -210,13 +255,30 @@ func (a *App) workItemsJSON(rows []store.WorkItem) []workItemJSON {
 			MR:        it.MRNumber,
 			Author:    names[it.AuthorID],
 			CreatedAt: it.CreatedAt,
-		})
+		}
+		if it.IssueNumber != nil {
+			if iss, ok := issuesByNum[*it.IssueNumber]; ok {
+				for _, lj := range a.labelsJSON(proj, iss.Labels) {
+					row.Labels = append(row.Labels, workItemLabelJSON{
+						Name:  lj.Name,
+						Color: strings.TrimPrefix(lj.Color, "#"),
+					})
+				}
+				for _, id := range iss.AssigneeIDs {
+					if u, ok := assigneeNames[id]; ok {
+						row.Assignees = append(row.Assignees, u)
+					}
+				}
+				row.Milestone = iss.MilestoneID
+			}
+		}
+		out = append(out, row)
 	}
 	return out
 }
 
-func (a *App) workItemJSON(it store.WorkItem) workItemJSON {
-	items := a.workItemsJSON([]store.WorkItem{it})
+func (a *App) workItemJSON(proj store.Project, it store.WorkItem) workItemJSON {
+	items := a.workItemsJSON(proj, []store.WorkItem{it})
 	if len(items) == 0 {
 		return workItemJSON{}
 	}
@@ -288,9 +350,14 @@ func (a *App) handleCreateWorkProject(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "título inválido"})
 		return
 	}
-	layout, columns, okTpl := workTemplate(req.Template)
+	layout, _, okTpl := workTemplate(req.Template)
 	if !okTpl {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "template inválido"})
+		return
+	}
+	columns, errCols := resolveCreateColumns(req.Template, req.Columns)
+	if errCols != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": errCols.Error()})
 		return
 	}
 	tpl := strings.ToLower(strings.TrimSpace(req.Template))
@@ -423,6 +490,15 @@ func (a *App) handlePatchWorkProject(c *gin.Context) {
 		}
 		wp.Views = next
 	}
+	if columnPatchRequested(req) {
+		if st, msg, err := a.patchWorkProjectColumns(a.Store.DB, &wp, req); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+			return
+		} else if st != 0 {
+			c.JSON(st, gin.H{"error": msg})
+			return
+		}
+	}
 	if err := a.Store.DB.Save(&wp).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
@@ -435,7 +511,7 @@ func (a *App) handlePatchWorkProject(c *gin.Context) {
 }
 
 func (a *App) handleListWorkItems(c *gin.Context) {
-	_, _, wp, ok := a.loadWorkProject(c)
+	proj, _, wp, ok := a.loadWorkProject(c)
 	if !ok {
 		return
 	}
@@ -444,7 +520,7 @@ func (a *App) handleListWorkItems(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": a.workItemsJSON(rows)})
+	c.JSON(http.StatusOK, gin.H{"items": a.workItemsJSON(proj, rows)})
 }
 
 func (a *App) handleCreateWorkItem(c *gin.Context) {
@@ -534,7 +610,7 @@ func (a *App) handleCreateWorkItem(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
-	c.JSON(http.StatusCreated, a.workItemJSON(item))
+	c.JSON(http.StatusCreated, a.workItemJSON(proj, item))
 }
 
 func (a *App) handlePatchWorkItem(c *gin.Context) {
@@ -584,7 +660,7 @@ func (a *App) handlePatchWorkItem(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
-	c.JSON(http.StatusOK, a.workItemJSON(item))
+	c.JSON(http.StatusOK, a.workItemJSON(proj, item))
 }
 
 func (a *App) handleDeleteWorkItem(c *gin.Context) {

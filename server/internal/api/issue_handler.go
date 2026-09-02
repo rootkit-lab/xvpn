@@ -31,6 +31,7 @@ type issueJSON struct {
 	Body                string            `json:"body"`
 	Status              store.IssueStatus `json:"status"`
 	Labels              []string          `json:"labels"`
+	LabelsDetail        []labelJSON       `json:"labels_detail,omitempty"`
 	Assignees           []string          `json:"assignees"`
 	Milestone           *uint             `json:"milestone,omitempty"`
 	MilestoneTitle      string            `json:"milestone_title,omitempty"`
@@ -108,6 +109,7 @@ func (a *App) issueJSON(proj store.Project, user store.User, issue store.Issue) 
 	if out.Labels == nil {
 		out.Labels = []string{}
 	}
+	out.LabelsDetail = a.labelsJSON(proj, out.Labels)
 	var author store.User
 	if a.Store.DB.First(&author, issue.AuthorID).Error == nil {
 		out.Author = author.Username
@@ -493,6 +495,9 @@ func (a *App) insertIssue(proj store.Project, user store.User, title, body strin
 			SocialPostID:      postID,
 			Restricted:        restricted,
 		}
+		if err := a.ensureProjectLabels(tx, proj.ID, labels); err != nil {
+			return err
+		}
 		return tx.Create(&issue).Error
 	})
 	return issue, err
@@ -635,36 +640,17 @@ func (a *App) handlePatchIssue(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
+	if req.Labels != nil {
+		if err := a.ensureProjectLabels(a.Store.DB, proj.ID, issue.Labels); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+			return
+		}
+	}
 	if issue.Status == store.IssueOpen && issue.ClosedAt == nil {
 		_ = a.Store.DB.Model(&issue).Updates(map[string]any{"closed_at": nil, "closed_by_id": nil}).Error
 	}
 	_ = a.Store.LogAudit(callerUsername(c), "project.issue.patch", fmt.Sprintf("%s#%d", proj.Slug, issue.Number))
 	c.JSON(http.StatusOK, a.enrichIssueJSON(proj, user, issue, a.issueJSON(proj, user, issue)))
-}
-
-func (a *App) handleListIssueLabels(c *gin.Context) {
-	proj, _, ok := a.loadProjectBySlug(c)
-	if !ok {
-		return
-	}
-	var rows []store.Issue
-	if err := a.Store.DB.Where("project_id = ?", proj.ID).Limit(500).Find(&rows).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
-		return
-	}
-	seen := map[string]struct{}{}
-	items := make([]string, 0)
-	for _, it := range rows {
-		for _, lb := range it.Labels {
-			key := strings.ToLower(lb)
-			if _, ok := seen[key]; ok {
-				continue
-			}
-			seen[key] = struct{}{}
-			items = append(items, lb)
-		}
-	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 
 type createIssueCommentRequest struct {

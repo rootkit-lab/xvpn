@@ -8,6 +8,7 @@ import { canWriteAdminProduct, isAdminRole } from '@/lib/roles'
 import { xgitPath } from '@/lib/xgit'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { XgitLabelRow } from '@/components/xgit-label-pill'
 import { Input } from '@/components/ui/input'
 import {
   DropdownMenu,
@@ -128,7 +129,7 @@ export function XgitIssuesPage() {
               <FilterMenu
                 label="Labels"
                 value={label}
-                items={(labelData?.items ?? []).map((name) => ({ value: name, label: name }))}
+                items={(labelData?.items ?? []).map((lb) => ({ value: lb.name, label: lb.name }))}
                 onChange={(v) => setFilter('label', v)}
               />
               <FilterMenu
@@ -180,14 +181,11 @@ export function XgitIssuesPage() {
                         {it.assignees.length > 0 ? ` · ${it.assignees.join(', ')}` : ''}
                         {it.milestone_title ? ` · ${it.milestone_title}` : ''}
                       </p>
-                      {it.labels.length > 0 ? (
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {it.labels.map((lb) => (
-                            <Badge key={lb} variant="outline">
-                              {lb}
-                            </Badge>
-                          ))}
-                        </div>
+                      {(it.labels_detail?.length ? it.labels_detail : it.labels)?.length ? (
+                        <XgitLabelRow
+                          labels={it.labels_detail?.length ? it.labels_detail : it.labels}
+                          className="mt-1"
+                        />
                       ) : null}
                     </div>
                     <Badge variant={it.status === 'open' ? 'default' : 'outline'}>
@@ -331,7 +329,7 @@ export function XgitPullsPage() {
           </Button>
           <div className="ml-auto flex flex-wrap gap-1">
             <FilterMenu label="Author" value={author} items={members.map((name) => ({ value: name, label: name }))} onChange={(v) => setFilter('author', v)} />
-            <FilterMenu label="Labels" value={label} items={(labelData?.items ?? []).map((name) => ({ value: name, label: name }))} onChange={(v) => setFilter('label', v)} />
+            <FilterMenu label="Labels" value={label} items={(labelData?.items ?? []).map((lb) => ({ value: lb.name, label: lb.name }))} onChange={(v) => setFilter('label', v)} />
             <FilterMenu label="Assignees" value={assignee} items={members.map((name) => ({ value: name, label: name }))} onChange={(v) => setFilter('assignee', v)} />
             <FilterMenu label="Reviews" value={reviewer} items={members.map((name) => ({ value: name, label: name }))} onChange={(v) => setFilter('reviewer', v)} />
             <FilterMenu

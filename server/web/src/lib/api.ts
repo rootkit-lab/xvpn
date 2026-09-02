@@ -1528,12 +1528,19 @@ export interface IssueSubIssue {
   status: IssueStatus | string
 }
 
+export interface IssueLabel {
+  name: string
+  color: string
+  description?: string
+}
+
 export interface Issue {
   number: number
   title: string
   body: string
   status: IssueStatus
   labels: string[]
+  labels_detail?: IssueLabel[]
   assignees: string[]
   milestone?: number
   milestone_title?: string
@@ -1680,6 +1687,11 @@ export interface WorkProjectView {
   layout: WorkProjectLayout | string
 }
 
+export interface WorkItemLabel {
+  name: string
+  color: string
+}
+
 export interface WorkItem {
   id: number
   title: string
@@ -1687,6 +1699,9 @@ export interface WorkItem {
   position: number
   issue?: number
   mr?: number
+  labels?: WorkItemLabel[]
+  assignees?: string[]
+  milestone?: number
   author: string
   created_at: string
 }
@@ -2691,7 +2706,14 @@ export const api = {
       body: JSON.stringify({ option_id: optionId }),
     }),
   listIssueLabels: (slug: string) =>
-    request<{ items: string[] }>(projectAPI(slug, `/labels`)),
+    request<{ items: IssueLabel[] }>(projectAPI(slug, `/labels`)),
+  createIssueLabel: (slug: string, body: { name: string; color?: string; description?: string }) =>
+    request<IssueLabel>(projectAPI(slug, `/labels`), { method: 'POST', body: JSON.stringify(body) }),
+  patchIssueLabel: (slug: string, name: string, body: { color?: string; description?: string }) =>
+    request<IssueLabel>(projectAPI(slug, `/labels/${encodeURIComponent(name)}`), {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
   listMilestones: (slug: string, status?: 'open' | 'closed') => {
     const q = status ? `?status=${status}` : ''
     return request<{ items: Milestone[] }>(projectAPI(slug, `/milestones${q}`))
@@ -2740,7 +2762,7 @@ export const api = {
   },
   getWorkProject: (slug: string, n: number) =>
     request<WorkProject>(projectAPI(slug, `/work-projects/${n}`)),
-  createWorkProject: (slug: string, body: { title: string; description?: string; template?: WorkProjectTemplate }) =>
+  createWorkProject: (slug: string, body: { title: string; description?: string; template?: WorkProjectTemplate; columns?: string[] }) =>
     request<WorkProject>(projectAPI(slug, `/work-projects`), {
       method: 'POST',
       body: JSON.stringify(body),
@@ -2752,6 +2774,10 @@ export const api = {
       title?: string
       description?: string
       status?: 'open' | 'closed'
+      columns?: string[]
+      add_column?: string
+      rename_column?: { from: string; to: string }
+      remove_column?: { column: string; move_items_to?: string }
       add_view?: { id?: string; name: string; layout: WorkProjectLayout | string }
       remove_view?: string
     },
@@ -2768,7 +2794,7 @@ export const api = {
     return request<{ items: WorkProject[] }>(`/xgit/work-projects${qs ? `?${qs}` : ''}`)
   },
   getUserWorkProject: (n: number) => request<WorkProject>(`/xgit/work-projects/${n}`),
-  createUserWorkProject: (body: { title: string; description?: string; template?: WorkProjectTemplate }) =>
+  createUserWorkProject: (body: { title: string; description?: string; template?: WorkProjectTemplate; columns?: string[] }) =>
     request<WorkProject>('/xgit/work-projects', { method: 'POST', body: JSON.stringify(body) }),
   patchUserWorkProject: (
     n: number,
@@ -2776,6 +2802,10 @@ export const api = {
       title?: string
       description?: string
       status?: 'open' | 'closed'
+      columns?: string[]
+      add_column?: string
+      rename_column?: { from: string; to: string }
+      remove_column?: { column: string; move_items_to?: string }
       add_view?: { id?: string; name: string; layout: WorkProjectLayout | string }
       remove_view?: string
     },

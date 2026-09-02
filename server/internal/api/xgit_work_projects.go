@@ -73,9 +73,14 @@ func (a *App) handleCreateUserWorkProject(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "título inválido"})
 		return
 	}
-	layout, columns, okTpl := workTemplate(req.Template)
+	layout, _, okTpl := workTemplate(req.Template)
 	if !okTpl {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "template inválido"})
+		return
+	}
+	columns, errCols := resolveCreateColumns(req.Template, req.Columns)
+	if errCols != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": errCols.Error()})
 		return
 	}
 	tpl := strings.ToLower(strings.TrimSpace(req.Template))
@@ -219,6 +224,15 @@ func (a *App) handlePatchUserWorkProject(c *gin.Context) {
 		}
 		wp.Views = next
 	}
+	if columnPatchRequested(req) {
+		if st, msg, err := a.patchWorkProjectColumns(a.Store.DB, &wp, req); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+			return
+		} else if st != 0 {
+			c.JSON(st, gin.H{"error": msg})
+			return
+		}
+	}
 	if err := a.Store.DB.Save(&wp).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
@@ -284,7 +298,7 @@ func (a *App) handleCreateUserWorkItem(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
-	c.JSON(http.StatusCreated, a.workItemJSON(item))
+	c.JSON(http.StatusCreated, a.workItemJSON(store.Project{}, item))
 }
 
 func (a *App) handlePatchUserWorkItem(c *gin.Context) {
@@ -331,7 +345,7 @@ func (a *App) handlePatchUserWorkItem(c *gin.Context) {
 		return
 	}
 	_ = user
-	c.JSON(http.StatusOK, a.workItemJSON(item))
+	c.JSON(http.StatusOK, a.workItemJSON(store.Project{}, item))
 }
 
 func (a *App) handleDeleteUserWorkItem(c *gin.Context) {

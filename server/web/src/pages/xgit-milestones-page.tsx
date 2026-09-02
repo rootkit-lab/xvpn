@@ -8,7 +8,7 @@ import { useAuth } from '@/lib/auth-context'
 import { canWriteAdminProduct, isAdminRole } from '@/lib/roles'
 import { xgitPath } from '@/lib/xgit'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
+import { XgitLabelPill } from '@/components/xgit-label-pill'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
@@ -156,10 +156,10 @@ export function XgitLabelsPage() {
             <p className="p-8 text-center text-sm text-muted-foreground">Nenhuma label ainda. Elas aparecem ao criar issues.</p>
           ) : (
             <ul className="divide-y divide-border/60">
-              {data.items.map((lb) => (
-                <li key={lb} className="flex items-center justify-between px-4 py-3">
-                  <Badge variant="outline">{lb}</Badge>
-                  <Link to={xgitPath(`${org}/${slug}/issues?label=${encodeURIComponent(lb)}`)} className="text-xs text-primary hover:underline">
+              {(data.items ?? []).map((lb) => (
+                <li key={lb.name} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <XgitLabelPill label={lb} />
+                  <Link to={xgitPath(`${org}/${slug}/issues?label=${encodeURIComponent(lb.name)}`)} className="text-xs text-primary hover:underline">
                     Ver issues
                   </Link>
                 </li>

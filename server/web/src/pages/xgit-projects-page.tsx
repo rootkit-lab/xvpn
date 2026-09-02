@@ -1,7 +1,7 @@
 import { type DragEvent, type FormEvent, type KeyboardEvent, useCallback, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { FolderKanban, LayoutGrid, Table2, Bug, Map, Plus } from 'lucide-react'
+import { FolderKanban, LayoutGrid, Table2, Bug, Map, Plus, MoreHorizontal } from 'lucide-react'
 import { api, ApiError, type ProjectRole, type WorkItem, type WorkProjectTemplate, type WorkProjectView } from '@/lib/api'
 import { formatRelativeTime } from '@/lib/format'
 import { usePollingData } from '@/hooks/use-polling-data'
@@ -21,8 +21,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { XgitTrackerNav } from '@/pages/xgit-tracker-nav'
 import { IssueDetailPanel } from '@/components/xgit-issue-detail'
+import { XgitLabelRow } from '@/components/xgit-label-pill'
 import { cn } from '@/lib/utils'
 
 const ROLE_RANK: Record<ProjectRole, number> = {
@@ -37,7 +44,7 @@ const TEMPLATES: { id: WorkProjectTemplate; title: string; blurb: string; icon: 
   { id: 'table', title: 'Table', blurb: 'Planilha com colunas Todo / In Progress / Done.', icon: Table2 },
   { id: 'kanban', title: 'Kanban', blurb: 'Board para visualizar status e limitar WIP.', icon: LayoutGrid },
   { id: 'bug', title: 'Bug tracker', blurb: 'Triage → In Progress → Done.', icon: Bug },
-  { id: 'roadmap', title: 'Roadmap', blurb: 'Tabela para planejamento (sem barras de data nesta fase).', icon: Map },
+  { id: 'roadmap', title: 'Roadmap', blurb: 'Preset Up Next / Exploring / Shipped / Paused — colunas editáveis.', icon: Map },
 ]
 
 function canWriteForge(user: ReturnType<typeof useAuth>['user'], role?: ProjectRole) {
@@ -316,6 +323,48 @@ export function XgitProjectBoardPage() {
     }
   }
 
+  async function addColumn() {
+    const name = window.prompt('Nome da nova coluna')
+    if (!name?.trim()) return
+    try {
+      await api.patchWorkProject(`${org}/${slug}`, number, { add_column: name.trim() })
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao adicionar coluna')
+    }
+  }
+
+  async function renameColumn(from: string) {
+    const to = window.prompt('Renomear coluna', from)
+    if (!to?.trim() || to.trim() === from) return
+    try {
+      await api.patchWorkProject(`${org}/${slug}`, number, { rename_column: { from, to: to.trim() } })
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao renomear coluna')
+    }
+  }
+
+  async function removeColumn(col: string) {
+    const count = items.filter((it) => it.column === col).length
+    let move_items_to: string | undefined
+    if (count > 0) {
+      const dest = window.prompt(`Coluna "${col}" tem ${count} item(s). Mover para:`)
+      if (!dest?.trim()) return
+      move_items_to = dest.trim()
+    } else if (!window.confirm(`Remover coluna "${col}"?`)) {
+      return
+    }
+    try {
+      await api.patchWorkProject(`${org}/${slug}`, number, {
+        remove_column: { column: col, move_items_to },
+      })
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao remover coluna')
+    }
+  }
+
   async function onDrop(column: string, ev: DragEvent) {
     ev.preventDefault()
     const id = Number(ev.dataTransfer.getData('text/plain'))
@@ -453,7 +502,10 @@ export function XgitProjectBoardPage() {
           ))}
         </ul>
       ) : (
-        <div className="grid h-full min-h-[24rem] gap-3 p-3 md:grid-cols-3">
+        <div
+          className="grid h-full min-h-[24rem] auto-cols-fr gap-3 p-3"
+          style={{ gridTemplateColumns: `repeat(${Math.max(data.columns.length, 1)}, minmax(220px, 1fr))` }}
+        >
           {data.columns.map((col) => {
             const cards = items.filter((it) => it.column === col)
             return (
@@ -463,9 +515,24 @@ export function XgitProjectBoardPage() {
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => void onDrop(col, e)}
               >
-                <p className="hud-label mb-2 text-muted-foreground/70">
-                  {col} · {cards.length}
-                </p>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="hud-label text-muted-foreground/70">
+                    {col} · {cards.length}
+                  </p>
+                  {data.can_update ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0">
+                          <MoreHorizontal className="size-3.5" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => void renameColumn(col)}>Rename</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => void removeColumn(col)}>Remove</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : null}
+                </div>
                 <ul className="flex flex-col gap-2">
                   {cards.map((it) => (
                     <li
@@ -480,6 +547,8 @@ export function XgitProjectBoardPage() {
                       )}
                     >
                       <ItemTitle org={org} slug={slug} item={it} onOpenIssue={openIssuePane} active={paneItemId === it.id} />
+                      {it.labels?.length ? <XgitLabelRow labels={it.labels} className="mt-2" /> : null}
+                      <WorkItemLabels labels={it.labels} />
                       {canCreate ? (
                         <div className="mt-2 flex flex-wrap gap-1">
                           {data.columns
@@ -502,6 +571,14 @@ export function XgitProjectBoardPage() {
               </div>
             )
           })}
+          {data.can_update ? (
+            <div className="flex min-h-64 items-start p-3">
+              <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => void addColumn()}>
+                <Plus className="mr-1 size-3.5" />
+                Add column
+              </Button>
+            </div>
+          ) : null}
         </div>
       )}
         </div>
@@ -707,4 +784,22 @@ function ItemTitle({
     )
   }
   return <p className="text-sm">{item.title}</p>
+}
+
+function WorkItemLabels({ labels }: { labels?: WorkItem['labels'] }) {
+  if (!labels?.length) return null
+  return (
+    <div className="mt-2 flex flex-wrap gap-1">
+      {labels.map((label) => (
+        <span
+          key={label.name}
+          className="inline-flex max-w-full truncate rounded-full px-2 py-0.5 text-[10px] font-medium text-white"
+          style={{ backgroundColor: `#${label.color}` }}
+          title={label.name}
+        >
+          {label.name}
+        </span>
+      ))}
+    </div>
+  )
 }

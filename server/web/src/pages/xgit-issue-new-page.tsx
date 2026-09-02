@@ -19,10 +19,11 @@ import { useAuth } from '@/lib/auth-context'
 import { canWriteAdminProduct, isAdminRole } from '@/lib/roles'
 import { xgitPath } from '@/lib/xgit'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
+import { XgitLabelPill } from '@/components/xgit-label-pill'
 import { cn } from '@/lib/utils'
 import { MarkdownPreview } from '@/components/markdown-doc'
 
@@ -251,8 +252,13 @@ export function XgitIssueNewPage() {
           {(labelData?.items ?? []).length > 0 ? (
             <div className="mt-2 flex flex-wrap gap-1">
               {labelData?.items.map((lb) => (
-                <button key={lb} type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => addLabel(lb)}>
-                  {lb}
+                <button
+                  key={lb.name}
+                  type="button"
+                  className="hover:opacity-90"
+                  onClick={() => addLabel(lb.name)}
+                >
+                  <XgitLabelPill label={lb} />
                 </button>
               ))}
             </div>

@@ -5,7 +5,8 @@ export type PageMeta = {
   description: string
 }
 
-const USER_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
+/** Meta do host xportal — evita colidir com `/` do produto XVPN (Início). */
+const PORTAL_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
   {
     prefix: '/xec2',
     meta: {
@@ -18,8 +19,8 @@ const USER_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     prefix: '/xcontainers',
     meta: {
       kicker: 'XPORTAL',
-      title: 'Containers',
-      description: 'Containers Docker do cliente.',
+      title: 'XContainers',
+      description: 'Containers Docker do cliente — console estilo EC2.',
     },
   },
   {
@@ -27,7 +28,7 @@ const USER_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     meta: {
       kicker: 'XPORTAL',
       title: 'Serviços',
-      description: 'Serviços geridos do cliente (Mongo, Redis, Postgres, …).',
+      description: 'Serviços geridos: XMongoDB, XRedis, XPostgres, XMQ, XLB.',
     },
   },
   {
@@ -44,7 +45,7 @@ const USER_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     exact: true,
     meta: {
       kicker: 'XPORTAL',
-      title: 'Dispositivos',
+      title: 'VPN',
       description: 'Peers WireGuard da conta comercial.',
     },
   },
@@ -57,6 +58,18 @@ const USER_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
       description: 'Dados do cliente e papel na membership.',
     },
   },
+  {
+    prefix: '/',
+    exact: true,
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'Visão geral',
+      description: 'Produtos e recursos da conta — uso vs limite do plano.',
+    },
+  },
+]
+
+const USER_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
   {
     prefix: '/my/login',
     meta: {
@@ -617,7 +630,22 @@ function matchMeta(pathname: string, table: { prefix: string; exact?: boolean; m
 }
 
 export function pageMetaForPath(pathname: string, hostname?: string): PageMeta {
-  void hostname
+  const host =
+    hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '')
+  // Lazy import avoided: productKind is tiny and host-only.
+  const isPortal =
+    host === 'xportal.ihuull.com' || host === 'xportal.localhost'
+
+  if (isPortal) {
+    return (
+      matchMeta(pathname, PORTAL_PAGES) ?? {
+        kicker: 'XPORTAL',
+        title: '',
+        description: '',
+      }
+    )
+  }
+
   if (pathname.includes('/actions/new')) {
     return {
       kicker: 'XGIT',

@@ -6,6 +6,10 @@ import { cn } from '@/lib/utils'
 import { api } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 
+/**
+ * Sidebar XPORTAL — labels de produto; rotas estáveis:
+ * /devices (VPN), /xec2, /xcontainers, /services.
+ */
 export function XPortalShell() {
   const fetchPortal = useCallback(() => api.getMyPortal(), [])
   const { data } = usePollingData(fetchPortal, 60_000)
@@ -24,7 +28,13 @@ export function XPortalShell() {
           {entitled('xvpn') !== false && (
             <NavLink to="/devices" className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}>
               <Laptop className="size-4" />
-              Dispositivos
+              VPN
+            </NavLink>
+          )}
+          {entitled('xec2') !== false && (
+            <NavLink to="/xec2" className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}>
+              <Cpu className="size-4" />
+              XEC2
             </NavLink>
           )}
           {entitled('xcontainers') && (
@@ -33,13 +43,7 @@ export function XPortalShell() {
               className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}
             >
               <Box className="size-4" />
-              Containers
-            </NavLink>
-          )}
-          {entitled('xec2') !== false && (
-            <NavLink to="/xec2" className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}>
-              <Cpu className="size-4" />
-              VMs KVM
+              XContainers
             </NavLink>
           )}
           {(entitled('xmongodb') ||

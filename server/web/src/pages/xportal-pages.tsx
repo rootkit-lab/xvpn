@@ -1,11 +1,11 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   api,
   type PortalDashboard,
   type PortalUsage,
   type ManagedService,
-  type XContainer,
+  type ServiceKind,
 } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { useAuth } from '@/lib/auth-context'
@@ -14,21 +14,84 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MongoBsonView } from '@/components/mongo-bson-view'
 import { docsToCsv, downloadCsv } from '@/lib/mongo-csv'
 import { XEC2InstancesConsole } from '@/components/xec2'
+import { XContainersConsole } from '@/components/xcontainers'
 
+/** Labels de produto no portal (cliente). */
 const PRODUCT_LABEL: Record<string, string> = {
-  xvpn: 'XVPN',
+  xvpn: 'VPN',
   xgit: 'XGIT',
-  xcontainers: 'XCONTAINERS',
-  xmongodb: 'XMONGODB',
-  xredis: 'XREDIS',
+  xcontainers: 'XContainers',
+  xmongodb: 'XMongoDB',
+  xredis: 'XRedis',
   xmq: 'XMQ',
   xlb: 'XLB',
   xec2: 'XEC2',
-  xpostgres: 'XPOSTGRES',
+  xpostgres: 'XPostgres',
   service_accounts: 'Service accounts',
+}
+
+const SERVICE_KIND_TABS: {
+  kind: ServiceKind
+  product: string
+  label: string
+}[] = [
+  { kind: 'mongo', product: 'xmongodb', label: 'XMongoDB' },
+  { kind: 'redis', product: 'xredis', label: 'XRedis' },
+  { kind: 'postgres', product: 'xpostgres', label: 'XPostgres' },
+  { kind: 'rabbitmq', product: 'xmq', label: 'XMQ' },
+  { kind: 'lb', product: 'xlb', label: 'XLB' },
+]
+
+function productHref(u: PortalUsage): string | undefined {
+  if (u.href?.startsWith('http')) return u.href
+  switch (u.product) {
+    case 'xvpn':
+      return '/devices'
+    case 'xec2':
+      return '/xec2'
+    case 'xcontainers':
+      return '/xcontainers'
+    case 'xmongodb':
+      return '/services?tab=mongo'
+    case 'xredis':
+      return '/services?tab=redis'
+    case 'xpostgres':
+      return '/services?tab=postgres'
+    case 'xmq':
+      return '/services?tab=rabbitmq'
+    case 'xlb':
+      return '/services?tab=lb'
+    case 'service_accounts':
+      return '/account'
+    default:
+      return u.href
+  }
+}
+
+function productCta(u: PortalUsage): string {
+  if (!u.entitled) return 'Ver upgrade'
+  switch (u.product) {
+    case 'xvpn':
+      return 'Gerir VPN'
+    case 'xec2':
+      return 'Abrir XEC2'
+    case 'xcontainers':
+      return 'Lançar container'
+    case 'xmongodb':
+    case 'xredis':
+    case 'xpostgres':
+    case 'xmq':
+    case 'xlb':
+      return 'Gerir serviço'
+    case 'xgit':
+      return 'Abrir XGIT'
+    default:
+      return 'Abrir'
+  }
 }
 
 export function XPortalDashboardPage() {
@@ -39,7 +102,6 @@ export function XPortalDashboardPage() {
   if (error) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="font-display text-2xl font-semibold">Portal</h1>
         <p className="text-sm text-destructive">{error}</p>
         <p className="text-sm text-muted-foreground">
           Sem conta comercial ainda? Peça provisionamento ou contacte o suporte.
@@ -54,10 +116,19 @@ export function XPortalDashboardPage() {
   return <PortalDashboardView data={data} username={user?.username} />
 }
 
-function ProductCard({ u }: { u: PortalUsage }) {
+function usageLimitLabel(u: PortalUsage): string {
+  if (!u.entitled) return '—'
+  return u.limit < 0 ? '∞' : String(u.limit)
+}
+
+function PortalProductCard({ u }: { u: PortalUsage }) {
   const label = PRODUCT_LABEL[u.product] ?? u.product.toUpperCase()
-  const limitLabel = !u.entitled ? '—' : u.limit < 0 ? '∞' : String(u.limit)
-  const inner = (
+  const href = productHref(u)
+  const cta = productCta(u)
+  const limitLabel = usageLimitLabel(u)
+  const upgradeHref = '/billing'
+
+  const body = (
     <Card className="border-white/5 bg-card/60 h-full transition-colors hover:border-primary/30">
       <CardHeader className="pb-2">
         <CardDescription className="hud-label flex items-center justify-between gap-2">
@@ -69,70 +140,120 @@ function ProductCard({ u }: { u: PortalUsage }) {
           <span className="text-base text-muted-foreground">/{limitLabel}</span>
         </CardTitle>
       </CardHeader>
-      <CardContent className="text-xs text-muted-foreground">
-        {u.entitled ? 'uso vs limite do plano' : 'Upgrade necessário'}
+      <CardContent className="flex flex-col gap-3">
+        <p className="text-xs text-muted-foreground">
+          {u.entitled ? 'uso vs limite do plano' : 'Upgrade necessário'}
+        </p>
+        <Button size="sm" variant={u.entitled ? 'outline' : 'default'} className="w-fit" asChild>
+          <span>{cta}</span>
+        </Button>
       </CardContent>
     </Card>
   )
-  if (!u.href) return inner
-  if (u.href.startsWith('http')) {
+
+  const target = u.entitled ? href : upgradeHref
+  if (!target) return body
+  if (target.startsWith('http')) {
     return (
-      <a href={u.href} className="block" target="_blank" rel="noreferrer">
-        {inner}
+      <a href={target} className="block" target="_blank" rel="noreferrer">
+        {body}
       </a>
     )
   }
   return (
-    <Link to={u.href} className="block">
-      {inner}
+    <Link to={target} className="block">
+      {body}
     </Link>
   )
 }
 
 function PortalDashboardView({ data, username }: { data: PortalDashboard; username?: string }) {
+  const compute = data.usage.filter((u) =>
+    ['xvpn', 'xec2', 'xcontainers', 'xgit', 'service_accounts'].includes(u.product),
+  )
+  const managed = data.usage.filter((u) =>
+    ['xmongodb', 'xredis', 'xpostgres', 'xmq', 'xlb'].includes(u.product),
+  )
+  const other = data.usage.filter(
+    (u) => !compute.some((c) => c.product === u.product) && !managed.some((m) => m.product === u.product),
+  )
+
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <p className="hud-label text-muted-foreground/70">XPORTAL</p>
-        <h1 className="font-display mt-1 text-2xl font-semibold">{data.client.display_name}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {username ? `Olá, ${username}` : 'Dashboard do cliente'} · plano{' '}
-          {data.plan?.name ?? '—'} · <Badge variant="secondary">{data.client.status}</Badge>
-        </p>
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <span>
+          {username ? (
+            <>
+              Olá, <span className="text-foreground">{username}</span>
+            </>
+          ) : (
+            'Conta comercial'
+          )}
+        </span>
+        <span aria-hidden>·</span>
+        <span className="text-foreground">{data.client.display_name}</span>
+        <span aria-hidden>·</span>
+        <span>plano {data.plan?.name ?? '—'}</span>
+        <Badge variant="secondary">{data.client.status}</Badge>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {data.usage.map((u) => (
-          <ProductCard key={u.product} u={u} />
-        ))}
-      </div>
+      <section className="flex flex-col gap-3">
+        <div>
+          <h2 className="font-display text-lg font-semibold">Produtos</h2>
+          <p className="text-xs text-muted-foreground">VPN, compute, forge e conta — atalho primário em cada card.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {compute.map((u) => (
+            <PortalProductCard key={u.product} u={u} />
+          ))}
+        </div>
+      </section>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Link to="/devices" className="group">
-          <Card className="border-white/5 transition-colors group-hover:border-primary/30">
-            <CardHeader>
-              <CardTitle className="text-base">Dispositivos</CardTitle>
-              <CardDescription>Peers WireGuard da conta.</CardDescription>
-            </CardHeader>
-          </Card>
-        </Link>
-        <Link to="/account" className="group">
-          <Card className="border-white/5 transition-colors group-hover:border-primary/30">
-            <CardHeader>
-              <CardTitle className="text-base">Conta</CardTitle>
-              <CardDescription>Perfil e membros do cliente.</CardDescription>
-            </CardHeader>
-          </Card>
-        </Link>
-        <Link to="/billing" className="group">
-          <Card className="border-white/5 transition-colors group-hover:border-primary/30">
-            <CardHeader>
-              <CardTitle className="text-base">Faturas</CardTitle>
-              <CardDescription>Stub até 2027-Q1.</CardDescription>
-            </CardHeader>
-          </Card>
-        </Link>
-      </div>
+      {managed.length > 0 ? (
+        <section className="flex flex-col gap-3">
+          <div>
+            <h2 className="font-display text-lg font-semibold">Serviços geridos</h2>
+            <p className="text-xs text-muted-foreground">XMongoDB, XRedis, XPostgres, XMQ, XLB.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {managed.map((u) => (
+              <PortalProductCard key={u.product} u={u} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {other.length > 0 ? (
+        <section className="flex flex-col gap-3">
+          <h2 className="font-display text-lg font-semibold">Outros</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {other.map((u) => (
+              <PortalProductCard key={u.product} u={u} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <section className="flex flex-wrap gap-2">
+        <Button asChild variant="outline" size="sm">
+          <Link to="/devices">Gerir VPN</Link>
+        </Button>
+        <Button asChild variant="outline" size="sm">
+          <Link to="/xec2">Abrir XEC2</Link>
+        </Button>
+        <Button asChild variant="outline" size="sm">
+          <Link to="/xcontainers">Abrir XContainers</Link>
+        </Button>
+        <Button asChild variant="outline" size="sm">
+          <Link to="/services">Gerir serviços</Link>
+        </Button>
+        <Button asChild variant="outline" size="sm">
+          <Link to="/account">Conta</Link>
+        </Button>
+        <Button asChild variant="outline" size="sm">
+          <Link to="/billing">Faturas</Link>
+        </Button>
+      </section>
     </div>
   )
 }
@@ -144,14 +265,10 @@ export function XPortalAccountPage() {
   if (!data) return <p className="text-muted-foreground">A carregar…</p>
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <p className="hud-label text-muted-foreground/70">CONTA</p>
-        <h1 className="font-display mt-1 text-2xl font-semibold">{data.client.display_name}</h1>
-        <p className="text-sm text-muted-foreground">
-          slug <span className="font-mono">{data.client.slug}</span> · papel{' '}
-          {data.client.member_role ?? '—'}
-        </p>
-      </div>
+      <p className="text-sm text-muted-foreground">
+        {data.client.display_name} · slug <span className="font-mono">{data.client.slug}</span> · papel{' '}
+        {data.client.member_role ?? '—'}
+      </p>
       <Card className="border-white/5">
         <CardHeader>
           <CardTitle className="text-base">Plano</CardTitle>
@@ -160,7 +277,7 @@ export function XPortalAccountPage() {
         <CardContent className="flex flex-wrap gap-2">
           {data.entitlements.map((e) => (
             <Badge key={e.product} variant="secondary">
-              {e.product}:{e.limit < 0 ? '∞' : e.limit}
+              {PRODUCT_LABEL[e.product] ?? e.product}:{e.limit < 0 ? '∞' : e.limit}
             </Badge>
           ))}
         </CardContent>
@@ -194,10 +311,6 @@ export function XPortalBillingStub() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <p className="hud-label text-muted-foreground/70">FATURAS</p>
-        <h1 className="font-display mt-1 text-2xl font-semibold">Billing</h1>
-      </div>
       <p className="text-sm text-muted-foreground">
         Uso medido do mês corrente e faturas do seu cliente. Pagamento offline — sem gateway nesta versão.
       </p>
@@ -294,32 +407,96 @@ export function XPortalBillingStub() {
 }
 
 export function XPortalServicesPage() {
-  const [params] = useSearchParams()
-  const kindFilter = params.get('kind') ?? ''
+  const [params, setParams] = useSearchParams()
   const fetchPortal = useCallback(() => api.getMyPortal(), [])
   const { data: portal } = usePollingData(fetchPortal, 60_000)
   const fetchList = useCallback(() => api.listMyServices(), [])
   const { data, error, loading, reload } = usePollingData(fetchList, 15_000)
+
+  const visibleTabs = useMemo(() => {
+    if (!portal) return SERVICE_KIND_TABS
+    const anyEntitled = SERVICE_KIND_TABS.some(
+      (t) => portal.usage.find((u) => u.product === t.product)?.entitled,
+    )
+    if (!anyEntitled) return SERVICE_KIND_TABS
+    return SERVICE_KIND_TABS.filter((t) => {
+      const row = portal.usage.find((u) => u.product === t.product)
+      return row?.entitled !== false
+    })
+  }, [portal])
+
+  const tabFromUrl = params.get('tab') || params.get('kind') || ''
+  const defaultTab =
+    visibleTabs.find((t) => t.kind === tabFromUrl)?.kind ?? visibleTabs[0]?.kind ?? 'mongo'
+  const [tab, setTab] = useState(defaultTab)
+
+  useEffect(() => {
+    if (visibleTabs.some((t) => t.kind === tabFromUrl)) {
+      setTab(tabFromUrl as ServiceKind)
+    }
+  }, [tabFromUrl, visibleTabs])
+
+  function onTabChange(next: string) {
+    setTab(next as ServiceKind)
+    const nextParams = new URLSearchParams(params)
+    nextParams.set('tab', next)
+    nextParams.delete('kind')
+    setParams(nextParams, { replace: true })
+  }
+
+  const allItems = data?.items ?? []
+
+  return (
+    <div className="flex flex-col gap-4">
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <Tabs value={tab} onValueChange={onTabChange}>
+        <TabsList variant="line" className="flex h-auto w-full flex-wrap justify-start gap-1">
+          {visibleTabs.map((t) => (
+            <TabsTrigger key={t.kind} value={t.kind}>
+              {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {visibleTabs.map((t) => {
+          const entitled =
+            portal?.usage.find((u) => u.product === t.product)?.entitled ?? true
+          const items = allItems.filter((s) => s.kind === t.kind)
+          return (
+            <TabsContent key={t.kind} value={t.kind} className="mt-4">
+              <ServiceKindPanel
+                kind={t.kind}
+                label={t.label}
+                entitled={entitled}
+                items={items}
+                loading={loading && !data}
+                reload={reload}
+              />
+            </TabsContent>
+          )
+        })}
+      </Tabs>
+    </div>
+  )
+}
+
+function ServiceKindPanel({
+  kind,
+  label,
+  entitled,
+  items,
+  loading,
+  reload,
+}: {
+  kind: ServiceKind
+  label: string
+  entitled: boolean
+  items: ManagedService[]
+  loading: boolean
+  reload: () => void | Promise<void>
+}) {
   const [slug, setSlug] = useState('')
-  const [kind, setKind] = useState(kindFilter || 'redis')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
-
-  const entitled = useMemo(() => {
-    if (!portal) return true
-    const map: Record<string, string> = {
-      mongo: 'xmongodb',
-      redis: 'xredis',
-      rabbitmq: 'xmq',
-      lb: 'xlb',
-      postgres: 'xpostgres',
-    }
-    const product = map[kind] ?? ''
-    const row = portal.usage.find((u) => u.product === product)
-    return row?.entitled ?? false
-  }, [portal, kind])
-
-  const items = (data?.items ?? []).filter((s) => !kindFilter || s.kind === kindFilter)
 
   async function onCreate(e: React.FormEvent) {
     e.preventDefault()
@@ -349,54 +526,41 @@ export function XPortalServicesPage() {
     }
   }
 
-  return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <p className="hud-label text-muted-foreground/70">SERVIÇOS</p>
-        <h1 className="font-display mt-1 text-2xl font-semibold">Serviços geridos</h1>
-        <p className="text-sm text-muted-foreground">Instâncias do seu cliente (só na malha VPN).</p>
-      </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      {msg && <p className="text-sm text-destructive">{msg}</p>}
-      {!entitled ? (
-        <Card className="border-white/5">
-          <CardHeader>
-            <CardTitle className="text-base">Fora do plano</CardTitle>
-            <CardDescription>Este produto não está no seu plano actual.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild>
-              <Link to="/billing">Ver upgrade</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      ) : (
-        <form onSubmit={onCreate} className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1">
-            <Label htmlFor="svc-slug">Slug</Label>
-            <Input id="svc-slug" value={slug} onChange={(e) => setSlug(e.target.value)} required />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="svc-kind">Kind</Label>
-            <select
-              id="svc-kind"
-              className="flex h-9 rounded-md border border-input bg-transparent px-3 text-sm"
-              value={kind}
-              onChange={(e) => setKind(e.target.value)}
-            >
-              <option value="mongo">mongo</option>
-              <option value="redis">redis</option>
-              <option value="rabbitmq">rabbitmq</option>
-              <option value="lb">lb</option>
-              <option value="postgres">postgres (PostgreSQL 16)</option>
-            </select>
-          </div>
-          <Button type="submit" disabled={busy || !slug}>
-            Criar
+  if (!entitled) {
+    return (
+      <Card className="border-white/5">
+        <CardHeader>
+          <CardTitle className="text-base">{label} fora do plano</CardTitle>
+          <CardDescription>Este produto não está no seu plano actual.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button asChild>
+            <Link to="/billing">Ver upgrade</Link>
           </Button>
-        </form>
-      )}
-      {loading && !data ? (
+        </CardContent>
+      </Card>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {msg && <p className="text-sm text-destructive">{msg}</p>}
+      <form onSubmit={(e) => void onCreate(e)} className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1">
+          <Label htmlFor={`svc-slug-${kind}`}>Slug</Label>
+          <Input
+            id={`svc-slug-${kind}`}
+            value={slug}
+            onChange={(e) => setSlug(e.target.value)}
+            required
+            placeholder={`${kind}-app`}
+          />
+        </div>
+        <Button type="submit" disabled={busy || !slug}>
+          Criar {label}
+        </Button>
+      </form>
+      {loading ? (
         <p className="text-sm text-muted-foreground">A carregar…</p>
       ) : (
         <div className="grid gap-2">
@@ -406,7 +570,7 @@ export function XPortalServicesPage() {
                 <div className="min-w-0 flex-1">
                   <CardTitle className="font-mono text-base">{s.slug}</CardTitle>
                   <CardDescription>
-                    {s.kind} · {s.status} · {s.endpoint || s.listen}
+                    {label} · {s.status} · {s.endpoint || s.listen}
                   </CardDescription>
                   {s.kind === 'mongo' && s.status === 'ready' ? (
                     <>
@@ -416,13 +580,15 @@ export function XPortalServicesPage() {
                     </>
                   ) : null}
                 </div>
-                <Button variant="outline" size="sm" disabled={busy} onClick={() => onDelete(s)}>
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => void onDelete(s)}>
                   Apagar
                 </Button>
               </CardHeader>
             </Card>
           ))}
-          {items.length === 0 && <p className="text-sm text-muted-foreground">Nenhum serviço.</p>}
+          {items.length === 0 && (
+            <p className="text-sm text-muted-foreground">Nenhuma instância {label}.</p>
+          )}
         </div>
       )}
     </div>
@@ -636,54 +802,18 @@ function PortalMongoBackup({ slug }: { slug: string }) {
 export function XPortalXContainersPage() {
   const fetchPortal = useCallback(() => api.getMyPortal(), [])
   const { data: portal } = usePollingData(fetchPortal, 60_000)
-  const fetchList = useCallback(() => api.listMyXContainers(), [])
-  const { data, error, loading, reload } = usePollingData(fetchList, 15_000)
-  const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState('')
   const entitled = portal?.usage.find((u) => u.product === 'xcontainers')?.entitled ?? false
 
-  async function onCreate(e: React.FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    setMsg('')
-    try {
-      await api.createMyXContainer({ name })
-      setName('')
-      await reload()
-    } catch (err) {
-      setMsg(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function onDelete(row: XContainer) {
-    if (!confirm(`Apagar ${row.name}?`)) return
-    setBusy(true)
-    try {
-      await api.deleteMyXContainer(row.name)
-      await reload()
-    } catch (err) {
-      setMsg(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <p className="hud-label text-muted-foreground/70">XCONTAINERS</p>
-        <h1 className="font-display mt-1 text-2xl font-semibold">Containers</h1>
-      </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      {msg && <p className="text-sm text-destructive">{msg}</p>}
-      {!entitled ? (
+    <XContainersConsole
+      allowLaunch
+      canManage
+      entitled={entitled}
+      entitledFallback={
         <Card className="border-white/5">
           <CardHeader>
             <CardTitle className="text-base">Fora do plano</CardTitle>
-            <CardDescription>XCONTAINERS não está no seu plano.</CardDescription>
+            <CardDescription>XContainers não está no seu plano.</CardDescription>
           </CardHeader>
           <CardContent>
             <Button asChild>
@@ -691,77 +821,35 @@ export function XPortalXContainersPage() {
             </Button>
           </CardContent>
         </Card>
-      ) : (
-        <form onSubmit={onCreate} className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1">
-            <Label htmlFor="xc-name">Nome</Label>
-            <Input id="xc-name" value={name} onChange={(e) => setName(e.target.value)} required />
-          </div>
-          <Button type="submit" disabled={busy || !name}>
-            Criar
-          </Button>
-        </form>
-      )}
-      {loading && !data ? (
-        <p className="text-sm text-muted-foreground">A carregar…</p>
-      ) : (
-        <div className="grid gap-2">
-          {(data?.items ?? []).map((row) => (
-            <Card key={row.id} className="border-white/5">
-              <CardHeader className="flex flex-row items-center justify-between gap-2 py-3">
-                <div>
-                  <CardTitle className="font-mono text-base">{row.name}</CardTitle>
-                  <CardDescription>
-                    {row.status} · {row.url}
-                  </CardDescription>
-                </div>
-                <Button variant="outline" size="sm" disabled={busy} onClick={() => onDelete(row)}>
-                  Apagar
-                </Button>
-              </CardHeader>
-            </Card>
-          ))}
-          {(data?.items ?? []).length === 0 && (
-            <p className="text-sm text-muted-foreground">Nenhum container.</p>
-          )}
-        </div>
-      )}
-    </div>
+      }
+    />
   )
 }
 
+/** Header vem do PageHeading do shell — não repetir kicker/h1 aqui. */
 export function XPortalXEC2Page() {
   const fetchPortal = useCallback(() => api.getMyPortal(), [])
   const { data: portal } = usePollingData(fetchPortal, 60_000)
   const entitled = portal?.usage.find((u) => u.product === 'xec2')?.entitled ?? true
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <p className="hud-label text-muted-foreground/70">XEC2</p>
-        <h1 className="font-display mt-1 text-2xl font-semibold">XEC2 — Máquinas Virtuais KVM</h1>
-        <p className="text-sm text-muted-foreground">
-          Console estilo AWS EC2: tabela, Connect SSH/RDP, Instance state e Launch instances.
-        </p>
-      </div>
-      <XEC2InstancesConsole
-        allowLaunch
-        canManage
-        entitled={entitled}
-        entitledFallback={
-          <Card className="border-white/5">
-            <CardHeader>
-              <CardTitle className="text-base">Fora do plano</CardTitle>
-              <CardDescription>XEC2 não está no seu plano actual.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button asChild>
-                <Link to="/billing">Ver upgrade</Link>
-              </Button>
-            </CardContent>
-          </Card>
-        }
-      />
-    </div>
+    <XEC2InstancesConsole
+      allowLaunch
+      canManage
+      entitled={entitled}
+      entitledFallback={
+        <Card className="border-white/5">
+          <CardHeader>
+            <CardTitle className="text-base">Fora do plano</CardTitle>
+            <CardDescription>XEC2 não está no seu plano actual.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild>
+              <Link to="/billing">Ver upgrade</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      }
+    />
   )
 }

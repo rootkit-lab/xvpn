@@ -8,7 +8,10 @@ import { Button } from '@/components/ui/button'
 export function PageHeading({ variant }: { variant: 'user' | 'admin' | 'social' }) {
   const { user } = useAuth()
   const location = useLocation()
-  const meta = pageMetaForPath(location.pathname)
+  const meta = pageMetaForPath(
+    location.pathname,
+    typeof window !== 'undefined' ? window.location.hostname : undefined,
+  )
   const title = location.pathname === '/my' && user ? `Olá, ${user.username}` : meta.title
 
   return (

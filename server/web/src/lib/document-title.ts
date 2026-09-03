@@ -33,7 +33,7 @@ export function titlePage(opts: {
   if (app) return app
   if (path === '/') return ''
 
-  const page = pageMetaForPath(opts.pathname).title.trim()
+  const page = pageMetaForPath(opts.pathname, opts.hostname).title.trim()
   const brand = titleBrand(opts.hostname, opts.pathname)
   if (!page || page === brand || page === 'Painel') return ''
   return page

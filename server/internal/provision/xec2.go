@@ -38,7 +38,8 @@ const (
 	XEC2ImageAlpine      = "ami-alpine"
 	XEC2ImageFedora      = "ami-fedora"
 
-	XEC2NetworkDefault = "default"
+	XEC2NetworkDefault = "xec2"
+	XEC2NetworkLegacy  = "default"
 	XEC2NetworkUser    = "user"
 	XEC2NetworkBridge  = "bridge"
 
@@ -401,9 +402,17 @@ func writeInterfaceXML(b *strings.Builder, spec XEC2Spec) {
 		}
 		b.WriteString("      <model type='virtio'/>\n")
 		b.WriteString("    </interface>\n")
-	default: // default → libvirt NAT network
+	case XEC2NetworkLegacy:
 		b.WriteString("    <interface type='network'>\n")
 		b.WriteString("      <source network='default'/>\n")
+		if spec.MacAddress != "" {
+			fmt.Fprintf(b, "      <mac address='%s'/>\n", xmlEscape(strings.ToLower(spec.MacAddress)))
+		}
+		b.WriteString("      <model type='virtio'/>\n")
+		b.WriteString("    </interface>\n")
+	default: // xec2 routed overlay 10.66.96.0/24
+		b.WriteString("    <interface type='network'>\n")
+		b.WriteString("      <source network='xec2'/>\n")
 		if spec.MacAddress != "" {
 			fmt.Fprintf(b, "      <mac address='%s'/>\n", xmlEscape(strings.ToLower(spec.MacAddress)))
 		}
@@ -557,7 +566,7 @@ func validateXEC2CreateSpec(spec XEC2Spec) error {
 		return fmt.Errorf("xec2: invalid mac_address")
 	}
 	net := strings.TrimSpace(spec.Network)
-	if net != "" && net != XEC2NetworkDefault && net != XEC2NetworkUser && net != XEC2NetworkBridge {
+	if net != "" && net != XEC2NetworkDefault && net != XEC2NetworkLegacy && net != XEC2NetworkUser && net != XEC2NetworkBridge {
 		return fmt.Errorf("xec2: invalid network %q", net)
 	}
 	if net == XEC2NetworkBridge {

@@ -56,7 +56,7 @@ func TestXEC2RenderDomainXMLLinux(t *testing.T) {
 		"<source file='/var/lib/libvirt/images/lab-ubuntu.qcow2'/>",
 		"<target dev='vda' bus='virtio'/>",
 		"<interface type='network'>",
-		"<source network='default'/>",
+		"<source network='xec2'/>",
 		"<model type='virtio'/>",
 		"<mac address='52:54:00:12:34:56'/>",
 		"<serial type='pty'>",

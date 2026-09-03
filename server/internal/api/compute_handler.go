@@ -734,12 +734,16 @@ func (a *App) handleMeshServerEnroll(c *gin.Context) {
 	_ = a.pushIntranetDNS(context.Background())
 	_ = a.Store.LogAudit("mesh-enroll", "compute.enroll", match.Hostname)
 
+	allowed, err := store.ClientAllowedIPs(a.Store.DB, dev)
+	if err != nil {
+		allowed = infraNet.CIDR + ", " + store.XEC2PrivateSubnetCIDR
+	}
 	c.JSON(http.StatusCreated, gin.H{
 		"assigned_ip":       assigned,
 		"server_public_key": a.ServerPublicKey,
 		"endpoint":          a.Config.WireGuardEndpoint,
 		"dns":               []string{store.ControlPlaneIP},
-		"allowed_ips":       infraNet.CIDR,
+		"allowed_ips":       allowed,
 		"hostname":          match.Hostname + ".corp.ihuull.com",
 	})
 }

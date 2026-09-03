@@ -127,8 +127,9 @@ func TestClientAllowedIPs_MeshIsInfraOnly(t *testing.T) {
 	infra, _ := NetworkByKind(db, NetworkKindInfra)
 	d := Device{UserID: 1, Name: "mesh", PublicKey: "k", AllowedIP: "10.66.66.8/32", NetworkID: infra.ID}
 	got, err := ClientAllowedIPs(db, d)
-	if err != nil || got != InfraCIDR {
-		t.Fatalf("got %q %v", got, err)
+	want := InfraCIDR + ", " + XEC2PrivateSubnetCIDR
+	if err != nil || got != want {
+		t.Fatalf("got %q want %q %v", got, want, err)
 	}
 }
 

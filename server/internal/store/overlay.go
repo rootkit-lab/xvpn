@@ -10,6 +10,7 @@ package store
 import (
 	"fmt"
 	"net"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -620,23 +621,32 @@ func ClientAllowedIPs(db *gorm.DB, device Device) (string, error) {
 		return "", err
 	}
 	if home.Kind == NetworkKindInfra {
-		return home.CIDR, nil
+		return joinAllowedCIDRs(map[string]struct{}{home.CIDR: {}, XEC2PrivateSubnetCIDR: {}}), nil
 	}
 	if home.Exit {
 		return "0.0.0.0/0, ::/0", nil
 	}
-	cidrs := map[string]struct{}{home.CIDR: {}}
+	cidrs := map[string]struct{}{home.CIDR: {}, XEC2PrivateSubnetCIDR: {}}
 	if err := addMemberCIDRs(db, device, cidrs); err != nil {
 		return "", err
 	}
 	if err := addRuleDestCIDRs(db, home.ID, cidrs); err != nil {
 		return "", err
 	}
+	return joinAllowedCIDRs(cidrs), nil
+}
+
+func joinAllowedCIDRs(cidrs map[string]struct{}) string {
 	out := make([]string, 0, len(cidrs))
 	for c := range cidrs {
+		c = strings.TrimSpace(c)
+		if c == "" {
+			continue
+		}
 		out = append(out, c)
 	}
-	return strings.Join(out, ", "), nil
+	sort.Strings(out)
+	return strings.Join(out, ", ")
 }
 
 func addMemberCIDRs(db *gorm.DB, device Device, cidrs map[string]struct{}) error {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildLaunchSummaryLines,
   buildRdpContents,
   buildSshCommand,
   filterInstances,
@@ -117,6 +118,19 @@ describe('xec2 helpers', () => {
     expect(fallback.source).toBe('platform_public')
     expect(fallback.warning).toMatch(/RDP/)
     expect(resolveConnectHost({ ...base, status: 'stopped' }).host).toBe('')
+  })
+
+  it('builds launch summary lines for sticky panel', () => {
+    const lines = buildLaunchSummaryLines({
+      imageLabel: 'Ubuntu 24.04',
+      planLabel: 'ec2.micro (1 vCPU, 2048 MB)',
+      keyLabel: 'dev',
+      sgLabel: 'default',
+      storageLabel: '1 volume(s) — 40 GiB root',
+    })
+    expect(lines).toHaveLength(5)
+    expect(lines[0]?.value).toBe('Ubuntu 24.04')
+    expect(lines[2]?.value).toBe('default')
   })
 
   it('derives status check tone and AZ/volume stubs', () => {

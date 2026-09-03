@@ -8,7 +8,6 @@ import {
   type XEC2Instance,
   type XEC2InstanceStatus,
   type XEC2KeyPair,
-  type XEC2Plan,
   type XEC2SecurityGroup,
 } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
@@ -27,7 +26,6 @@ import { cn } from '@/lib/utils'
 import { ConnectInstanceDialog } from './connect-instance-dialog'
 import { CopyInline } from './copy-inline'
 import { InstanceDetailsPanel } from './instance-details-panel'
-import { LaunchInstanceDialog, type LaunchInstancePayload } from './launch-instance-dialog'
 import { StatusCheckLabel } from './status-check'
 import { XEC2StatusBadge } from './status-badge'
 import {
@@ -89,8 +87,6 @@ export function XEC2InstancesConsole({
     [listScope],
   )
   const { data, error, loading, reload } = usePollingData(fetchList, 10_000)
-  const fetchPlans = useCallback(() => api.listXEC2Plans(), [])
-  const { data: plansData } = usePollingData(fetchPlans, 60_000)
   const fetchImages = useCallback(() => api.listXEC2Images(), [])
   const { data: imagesData } = usePollingData(fetchImages, 60_000)
   const fetchKeys = useCallback(() => api.listXEC2KeyPairs(), [])
@@ -98,7 +94,6 @@ export function XEC2InstancesConsole({
   const fetchSgs = useCallback(() => api.listXEC2SecurityGroups(), [])
   const { data: sgData } = usePollingData(fetchSgs, 60_000)
 
-  const plans: XEC2Plan[] = plansData?.items ?? []
   const images: XEC2Image[] = imagesData?.items ?? []
   const keys: XEC2KeyPair[] = keysData?.items ?? []
   const securityGroups: XEC2SecurityGroup[] = sgData?.items ?? []
@@ -108,7 +103,6 @@ export function XEC2InstancesConsole({
   const [stateFilter, setStateFilter] = useState<string>('all')
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [detailsTab, setDetailsTab] = useState('details')
-  const [launchOpen, setLaunchOpen] = useState(false)
   const [connectOpen, setConnectOpen] = useState(false)
   const [busy, setBusy] = useState('')
 
@@ -135,17 +129,6 @@ export function XEC2InstancesConsole({
       await reload()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Falha')
-    } finally {
-      setBusy('')
-    }
-  }
-
-  async function onLaunch(payload: LaunchInstancePayload) {
-    setBusy('create')
-    try {
-      await api.createXEC2Instance(payload)
-      toast.success('Instância lançada')
-      await reload()
     } finally {
       setBusy('')
     }
@@ -512,17 +495,6 @@ export function XEC2InstancesConsole({
         }}
       />
 
-      {allowLaunch && canManage ? (
-        <LaunchInstanceDialog
-          open={launchOpen}
-          onOpenChange={setLaunchOpen}
-          plans={plans}
-          images={images}
-          keys={keys}
-          busy={busy === 'create'}
-          onSubmit={onLaunch}
-        />
-      ) : null}
     </div>
   )
 }

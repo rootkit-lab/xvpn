@@ -373,6 +373,13 @@ function matchService(pathname: string): ServiceDef | undefined {
 }
 
 function breadcrumbs(pathname: string, service: ServiceDef): { label: string; to?: string }[] {
+  if (service.id === 'xec2' && pathname === '/xec2/launch') {
+    return [
+      { label: service.label, to: service.basePath },
+      { label: 'Instances', to: '/xec2' },
+      { label: 'Launch an instance' },
+    ]
+  }
   const crumbs: { label: string; to?: string }[] = [
     { label: service.label, to: service.basePath },
   ]

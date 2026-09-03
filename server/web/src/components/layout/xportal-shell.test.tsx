@@ -99,6 +99,14 @@ describe('XPortalShell console chrome', () => {
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent(/XContainers/)
   })
 
+  it('em /xec2/launch mostra breadcrumb Launch an instance', () => {
+    wrap(<XPortalShell />, '/xec2/launch')
+    const crumb = screen.getByRole('navigation', { name: 'Breadcrumb' })
+    expect(crumb).toHaveTextContent(/XEC2/)
+    expect(crumb).toHaveTextContent(/Instances/)
+    expect(crumb).toHaveTextContent(/Launch an instance/)
+  })
+
   it('hamburger colapsa a service nav', () => {
     wrap(<XPortalShell />, '/xec2')
     expect(screen.getByRole('navigation', { name: 'XEC2 navigation' })).toBeInTheDocument()

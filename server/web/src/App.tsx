@@ -255,6 +255,9 @@ const XPortalXContainersPage = lazy(() =>
 const XPortalXEC2Page = lazy(() =>
   import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalXEC2Page })),
 )
+const XPortalXEC2LaunchPage = lazy(() =>
+  import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalXEC2LaunchPage })),
+)
 const PlayStoreLayout = lazy(() => import('@/pages/play-store-page').then((m) => ({ default: m.PlayStoreLayout })))
 const PlayStoreHome = lazy(() => import('@/pages/play-store-page').then((m) => ({ default: m.PlayStoreHome })))
 const PlayStoreDetail = lazy(() => import('@/pages/play-store-page').then((m) => ({ default: m.PlayStoreDetail })))
@@ -702,10 +705,7 @@ function XPortalApp() {
             element={<XPortalServicePlaceholder title="XContainers — Images" />}
           />
           <Route path="xec2" element={<XPortalXEC2Page />} />
-          <Route
-            path="xec2/launch"
-            element={<XPortalServicePlaceholder title="XEC2 — Launch instances" />}
-          />
+          <Route path="xec2/launch" element={<XPortalXEC2LaunchPage />} />
           <Route
             path="xec2/dashboard"
             element={<XPortalServicePlaceholder title="XEC2 — Dashboard" />}

@@ -8,6 +8,15 @@ export type PageMeta = {
 /** Meta do host xportal — evita colidir com `/` do produto XVPN (Início). */
 const PORTAL_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
   {
+    prefix: '/xec2/launch',
+    exact: true,
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'Launch an instance',
+      description: 'Wizard de lançamento XEC2 — AMI, tipo, key pair e user-data.',
+    },
+  },
+  {
     prefix: '/xec2',
     meta: {
       kicker: 'XPORTAL',

@@ -21,16 +21,9 @@ import {
   planSupportsWindows,
   userDataPlaceholder,
 } from './helpers'
+import type { LaunchInstancePayload } from './launch-types'
 
-export type LaunchInstancePayload = {
-  name: string
-  plan_name: string
-  os_type: string
-  hostname?: string
-  image_id?: string
-  user_data?: string
-  ssh_key_id?: number
-}
+export type { LaunchInstancePayload } from './launch-types'
 
 export function LaunchInstanceDialog({
   open,

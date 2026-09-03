@@ -297,3 +297,30 @@ export function filterInstances(
     return hay.includes(q)
   })
 }
+
+export type LaunchSummaryLine = {
+  label: string
+  value: string
+  muted?: boolean
+}
+
+/** Live Summary sidebar lines for the launch wizard. */
+export function buildLaunchSummaryLines(input: {
+  imageLabel?: string
+  planLabel?: string
+  keyLabel?: string
+  sgLabel?: string
+  storageLabel?: string
+}): LaunchSummaryLine[] {
+  return [
+    { label: 'Software Image (AMI)', value: input.imageLabel || 'Not selected' },
+    { label: 'Virtual server type (instance type)', value: input.planLabel || 'Not selected' },
+    { label: 'Firewall (security group)', value: input.sgLabel || 'Default (platform)' },
+    { label: 'Storage (volumes)', value: input.storageLabel || 'From instance type' },
+    {
+      label: 'Key pair (login)',
+      value: input.keyLabel || '(none)',
+      muted: !input.keyLabel,
+    },
+  ]
+}

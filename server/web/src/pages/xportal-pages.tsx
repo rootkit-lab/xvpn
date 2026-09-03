@@ -17,7 +17,7 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MongoBsonView } from '@/components/mongo-bson-view'
 import { docsToCsv, downloadCsv } from '@/lib/mongo-csv'
-import { XEC2InstancesConsole } from '@/components/xec2'
+import { XEC2InstancesConsole, LaunchInstancePage } from '@/components/xec2'
 import { XContainersConsole } from '@/components/xcontainers'
 
 /** Labels de produto no portal (cliente). */
@@ -852,4 +852,28 @@ export function XPortalXEC2Page() {
       }
     />
   )
+}
+
+export function XPortalXEC2LaunchPage() {
+  const fetchPortal = useCallback(() => api.getMyPortal(), [])
+  const { data: portal } = usePollingData(fetchPortal, 60_000)
+  const entitled = portal?.usage.find((u) => u.product === 'xec2')?.entitled ?? true
+
+  if (!entitled) {
+    return (
+      <Card className="border-white/5">
+        <CardHeader>
+          <CardTitle className="text-base">Fora do plano</CardTitle>
+          <CardDescription>XEC2 não está no seu plano actual.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button asChild>
+            <Link to="/billing">Ver upgrade</Link>
+          </Button>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  return <LaunchInstancePage />
 }

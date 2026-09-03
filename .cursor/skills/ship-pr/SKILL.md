@@ -7,7 +7,7 @@ description: Envia (push) a branch de trabalho atual, roda o checklist pré-PR d
 
 Fecha o ciclo iniciado com a skill `start-task`: envia a branch, lembra do checklist do [`CONTRIBUTING.md`](../../../CONTRIBUTING.md#antes-de-abrir-pr--finalizar-uma-tarefa) e abre o PR.
 
-**Forge canônico = XGIT** (`xg pr create`). Preferir `xg`; scripts legados com `gh` só se o remoto ainda for GitHub. Releases no forge dependem de GraphQL 69.4 (skill `xgit-github-graphql`) — P0.
+**Forge canônico = XGIT** (`xg pr create`). Preferir `xg`; scripts legados com `gh` só se o remoto ainda for GitHub. Releases: GraphQL 69.4 **feito** (skill `xgit-github-graphql`); se `release-please` não abrir PR, checar runner + `GITHUB_GRAPHQL_URL`.
 
 ## Pré-requisito importante: título do PR = commit final
 

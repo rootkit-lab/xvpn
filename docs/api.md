@@ -125,7 +125,7 @@ token do forge). Também responde em `/repos/:owner/:repo/...` (sem
 ACL idêntica ao forge (sessão/JWE). Rotas nativas `/api/projects/...`
 permanecem.
 
-### GitHub GraphQL (compat) — **implementado (smoke P0 pendente)**
+### GitHub GraphQL (compat) — **feito (69.4)**
 
 Endpoint: `POST /api/graphql` e alias `/graphql`
 (`GITHUB_GRAPHQL_URL=https://xgit.corp.ihuull.com/api/graphql`). Auth:
@@ -137,8 +137,8 @@ Bearer JWE. Subset do `release-please` (`PLAN.md` §13.7):
 4. `releases` sintéticos a partir de tags leves
 
 Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
-`{ "data": { "repository": null } }`. Critério de fechar 69.4: smoke
-`release-please` via `act` no runner.
+`{ "data": { "repository": null } }`. 69.4 fechada: smoke
+`release-please` via `act` no runner (PR `autorelease: pending`).
 
 | Método | Path | Auth | Notas |
 |---|---|---|---|

@@ -9,7 +9,7 @@ O [release-please](https://github.com/googleapis/release-please) (ver `PLAN.md` 
 
 O catálogo (`/my/marketplace`, Apps do cliente) **só** lista o que tem Release com asset — ver skill `marketplace-publish`. Feat na `main` não publica o `xvpn-chat` sozinho.
 
-**Forge canônico = XGIT.** Use `xg`, não `gh`. O workflow `release-please` no runner precisa de REST + **GraphQL** no xgit (`GITHUB_API_URL` + `GITHUB_GRAPHQL_URL`) — ver skill `xgit-github-graphql` / Fase 69.4.
+**Forge canônico = XGIT.** Use `xg`, não `gh`. REST + GraphQL no xgit (69.4 feito): `GITHUB_API_URL` + `GITHUB_GRAPHQL_URL` — skill `xgit-github-graphql`.
 
 ## Uso
 

@@ -7,7 +7,7 @@ description: Espera o CI, resolve o bloqueio de merge e faz squash-merge da PR n
 
 Fecha o ciclo `start-task` → `ship-pr`. A `main` exige squash; não use bypass de proteção sem o usuário pedir.
 
-**Forge = XGIT** (`xg pr merge`). Preferir `xg` sobre `gh`. Se o `release-please` não abrir PRs de release no xgit, o bloqueio típico é GraphQL 69.4 (skill `xgit-github-graphql`).
+**Forge = XGIT** (`xg pr merge`). Preferir `xg` sobre `gh`. Se o `release-please` não abrir PRs de release, checar runner + ProjectEnv (`GITHUB_GRAPHQL_URL`) — skill `xgit-github-graphql` (69.4 feito).
 
 ## Uso
 

@@ -1,20 +1,21 @@
 ---
 name: xgit-github-graphql
 description: >-
-  Implementa e valida o shim GraphQL GitHub no XGIT (Fase 69.4 P0) para
-  release-please/Octokit. Use quando o usuário falar de GraphQL, GITHUB_GRAPHQL_URL,
-  release-please no forge, Octokit no xgit, ou fechar ROADMAP 69.4.
+  Shim GraphQL GitHub no XGIT (Fase 69.4 feita) para release-please/Octokit.
+  Use quando o usuário falar de GraphQL, GITHUB_GRAPHQL_URL, release-please no
+  forge, ou Octokit no xgit.
 ---
 
-# XGIT GraphQL (release-please) — prioridade máxima
+# XGIT GraphQL (release-please) — feito
 
-Fecha a **Fase 69.4**. REST `/api/v3` e GraphQL `POST /api/graphql` existem no código
-(`github_compat.go`, `github_graphql.go`). Falta **smoke** `release-please` no runner
-antes de marcar ROADMAP `[x]`.
+**Fase 69.4 `[x]`** no ROADMAP. REST `/api/v3` e GraphQL `POST /api/graphql`
+existem (`github_compat.go`, `github_graphql.go`). Smoke no runner: `xg actions
+run release-please` abriu PR `autorelease: pending` (#20).
 
-Docs: `docs/XGIT-WORKFLOW.md` · `PLAN.md` §13.7 · `docs/api.md` · `docs/runbooks/xgit-runner.md`
+Docs: `docs/XGIT-WORKFLOW.md` · `PLAN.md` §13.7 · `docs/api.md` ·
+`docs/runbooks/xgit-runner.md`
 
-## Ordem (código feito; falta smoke)
+## Entregue
 
 1. Endpoint + auth — `POST /api/graphql` e `/graphql`
 2. `repository` + `defaultBranchRef`
@@ -22,26 +23,23 @@ Docs: `docs/XGIT-WORKFLOW.md` · `PLAN.md` §13.7 · `docs/api.md` · `docs/runb
 4. `pullRequests(baseRefName, states, orderBy)`
 5. Releases/tags GraphQL (tags leves)
 6. Docs runner ProjectEnv
-7. **Próximo:** smoke `release-please.yml` via `act` + ProjectEnv
-8. Só então: ROADMAP 69.4 → `[x]`
+7. Smoke `release-please.yml` via `act` + ProjectEnv
 
-## Referência
+## Diagnóstico (se release-please não abrir PR)
 
-Queries de `googleapis/release-please`: `pullRequestsSince`, `mergedPullRequests`, `releases`.
+Runner ProjectEnv:
 
-## Smoke (após deploy)
+```text
+GITHUB_API_URL=https://xgit.corp.ihuull.com/api/v3
+GITHUB_GRAPHQL_URL=https://xgit.corp.ihuull.com/api/graphql
+GITHUB_TOKEN=<JWE forge>
+```
 
 ```bash
 curl -sS -X POST "https://xgit.corp.ihuull.com/api/graphql" \
   -H "Authorization: Bearer $XGIT_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"query":"query { repository(owner:\"xcorp\", name:\"xvpn\") { defaultBranchRef { name } } }"}'
-```
-
-```text
-GITHUB_API_URL=https://xgit.corp.ihuull.com/api/v3
-GITHUB_GRAPHQL_URL=https://xgit.corp.ihuull.com/api/graphql
-GITHUB_TOKEN=<JWE forge>
 ```
 
 ## Fora de escopo

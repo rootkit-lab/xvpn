@@ -53,8 +53,8 @@ for pr in prs:
 if not pending:
     print("Nenhuma PR de release pendente.")
     print("Isso significa: todos os componentes estão na última versão publicada, ou o")
-    print("workflow release-please ainda não rodou no XGIT (Fase 69.4 GraphQL — ver")
-    print("skill xgit-github-graphql / TASKS.md).")
+    print("workflow release-please ainda não rodou no XGIT (GraphQL 69.4 feito — ver")
+    print("skill xgit-github-graphql / runner ProjectEnv).")
     sys.exit(0)
 
 for pr in pending:

@@ -79,7 +79,7 @@ O runner força `--env GITHUB_REPOSITORY=<org/slug>` (e `GITHUB_REPOSITORY_OWNER
 
 Secrets (`secret:true`) → `act --secret`; demais → `act --env`. Alias: `/api/projects/.../codespaces/envs`.
 
-Smoke: disparar `release-please.yml` via `workflow_dispatch` (`xg actions run release-please`) ou merge em `main` (agora enfileira `push` + `mr`). Só então marcar ROADMAP 69.4 `[x]`.
+Smoke: disparar `release-please.yml` via `workflow_dispatch` (`xg actions run release-please`) ou merge em `main` (enfileira `push` + `mr`). ROADMAP 69.4 `[x]`.
 
 Diagnóstico rápido:
 

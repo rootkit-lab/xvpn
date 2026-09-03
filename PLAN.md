@@ -1315,7 +1315,7 @@ O `CHANGELOG.md` na raiz do monorepo **não** é substituído pelos changelogs p
 
 No Settings de cada repositório, Maintainer+ administra entradas `ProjectEnv` para workflows. Secrets são write-only na UI; variáveis não secretas podem ser exibidas a quem tem permissão de leitura. O claim autenticado entrega secrets via `act --secret` e variáveis via `act --env`; nomes reservados e valores inválidos são rejeitados, e os valores não entram em logs, auditoria ou no Git. O endpoint legado de Codespaces permanece compatível.
 
-### 13.7 Releases e tags no XGIT (Fase 69.4) — **prioridade máxima**
+### 13.7 Releases e tags no XGIT (Fase 69.4) — **feito**
 
 **Estado:** tags nativas + **REST** GitHub v3 em `/api/v3` (alias `/repos/...`) + **GraphQL** + Git Data API. Smoke `release-please` no runner **OK** (PR `autorelease: pending`).
 

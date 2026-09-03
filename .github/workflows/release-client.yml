@@ -194,7 +194,12 @@ jobs:
             echo "XVPN_PUBLISH_TOKEN / XVPN_SYNC_URL não configurados — sync ignorado"
             exit 0
           fi
-          pip install --user pyyaml
+          if ! python3 -c 'import yaml' 2>/dev/null; then
+            SUDO=""
+            if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
+            $SUDO apt-get update -qq
+            $SUDO apt-get install -y python3-yaml
+          fi
           python3 .github/scripts/marketplace-sync-payload.py \
             --commit "${GITHUB_SHA}" \
             --out /tmp/sync.json

@@ -683,3 +683,76 @@ func TestXEC2LaunchP3InvalidDisk(t *testing.T) {
 		t.Fatalf("want 400 for disk > plan, got %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+
+func TestXEC2AttachSecurityGroupAppliesNft(t *testing.T) {
+	fp := &fakeUserProvisioner{}
+	app, _ := withProvisioner(t, fp)
+	createTestUser(t, app, "admin", "senha-admin-ok")
+	router := NewRouter(app)
+	tok := loginAndGetToken(t, app, router, "admin", "senha-admin-ok")
+
+	rec := doJSON(t, router, http.MethodPost, "/api/v1/xec2/security-groups",
+		createXEC2SecurityGroupRequest{Name: "web"}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("sg: %d %s", rec.Code, rec.Body.String())
+	}
+	var sg store.XEC2SecurityGroup
+	_ = json.Unmarshal(rec.Body.Bytes(), &sg)
+
+	rec = doJSON(t, router, http.MethodPost,
+		fmt.Sprintf("/api/v1/xec2/security-groups/%d/rules", sg.ID),
+		addXEC2SecurityRuleRequest{
+			Direction: "ingress", Protocol: "tcp",
+			PortRangeMin: 22, PortRangeMax: 22, CIDR: "10.66.0.0/16",
+		}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("rule: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/v1/xec2/instances",
+		createXEC2InstanceRequest{Name: "sg-guest", PlanName: "ec2.nano", SecurityGroupID: &sg.ID}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	var created store.XEC2Instance
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+
+	res := app.Store.DB.Model(&store.XEC2Instance{}).Where("id = ?", created.ID).Updates(map[string]any{
+		"status":            store.XEC2StatusRunning,
+		"private_ip":        "10.66.96.50",
+		"security_group_id": sg.ID,
+	})
+	if res.Error != nil || res.RowsAffected != 1 {
+		t.Fatalf("seed running: err=%v rows=%d", res.Error, res.RowsAffected)
+	}
+	got, err := app.Store.ListXEC2InstancesByStatus(store.XEC2StatusRunning)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("list running: err=%v n=%d", err, len(got))
+	}
+	if got[0].PrivateIP != "10.66.96.50" {
+		t.Fatalf("private_ip after seed: %+v", got[0])
+	}
+
+	fp.calls = nil
+	rec = doJSON(t, router, http.MethodPost,
+		fmt.Sprintf("/api/v1/xec2/instances/%d/security-group", created.ID),
+		attachXEC2SecurityGroupRequest{SecurityGroupID: &sg.ID}, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("attach: %d %s", rec.Code, rec.Body.String())
+	}
+
+	found := false
+	for _, c := range fp.calls {
+		if strings.HasPrefix(c, "ApplyXEC2SG(") {
+			found = true
+			if !strings.Contains(c, "10.66.96.50") || !strings.Contains(c, "10.66.0.0/16") {
+				t.Fatalf("payload missing guest/rule: %s", c)
+			}
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("ApplyXEC2SG not called; calls=%v", fp.calls)
+	}
+}

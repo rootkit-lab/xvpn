@@ -408,6 +408,7 @@ func (a *App) handleStopXEC2Instance(c *gin.Context) {
 		writeXEC2StoreError(c, err)
 		return
 	}
+	a.applyXEC2SecurityGroupsBestEffort(c.Request.Context(), "instance-stop")
 	updated, err := a.Store.GetXEC2Instance(inst.ID)
 	if err != nil {
 		writeXEC2StoreError(c, err)
@@ -505,6 +506,7 @@ func (a *App) handleTerminateXEC2Instance(c *gin.Context) {
 		writeXEC2StoreError(c, err)
 		return
 	}
+	a.applyXEC2SecurityGroupsBestEffort(c.Request.Context(), "instance-terminate")
 	updated, err := a.Store.GetXEC2Instance(inst.ID)
 	if err != nil {
 		writeXEC2StoreError(c, err)
@@ -618,9 +620,57 @@ func (a *App) handleAddXEC2SecurityRule(c *gin.Context) {
 		writeXEC2StoreError(c, err)
 		return
 	}
+	a.applyXEC2SecurityGroupsBestEffort(c.Request.Context(), "sg-rule-add")
 	_ = a.logV1Audit(c, "xec2.sg.rule.add",
 		"sg="+strconv.FormatUint(uint64(sg.ID), 10)+" rule="+strconv.FormatUint(uint64(rule.ID), 10), &clientID)
 	c.JSON(http.StatusCreated, rule)
+}
+
+type attachXEC2SecurityGroupRequest struct {
+	SecurityGroupID *uint `json:"security_group_id"`
+}
+
+// handleAttachXEC2SecurityGroup sets security_group_id on an instance and reapplies nft.
+func (a *App) handleAttachXEC2SecurityGroup(c *gin.Context) {
+	inst, clientID, ok := a.loadXEC2Instance(c)
+	if !ok {
+		return
+	}
+	var req attachXEC2SecurityGroupRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "JSON inválido"})
+		return
+	}
+	if req.SecurityGroupID != nil && *req.SecurityGroupID > 0 {
+		sg, err := a.Store.GetXEC2SecurityGroup(*req.SecurityGroupID)
+		if err != nil {
+			writeXEC2StoreError(c, err)
+			return
+		}
+		var user store.User
+		_ = a.Store.DB.First(&user, callerUserID(c)).Error
+		if sg.ClientID != clientID && !consoleSeesAllResources(user) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "security group não encontrado"})
+			return
+		}
+	}
+	if err := a.Store.UpdateXEC2InstanceSecurityGroupID(inst.ID, req.SecurityGroupID); err != nil {
+		writeXEC2StoreError(c, err)
+		return
+	}
+	a.applyXEC2SecurityGroupsBestEffort(c.Request.Context(), "sg-attach")
+	updated, err := a.Store.GetXEC2Instance(inst.ID)
+	if err != nil {
+		writeXEC2StoreError(c, err)
+		return
+	}
+	sgAudit := "nil"
+	if req.SecurityGroupID != nil {
+		sgAudit = strconv.FormatUint(uint64(*req.SecurityGroupID), 10)
+	}
+	_ = a.logV1Audit(c, "xec2.sg.attach",
+		"id="+strconv.FormatUint(uint64(inst.ID), 10)+" sg="+sgAudit, &clientID)
+	c.JSON(http.StatusOK, xec2InstanceJSON(*updated))
 }
 
 // handleListXEC2KeyPairs lists SSH key pairs for the caller's client.

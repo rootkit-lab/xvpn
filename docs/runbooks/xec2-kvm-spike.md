@@ -91,6 +91,31 @@ Validação de nome: `^[a-z][a-z0-9-]{1,30}[a-z0-9]$` (`xec2NameRe`) — bloquei
 cd server && go test -v ./internal/provision -run TestXEC2
 ```
 
+## Security groups (nft enforcement)
+
+Após [#125](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/125) (modelo/API) e [#154](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/154) (runtime):
+
+| Peça | Path / comando |
+|---|---|
+| Render + apply | `server/internal/provision/xec2_sg.go` → `/etc/xvpn/xec2-sg.nft` |
+| Privileged apply | `xvpn-user-provision xec2-sg-apply` (JSON stdin) |
+| Quando aplica | boot do `xvpn-server`; start/stop/terminate; `POST /api/v1/xec2/instances/:id/security-group`; add rule |
+
+Modelo nft: tabela `inet xvpn-xec2-sg`, hook `forward` priority 5, **só** tráfego `ip saddr/daddr 10.66.96.0/24` (pool XEC2). Ingress default-deny por guest; egress allow-all se o SG não tiver regras egress. **Nunca** regras em `eth0`/`wan0`.
+
+Diagnóstico read-only:
+
+```bash
+nft list table inet xvpn-xec2-sg
+ls -la /etc/xvpn/xec2-sg.nft
+```
+
+Rollback de emergência (só lab / com confirmação):
+
+```bash
+nft delete table inet xvpn-xec2-sg
+```
+
 ## Relacionado
 
 - Área compute: [`../areas/compute.md`](../areas/compute.md)

@@ -27,6 +27,7 @@ type UserProvisioner interface {
 	ApplyCodespace(ctx context.Context, payload string) error
 	ApplyXContainer(ctx context.Context, payload string) error
 	ApplyOverlay(ctx context.Context, payload string) error
+	ApplyXEC2SG(ctx context.Context, payload string) error
 	ApplyGitSSHKeys(ctx context.Context, content string) error
 	ApplyXEC2SSHInject(ctx context.Context, payload string) error
 }

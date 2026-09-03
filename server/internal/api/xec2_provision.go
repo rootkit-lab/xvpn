@@ -149,6 +149,7 @@ func (a *App) provisionXEC2ToRunning(inst *store.XEC2Instance) (*store.XEC2Insta
 	if err := a.markXEC2Running(inst.ID); err != nil {
 		return nil, err
 	}
+	a.applyXEC2SecurityGroupsBestEffort(context.Background(), "instance-start")
 	return a.Store.GetXEC2Instance(inst.ID)
 }
 

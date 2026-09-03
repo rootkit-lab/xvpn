@@ -48,6 +48,7 @@ func (a *App) mountAPIv1(r *gin.Engine) {
 				xec2.POST("/instances/:id/reboot", a.handleRebootXEC2Instance)
 				xec2.POST("/instances/:id/domains/attach", a.handleAttachXEC2Domain)
 				xec2.POST("/instances/:id/domains/detach", a.handleDetachXEC2Domain)
+				xec2.POST("/instances/:id/security-group", a.handleAttachXEC2SecurityGroup)
 				xec2.DELETE("/instances/:id", a.handleTerminateXEC2Instance)
 				xec2.GET("/security-groups", a.handleListXEC2SecurityGroups)
 				xec2.POST("/security-groups", a.handleCreateXEC2SecurityGroup)

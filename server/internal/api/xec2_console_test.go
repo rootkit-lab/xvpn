@@ -82,28 +82,42 @@ func TestXEC2ConsoleAndReplaceKey(t *testing.T) {
 	}
 }
 
-
 func TestXEC2ReplaceKeyRejectsRouterOS(t *testing.T) {
 	_, router, tok := setupXEC2App(t)
 	rec := doJSON(t, router, http.MethodPost, "/api/v1/xec2/instances",
-		createXEC2InstanceRequest{Name: "test-ros", PlanName: "ec2.micro", OSType: "linux", ImageID: store.XEC2ImageRouterOS}, tok)
+		createXEC2InstanceRequest{Name: "ros-reject", PlanName: "ec2.micro", OSType: "linux", ImageID: store.XEC2ImageRouterOS}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create %d: %s", rec.Code, rec.Body.String())
+	}
 	var created store.XEC2Instance
 	_ = json.Unmarshal(rec.Body.Bytes(), &created)
 	base := "/api/v1/xec2/instances/" + strconv.FormatUint(uint64(created.ID), 10)
 	rec = doJSON(t, router, http.MethodPost, "/api/v1/xec2/key-pairs", map[string]string{
 		"name": "ros-key", "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILTYoGsWEHYK4VLPmEChWGOybBFUiOkQ4LIvw5gTf0II xec2-test",
 	}, tok)
+	if rec.Code != http.StatusCreated && rec.Code != http.StatusOK {
+		t.Fatalf("create key %d: %s", rec.Code, rec.Body.String())
+	}
 	var kp store.XEC2KeyPair
 	_ = json.Unmarshal(rec.Body.Bytes(), &kp)
 	rec = doJSON(t, router, http.MethodPost, base+"/replace-key", map[string]any{"ssh_key_id": kp.ID, "stop_if_running": true}, tok)
-	if rec.Code != http.StatusBadRequest { t.Fatalf("%d %s", rec.Code, rec.Body.String()) }
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
 	var errBody map[string]string
 	_ = json.Unmarshal(rec.Body.Bytes(), &errBody)
-	if errBody["code"] != "xec2_routeros_no_ssh_inject" { t.Fatalf("%+v", errBody) }
+	if errBody["code"] != "xec2_routeros_no_ssh_inject" {
+		t.Fatalf("%+v", errBody)
+	}
 	rec = doJSON(t, router, http.MethodGet, base+"/console", nil, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("console %d: %s", rec.Code, rec.Body.String())
+	}
 	var info map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &info)
-	if info["connect_mode"] != "routeros" { t.Fatalf("%+v", info) }
+	if info["connect_mode"] != "routeros" {
+		t.Fatalf("%+v", info)
+	}
 }
 
 func TestHandleGetWSToken_CookieSession(t *testing.T) {

@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"

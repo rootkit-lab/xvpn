@@ -31,6 +31,8 @@ func TestLinuxSSHUser(t *testing.T) {
 	}
 }
 
+func TestVNCLoopbackTCPAddr(t *testing.T) { a, e := VNCLoopbackTCPAddr("127.0.0.1:0"); if e != nil || a != "127.0.0.1:5900" { t.Fatal(e, a) } }
+
 func TestCloneAndInjectSSH(t *testing.T) {
 	r := &FakeRunner{}
 	d := NewXEC2Driver(r)

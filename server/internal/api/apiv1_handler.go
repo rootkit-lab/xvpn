@@ -22,6 +22,7 @@ func (a *App) mountAPIv1(r *gin.Engine) {
 
 		// Serial console WS — auth no primeiro frame (não na query), como /api/ws.
 		v1.GET("/xec2/instances/:id/console/ws", a.handleXEC2ConsoleWS)
+		v1.GET("/xec2/instances/:id/vnc/ws", a.handleXEC2VNCWS)
 
 		authed := v1.Group("")
 		authed.Use(auth.RequireJWEOrAPIKey(a.Tokens, a.Store.DB), a.refreshCallerFromDB(), rateLimitAPIKey(a.apiKeyLimiter))
@@ -41,6 +42,7 @@ func (a *App) mountAPIv1(r *gin.Engine) {
 				xec2.GET("/instances/:id/user-data", a.handleGetXEC2UserData)
 				xec2.GET("/instances/:id/console", a.handleGetXEC2Console)
 				xec2.POST("/instances/:id/replace-key", a.handleReplaceXEC2Key)
+				xec2.POST("/instances/:id/windows-password", a.handleSetXEC2WindowsPassword)
 				xec2.POST("/instances/:id/start", a.handleStartXEC2Instance)
 				xec2.POST("/instances/:id/stop", a.handleStopXEC2Instance)
 				xec2.POST("/instances/:id/reboot", a.handleRebootXEC2Instance)

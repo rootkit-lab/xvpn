@@ -282,6 +282,10 @@ func NormalizeXEC2OS(osType string) (string, error) {
 	}
 }
 
+func IsWindowsOSType(osType string) bool {
+	k, err := NormalizeXEC2OS(osType)
+	return err == nil && k == XEC2OSWindows
+}
 // RenderDomainXML builds a libvirt domain XML for a single-node KVM guest.
 // Graphics (when enabled) listen strictly on 127.0.0.1 — never 0.0.0.0.
 func RenderDomainXML(spec XEC2Spec) (string, error) {

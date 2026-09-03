@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Download, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   api,
@@ -19,9 +19,9 @@ import { CopyInline } from './copy-inline'
 import { StatusCheckLabel } from './status-check'
 import { XEC2StatusBadge } from './status-badge'
 import { SerialConsolePanel } from './serial-console-panel'
+import { WindowsConnectPanel } from './windows-connect-panel'
 import {
   buildSshCommand,
-  downloadRdpFile,
   formatInstanceId,
   formatVolumeId,
   instanceAvailabilityZone,
@@ -357,44 +357,17 @@ export function InstanceDetailsPanel({
               </div>
             ) : null}
 
-            {!routeros && (windows || connectMethod === 'ssh') ? (
-              windows ? (
-                <div className="space-y-3">
-                  <h3 className="text-sm font-semibold">Connect to your instance using Remote Desktop (RDP)</h3>
-                  <ol className="list-decimal space-y-3 pl-5 text-sm text-muted-foreground">
-                    <li>
-                      Host address:{' '}
-                      <CopyInline value={host ? `${host}:3389` : ''} label="RDP host" className="text-foreground" />
-                      {host ? (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Fonte: <span className="font-mono text-foreground">{connect.source}</span> — {connect.reason}
-                        </p>
-                      ) : null}
-                      {connect.warning ? (
-                        <p className="mt-1 text-xs text-amber-400">{connect.warning}</p>
-                      ) : null}
-                    </li>
-                    <li>
-                      Username:{' '}
-                      <CopyInline value="Administrator" label="Username" className="text-foreground" />
-                    </li>
-                    <li>Download and open the Remote Desktop file, then enter the Administrator password when prompted.</li>
-                  </ol>
-                  <Button
-                    type="button"
-                    className="bg-[#ff9900] text-black hover:bg-[#e88b00]"
-                    disabled={!host}
-                    onClick={() => {
-                      if (!host) return
-                      downloadRdpFile(instance.name || iid, host)
-                      toast.success('Ficheiro .rdp descarregado')
-                    }}
-                  >
-                    <Download className="size-4" />
-                    Download Remote Desktop file
-                  </Button>
-                </div>
-              ) : (
+            {!routeros && windows ? (
+              <WindowsConnectPanel
+                instance={instance}
+                host={host}
+                connect={connect}
+                canManage={canManage}
+                busy={busy}
+                setBusy={setBusy}
+                onReload={onReload}
+              />
+            ) : !routeros && connectMethod === 'ssh' ? (
                 <div className="space-y-3">
                   <h3 className="text-sm font-semibold">Connect to your instance using SSH</h3>
                   {!hasKey ? (
@@ -445,7 +418,6 @@ export function InstanceDetailsPanel({
                     </li>
                   </ol>
                 </div>
-              )
             ) : null}
 
             {!routeros && !windows && connectMethod === 'serial' ? (

@@ -3605,7 +3605,7 @@ export const api = {
     }),
   setXEC2WindowsPassword: (
     id: number,
-    body: { password?: string; generate?: boolean; stop_if_running?: boolean },
+    body: { password?: string; generate?: boolean; stop_if_running?: boolean; start_after?: boolean },
   ) =>
     request<{
       instance: XEC2Instance

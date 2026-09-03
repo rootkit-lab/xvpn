@@ -274,6 +274,8 @@ func isSerialConsoleHost(host string) bool {
 	return h == "corp.ihuull.com" || strings.HasSuffix(h, ".corp.ihuull.com")
 }
 
+func isXEC2ConsoleHost(host string) bool { return isSerialConsoleHost(host) }
+
 // handleXEC2ConsoleWS upgrades to a virsh serial console (auth via first JSON frame).
 // Mounted outside RequireJWE — same pattern as /api/ws social.
 func (a *App) handleXEC2ConsoleWS(c *gin.Context) {

@@ -297,11 +297,7 @@ export function XEC2InstancesConsole({
         </DropdownMenu>
 
         {allowLaunch && canManage ? (
-          <Button
-            asChild
-            size="sm"
-            className="h-8 bg-[#ff9900] text-black hover:bg-[#e88b00] hover:text-black"
-          >
+          <Button asChild size="sm" variant="flat" className="h-8">
             <Link to="/xec2/launch">Launch instances</Link>
           </Button>
         ) : null}

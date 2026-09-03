@@ -36,10 +36,10 @@ import { usePollingData } from '@/hooks/use-polling-data'
 import { headerProduct } from '@/lib/product-host'
 import { AnimatePresence, motion } from 'framer-motion'
 
-/** Console header tone (~AWS #232f3e) and light service chrome. */
-const CONSOLE_HEADER = 'bg-[#232f3e]'
-const SERVICE_BAR = 'bg-[#eaeded] text-[#16191f] border-[#d5dbdb]'
-const SERVICE_NAV = 'bg-[#fafafa] text-[#16191f] border-[#d5dbdb]'
+/** Dark ihuull tokens — same set as desktop-app-ui / shared/ui `$dark`. */
+const CONSOLE_HEADER = 'chrome-bar border-border text-foreground'
+const SERVICE_BAR = 'bg-card text-foreground border-border'
+const SERVICE_NAV = 'bg-card text-foreground border-border'
 
 function usePortalEntitlements() {
   const fetchPortal = useCallback(() => api.getMyPortal(), [])
@@ -109,7 +109,7 @@ export function ServicesMegaMenuGrid({
                         onClick={onItemNavigate}
                         className="block rounded-md px-2 py-1.5 hover:bg-white/8"
                       >
-                        <span className="font-display text-sm font-medium text-sky-400">
+                        <span className="font-display text-sm font-medium text-primary">
                           {s.label}
                         </span>
                         <span className="block text-xs text-muted-foreground">{s.description}</span>
@@ -169,7 +169,7 @@ export function XPortalConsoleHeader({
     <header
       data-product={headerProduct()}
       className={cn(
-        'relative z-30 flex shrink-0 items-center gap-3 border-b border-black/20 px-3 py-2 text-white md:px-4',
+        'relative z-30 flex shrink-0 items-center gap-3 border-b px-3 py-2 md:px-4',
         CONSOLE_HEADER,
       )}
     >
@@ -188,23 +188,23 @@ export function XPortalConsoleHeader({
             type="button"
             variant="ghost"
             size="sm"
-            className="gap-1.5 font-display text-sm text-white/90 hover:bg-white/10 hover:text-white"
+            className="gap-1.5 font-display text-sm text-foreground/90 hover:bg-white/10 hover:text-foreground"
           >
             <LayoutGrid className="size-3.5" aria-hidden />
             Services
-            <span className="text-white/50">▾</span>
+            <span className="text-muted-foreground">▾</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
-          className="w-[min(92vw,640px)] border-white/10 bg-[#16191f] p-3 text-foreground"
+          className="w-[min(92vw,640px)] border-border bg-popover p-3 text-popover-foreground"
           onEscapeKeyDown={() => setServicesOpen(false)}
         >
           <Input
             value={menuFilter}
             onChange={(e) => setMenuFilter(e.target.value)}
             placeholder="Search services…"
-            className="mb-3 h-9 border-white/10 bg-black/30"
+            className="mb-3 h-9 border-border bg-background/60"
             autoFocus
           />
           <ServicesMegaMenuGrid
@@ -217,24 +217,24 @@ export function XPortalConsoleHeader({
       </DropdownMenu>
 
       <div className="relative ml-1 min-w-0 max-w-md flex-1">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-white/45" />
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <Input
           value={searchQuery}
           onFocus={() => onSearchOpenChange(true)}
           onClick={() => onSearchOpenChange(true)}
           placeholder="Search (Alt+S)"
-          className="h-8 cursor-pointer border-white/15 bg-black/35 pl-8 text-sm text-white placeholder:text-white/45"
+          className="field-glass h-8 cursor-pointer border-border bg-background/50 pl-8 text-sm text-foreground placeholder:text-muted-foreground"
           aria-label="Search services"
           readOnly
         />
       </div>
 
-      <div className="ml-auto flex shrink-0 items-center gap-1.5 text-white">
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="size-8 text-white/80 hover:bg-white/10 hover:text-white"
+          className="size-8 text-muted-foreground hover:bg-white/10 hover:text-foreground"
           aria-label="Help"
           asChild
         >
@@ -327,7 +327,7 @@ export function XPortalServiceShell({ service }: { service: ServiceDef }) {
   const [navOpen, setNavOpen] = useState(true)
 
   return (
-    <div className="relative z-10 flex min-h-0 flex-1 flex-col bg-[#f2f3f3]">
+    <div className="relative z-10 flex min-h-0 flex-1 flex-col bg-background">
       <div
         className={cn(
           'flex h-10 shrink-0 items-center gap-2 border-b px-2 text-sm',
@@ -338,7 +338,7 @@ export function XPortalServiceShell({ service }: { service: ServiceDef }) {
           type="button"
           variant="ghost"
           size="icon"
-          className="size-8 shrink-0 text-[#16191f] hover:bg-black/5"
+          className="size-8 shrink-0 text-foreground hover:bg-white/8"
           aria-label={navOpen ? 'Collapse service navigation' : 'Expand service navigation'}
           aria-expanded={navOpen}
           onClick={() => setNavOpen((v) => !v)}
@@ -348,18 +348,18 @@ export function XPortalServiceShell({ service }: { service: ServiceDef }) {
         <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
           {crumbs.map((c, i) => (
             <span key={`${c.label}-${i}`} className="flex items-center gap-1.5">
-              {i > 0 && <span className="text-[#687078]">›</span>}
+              {i > 0 && <span className="text-muted-foreground">›</span>}
               {c.to && i < crumbs.length - 1 ? (
-                <Link to={c.to} className="text-[#0073bb] hover:underline">
+                <Link to={c.to} className="text-primary hover:underline">
                   {c.label}
                 </Link>
               ) : (
-                <span className="font-medium text-[#16191f]">{c.label}</span>
+                <span className="font-medium text-foreground">{c.label}</span>
               )}
             </span>
           ))}
         </nav>
-        <span className="hidden items-center gap-1 px-2 text-xs text-[#687078] sm:inline-flex">
+        <span className="hidden items-center gap-1 px-2 text-xs text-muted-foreground sm:inline-flex">
           <Info className="size-3.5" aria-hidden />
           Info
         </span>
@@ -383,10 +383,10 @@ export function XPortalServiceShell({ service }: { service: ServiceDef }) {
                   end={item.end}
                   className={({ isActive }) =>
                     cn(
-                      'rounded-sm px-2.5 py-1.5 font-display text-sm border-l-[3px]',
+                      'rounded-sm border-l-[3px] px-2.5 py-1.5 font-display text-sm',
                       isActive
-                        ? 'border-l-orange-500 bg-[#f1f8ff] font-medium text-[#0073bb]'
-                        : 'border-l-transparent text-[#16191f] hover:bg-black/[0.04]',
+                        ? 'border-l-primary bg-primary/10 font-medium text-primary'
+                        : 'border-l-transparent text-muted-foreground hover:bg-white/5 hover:text-foreground',
                     )
                   }
                 >
@@ -396,7 +396,7 @@ export function XPortalServiceShell({ service }: { service: ServiceDef }) {
             </nav>
           </aside>
         )}
-        <div className="relative z-10 flex min-w-0 flex-1 flex-col bg-[#0f1115] text-foreground">
+        <div className="relative z-10 flex min-w-0 flex-1 flex-col bg-background text-foreground">
           <main className="min-h-0 min-w-0 flex-1 overflow-y-auto p-6 md:p-8">
             <AnimatePresence mode="wait">
               <motion.div
@@ -495,7 +495,7 @@ export function XPortalShell() {
       />
       {searchOverlay}
       <div className="relative z-10 flex min-h-0 flex-1">
-        <aside className="relative z-20 flex h-full w-52 shrink-0 flex-col border-r border-white/8 bg-[#0f1115]">
+        <aside className="relative z-20 flex h-full w-52 shrink-0 flex-col border-r border-border bg-card">
           <div className="px-4 pt-4">
             <span className="hud-label text-muted-foreground/70">portal</span>
           </div>

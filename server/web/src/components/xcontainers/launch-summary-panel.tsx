@@ -4,9 +4,6 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { LaunchSummaryLine } from './launch-types'
 
-const LAUNCH_BTN =
-  'bg-[#ff9900] text-black hover:bg-[#e88b00] hover:text-black disabled:opacity-60'
-
 export function LaunchContainerSummaryPanel({
   lines,
   submitting,
@@ -52,7 +49,8 @@ export function LaunchContainerSummaryPanel({
         </Button>
         <Button
           type="button"
-          className={cn('w-full', LAUNCH_BTN)}
+          variant="flat"
+          className="w-full"
           disabled={disabled}
           onClick={onLaunch}
         >

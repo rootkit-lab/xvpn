@@ -145,8 +145,7 @@ export function VncConsolePanel({
               key={key}
               type="button"
               size="sm"
-              variant={preset === key ? 'default' : 'outline'}
-              className={preset === key ? 'bg-[#ff9900] text-black hover:bg-[#e88b00]' : undefined}
+              variant={preset === key ? "flat" : "outline"}
               onClick={() => setPreset(key)}
             >
               {PRESET_LABELS[key]}

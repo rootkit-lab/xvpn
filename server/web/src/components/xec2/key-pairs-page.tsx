@@ -15,7 +15,7 @@ export function KeyPairsPage() {
   return (<div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-muted-foreground">Registe chaves públicas — privada fica no cliente.</p>
     <div className="flex gap-2"><Button type="button" variant="outline" size="sm" onClick={() => void reload()}><RefreshCw className="size-4" /> Refresh</Button>
-    <Button type="button" size="sm" className="bg-[#ff9900] text-black hover:bg-[#e88b00]" onClick={() => setCreateOpen(true)}><Plus className="size-4" /> Create key pair</Button></div></div>
+    <Button type="button" size="sm" variant="flat" onClick={() => setCreateOpen(true)}><Plus className="size-4" /> Create key pair</Button></div></div>
     {error ? <p className="text-sm text-destructive">{error}</p> : null}
     <section className="rounded-lg border border-border/80 bg-muted/10 p-4"><h2 className="text-sm font-semibold">Import from this device</h2><div className="mt-4"><ImportKeyPairForm onCreated={() => reload()} /></div></section>
     <div className="overflow-x-auto rounded-md border"><Table><TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Fingerprint</TableHead><TableHead>Type</TableHead><TableHead>Created</TableHead></TableRow></TableHeader>

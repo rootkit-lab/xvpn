@@ -92,7 +92,7 @@ export function XPortalSearchOverlay({
         role="dialog"
         aria-modal="true"
         aria-label="Search products and docs"
-        className="w-full max-w-xl overflow-hidden rounded-lg border border-white/10 bg-[#16191f] shadow-2xl"
+        className="w-full max-w-xl overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-2xl"
       >
         <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -125,7 +125,7 @@ export function XPortalSearchOverlay({
                         onQueryChange('')
                       }}
                       className={cn(
-                        'flex items-center gap-2 rounded-md px-3 py-2 text-sm text-sky-400 hover:bg-white/8',
+                        'flex items-center gap-2 rounded-md px-3 py-2 text-sm text-primary hover:bg-white/8',
                         active && 'bg-white/10',
                       )}
                       onMouseEnter={() => setActiveIndex(index)}

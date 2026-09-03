@@ -145,7 +145,7 @@ export function XContainersConsole({
           <Button
             asChild
             size="sm"
-            className="h-8 bg-[#ff9900] text-black hover:bg-[#e88b00] hover:text-black"
+            variant="flat" className="h-8"
           >
             <Link to="/xcontainers/launch">Launch container</Link>
           </Button>
@@ -264,7 +264,7 @@ export function XContainersConsole({
                           <Button
                             asChild
                             size="sm"
-                            className="bg-[#ff9900] text-black hover:bg-[#e88b00] hover:text-black"
+                            variant="flat"
                           >
                             <Link to="/xcontainers/launch">Launch container</Link>
                           </Button>

@@ -22,7 +22,6 @@ type KeyMode = 'generate' | 'import'
 type KeyAlgorithm = 'rsa' | 'ed25519'
 type KeyFormat = 'pem' | 'ppk'
 
-const CREATE_BTN = 'bg-[#ff9900] text-black hover:bg-[#e88b00] hover:text-black disabled:opacity-60'
 
 export function CreateKeyPairDialog({
   open,
@@ -214,7 +213,7 @@ export function CreateKeyPairDialog({
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit" className={CREATE_BTN} disabled={busy}>
+              <Button type="submit" variant="flat" disabled={busy}>
                 {busy ? (
                   <>
                     <Loader2 className="size-4 animate-spin" /> Creating…
@@ -268,7 +267,7 @@ export function CreateKeyPairDialog({
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit" className={CREATE_BTN} disabled={busy || !publicKey.trim()}>
+              <Button type="submit" variant="flat" disabled={busy || !publicKey.trim()}>
                 {busy ? 'Importing…' : 'Import key pair'}
               </Button>
             </DialogFooter>

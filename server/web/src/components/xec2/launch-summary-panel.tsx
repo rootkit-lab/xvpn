@@ -6,9 +6,6 @@ import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import type { LaunchSummaryLine } from './helpers'
 
-const LAUNCH_BTN =
-  'bg-[#ff9900] text-black hover:bg-[#e88b00] hover:text-black disabled:opacity-60'
-
 export function LaunchSummaryPanel({
   lines,
   instanceCount,
@@ -76,7 +73,8 @@ export function LaunchSummaryPanel({
         </Button>
         <Button
           type="button"
-          className={cn('w-full', LAUNCH_BTN)}
+          variant="flat"
+          className="w-full"
           disabled={disabled}
           onClick={onLaunch}
         >

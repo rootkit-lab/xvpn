@@ -116,7 +116,7 @@ export function LaunchContainerDialog({
             <Button
               type="submit"
               disabled={busy || !name.trim()}
-              className="bg-[#ff9900] text-black hover:bg-[#e88b00] hover:text-black"
+              variant="flat"
             >
               {busy ? 'Launching…' : 'Launch'}
             </Button>

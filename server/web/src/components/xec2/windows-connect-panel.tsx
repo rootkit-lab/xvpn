@@ -56,7 +56,7 @@ export function WindowsConnectPanel({
         </p>
         <Button
           type="button"
-          className="bg-[#ff9900] text-black hover:bg-[#e88b00]"
+          variant="flat"
           disabled={instance.status !== 'running' || !canManage}
           onClick={() => openXEC2ConsoleWindow('vnc', instance.id)}
         >
@@ -83,7 +83,7 @@ export function WindowsConnectPanel({
         {connect.warning ? <p className="text-xs text-amber-400">{connect.warning}</p> : null}
         <Button
           type="button"
-          className="bg-[#ff9900] text-black hover:bg-[#e88b00]"
+          variant="flat"
           disabled={!host}
           onClick={() => {
             if (!host) return

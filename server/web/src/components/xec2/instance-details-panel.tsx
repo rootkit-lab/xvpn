@@ -231,7 +231,7 @@ export function InstanceDetailsPanel({
               <TabsTrigger
                 key={value}
                 value={value}
-                className="rounded-none data-[state=active]:text-[#ff9900] data-[state=active]:after:bg-[#ff9900]"
+                className="rounded-none data-[state=active]:text-primary data-[state=active]:after:bg-primary"
               >
                 {label}
               </TabsTrigger>
@@ -352,7 +352,7 @@ export function InstanceDetailsPanel({
                 <p className="text-sm text-muted-foreground">Winbox: <CopyInline value={winboxTarget} label="Winbox" className="text-foreground" /> — porta 8291, só VPN. Login admin, password vazia no 1.º boot.</p>
                 <Button
                   type="button"
-                  className="bg-[#ff9900] text-black hover:bg-[#e88b00]"
+                  variant="flat"
                   disabled={instance.status !== 'running' || !canManage}
                   onClick={() => openXEC2ConsoleWindow('console', instance.id)}
                 >
@@ -432,7 +432,7 @@ export function InstanceDetailsPanel({
                 </p>
                 <Button
                   type="button"
-                  className="bg-[#ff9900] text-black hover:bg-[#e88b00]"
+                  variant="flat"
                   disabled={instance.status !== 'running' || !canManage}
                   onClick={() => openXEC2ConsoleWindow('console', instance.id)}
                 >

@@ -3,6 +3,7 @@ package provision
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func linuxSpec() XEC2Spec {
@@ -197,7 +198,7 @@ func TestXEC2DriverDefineAndStart(t *testing.T) {
 }
 
 func TestXEC2DriverLifecycle(t *testing.T) {
-	r := &FakeRunner{}
+	r := &FakeRunner{DomainStates: map[string]string{"lab-ubuntu": "running"}}
 	d := NewXEC2Driver(r)
 
 	if err := d.Start("lab-ubuntu"); err != nil {
@@ -213,15 +214,114 @@ func TestXEC2DriverLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wantOps := []string{"start", "shutdown", "reboot", "destroy", "undefine"}
-	if len(r.Calls) != len(wantOps) {
-		t.Fatalf("calls=%v want %v", r.Calls, wantOps)
-	}
-	for i, op := range wantOps {
-		if r.Calls[i][1] != op || r.Calls[i][2] != "lab-ubuntu" {
-			t.Fatalf("call %d: %v want %s lab-ubuntu", i, r.Calls[i], op)
+	ops := []string{}
+	for _, c := range r.Calls {
+		if len(c) >= 2 && c[0] == "virsh" {
+			ops = append(ops, c[1])
 		}
 	}
+	wantSeq := []string{"start", "domstate", "shutdown", "reboot", "destroy", "undefine"}
+	if len(ops) < len(wantSeq) {
+		t.Fatalf("ops=%v want at least %v", ops, wantSeq)
+	}
+	// start, then stop path (domstate+shutdown), reboot, destroy+undefine
+	if ops[0] != "start" || ops[len(ops)-2] != "destroy" || ops[len(ops)-1] != "undefine" {
+		t.Fatalf("ops=%v", ops)
+	}
+	foundShutdown := false
+	for _, op := range ops {
+		if op == "shutdown" {
+			foundShutdown = true
+		}
+	}
+	if !foundShutdown {
+		t.Fatalf("expected shutdown in %v", ops)
+	}
+}
+
+func TestEnsureStoppedAlreadyShutOff(t *testing.T) {
+	r := &FakeRunner{DomainStates: map[string]string{"lab-win": "shut off"}}
+	d := NewXEC2Driver(r)
+	if err := d.EnsureStoppedWait("lab-win", time.Second); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range r.Calls {
+		if len(c) >= 2 && (c[1] == "shutdown" || c[1] == "destroy") {
+			t.Fatalf("already off must not shutdown/destroy: %v", r.Calls)
+		}
+	}
+}
+
+func TestEnsureStoppedFromRunning(t *testing.T) {
+	r := &FakeRunner{DomainStates: map[string]string{"lab-win": "running"}}
+	d := NewXEC2Driver(r)
+	if err := d.EnsureStoppedWait("lab-win", time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.DomainStates["lab-win"]; got != "shut off" {
+		t.Fatalf("state=%q", got)
+	}
+}
+
+func TestStopIdempotentWhenShutOff(t *testing.T) {
+	r := &FakeRunner{
+		DomainStates: map[string]string{"lab-win": "shut off"},
+		FailVirsh:    map[string]error{"shutdown": errXEC2Test("error: Domain is not running")},
+	}
+	d := NewXEC2Driver(r)
+	if err := d.Stop("lab-win"); err != nil {
+		t.Fatalf("Stop must be idempotent when shut off: %v", err)
+	}
+	for _, c := range r.Calls {
+		if len(c) >= 2 && c[1] == "shutdown" {
+			t.Fatalf("must not call shutdown when already off: %v", r.Calls)
+		}
+	}
+}
+
+func TestStopTreatsNotRunningAsOK(t *testing.T) {
+	// shutdown returns "not running" but flips state — post-check sees shut off.
+	r := &notRunningRaceRunner{FakeRunner: FakeRunner{
+		DomainStates: map[string]string{"lab-win": "running"},
+	}}
+	d := NewXEC2Driver(r)
+	if err := d.Stop("lab-win"); err != nil {
+		t.Fatalf("race shut-off must succeed: %v", err)
+	}
+}
+
+// notRunningRaceRunner: shutdown fails with "not running" but flips state to shut off
+// so the post-check succeeds (DB/libvirt race).
+type notRunningRaceRunner struct {
+	FakeRunner
+}
+
+func (f *notRunningRaceRunner) Virsh(args ...string) error {
+	f.Calls = append(f.Calls, append([]string{"virsh"}, args...))
+	if len(args) >= 2 && args[0] == "shutdown" {
+		if f.DomainStates == nil {
+			f.DomainStates = map[string]string{}
+		}
+		f.DomainStates[args[1]] = "shut off"
+		return errXEC2Test("error: Domain is not running")
+	}
+	if len(args) >= 2 && args[0] == "destroy" {
+		if f.DomainStates == nil {
+			f.DomainStates = map[string]string{}
+		}
+		f.DomainStates[args[1]] = "shut off"
+		return nil
+	}
+	if len(args) >= 2 && args[0] == "undefine" {
+		delete(f.Defined, args[1])
+		return nil
+	}
+	if len(args) > 0 && f.FailVirsh != nil {
+		if err, ok := f.FailVirsh[args[0]]; ok {
+			return err
+		}
+	}
+	return nil
 }
 
 func TestXEC2DriverApplyActions(t *testing.T) {

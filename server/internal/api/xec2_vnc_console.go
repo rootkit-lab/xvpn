@@ -51,22 +51,38 @@ func (a *App) handleSetXEC2WindowsPassword(c *gin.Context) {
 		return
 	}
 	drv := a.xec2Driver()
+
+	// Sync DB↔libvirt: UI may say Running while domain is already shut off.
+	a.syncXEC2StatusFromLibvirt(&inst)
+
 	stopped := false
 	if inst.Status == store.XEC2StatusRunning {
 		if !req.StopIfRunning {
 			c.JSON(http.StatusConflict, gin.H{"error": "instância running — stop_if_running ou Stop antes"})
 			return
 		}
-		if err := drv.Stop(inst.Name); err != nil {
+		if err := a.Store.UpdateXEC2InstanceStatus(inst.ID, store.XEC2StatusStopping); err != nil {
+			writeXEC2StoreError(c, err)
+			return
+		}
+		if err := drv.EnsureStopped(inst.Name); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "falha ao parar: " + err.Error()})
+			return
+		}
+		if err := a.Store.UpdateXEC2InstanceStatusMsg(inst.ID, store.XEC2StatusStopped, ""); err != nil {
+			writeXEC2StoreError(c, err)
 			return
 		}
 		stopped = true
 		inst.Status = store.XEC2StatusStopped
+	} else if inst.Status == store.XEC2StatusError || inst.Status == store.XEC2StatusStopped {
+		// Offline disk edit — ensure libvirt agrees (idempotent).
+		_ = drv.EnsureStopped(inst.Name)
 	}
-	diskPath, err := drv.DomainDiskPath(inst.Name)
+
+	diskPath, err := a.ensureXEC2InstanceDiskForOfflineEdit(&inst)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "disk: " + err.Error()})
+		c.JSON(http.StatusBadGateway, gin.H{"error": "disco: " + err.Error()})
 		return
 	}
 	if err := drv.ResetWindowsAdministratorPassword(diskPath, pw); err != nil {
@@ -75,16 +91,26 @@ func (a *App) handleSetXEC2WindowsPassword(c *gin.Context) {
 	}
 	started := false
 	if req.StartAfter {
+		if err := a.Store.UpdateXEC2InstanceStatus(inst.ID, store.XEC2StatusPending); err != nil {
+			writeXEC2StoreError(c, err)
+			return
+		}
 		if err := drv.Start(inst.Name); err != nil {
+			a.markXEC2ProvisionError(inst.ID, err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "password ok mas start falhou: " + err.Error()})
+			return
+		}
+		if err := a.markXEC2Running(inst.ID); err != nil {
+			writeXEC2StoreError(c, err)
 			return
 		}
 		started = true
 		inst.Status = store.XEC2StatusRunning
-	}
-	if err := a.Store.DB.Model(&inst).Update("status", inst.Status).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "db: " + err.Error()})
-		return
+	} else if !stopped {
+		if err := a.Store.DB.Model(&inst).Update("status", inst.Status).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "db: " + err.Error()})
+			return
+		}
 	}
 	updated, err := a.Store.GetXEC2Instance(inst.ID)
 	if err != nil {
@@ -100,6 +126,69 @@ func (a *App) handleSetXEC2WindowsPassword(c *gin.Context) {
 		"started":   started,
 		"disk_path": diskPath,
 	})
+}
+
+// syncXEC2StatusFromLibvirt aligns DB status with virsh domstate when they diverge
+// (e.g. DB running + domain shut off). Best-effort — leaves status unchanged on error.
+func (a *App) syncXEC2StatusFromLibvirt(inst *store.XEC2Instance) {
+	if a == nil || inst == nil || a.Store == nil {
+		return
+	}
+	drv := a.xec2Driver()
+	state, err := drv.DomainState(inst.Name)
+	if err != nil {
+		return
+	}
+	shutOff := strings.EqualFold(strings.TrimSpace(state), "shut off") ||
+		strings.EqualFold(strings.TrimSpace(state), "shutoff")
+	running := strings.EqualFold(strings.TrimSpace(state), "running")
+	switch {
+	case inst.Status == store.XEC2StatusRunning && shutOff:
+		if err := a.Store.UpdateXEC2InstanceStatusMsg(inst.ID, store.XEC2StatusStopped, ""); err == nil {
+			inst.Status = store.XEC2StatusStopped
+		}
+	case (inst.Status == store.XEC2StatusStopped || inst.Status == store.XEC2StatusError) && running:
+		// Do not auto-promote to running here — password/inject paths need offline disk.
+	}
+}
+
+// ensureXEC2InstanceDiskForOfflineEdit returns a per-instance qcow2 path suitable
+// for virt-customize. Clones from catalog AMI and redefines the domain when needed.
+func (a *App) ensureXEC2InstanceDiskForOfflineEdit(inst *store.XEC2Instance) (string, error) {
+	if inst == nil {
+		return "", fmt.Errorf("xec2 instance nil")
+	}
+	drv := a.xec2Driver()
+	instDisk := provision.InstanceDiskPath(inst.Name)
+	if drv.Runner.FileExists(instDisk) {
+		return instDisk, nil
+	}
+	img, err := resolveXEC2Image(*inst)
+	if err != nil {
+		return "", err
+	}
+	catalog := img.Path
+	if cur, err := drv.DomainDiskPath(inst.Name); err == nil {
+		if provision.IsInstanceDiskPath(cur) {
+			return cur, nil
+		}
+		if provision.IsCatalogDiskPath(cur) {
+			catalog = cur
+		}
+	}
+	cloned, err := drv.CloneInstanceDisk(inst.Name, catalog)
+	if err != nil {
+		return "", err
+	}
+	spec, err := a.buildXEC2Spec(*inst, provision.XEC2ActionCreate)
+	if err == nil {
+		spec.DiskPath = cloned
+		spec.VNCEnabled = true
+		if err := drv.RedefineDomain(spec); err != nil {
+			return "", fmt.Errorf("redefine after clone: %w", err)
+		}
+	}
+	return cloned, nil
 }
 
 func (a *App) authenticateXEC2ConsoleWS(conn *websocket.Conn, c *gin.Context, instanceID uint) (*store.XEC2Instance, error) {

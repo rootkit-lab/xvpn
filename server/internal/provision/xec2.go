@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -145,6 +146,8 @@ type FakeRunner struct {
 	// FailVirsh maps the first virsh arg (e.g. "start") to an error.
 	FailVirsh map[string]error
 	Output    map[string]string
+	// DomainStates maps domain name → virsh domstate (mutable on shutdown/destroy).
+	DomainStates map[string]string
 	// FailHost maps binary name to error for HostCmd.
 	FailHost map[string]error
 }
@@ -164,6 +167,11 @@ func (f *FakeRunner) Virsh(args ...string) error {
 		}
 		f.Defined[name] = true
 	}
+	if len(args) >= 2 && (args[0] == "shutdown" || args[0] == "destroy") {
+		if f.DomainStates != nil {
+			f.DomainStates[args[1]] = "shut off"
+		}
+	}
 	if len(args) >= 2 && args[0] == "undefine" {
 		delete(f.Defined, args[1])
 	}
@@ -182,6 +190,14 @@ func (f *FakeRunner) VirshOutput(args ...string) (string, error) {
 		if s, ok := f.Output[key]; ok {
 			return s, nil
 		}
+	}
+	if len(args) >= 2 && args[0] == "domstate" {
+		if f.DomainStates != nil {
+			if s, ok := f.DomainStates[args[1]]; ok {
+				return s + "\n", nil
+			}
+		}
+		return "shut off\n", nil
 	}
 	if len(args) >= 2 && args[0] == "dominfo" {
 		if f.Defined != nil && f.Defined[args[1]] {
@@ -492,12 +508,92 @@ func (d *XEC2Driver) Start(name string) error {
 	return d.Runner.Virsh("start", name)
 }
 
-// Stop issues ACPI shutdown (graceful stop).
+// DomainState returns trimmed virsh domstate (e.g. "running", "shut off").
+func (d *XEC2Driver) DomainState(name string) (string, error) {
+	if err := requireXEC2Name(name); err != nil {
+		return "", err
+	}
+	out, err := d.Runner.VirshOutput("domstate", name)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
+func isLibvirtShutOff(state string) bool {
+	s := strings.ToLower(strings.TrimSpace(state))
+	return s == "shut off" || s == "shutoff"
+}
+
+func isDomainNotRunningErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "domain is not running") ||
+		strings.Contains(msg, "not running")
+}
+
+// Stop issues ACPI shutdown. Idempotent when the domain is already shut off
+// (avoids "domain is not running" when DB status lags libvirt).
 func (d *XEC2Driver) Stop(name string) error {
 	if err := requireXEC2Name(name); err != nil {
 		return err
 	}
-	return d.Runner.Virsh("shutdown", name)
+	if state, err := d.DomainState(name); err == nil && isLibvirtShutOff(state) {
+		return nil
+	}
+	err := d.Runner.Virsh("shutdown", name)
+	if err == nil || isDomainNotRunningErr(err) {
+		return nil
+	}
+	if state, e2 := d.DomainState(name); e2 == nil && isLibvirtShutOff(state) {
+		return nil
+	}
+	return err
+}
+
+// EnsureStopped brings the domain offline for offline disk ops (virt-customize).
+// Already shut off → OK. Otherwise ACPI shutdown, wait, then destroy fallback.
+func (d *XEC2Driver) EnsureStopped(name string) error {
+	return d.EnsureStoppedWait(name, 45*time.Second)
+}
+
+// EnsureStoppedWait is EnsureStopped with a custom wait budget (tests use short timeouts).
+func (d *XEC2Driver) EnsureStoppedWait(name string, timeout time.Duration) error {
+	if err := requireXEC2Name(name); err != nil {
+		return err
+	}
+	if timeout <= 0 {
+		timeout = 45 * time.Second
+	}
+	state, err := d.DomainState(name)
+	if err != nil {
+		return err
+	}
+	if isLibvirtShutOff(state) {
+		return nil
+	}
+	if err := d.Runner.Virsh("shutdown", name); err != nil && !isDomainNotRunningErr(err) {
+		// Still try wait/destroy — guest may race to shut off.
+	}
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		state, err = d.DomainState(name)
+		if err == nil && isLibvirtShutOff(state) {
+			return nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	_ = d.Runner.Virsh("destroy", name)
+	state, err = d.DomainState(name)
+	if err == nil && isLibvirtShutOff(state) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("xec2: ensure stopped %s: %w", name, err)
+	}
+	return fmt.Errorf("xec2: domain %s still %q after ensure stopped", name, state)
 }
 
 // Reboot issues ACPI reboot.

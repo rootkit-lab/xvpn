@@ -438,6 +438,44 @@ func TestIntranetDNS_IgnoresEmpty(t *testing.T) {
 	}
 }
 
+func TestBuildTunnelConfig_SplitTunnelIncludesInfraAndXEC2(t *testing.T) {
+	state := testDeviceState(t)
+	state.Preferences.SplitTunnel = true
+	h := newTestHelper(t, &fakeEngine{}, state)
+
+	h.mu.Lock()
+	cfg, err := h.buildTunnelConfig()
+	h.mu.Unlock()
+	if err != nil {
+		t.Fatalf("buildTunnelConfig: %v", err)
+	}
+	want := []string{"10.66.66.0/24", "10.66.96.0/24"}
+	if len(cfg.AllowedIPs) != len(want) {
+		t.Fatalf("AllowedIPs=%v, want %v", cfg.AllowedIPs, want)
+	}
+	for i := range want {
+		if cfg.AllowedIPs[i] != want[i] {
+			t.Fatalf("AllowedIPs[%d]=%q, want %q", i, cfg.AllowedIPs[i], want[i])
+		}
+	}
+}
+
+func TestBuildTunnelConfig_FullTunnelKeepsServerAllowedIPs(t *testing.T) {
+	state := testDeviceState(t)
+	state.Preferences.SplitTunnel = false
+	h := newTestHelper(t, &fakeEngine{}, state)
+
+	h.mu.Lock()
+	cfg, err := h.buildTunnelConfig()
+	h.mu.Unlock()
+	if err != nil {
+		t.Fatalf("buildTunnelConfig: %v", err)
+	}
+	if len(cfg.AllowedIPs) != 2 || cfg.AllowedIPs[0] != "0.0.0.0/0" {
+		t.Fatalf("full tunnel deveria preservar AllowedIPs do servidor, obtido %v", cfg.AllowedIPs)
+	}
+}
+
 func TestIntranetDNS_DefaultsToGateway(t *testing.T) {
 	if got := intranetDNS(nil); len(got) != 1 || got[0] != "10.66.66.1" {
 		t.Fatalf("sem DNS do servidor deveria cair no gateway, obtido %v", got)

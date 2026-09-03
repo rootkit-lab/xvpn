@@ -25,10 +25,18 @@ import (
 	"github.com/rootkit-lab/xvpn/client/internal/tunnel"
 )
 
-// splitTunnelCIDR é a única sub-rede roteada pelo túnel quando a
-// preferência SplitTunnel está ligada — a sub-rede WireGuard é fixa no
-// projeto (ver AGENTS.md), nunca vem do servidor.
-const splitTunnelCIDR = "10.66.66.0/24"
+// splitTunnelCIDRs are the overlay subnets routed through the tunnel when
+// SplitTunnel is on. Fixed in-repo (AGENTS.md / docs/areas/networks.md) —
+// not taken from the server enroll response. Must stay aligned with:
+//
+//	store.InfraCIDR              = 10.66.66.0/24
+//	store.XEC2PrivateSubnetCIDR  = 10.66.96.0/24
+//
+// The client module cannot import server/internal/store; duplicate on purpose.
+var splitTunnelCIDRs = []string{
+	"10.66.66.0/24", // infra (hub, *.corp, Samba, dnsmasq)
+	"10.66.96.0/24", // XEC2 guest overlay
+}
 
 // logBufferLines é quantas linhas recentes de log o helper guarda em
 // memória para a página de diagnóstico (ver logbuffer.go).
@@ -310,9 +318,10 @@ func (h *Helper) buildTunnelConfig() (tunnel.Config, error) {
 
 	allowedIPs := h.state.AllowedIPs
 	if h.state.Preferences.SplitTunnel {
-		// Só a sub-rede da VPN passa pelo túnel — o resto do tráfego do
-		// dispositivo sai direto pela rede local, sem passar pelo VPS.
-		allowedIPs = []string{splitTunnelCIDR}
+		// Only infra + XEC2 overlay go through the tunnel; everything else
+		// exits via the local LAN (no VPS hop). Copy so callers cannot mutate
+		// the package-level slice.
+		allowedIPs = append([]string(nil), splitTunnelCIDRs...)
 	}
 
 	return tunnel.Config{

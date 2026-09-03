@@ -67,10 +67,11 @@ type Preferences struct {
 	// cair inesperadamente — nunca deixa vazar tráfego fora da VPN em
 	// silêncio (ver .cursor/rules/go-client.mdc).
 	KillSwitch bool `json:"kill_switch"`
-	// SplitTunnel, se true, envia pelo túnel só o tráfego destinado à
-	// sub-rede da VPN (ver splitTunnelCIDR em internal/helper) — todo o
-	// resto sai direto pela rede local. Se false (padrão), túnel
-	// completo: todo tráfego sai pelo VPS.
+	// SplitTunnel, se true, envia pelo túnel só o tráfego destinado às
+	// redes overlay da VPN (ver splitTunnelCIDRs em internal/helper:
+	// infra 10.66.66.0/24 + XEC2 10.66.96.0/24) — todo o resto sai
+	// direto pela rede local. Se false (padrão), túnel completo: todo
+	// tráfego sai pelo VPS.
 	SplitTunnel bool `json:"split_tunnel"`
 	// AutoReconnect, se true, o helper tenta reconectar automaticamente
 	// (com backoff exponencial) quando o túnel cair sem o usuário ter

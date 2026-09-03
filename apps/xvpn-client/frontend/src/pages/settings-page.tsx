@@ -121,7 +121,7 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
             />
             <PreferenceRow
               title="Túnel dividido (split-tunnel)"
-              description="Só o tráfego para a rede da VPN (10.66.66.0/24) passa pelo túnel — o resto sai direto pela sua rede local."
+              description="Só o tráfego para as redes da VPN (infra e XEC2) passa pelo túnel — o resto sai direto pela sua rede local."
               checked={prefs.split_tunnel}
               onCheckedChange={(checked) => updatePreferences({ split_tunnel: checked })}
             />

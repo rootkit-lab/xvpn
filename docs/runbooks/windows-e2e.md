@@ -86,7 +86,7 @@ A sessão WFP é **dinâmica**: se o processo do Service morrer, o kernel remove
 ## Split-tunnel
 
 1. Preferências → **Split tunnel** → (re)Conectar.
-2. Só `10.66.66.0/24` deve ir pelo túnel; tráfego geral sai pela rota default da LAN.
+2. Só `10.66.66.0/24` (infra) e `10.66.96.0/24` (XEC2) devem ir pelo túnel; tráfego geral sai pela rota default da LAN.
 3. Desligar split-tunnel e reconectar → full-tunnel (`0.0.0.0/0` ou o que o servidor concedeu).
 
 ## Uninstall
@@ -114,7 +114,7 @@ Remove-Item -Recurse -Force "$env:ProgramData\XVPN"
 | Disconnect limpa rotas / kill switch | |
 | Kill switch bloqueia bypass durante queda | |
 | Auto-reconnect restabelece túnel | |
-| Split-tunnel limita rotas a `10.66.66.0/24` | |
+| Split-tunnel limita rotas a infra+XEC2 (`10.66.66.0/24`, `10.66.96.0/24`) | |
 | Uninstall remove o Service | |
 
 Anexar resultados (screenshot ou output `sc query` / ping) num comment da issue XGIT `#1`.

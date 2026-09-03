@@ -54,8 +54,21 @@ func CountRunningContainersForClient(db *gorm.DB, clientID uint) (int64, error) 
 	return n, err
 }
 
+// CountRunningXEC2InstancesForClient counts XEC2Instance with status=running for tenant.
+func CountRunningXEC2InstancesForClient(db *gorm.DB, clientID uint) (int64, error) {
+	if db == nil {
+		return 0, gorm.ErrInvalidDB
+	}
+	var n int64
+	err := db.Model(&XEC2Instance{}).
+		Where("client_id = ? AND status = ?", clientID, XEC2StatusRunning).
+		Count(&n).Error
+	return n, err
+}
+
 // SnapshotDailyUsageForClient emits idempotent daily UsageRecords for one client.
-// Metrics: vpn.peers (peer count), container.hours (running×24). storage.gb_days skipped (no meter yet).
+// Metrics: vpn.peers, container.hours (running×24), xec2.instance_hours (running×24).
+// storage.gb_days skipped (no meter yet).
 func SnapshotDailyUsageForClient(db *gorm.DB, clientID uint, day time.Time) (created int, err error) {
 	if db == nil {
 		return 0, gorm.ErrInvalidDB
@@ -92,6 +105,22 @@ func SnapshotDailyUsageForClient(db *gorm.DB, clientID uint, day time.Time) (cre
 	}
 	if !ok {
 		if _, err := RecordUsage(db, clientID, EntitlementXContainers, MetricContainerHours, hours, start, end, rid); err != nil {
+			return created, err
+		}
+		created++
+	}
+
+	xec2Running, err := CountRunningXEC2InstancesForClient(db, clientID)
+	if err != nil {
+		return created, err
+	}
+	xec2Hours := float64(xec2Running) * 24
+	ok, err = hasDailyUsage(db, clientID, MetricXEC2Hours, rid)
+	if err != nil {
+		return created, err
+	}
+	if !ok {
+		if _, err := RecordUsage(db, clientID, EntitlementXEC2, MetricXEC2Hours, xec2Hours, start, end, rid); err != nil {
 			return created, err
 		}
 		created++

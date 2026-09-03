@@ -276,6 +276,83 @@ func TestXEC2GetInvalidID(t *testing.T) {
 	}
 }
 
+func TestXEC2MetadataAndUserData(t *testing.T) {
+	app, router, tok := setupXEC2App(t)
+
+	userData := "#cloud-config\nhostname: meta-vm\n"
+	rec := doJSON(t, router, http.MethodPost, "/api/v1/xec2/instances",
+		createXEC2InstanceRequest{
+			Name: "meta-vm", PlanName: "ec2.nano", OSType: "linux",
+			Hostname: "meta-vm.local", UserData: userData,
+		}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create %d: %s", rec.Code, rec.Body.String())
+	}
+	var created store.XEC2Instance
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Store.DB.Model(&store.XEC2Instance{}).Where("id = ?", created.ID).Updates(map[string]any{
+		"private_ip":    "10.66.66.50",
+		"public_domain": "meta.example.com",
+		"vpn_domain":    "meta-vm.corp.ihuull.com",
+		"status":        store.XEC2StatusRunning,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	base := fmt.Sprintf("/api/v1/xec2/instances/%d", created.ID)
+	rec = doJSON(t, router, http.MethodGet, base+"/metadata", nil, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("metadata %d: %s", rec.Code, rec.Body.String())
+	}
+	var meta map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &meta); err != nil {
+		t.Fatal(err)
+	}
+	if meta["instance_id"] != strconv.FormatUint(uint64(created.ID), 10) {
+		t.Fatalf("instance_id: %v", meta["instance_id"])
+	}
+	if meta["hostname"] != "meta-vm.local" {
+		t.Fatalf("hostname: %v", meta["hostname"])
+	}
+	if meta["plan"] != "ec2.nano" {
+		t.Fatalf("plan: %v", meta["plan"])
+	}
+	if meta["vcpu"] != float64(1) || meta["memory_mb"] != float64(1024) || meta["disk_gb"] != float64(20) {
+		t.Fatalf("resources: %+v", meta)
+	}
+	if meta["os_type"] != "linux" || meta["status"] != store.XEC2StatusRunning {
+		t.Fatalf("os/status: %+v", meta)
+	}
+	if meta["private_ip"] != "10.66.66.50" || meta["public_domain"] != "meta.example.com" {
+		t.Fatalf("network: %+v", meta)
+	}
+	if meta["vpn_domain"] != "meta-vm.corp.ihuull.com" {
+		t.Fatalf("vpn_domain: %v", meta["vpn_domain"])
+	}
+	if _, ok := meta["created_at"].(string); !ok || meta["created_at"] == "" {
+		t.Fatalf("created_at: %v", meta["created_at"])
+	}
+
+	rec = doJSON(t, router, http.MethodGet, base+"/user-data", nil, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("user-data %d: %s", rec.Code, rec.Body.String())
+	}
+	var ud map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &ud); err != nil {
+		t.Fatal(err)
+	}
+	if ud["user_data"] != userData || ud["encoding"] != "plain" {
+		t.Fatalf("user-data body: %+v", ud)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, base+"/metadata", nil, "")
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("metadata unauth: want 401, got %d", rec.Code)
+	}
+}
+
 func TestXEC2ListImages(t *testing.T) {
 	_, router, tok := setupXEC2App(t)
 	rec := doJSON(t, router, http.MethodGet, "/api/v1/xec2/images", nil, tok)

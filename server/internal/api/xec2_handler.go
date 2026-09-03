@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -181,6 +182,56 @@ func (a *App) handleGetXEC2Instance(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, xec2InstanceJSON(inst))
+}
+
+// xec2MetadataResponse is the instance metadata document for guests / operators.
+type xec2MetadataResponse struct {
+	InstanceID   string `json:"instance_id"`
+	Hostname     string `json:"hostname"`
+	Plan         string `json:"plan"`
+	VCPU         int    `json:"vcpu"`
+	MemoryMB     int    `json:"memory_mb"`
+	DiskGB       int    `json:"disk_gb"`
+	OSType       string `json:"os_type"`
+	PrivateIP    string `json:"private_ip"`
+	PublicDomain string `json:"public_domain"`
+	VPNDomain    string `json:"vpn_domain"`
+	Status       string `json:"status"`
+	CreatedAt    string `json:"created_at"`
+}
+
+// handleGetXEC2Metadata returns a stable metadata object for an instance (issue #127).
+func (a *App) handleGetXEC2Metadata(c *gin.Context) {
+	inst, _, ok := a.loadXEC2Instance(c)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, xec2MetadataResponse{
+		InstanceID:   strconv.FormatUint(uint64(inst.ID), 10),
+		Hostname:     inst.Hostname,
+		Plan:         inst.PlanName,
+		VCPU:         inst.VCPU,
+		MemoryMB:     inst.MemoryMB,
+		DiskGB:       inst.DiskGB,
+		OSType:       inst.OSType,
+		PrivateIP:    inst.PrivateIP,
+		PublicDomain: inst.PublicDomain,
+		VPNDomain:    inst.VPNDomain,
+		Status:       inst.Status,
+		CreatedAt:    inst.CreatedAt.UTC().Format(time.RFC3339),
+	})
+}
+
+// handleGetXEC2UserData returns the stored user-data string (raw) for an instance.
+func (a *App) handleGetXEC2UserData(c *gin.Context) {
+	inst, _, ok := a.loadXEC2Instance(c)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"user_data": inst.UserData,
+		"encoding":  "plain",
+	})
 }
 
 // handleStartXEC2Instance: stopped→pending→running (or pending→running).

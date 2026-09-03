@@ -15,6 +15,7 @@ const (
 	MetricVPNPeers       = "vpn.peers"
 	MetricStorageGBDays  = "storage.gb_days"
 	MetricNetworkCount   = "network.count"
+	MetricXEC2Hours      = "xec2.instance_hours"
 )
 
 // UsageRecord is one metering observation for a Client (PLAN §6.0 / Fase 75).

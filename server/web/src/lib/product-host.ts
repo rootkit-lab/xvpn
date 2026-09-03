@@ -314,3 +314,9 @@ export function codespaceRuntimeURL(id: string): string {
 export function codespaceOpenHref(cs: { id: string; runtime_url?: string }): string {
   return cs.runtime_url || codespaceRuntimeURL(cs.id)
 }
+
+/** Public eth0 host — corp navigation and serial console use xportal.corp. */
+export function isPublicXportalHost(hostname = window.location.hostname): boolean {
+  const host = hostname.toLowerCase()
+  return host === 'xportal.ihuull.com' || host === 'xportal.localhost'
+}

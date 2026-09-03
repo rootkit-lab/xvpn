@@ -8,6 +8,8 @@ import {
   XADMIN_CORP_ORIGIN,
   XDRIVER_CORP_ORIGIN,
   XGIT_CORP_ORIGIN,
+  XPORTAL_CORP_ORIGIN,
+  isPublicXportalHost,
   productKind,
 } from '@/lib/product-host'
 import { ProtectedRoute } from '@/components/layout/protected-route'
@@ -696,6 +698,14 @@ function BrandLandingApp() {
   )
 }
 
+function XPortalPublicRedirect() {
+  useEffect(() => {
+    const path = `${window.location.pathname}${window.location.search}`
+    window.location.replace(`${XPORTAL_CORP_ORIGIN}${path === '/' ? '' : path}`)
+  }, [])
+  return <PageFallback />
+}
+
 function XPortalApp() {
   return (
     <Routes>
@@ -792,7 +802,7 @@ export default function App() {
             ) : kind === 'xvpn' ? (
               <PanelApp />
             ) : kind === 'xportal' ? (
-              <XPortalApp />
+              isPublicXportalHost() ? <XPortalPublicRedirect /> : <XPortalApp />
             ) : (
               <BrandLandingApp />
             )}

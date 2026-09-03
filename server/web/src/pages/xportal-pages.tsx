@@ -6,9 +6,6 @@ import {
   type PortalUsage,
   type ManagedService,
   type XContainer,
-  type XEC2Instance,
-  type XEC2InstanceStatus,
-  type XEC2Metadata,
 } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { useAuth } from '@/lib/auth-context'
@@ -17,17 +14,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { MongoBsonView } from '@/components/mongo-bson-view'
 import { docsToCsv, downloadCsv } from '@/lib/mongo-csv'
+import { XEC2InstancesConsole } from '@/components/xec2'
 
 const PRODUCT_LABEL: Record<string, string> = {
   xvpn: 'XVPN',
@@ -741,367 +730,38 @@ export function XPortalXContainersPage() {
   )
 }
 
-function XEC2StatusBadge({ status }: { status: XEC2InstanceStatus }) {
-  const variant =
-    status === 'running' ? 'secondary' : status === 'error' || status === 'terminated' ? 'destructive' : 'outline'
-  return <Badge variant={variant}>{status}</Badge>
-}
-
-function instanceIP(inst: XEC2Instance): string {
-  return inst.ip_address || inst.private_ip || '—'
-}
-
 export function XPortalXEC2Page() {
   const fetchPortal = useCallback(() => api.getMyPortal(), [])
   const { data: portal } = usePollingData(fetchPortal, 60_000)
-  const fetchList = useCallback(() => api.listXEC2Instances(), [])
-  const { data, error, loading, reload } = usePollingData(fetchList, 10_000)
-  const fetchPlans = useCallback(() => api.listXEC2Plans(), [])
-  const { data: plansData } = usePollingData(fetchPlans, 60_000)
-  const fetchImages = useCallback(() => api.listXEC2Images(), [])
-  const { data: imagesData } = usePollingData(fetchImages, 60_000)
-  const fetchKeys = useCallback(() => api.listXEC2KeyPairs(), [])
-  const { data: keysData } = usePollingData(fetchKeys, 60_000)
-
   const entitled = portal?.usage.find((u) => u.product === 'xec2')?.entitled ?? true
-
-  const [name, setName] = useState('')
-  const [planName, setPlanName] = useState('ec2.micro')
-  const [imageId, setImageId] = useState('')
-  const [hostname, setHostname] = useState('')
-  const [userData, setUserData] = useState('')
-  const [sshKeyId, setSshKeyId] = useState('')
-  const [busy, setBusy] = useState('')
-  const [msg, setMsg] = useState('')
-
-  const [domainOpen, setDomainOpen] = useState(false)
-  const [domainInst, setDomainInst] = useState<XEC2Instance | null>(null)
-  const [domain, setDomain] = useState('')
-  const [visibility, setVisibility] = useState('vpn')
-  const [metaOpen, setMetaOpen] = useState(false)
-  const [meta, setMeta] = useState<XEC2Metadata | null>(null)
-
-  const plans = plansData?.items ?? []
-  const images = imagesData?.items ?? []
-  const keys = keysData?.items ?? []
-  const selectedImage = images.find((img) => img.image_id === imageId)
-  const osType = selectedImage?.os_type || 'linux'
-
-  async function onCreate(e: React.FormEvent) {
-    e.preventDefault()
-    setBusy('create')
-    setMsg('')
-    try {
-      await api.createXEC2Instance({
-        name: name.trim(),
-        plan_name: planName,
-        os_type: osType,
-        hostname: hostname.trim() || undefined,
-        image_id: imageId || undefined,
-        user_data: userData.trim() || undefined,
-        ssh_key_id: sshKeyId ? Number(sshKeyId) : undefined,
-      })
-      setName('')
-      setHostname('')
-      setUserData('')
-      await reload()
-    } catch (err) {
-      setMsg(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy('')
-    }
-  }
-
-  async function runAction(label: string, fn: () => Promise<unknown>) {
-    setBusy(label)
-    setMsg('')
-    try {
-      await fn()
-      await reload()
-    } catch (err) {
-      setMsg(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy('')
-    }
-  }
-
-  async function openMeta(inst: XEC2Instance) {
-    setBusy(`meta-${inst.id}`)
-    setMsg('')
-    try {
-      const data = await api.getXEC2Metadata(inst.id)
-      setMeta(data)
-      setMetaOpen(true)
-    } catch (err) {
-      setMsg(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy('')
-    }
-  }
-
-  async function attachDomain() {
-    if (!domainInst || !domain.trim()) return
-    setBusy('domain')
-    setMsg('')
-    try {
-      await api.attachXEC2Domain(domainInst.id, { domain: domain.trim(), visibility })
-      setDomainOpen(false)
-      setDomain('')
-      await reload()
-    } catch (err) {
-      setMsg(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy('')
-    }
-  }
 
   return (
     <div className="flex flex-col gap-6">
       <div>
         <p className="hud-label text-muted-foreground/70">XEC2</p>
         <h1 className="font-display mt-1 text-2xl font-semibold">XEC2 — Máquinas Virtuais KVM</h1>
-        <p className="text-sm text-muted-foreground">VMs Linux/Windows na malha (1 IP .100 + XDNS).</p>
+        <p className="text-sm text-muted-foreground">
+          Console estilo AWS EC2: tabela, Connect SSH/RDP, Instance state e Launch instances.
+        </p>
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      {msg && <p className="text-sm text-destructive">{msg}</p>}
-
-      {!entitled ? (
-        <Card className="border-white/5">
-          <CardHeader>
-            <CardTitle className="text-base">Fora do plano</CardTitle>
-            <CardDescription>XEC2 não está no seu plano actual.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild>
-              <Link to="/billing">Ver upgrade</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card className="border-white/5">
-          <CardHeader>
-            <CardTitle className="text-base">Criar VM</CardTitle>
-            <CardDescription>Nome, plano, imagem e opcionalmente hostname / user-data / SSH key.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={onCreate} className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor="xec2-name">Nome</Label>
-                <Input id="xec2-name" value={name} onChange={(e) => setName(e.target.value)} required />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="xec2-plan">Plano</Label>
-                <select
-                  id="xec2-plan"
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-                  value={planName}
-                  onChange={(e) => setPlanName(e.target.value)}
-                >
-                  {plans.map((p) => (
-                    <option key={p.name} value={p.name}>
-                      {p.name} · {p.vcpu} vCPU · {p.memory_mb || p.ram_mb} MB · {p.disk_gb} GB
-                    </option>
-                  ))}
-                  {plans.length === 0 ? <option value="ec2.micro">ec2.micro</option> : null}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="xec2-image">Imagem</Label>
-                <select
-                  id="xec2-image"
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-                  value={imageId}
-                  onChange={(e) => setImageId(e.target.value)}
-                >
-                  <option value="">(padrão do plano)</option>
-                  {images.map((img) => (
-                    <option key={img.image_id} value={img.image_id}>
-                      {img.name} ({img.os_type}
-                      {img.version ? ` ${img.version}` : ''})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="xec2-host">Hostname</Label>
-                <Input
-                  id="xec2-host"
-                  value={hostname}
-                  onChange={(e) => setHostname(e.target.value)}
-                  placeholder="opcional"
-                />
-              </div>
-              <div className="space-y-1 sm:col-span-2">
-                <Label htmlFor="xec2-key">SSH Key</Label>
-                <select
-                  id="xec2-key"
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-                  value={sshKeyId}
-                  onChange={(e) => setSshKeyId(e.target.value)}
-                >
-                  <option value="">(nenhuma)</option>
-                  {keys.map((k) => (
-                    <option key={k.id} value={String(k.id)}>
-                      {k.name} · {k.fingerprint}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1 sm:col-span-2">
-                <Label htmlFor="xec2-ud">User Data (opcional)</Label>
-                <Textarea
-                  id="xec2-ud"
-                  value={userData}
-                  onChange={(e) => setUserData(e.target.value)}
-                  rows={4}
-                  placeholder="#!/bin/bash …"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <Button type="submit" disabled={!!busy || !name.trim()}>
-                  {busy === 'create' ? 'A criar…' : 'Criar VM'}
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
-
-      {loading && !data ? (
-        <p className="text-sm text-muted-foreground">A carregar…</p>
-      ) : (
-        <div className="grid gap-3">
-          {(data?.items ?? []).map((inst) => (
-            <Card key={inst.id} className="border-white/5">
-              <CardHeader className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <CardTitle className="font-mono text-base">{inst.name}</CardTitle>
-                    <XEC2StatusBadge status={inst.status} />
-                  </div>
-                  <CardDescription className="mt-1">
-                    {inst.plan_name} · IP {instanceIP(inst)} · host {inst.hostname || '—'} · {inst.os_type}
-                  </CardDescription>
-                  {(inst.vpn_domain || inst.public_domain) && (
-                    <p className="mt-1 font-mono text-xs text-muted-foreground">
-                      {inst.vpn_domain ? `vpn: ${inst.vpn_domain}` : null}
-                      {inst.vpn_domain && inst.public_domain ? ' · ' : null}
-                      {inst.public_domain ? `pub: ${inst.public_domain}` : null}
-                    </p>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={!!busy || (inst.status !== 'stopped' && inst.status !== 'pending')}
-                    onClick={() => void runAction(`start-${inst.id}`, () => api.startXEC2Instance(inst.id))}
-                  >
-                    Start
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={!!busy || inst.status !== 'running'}
-                    onClick={() => void runAction(`stop-${inst.id}`, () => api.stopXEC2Instance(inst.id))}
-                  >
-                    Stop
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={!!busy || inst.status !== 'running'}
-                    onClick={() => void runAction(`reboot-${inst.id}`, () => api.rebootXEC2Instance(inst.id))}
-                  >
-                    Reboot
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={!!busy || inst.status === 'terminated'}
-                    onClick={() => {
-                      if (!confirm(`Terminar ${inst.name}?`)) return
-                      void runAction(`term-${inst.id}`, () => api.terminateXEC2Instance(inst.id))
-                    }}
-                  >
-                    Terminar
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={!!busy}
-                    onClick={() => {
-                      setDomainInst(inst)
-                      setDomain('')
-                      setVisibility('vpn')
-                      setDomainOpen(true)
-                    }}
-                  >
-                    Domínio
-                  </Button>
-                  <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void openMeta(inst)}>
-                    Metadata
-                  </Button>
-                </div>
-              </CardHeader>
-            </Card>
-          ))}
-          {(data?.items ?? []).length === 0 && (
-            <p className="text-sm text-muted-foreground">Nenhuma instância XEC2.</p>
-          )}
-        </div>
-      )}
-
-      <Dialog open={domainOpen} onOpenChange={setDomainOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Anexar domínio</DialogTitle>
-            <DialogDescription>
-              Associar domínio a {domainInst?.name ?? 'VM'} (visibility vpn ou public).
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-3">
-            <div className="space-y-1">
-              <Label htmlFor="xec2-dom">Domínio</Label>
-              <Input id="xec2-dom" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="app.exemplo.corp" />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="xec2-vis">Visibility</Label>
-              <select
-                id="xec2-vis"
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-                value={visibility}
-                onChange={(e) => setVisibility(e.target.value)}
-              >
-                <option value="vpn">vpn</option>
-                <option value="public">public</option>
-              </select>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setDomainOpen(false)}>
-              Cancelar
-            </Button>
-            <Button type="button" disabled={!!busy || !domain.trim()} onClick={() => void attachDomain()}>
-              {busy === 'domain' ? '…' : 'Anexar'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={metaOpen} onOpenChange={setMetaOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Metadata</DialogTitle>
-            <DialogDescription>Documento estável da instância (guest / operadores).</DialogDescription>
-          </DialogHeader>
-          {meta ? (
-            <pre className="max-h-80 overflow-auto rounded-md border border-white/10 p-3 font-mono text-xs">
-              {JSON.stringify(meta, null, 2)}
-            </pre>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      <XEC2InstancesConsole
+        allowLaunch
+        canManage
+        entitled={entitled}
+        entitledFallback={
+          <Card className="border-white/5">
+            <CardHeader>
+              <CardTitle className="text-base">Fora do plano</CardTitle>
+              <CardDescription>XEC2 não está no seu plano actual.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button asChild>
+                <Link to="/billing">Ver upgrade</Link>
+              </Button>
+            </CardContent>
+          </Card>
+        }
+      />
     </div>
   )
 }

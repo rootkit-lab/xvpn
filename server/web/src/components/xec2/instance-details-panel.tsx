@@ -1,0 +1,471 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Download, X } from 'lucide-react'
+import { toast } from 'sonner'
+import {
+  api,
+  type XEC2Image,
+  type XEC2Instance,
+  type XEC2KeyPair,
+  type XEC2Metadata,
+  type XEC2SecurityGroup,
+} from '@/lib/api'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { XMONITOR_CORP_ORIGIN } from '@/lib/product-host'
+import { CopyInline } from './copy-inline'
+import { XEC2StatusBadge } from './status-badge'
+import {
+  buildSshCommand,
+  downloadRdpFile,
+  formatInstanceId,
+  instanceConnectHost,
+  instancePrivateIp,
+  instancePublicDns,
+  instancePublicIp,
+  isWindowsOs,
+  osLabel,
+  sshUserForInstance,
+} from './helpers'
+
+function SummaryField({
+  label,
+  children,
+}: {
+  label: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="min-w-0 space-y-0.5">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-sm">{children}</dd>
+    </div>
+  )
+}
+
+export function InstanceDetailsPanel({
+  instance,
+  images,
+  keys,
+  securityGroups,
+  canManage,
+  onClose,
+  onReload,
+  busy,
+  setBusy,
+  initialTab = 'details',
+}: {
+  instance: XEC2Instance
+  images: XEC2Image[]
+  keys: XEC2KeyPair[]
+  securityGroups: XEC2SecurityGroup[]
+  canManage: boolean
+  onClose: () => void
+  onReload: () => void | Promise<void>
+  busy: string
+  setBusy: (v: string) => void
+  initialTab?: string
+}) {
+  const [tab, setTab] = useState(initialTab)
+  const [meta, setMeta] = useState<XEC2Metadata | null>(null)
+  const [metaError, setMetaError] = useState('')
+  const [domain, setDomain] = useState('')
+  const [visibility, setVisibility] = useState('vpn')
+
+  const iid = formatInstanceId(instance.id)
+  const privateIp = instancePrivateIp(instance)
+  const publicIp = instancePublicIp(instance)
+  const publicDns = instancePublicDns(instance)
+  const host = instanceConnectHost(instance)
+  const windows = isWindowsOs(instance.os_type)
+  const key = keys.find((k) => k.id === instance.ssh_key_id)
+  const user = sshUserForInstance(instance, images)
+  const sshCmd = buildSshCommand({ keyName: key?.name, user, host: host || privateIp })
+
+  useEffect(() => {
+    setTab(initialTab)
+  }, [instance.id, initialTab])
+
+  useEffect(() => {
+    let cancelled = false
+    if (tab !== 'status' && tab !== 'monitoring') return
+    setMetaError('')
+    void (async () => {
+      try {
+        const data = await api.getXEC2Metadata(instance.id)
+        if (!cancelled) setMeta(data)
+      } catch (err) {
+        if (!cancelled) setMetaError(err instanceof Error ? err.message : String(err))
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [tab, instance.id])
+
+  const relatedSgs = useMemo(() => {
+    // Tenant SGs — show all until instance↔SG binding exists in API
+    return securityGroups
+  }, [securityGroups])
+
+  async function attachDomain() {
+    if (!domain.trim()) return
+    setBusy('domain-attach')
+    try {
+      await api.attachXEC2Domain(instance.id, { domain: domain.trim(), visibility })
+      toast.success('Domínio anexado')
+      setDomain('')
+      await onReload()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao anexar')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function detachDomain(d: string) {
+    setBusy('domain-detach')
+    try {
+      await api.detachXEC2Domain(instance.id, d)
+      toast.success('Domínio desanexado')
+      await onReload()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao desanexar')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  return (
+    <div className="flex flex-col border-t border-white/10 bg-card/40">
+      <div className="flex items-center justify-between gap-3 border-b border-white/5 px-4 py-2">
+        <h2 className="truncate font-mono text-sm">
+          Instance: <span className="text-primary">{iid}</span>
+          <span className="text-muted-foreground"> ({instance.name})</span>
+        </h2>
+        <Button type="button" variant="ghost" size="icon-xs" onClick={onClose} title="Fechar">
+          <X className="size-4" />
+        </Button>
+      </div>
+
+      <Tabs value={tab} onValueChange={setTab} className="gap-0">
+        <div className="overflow-x-auto border-b border-white/5 px-2">
+          <TabsList variant="line" className="h-10 w-max min-w-full justify-start rounded-none bg-transparent p-0">
+            {(
+              [
+                ['details', 'Details'],
+                ['connect', 'Connect'],
+                ['security', 'Security'],
+                ['networking', 'Networking'],
+                ['storage', 'Storage'],
+                ['status', 'Status checks'],
+                ['monitoring', 'Monitoring'],
+              ] as const
+            ).map(([value, label]) => (
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="rounded-none data-[state=active]:text-[#ff9900] data-[state=active]:after:bg-[#ff9900]"
+              >
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+
+        <div className="max-h-[min(42vh,420px)] overflow-y-auto p-4">
+          <TabsContent value="details" className="mt-0">
+            <p className="mb-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Instance summary
+            </p>
+            <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <SummaryField label="Instance ID">
+                <CopyInline value={iid} label="Instance ID" />
+              </SummaryField>
+              <SummaryField label="Public IPv4 address">
+                <CopyInline
+                  value={publicIp}
+                  label="Public IPv4"
+                  href={publicIp ? `https://${publicIp}` : undefined}
+                />
+              </SummaryField>
+              <SummaryField label="Private IPv4 addresses">
+                <CopyInline value={privateIp} label="Private IP" />
+              </SummaryField>
+              <SummaryField label="Instance state">
+                <XEC2StatusBadge status={instance.status} />
+              </SummaryField>
+              <SummaryField label="Public IPv4 DNS">
+                <CopyInline
+                  value={publicDns}
+                  label="Public DNS"
+                  href={publicDns ? `https://${publicDns}` : undefined}
+                />
+              </SummaryField>
+              <SummaryField label="Private IP DNS name">
+                <CopyInline value={instance.vpn_domain || ''} label="VPN DNS" />
+              </SummaryField>
+              <SummaryField label="Instance type">
+                <span className="font-mono text-xs">
+                  {instance.plan_name}
+                  {instance.vcpu != null || instance.memory_mb != null || instance.disk_gb != null
+                    ? ` · ${instance.vcpu ?? '—'} vCPU / ${instance.memory_mb ?? '—'} MB / ${instance.disk_gb ?? '—'} GB`
+                    : ''}
+                </span>
+              </SummaryField>
+              <SummaryField label="Hostname">
+                <CopyInline value={instance.hostname || ''} label="Hostname" />
+              </SummaryField>
+              <SummaryField label="Launch time">
+                <span className="font-mono text-xs">{instance.created_at || '—'}</span>
+              </SummaryField>
+              <SummaryField label="Key pair name">
+                <span className="font-mono text-xs">{key?.name || '—'}</span>
+              </SummaryField>
+              <SummaryField label="AMI / OS">
+                <span className="text-sm">{osLabel(instance, images)}</span>
+              </SummaryField>
+              <SummaryField label="VPN Domain">
+                <CopyInline value={instance.vpn_domain || ''} label="VPN Domain" />
+              </SummaryField>
+            </dl>
+          </TabsContent>
+
+          <TabsContent value="connect" className="mt-0 space-y-6">
+            {windows ? (
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold">Connect to your instance using Remote Desktop (RDP)</h3>
+                <ol className="list-decimal space-y-3 pl-5 text-sm text-muted-foreground">
+                  <li>
+                    Host address:{' '}
+                    <CopyInline value={host ? `${host}:3389` : ''} label="RDP host" className="text-foreground" />
+                  </li>
+                  <li>
+                    Username:{' '}
+                    <CopyInline value="Administrator" label="Username" className="text-foreground" />
+                  </li>
+                  <li>Download and open the Remote Desktop file, then enter the Administrator password when prompted.</li>
+                </ol>
+                <Button
+                  type="button"
+                  className="bg-[#ff9900] text-black hover:bg-[#e88b00]"
+                  disabled={!host}
+                  onClick={() => {
+                    if (!host) return
+                    downloadRdpFile(instance.name || iid, host)
+                    toast.success('Ficheiro .rdp descarregado')
+                  }}
+                >
+                  <Download className="size-4" />
+                  Download Remote Desktop file
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold">Connect to your instance using SSH</h3>
+                <ol className="list-decimal space-y-3 pl-5 text-sm text-muted-foreground">
+                  <li>
+                    Locate your private key file (for example{' '}
+                    <code className="text-foreground">~/.ssh/{key?.name || 'key'}.pem</code>).
+                  </li>
+                  <li>
+                    Run{' '}
+                    <CopyInline
+                      value={`chmod 400 ~/.ssh/${key?.name || 'key'}.pem`}
+                      label="chmod"
+                      className="text-foreground"
+                    />
+                  </li>
+                  <li>
+                    Connect with:
+                    <div className="mt-1">
+                      <CopyInline value={sshCmd} label="SSH command" className="text-foreground" />
+                    </div>
+                  </li>
+                  <li>
+                    Via VPN overlay, prefer the <code className="text-foreground">*.corp</code> domain when attached (
+                    <CopyInline
+                      value={instance.vpn_domain || ''}
+                      label="VPN domain"
+                      className="text-foreground"
+                    />
+                    ).
+                  </li>
+                </ol>
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="security" className="mt-0 space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Security groups e portas típicas: SSH <span className="font-mono">22</span>, RDP{' '}
+              <span className="font-mono">3389</span>, HTTP/HTTPS <span className="font-mono">80/443</span>. Firewall da
+              VM segue default-deny no host.
+            </p>
+            {relatedSgs.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nenhum security group no tenant.</p>
+            ) : (
+              relatedSgs.map((sg) => (
+                <div key={sg.id} className="rounded-lg border border-white/10 p-3">
+                  <p className="font-mono text-sm">{sg.name}</p>
+                  {sg.description ? <p className="text-xs text-muted-foreground">{sg.description}</p> : null}
+                  {(sg.rules ?? []).length === 0 ? (
+                    <p className="mt-2 text-xs text-muted-foreground">Sem regras (default-deny).</p>
+                  ) : (
+                    <ul className="mt-2 space-y-1 font-mono text-xs text-muted-foreground">
+                      {(sg.rules ?? []).map((r) => (
+                        <li key={r.id}>
+                          {r.direction}/{r.protocol}{' '}
+                          {r.port_range ||
+                            (r.port_range_min != null
+                              ? r.port_range_max && r.port_range_max !== r.port_range_min
+                                ? `${r.port_range_min}-${r.port_range_max}`
+                                : String(r.port_range_min)
+                              : '—')}{' '}
+                          {r.cidr} {r.action || ''}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))
+            )}
+          </TabsContent>
+
+          <TabsContent value="networking" className="mt-0 space-y-4">
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <SummaryField label="Primary private IPv4">
+                <CopyInline value={privateIp} label="Private IP" />
+              </SummaryField>
+              <SummaryField label="MAC">
+                <CopyInline value={instance.mac_address || ''} label="MAC" />
+              </SummaryField>
+              <SummaryField label="Public domain (XDNS)">
+                <CopyInline value={publicDns} label="Public domain" />
+              </SummaryField>
+              <SummaryField label="VPN domain (*.corp)">
+                <CopyInline value={instance.vpn_domain || ''} label="VPN domain" />
+              </SummaryField>
+            </dl>
+
+            {canManage ? (
+              <div className="space-y-3 rounded-lg border border-white/10 p-3">
+                <p className="text-sm font-medium">Attach domain (XDNS)</p>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <div className="space-y-1 sm:col-span-2">
+                    <Label htmlFor="xec2-attach-dom">Domain</Label>
+                    <Input
+                      id="xec2-attach-dom"
+                      value={domain}
+                      onChange={(e) => setDomain(e.target.value)}
+                      placeholder="app.exemplo.com ou vm.corp.ihuull.com"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="xec2-attach-vis">Visibility</Label>
+                    <select
+                      id="xec2-attach-vis"
+                      className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                      value={visibility}
+                      onChange={(e) => setVisibility(e.target.value)}
+                    >
+                      <option value="vpn">vpn</option>
+                      <option value="public">public</option>
+                    </select>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!!busy || !domain.trim()}
+                  onClick={() => void attachDomain()}
+                >
+                  {busy === 'domain-attach' ? '…' : 'Attach'}
+                </Button>
+                <div className="flex flex-wrap gap-2">
+                  {instance.public_domain ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!!busy}
+                      onClick={() => void detachDomain(instance.public_domain!)}
+                    >
+                      Detach public ({instance.public_domain})
+                    </Button>
+                  ) : null}
+                  {instance.vpn_domain ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!!busy}
+                      onClick={() => void detachDomain(instance.vpn_domain!)}
+                    >
+                      Detach VPN ({instance.vpn_domain})
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </TabsContent>
+
+          <TabsContent value="storage" className="mt-0">
+            <div className="rounded-lg border border-white/10 p-3">
+              <p className="font-mono text-sm">/dev/vda</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Root volume · qcow2 / KVM Virtual Disk · {instance.disk_gb ?? '—'} GB allocated
+              </p>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="status" className="mt-0 space-y-3">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border border-white/10 p-3">
+                <p className="text-xs text-muted-foreground">System reachability</p>
+                <p className="mt-1 text-sm">
+                  {instance.status === 'running' ? 'Reachable' : instance.status === 'error' ? 'Failed' : 'N/A'}
+                </p>
+              </div>
+              <div className="rounded-lg border border-white/10 p-3">
+                <p className="text-xs text-muted-foreground">Instance status</p>
+                <div className="mt-1">
+                  <XEC2StatusBadge status={instance.status} />
+                </div>
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">Cloud-init / metadata (`/v1/xec2/instances/:id/metadata`)</p>
+            {metaError ? <p className="text-sm text-destructive">{metaError}</p> : null}
+            {meta ? (
+              <pre className="max-h-56 overflow-auto rounded-md border border-white/10 p-3 font-mono text-xs">
+                {JSON.stringify(meta, null, 2)}
+              </pre>
+            ) : !metaError ? (
+              <p className="text-sm text-muted-foreground">A carregar metadata…</p>
+            ) : null}
+          </TabsContent>
+
+          <TabsContent value="monitoring" className="mt-0 space-y-3">
+            <dl className="grid gap-3 sm:grid-cols-3">
+              <SummaryField label="vCPUs">
+                <span className="font-mono">{instance.vcpu ?? meta?.vcpu ?? '—'}</span>
+              </SummaryField>
+              <SummaryField label="Memory (MB)">
+                <span className="font-mono">{instance.memory_mb ?? meta?.memory_mb ?? '—'}</span>
+              </SummaryField>
+              <SummaryField label="Disk (GB)">
+                <span className="font-mono">{instance.disk_gb ?? meta?.disk_gb ?? '—'}</span>
+              </SummaryField>
+            </dl>
+            <Button asChild variant="outline" size="sm">
+              <a href={XMONITOR_CORP_ORIGIN} target="_blank" rel="noreferrer">
+                Open XMONITOR
+              </a>
+            </Button>
+          </TabsContent>
+        </div>
+      </Tabs>
+    </div>
+  )
+}

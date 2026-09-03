@@ -1,0 +1,202 @@
+import type { XEC2Image, XEC2Instance, XEC2InstanceStatus, XEC2Plan } from '@/lib/api'
+
+/** Canonical public IPv4 of the ihuull dedicated (shared .100 endpoint). */
+export const XEC2_PUBLIC_IPV4 = '66.29.147.100'
+
+export const WINDOWS_MIN_MEMORY_MB = 4096
+export const WINDOWS_MIN_PLAN = 'ec2.small'
+
+export function formatInstanceId(id: number): string {
+  return `i-${id.toString(16).padStart(8, '0')}`
+}
+
+export function planMemoryMb(plan: Pick<XEC2Plan, 'memory_mb' | 'ram_mb'> | undefined): number {
+  if (!plan) return 0
+  return plan.memory_mb || plan.ram_mb || 0
+}
+
+export function isWindowsOs(osType: string | undefined): boolean {
+  return (osType || '').toLowerCase().includes('windows')
+}
+
+export function planSupportsWindows(plan: XEC2Plan | undefined): boolean {
+  return planMemoryMb(plan) >= WINDOWS_MIN_MEMORY_MB
+}
+
+export function pickWindowsSafePlan(plans: XEC2Plan[], current: string): string {
+  const byName = new Map(plans.map((p) => [p.name, p]))
+  const currentPlan = byName.get(current)
+  if (planSupportsWindows(currentPlan)) return current
+  const preferred = byName.get(WINDOWS_MIN_PLAN)
+  if (preferred && planSupportsWindows(preferred)) return WINDOWS_MIN_PLAN
+  const firstOk = plans.find((p) => planSupportsWindows(p))
+  return firstOk?.name || current
+}
+
+export function instancePrivateIp(inst: XEC2Instance): string {
+  return inst.private_ip || inst.ip_address || ''
+}
+
+export function instancePublicIp(inst: XEC2Instance): string {
+  if (inst.public_domain) return XEC2_PUBLIC_IPV4
+  return ''
+}
+
+export function instancePublicDns(inst: XEC2Instance): string {
+  return inst.public_domain || ''
+}
+
+export function instanceConnectHost(inst: XEC2Instance): string {
+  return (
+    inst.public_domain ||
+    inst.vpn_domain ||
+    instancePublicIp(inst) ||
+    instancePrivateIp(inst) ||
+    ''
+  )
+}
+
+export function sshUserForInstance(inst: XEC2Instance, images: XEC2Image[] = []): string {
+  if (isWindowsOs(inst.os_type)) return 'Administrator'
+  const img = images.find((i) => i.image_id === inst.image_id)
+  if (img?.default_user) return img.default_user
+  const name = (img?.name || inst.image_id || '').toLowerCase()
+  if (name.includes('ubuntu')) return 'ubuntu'
+  if (name.includes('debian')) return 'debian'
+  if (name.includes('centos') || name.includes('rocky') || name.includes('alma')) return 'centos'
+  return 'ubuntu'
+}
+
+export function osLabel(inst: XEC2Instance, images: XEC2Image[] = []): string {
+  const img = images.find((i) => i.image_id === inst.image_id)
+  if (img?.name) {
+    return img.version ? `${img.name}` : img.name
+  }
+  if (isWindowsOs(inst.os_type)) return 'Windows Server'
+  return inst.os_type ? `Linux (${inst.os_type})` : '—'
+}
+
+export function statusCheckLabel(status: XEC2InstanceStatus): string {
+  switch (status) {
+    case 'running':
+      return '2/2 checks passed'
+    case 'pending':
+    case 'stopping':
+    case 'terminating':
+      return '1/2 checks'
+    case 'stopped':
+      return '—'
+    case 'error':
+      return '0/2 checks failed'
+    case 'terminated':
+      return '—'
+    default:
+      return '—'
+  }
+}
+
+export function statusDotClass(status: XEC2InstanceStatus): string {
+  switch (status) {
+    case 'running':
+      return 'bg-emerald-500'
+    case 'pending':
+    case 'stopping':
+    case 'terminating':
+      return 'bg-amber-400'
+    case 'error':
+    case 'terminated':
+      return 'bg-red-500'
+    case 'stopped':
+    default:
+      return 'bg-zinc-400'
+  }
+}
+
+export function canStart(status: XEC2InstanceStatus): boolean {
+  return status === 'stopped' || status === 'pending'
+}
+
+export function canStop(status: XEC2InstanceStatus): boolean {
+  return status === 'running'
+}
+
+export function canReboot(status: XEC2InstanceStatus): boolean {
+  return status === 'running'
+}
+
+export function canTerminate(status: XEC2InstanceStatus): boolean {
+  return status !== 'terminated' && status !== 'terminating'
+}
+
+export function buildSshCommand(opts: {
+  keyName?: string
+  user: string
+  host: string
+}): string {
+  const key = opts.keyName?.trim() || 'key'
+  const host = opts.host || '<host>'
+  return `ssh -i ~/.ssh/${key}.pem ${opts.user}@${host}`
+}
+
+export function buildRdpContents(host: string, username = 'Administrator'): string {
+  const address = host.includes(':') ? host : `${host}:3389`
+  return [
+    'full address:s:' + address,
+    'prompt for credentials:i:1',
+    'administrative session:i:1',
+    'username:s:' + username,
+    '',
+  ].join('\r\n')
+}
+
+export function downloadRdpFile(filename: string, host: string, username = 'Administrator'): void {
+  const body = buildRdpContents(host, username)
+  const blob = new Blob([body], { type: 'application/x-rdp' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename.endsWith('.rdp') ? filename : `${filename}.rdp`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
+export async function copyText(value: string, label?: string): Promise<void> {
+  await navigator.clipboard.writeText(value)
+  // toast is optional at call site; keep helper free of UI deps when unused
+  void label
+}
+
+export function userDataPlaceholder(osType: string | undefined): string {
+  return isWindowsOs(osType) ? '#ps1_sysnative\n# PowerShell user-data…' : '#!/bin/bash\n# cloud-init / bash…'
+}
+
+export function filterInstances(
+  items: XEC2Instance[],
+  query: string,
+  stateFilter: string,
+): XEC2Instance[] {
+  const q = query.trim().toLowerCase()
+  return items.filter((inst) => {
+    if (stateFilter && stateFilter !== 'all' && inst.status !== stateFilter) return false
+    if (!q) return true
+    const id = formatInstanceId(inst.id)
+    const hay = [
+      inst.name,
+      id,
+      inst.status,
+      inst.plan_name,
+      inst.os_type,
+      inst.hostname,
+      instancePrivateIp(inst),
+      inst.public_domain,
+      inst.vpn_domain,
+      String(inst.client_id),
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+    return hay.includes(q)
+  })
+}

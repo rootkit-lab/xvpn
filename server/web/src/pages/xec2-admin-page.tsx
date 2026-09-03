@@ -1,34 +1,18 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import {
-  api,
-  ApiError,
-  type XEC2Instance,
-  type XEC2InstanceStatus,
-  type XEC2SecurityGroup,
-} from '@/lib/api'
+import { api, ApiError, type XEC2SecurityGroup } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { useAuth } from '@/lib/auth-context'
 import { canWriteAdminProduct, isAdminRole } from '@/lib/roles'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import { XEC2InstancesConsole } from '@/components/xec2'
 
 export type XEC2AdminSection = 'instances' | 'plans' | 'security-groups'
-
-function StatusBadge({ status }: { status: XEC2InstanceStatus }) {
-  const variant =
-    status === 'running' ? 'secondary' : status === 'error' || status === 'terminated' ? 'destructive' : 'outline'
-  return <Badge variant={variant}>{status}</Badge>
-}
-
-function instanceIP(inst: XEC2Instance): string {
-  return inst.ip_address || inst.private_ip || '—'
-}
 
 export function XEC2AdminPage({ section }: { section: XEC2AdminSection }) {
   return (
@@ -40,7 +24,7 @@ export function XEC2AdminPage({ section }: { section: XEC2AdminSection }) {
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {section === 'instances'
-            ? 'VMs KVM de todos os clientes (scope=all).'
+            ? 'Console AWS-style cross-client (scope=all).'
             : section === 'plans'
               ? 'Catálogo de SKUs e orçamento do host nc-ph-3726.'
               : 'Grupos e regras (default-deny).'}
@@ -69,87 +53,14 @@ export function XEC2AdminPage({ section }: { section: XEC2AdminSection }) {
 function XEC2InstancesAdmin() {
   const { user } = useAuth()
   const canWrite = isAdminRole(user?.role) && canWriteAdminProduct(user?.role, user?.products, 'compute')
-  const fetchList = useCallback(() => api.listXEC2Instances({ scope: 'all' }), [])
-  const { data, loading, reload, error } = usePollingData(fetchList, 10_000)
-  const [busy, setBusy] = useState('')
-
-  async function run(label: string, fn: () => Promise<unknown>) {
-    setBusy(label)
-    try {
-      await fn()
-      toast.success('Atualizado')
-      await reload()
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Falha')
-    } finally {
-      setBusy('')
-    }
-  }
-
-  if (loading && !data) return <Skeleton className="h-48 w-full" />
-  if (error) return <p className="text-sm text-destructive">{error}</p>
-
-  const items = data?.items ?? []
 
   return (
-    <div className="flex flex-col gap-3">
-      {items.map((inst) => (
-        <Card key={inst.id} className="border-white/5">
-          <CardHeader className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <CardTitle className="font-mono text-base">{inst.name}</CardTitle>
-                <StatusBadge status={inst.status} />
-                <Badge variant="outline">client #{inst.client_id}</Badge>
-              </div>
-              <CardDescription className="mt-1">
-                {inst.plan_name} · IP {instanceIP(inst)} · {inst.hostname || '—'} · {inst.os_type}
-              </CardDescription>
-            </div>
-            {canWrite ? (
-              <div className="flex flex-wrap gap-1">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!!busy || (inst.status !== 'stopped' && inst.status !== 'pending')}
-                  onClick={() => void run(`start-${inst.id}`, () => api.startXEC2Instance(inst.id))}
-                >
-                  Start
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!!busy || inst.status !== 'running'}
-                  onClick={() => void run(`stop-${inst.id}`, () => api.stopXEC2Instance(inst.id))}
-                >
-                  Stop
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!!busy || inst.status !== 'running'}
-                  onClick={() => void run(`reboot-${inst.id}`, () => api.rebootXEC2Instance(inst.id))}
-                >
-                  Reboot
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!!busy || inst.status === 'terminated'}
-                  onClick={() => {
-                    if (!confirm(`Terminar ${inst.name}?`)) return
-                    void run(`term-${inst.id}`, () => api.terminateXEC2Instance(inst.id))
-                  }}
-                >
-                  Terminar
-                </Button>
-              </div>
-            ) : null}
-          </CardHeader>
-        </Card>
-      ))}
-      {items.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma instância.</p> : null}
-    </div>
+    <XEC2InstancesConsole
+      listScope="all"
+      allowLaunch={false}
+      canManage={canWrite}
+      showClientColumn
+    />
   )
 }
 

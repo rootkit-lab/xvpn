@@ -258,6 +258,9 @@ const XPortalXEC2Page = lazy(() =>
 const XPortalXEC2LaunchPage = lazy(() =>
   import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalXEC2LaunchPage })),
 )
+const XPortalXEC2KeyPairsPage = lazy(() =>
+  import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalXEC2KeyPairsPage })),
+)
 const PlayStoreLayout = lazy(() => import('@/pages/play-store-page').then((m) => ({ default: m.PlayStoreLayout })))
 const PlayStoreHome = lazy(() => import('@/pages/play-store-page').then((m) => ({ default: m.PlayStoreHome })))
 const PlayStoreDetail = lazy(() => import('@/pages/play-store-page').then((m) => ({ default: m.PlayStoreDetail })))
@@ -713,7 +716,7 @@ function XPortalApp() {
           <Route path="xec2/images" element={<XPortalServicePlaceholder title="XEC2 — Images" />} />
           <Route
             path="xec2/key-pairs"
-            element={<XPortalServicePlaceholder title="XEC2 — Key pairs" />}
+            element={<XPortalXEC2KeyPairsPage />}
           />
           <Route
             path="xec2/security-groups"

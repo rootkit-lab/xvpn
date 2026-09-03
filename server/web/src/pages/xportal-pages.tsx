@@ -17,7 +17,7 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MongoBsonView } from '@/components/mongo-bson-view'
 import { docsToCsv, downloadCsv } from '@/lib/mongo-csv'
-import { XEC2InstancesConsole, LaunchInstancePage } from '@/components/xec2'
+import { XEC2InstancesConsole, LaunchInstancePage, KeyPairsPage } from '@/components/xec2'
 import { XContainersConsole } from '@/components/xcontainers'
 
 /** Labels de produto no portal (cliente). */
@@ -877,3 +877,5 @@ export function XPortalXEC2LaunchPage() {
 
   return <LaunchInstancePage />
 }
+
+export function XPortalXEC2KeyPairsPage() { return <KeyPairsPage /> }

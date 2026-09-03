@@ -1688,6 +1688,14 @@ export interface WorkProjectView {
   filter?: string
 }
 
+export interface WorkProjectWorkflow {
+  id: string
+  enabled: boolean
+  column?: string
+  filter?: string
+  kinds?: string[]
+}
+
 export interface WorkItemLabel {
   name: string
   color: string
@@ -1700,6 +1708,8 @@ export interface WorkItem {
   position: number
   issue?: number
   mr?: number
+  issue_status?: string
+  mr_status?: string
   labels?: WorkItemLabel[]
   assignees?: string[]
   milestone?: number
@@ -1809,6 +1819,7 @@ export interface WorkProject {
   template: string
   columns: string[]
   views?: WorkProjectView[]
+  workflows?: WorkProjectWorkflow[]
   item_count: number
   author: string
   repo?: string
@@ -2793,6 +2804,7 @@ export const api = {
       add_view?: { id?: string; name: string; layout: WorkProjectLayout | string; filter?: string }
       remove_view?: string
       seed_roadmap_views?: boolean
+      workflows?: WorkProjectWorkflow[]
     },
   ) =>
     request<WorkProject>(projectAPI(slug, `/work-projects/${n}`), {
@@ -2822,6 +2834,7 @@ export const api = {
       add_view?: { id?: string; name: string; layout: WorkProjectLayout | string; filter?: string }
       remove_view?: string
       seed_roadmap_views?: boolean
+      workflows?: WorkProjectWorkflow[]
     },
   ) => request<WorkProject>(`/xgit/work-projects/${n}`, { method: 'PATCH', body: JSON.stringify(body) }),
   createUserWorkItem: (n: number, body: { title: string; column?: string }) =>

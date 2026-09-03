@@ -154,6 +154,8 @@ xg project item move 1 42 --column Done
 xg project item remove 1 42
 ```
 
+Boards têm **workflows** built-in (paridade GitHub Projects, #113): issue aberta → Todo; assign ou push `feat/<N>-…` → In Progress; issue fechada / PR merged → Done. Aba Workflows no board; `PATCH .../work-projects/:n` com `{ "workflows": [...] }`. `xg project item add` continua válido (idempotente se auto-add já criou o cartão).
+
 ### Retry em 502/503/504
 
 `xg project view` e `xg project item add|move|remove` fazem até **3 tentativas** com backoff

@@ -228,8 +228,8 @@ Erros: `{ "errors": [{ "message": "..." }] }`. Repo inexistente/sem ACL →
 | PATCH | `/api/projects/:org/:slug/milestones/:n` | autor, maintainer+ ou `forge` | título, due, open/closed |
 | GET | `/api/projects/:org/:slug/work-projects` | sessão + ACL | boards do repo. `?status=&q=` |
 | POST | `/api/projects/:org/:slug/work-projects` | reporter+ ou `forge` | `template`: `kanban`/`board`/`table`/`bug`/`roadmap` |
-| GET | `/api/projects/:org/:slug/work-projects/:n` | sessão + ACL | inclui `items` |
-| PATCH | `/api/projects/:org/:slug/work-projects/:n` | autor, maintainer+ ou `forge` | título, open/closed |
+| PATCH | `/api/projects/:org/:slug/work-projects/:n` | autor, maintainer+ ou `forge` | título, open/closed, views, `workflows` (built-in GitHub-like: `auto_add`, `item_closed`, …) |
+| GET | `/api/projects/:org/:slug/work-projects/:n` | sessão + ACL | inclui `items` (sem archived), `workflows`; GET hidrata defaults + backfill closed→Done |
 | GET | `/api/projects/:org/:slug/work-projects/:n/items` | sessão + ACL | |
 | POST | `/api/projects/:org/:slug/work-projects/:n/items` | reporter+ | draft (`title`) ou `issue`/`mr` |
 | PATCH | `/api/projects/:org/:slug/work-projects/:n/items/:id` | reporter+ | `column`, `position`, `title` |

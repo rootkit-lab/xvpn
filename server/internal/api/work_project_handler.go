@@ -17,24 +17,25 @@ import (
 const maxWorkTitleRunes = 120
 
 type workProjectJSON struct {
-	Number      uint                    `json:"number"`
-	Title       string                  `json:"title"`
-	Description string                  `json:"description"`
-	Status      store.WorkProjectStatus `json:"status"`
-	Layout      string                  `json:"layout"`
-	Template    string                  `json:"template"`
-	Columns     []string                `json:"columns"`
-	Views       []store.WorkProjectView `json:"views"`
-	ItemCount   int64                   `json:"item_count"`
-	Author      string                  `json:"author"`
-	Repo        string                  `json:"repo,omitempty"`
-	Org         string                  `json:"org,omitempty"`
-	Slug        string                  `json:"slug,omitempty"`
-	ClosedAt    *time.Time              `json:"closed_at,omitempty"`
-	CreatedAt   time.Time               `json:"created_at"`
-	UpdatedAt   time.Time               `json:"updated_at"`
-	CanUpdate   bool                    `json:"can_update,omitempty"`
-	Items       []workItemJSON          `json:"items,omitempty"`
+	Number      uint                        `json:"number"`
+	Title       string                      `json:"title"`
+	Description string                      `json:"description"`
+	Status      store.WorkProjectStatus     `json:"status"`
+	Layout      string                      `json:"layout"`
+	Template    string                      `json:"template"`
+	Columns     []string                    `json:"columns"`
+	Views       []store.WorkProjectView     `json:"views"`
+	Workflows   []store.WorkProjectWorkflow `json:"workflows"`
+	ItemCount   int64                       `json:"item_count"`
+	Author      string                      `json:"author"`
+	Repo        string                      `json:"repo,omitempty"`
+	Org         string                      `json:"org,omitempty"`
+	Slug        string                      `json:"slug,omitempty"`
+	ClosedAt    *time.Time                  `json:"closed_at,omitempty"`
+	CreatedAt   time.Time                   `json:"created_at"`
+	UpdatedAt   time.Time                   `json:"updated_at"`
+	CanUpdate   bool                        `json:"can_update,omitempty"`
+	Items       []workItemJSON              `json:"items,omitempty"`
 }
 
 type workItemLabelJSON struct {
@@ -43,17 +44,19 @@ type workItemLabelJSON struct {
 }
 
 type workItemJSON struct {
-	ID        uint                `json:"id"`
-	Title     string              `json:"title"`
-	Column    string              `json:"column"`
-	Position  int                 `json:"position"`
-	Issue     *uint               `json:"issue,omitempty"`
-	MR        *uint               `json:"mr,omitempty"`
-	Labels    []workItemLabelJSON `json:"labels,omitempty"`
-	Assignees []string            `json:"assignees,omitempty"`
-	Milestone *uint               `json:"milestone,omitempty"`
-	Author    string              `json:"author"`
-	CreatedAt time.Time           `json:"created_at"`
+	ID          uint                `json:"id"`
+	Title       string              `json:"title"`
+	Column      string              `json:"column"`
+	Position    int                 `json:"position"`
+	Issue       *uint               `json:"issue,omitempty"`
+	MR          *uint               `json:"mr,omitempty"`
+	IssueStatus string              `json:"issue_status,omitempty"`
+	MRStatus    string              `json:"mr_status,omitempty"`
+	Labels      []workItemLabelJSON `json:"labels,omitempty"`
+	Assignees   []string            `json:"assignees,omitempty"`
+	Milestone   *uint               `json:"milestone,omitempty"`
+	Author      string              `json:"author"`
+	CreatedAt   time.Time           `json:"created_at"`
 }
 
 type createWorkProjectRequest struct {
@@ -64,16 +67,17 @@ type createWorkProjectRequest struct {
 }
 
 type patchWorkProjectRequest struct {
-	Title            *string                `json:"title"`
-	Description      *string                `json:"description"`
-	Status           *string                `json:"status"`
-	Columns          *[]string              `json:"columns"`
-	AddColumn        *string                `json:"add_column"`
-	RenameColumn     *renameColumnRequest   `json:"rename_column"`
-	RemoveColumn     *removeColumnRequest   `json:"remove_column"`
-	AddView          *store.WorkProjectView `json:"add_view"`
-	RemoveView       *string                `json:"remove_view"`
-	SeedRoadmapViews *bool                  `json:"seed_roadmap_views"`
+	Title            *string                      `json:"title"`
+	Description      *string                      `json:"description"`
+	Status           *string                      `json:"status"`
+	Columns          *[]string                    `json:"columns"`
+	AddColumn        *string                      `json:"add_column"`
+	RenameColumn     *renameColumnRequest         `json:"rename_column"`
+	RemoveColumn     *removeColumnRequest         `json:"remove_column"`
+	AddView          *store.WorkProjectView       `json:"add_view"`
+	RemoveView       *string                      `json:"remove_view"`
+	SeedRoadmapViews *bool                        `json:"seed_roadmap_views"`
+	Workflows        *[]store.WorkProjectWorkflow `json:"workflows"`
 }
 
 type createWorkItemRequest struct {
@@ -164,6 +168,7 @@ func matchColumn(columns []string, raw string) (string, bool) {
 
 func (a *App) workProjectJSON(user store.User, proj store.Project, wp store.WorkProject, withItems bool) workProjectJSON {
 	ensureWorkViews(&wp)
+	ensureWorkWorkflows(&wp)
 	out := workProjectJSON{
 		Number:      wp.Number,
 		Title:       wp.Title,
@@ -173,6 +178,7 @@ func (a *App) workProjectJSON(user store.User, proj store.Project, wp store.Work
 		Template:    wp.Template,
 		Columns:     wp.Columns,
 		Views:       wp.Views,
+		Workflows:   wp.Workflows,
 		ClosedAt:    wp.ClosedAt,
 		CreatedAt:   wp.CreatedAt,
 		UpdatedAt:   wp.UpdatedAt,
@@ -182,6 +188,9 @@ func (a *App) workProjectJSON(user store.User, proj store.Project, wp store.Work
 	}
 	if out.Views == nil {
 		out.Views = []store.WorkProjectView{}
+	}
+	if out.Workflows == nil {
+		out.Workflows = []store.WorkProjectWorkflow{}
 	}
 	var author store.User
 	if a.Store.DB.First(&author, wp.AuthorID).Error == nil {
@@ -193,7 +202,7 @@ func (a *App) workProjectJSON(user store.User, proj store.Project, wp store.Work
 		out.Slug = proj.Slug
 		out.Repo = a.projectRepo(proj)
 	}
-	_ = a.Store.DB.Model(&store.WorkItem{}).Where("work_project_id = ?", wp.ID).Count(&out.ItemCount).Error
+	_ = a.Store.DB.Model(&store.WorkItem{}).Where("work_project_id = ? AND archived_at IS NULL", wp.ID).Count(&out.ItemCount).Error
 	if wp.ProjectID == 0 {
 		out.CanUpdate = user.ID == wp.OwnerUserID || user.ID == wp.AuthorID
 	} else {
@@ -201,7 +210,7 @@ func (a *App) workProjectJSON(user store.User, proj store.Project, wp store.Work
 	}
 	if withItems {
 		var rows []store.WorkItem
-		_ = a.Store.DB.Where("work_project_id = ?", wp.ID).Order("position asc, id asc").Find(&rows).Error
+		_ = a.Store.DB.Where("work_project_id = ? AND archived_at IS NULL", wp.ID).Order("position asc, id asc").Find(&rows).Error
 		out.Items = a.workItemsJSON(proj, rows)
 	}
 	return out
@@ -213,6 +222,8 @@ func (a *App) workItemsJSON(proj store.Project, rows []store.WorkItem) []workIte
 	seenAuthors := make(map[uint]struct{}, len(rows))
 	issueNums := make([]uint, 0, len(rows))
 	seenIssues := make(map[uint]struct{}, len(rows))
+	mrNums := make([]uint, 0, len(rows))
+	seenMRs := make(map[uint]struct{}, len(rows))
 	for _, it := range rows {
 		if it.AuthorID != 0 {
 			if _, ok := seenAuthors[it.AuthorID]; !ok {
@@ -227,6 +238,13 @@ func (a *App) workItemsJSON(proj store.Project, rows []store.WorkItem) []workIte
 				issueNums = append(issueNums, n)
 			}
 		}
+		if it.MRNumber != nil && proj.ID > 0 {
+			n := *it.MRNumber
+			if _, ok := seenMRs[n]; !ok {
+				seenMRs[n] = struct{}{}
+				mrNums = append(mrNums, n)
+			}
+		}
 	}
 	names := make(map[uint]string, len(authorIDs))
 	if len(authorIDs) > 0 {
@@ -237,6 +255,7 @@ func (a *App) workItemsJSON(proj store.Project, rows []store.WorkItem) []workIte
 		}
 	}
 	issuesByNum := make(map[uint]store.Issue, len(issueNums))
+	mrsByNum := make(map[uint]store.MergeRequest, len(mrNums))
 	assigneeIDs := make([]uint, 0)
 	seenAssignees := make(map[uint]struct{})
 	if len(issueNums) > 0 {
@@ -251,6 +270,13 @@ func (a *App) workItemsJSON(proj store.Project, rows []store.WorkItem) []workIte
 				seenAssignees[id] = struct{}{}
 				assigneeIDs = append(assigneeIDs, id)
 			}
+		}
+	}
+	if len(mrNums) > 0 {
+		var mrs []store.MergeRequest
+		_ = a.Store.DB.Where("project_id = ? AND number IN ?", proj.ID, mrNums).Find(&mrs).Error
+		for _, mr := range mrs {
+			mrsByNum[mr.Number] = mr
 		}
 	}
 	assigneeNames := make(map[uint]string, len(assigneeIDs))
@@ -287,6 +313,12 @@ func (a *App) workItemsJSON(proj store.Project, rows []store.WorkItem) []workIte
 					}
 				}
 				row.Milestone = iss.MilestoneID
+				row.IssueStatus = string(iss.Status)
+			}
+		}
+		if it.MRNumber != nil {
+			if mr, ok := mrsByNum[*it.MRNumber]; ok {
+				row.MRStatus = string(mr.Status)
 			}
 		}
 		out = append(out, row)
@@ -400,6 +432,7 @@ func (a *App) handleCreateWorkProject(c *gin.Context) {
 			Template:    tpl,
 			Columns:     columns,
 			Views:       workViewsForTemplate(tpl, layout),
+			Workflows:   defaultWorkWorkflows(),
 			AuthorID:    user.ID,
 			OwnerUserID: user.ID,
 		}
@@ -418,6 +451,7 @@ func (a *App) handleGetWorkProject(c *gin.Context) {
 	if !ok {
 		return
 	}
+	a.hydrateWorkProject(proj, &wp)
 	c.JSON(http.StatusOK, a.workProjectJSON(user, proj, wp, true))
 }
 
@@ -519,6 +553,12 @@ func (a *App) handlePatchWorkProject(c *gin.Context) {
 		}
 		wp.Views = next
 	}
+	if req.Workflows != nil {
+		if msg := applyWorkflowsPatch(&wp, *req.Workflows); msg != "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+			return
+		}
+	}
 	if columnPatchRequested(req) {
 		if st, msg, err := a.patchWorkProjectColumns(a.Store.DB, &wp, req); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
@@ -545,7 +585,7 @@ func (a *App) handleListWorkItems(c *gin.Context) {
 		return
 	}
 	var rows []store.WorkItem
-	if err := a.Store.DB.Where("work_project_id = ?", wp.ID).Order("position asc, id asc").Find(&rows).Error; err != nil {
+	if err := a.Store.DB.Where("work_project_id = ? AND archived_at IS NULL", wp.ID).Order("position asc, id asc").Find(&rows).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
@@ -639,6 +679,8 @@ func (a *App) handleCreateWorkItem(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
+	ensureWorkWorkflows(&wp)
+	a.applyItemAdded(proj, wp, &item)
 	c.JSON(http.StatusCreated, a.workItemJSON(proj, item))
 }
 
@@ -688,6 +730,10 @@ func (a *App) handlePatchWorkItem(c *gin.Context) {
 	if err := a.Store.DB.Save(&item).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
+	}
+	if req.Column != nil {
+		ensureWorkWorkflows(&wp)
+		a.applyAutoClose(proj, user, wp, item)
 	}
 	c.JSON(http.StatusOK, a.workItemJSON(proj, item))
 }

@@ -1,8 +1,8 @@
 import { type DragEvent, type FormEvent, type KeyboardEvent, useCallback, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { FolderKanban, LayoutGrid, Table2, Bug, Map, Plus, MoreHorizontal } from 'lucide-react'
-import { api, ApiError, type ProjectRole, type WorkItem, type WorkProjectTemplate, type WorkProjectView } from '@/lib/api'
+import { FolderKanban, LayoutGrid, Table2, Bug, Map, Plus, MoreHorizontal, Workflow } from 'lucide-react'
+import { api, ApiError, type ProjectRole, type WorkItem, type WorkProjectTemplate, type WorkProjectView, type WorkProjectWorkflow } from '@/lib/api'
 import { formatRelativeTime } from '@/lib/format'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { useAuth } from '@/lib/auth-context'
@@ -47,6 +47,26 @@ const TEMPLATES: { id: WorkProjectTemplate; title: string; blurb: string; icon: 
   { id: 'bug', title: 'Bug tracker', blurb: 'Triage → In Progress → Done.', icon: Bug },
   { id: 'roadmap', title: 'Roadmap', blurb: 'Preset Up Next / Exploring / Shipped / Paused — colunas editáveis.', icon: Map },
 ]
+
+const WORKFLOW_META: Record<string, { name: string; blurb: string; column?: boolean; filter?: boolean }> = {
+  auto_add: { name: 'Auto-add to project', blurb: 'Quando uma issue é aberta neste repositório, o cartão entra no board.' },
+  auto_add_sub_issues: { name: 'Auto-add sub-issues to project', blurb: 'Filhos de issues já no board são adicionados automaticamente.' },
+  auto_archive: {
+    name: 'Auto-archive items',
+    blurb: 'Arquiva issues fechadas que batem no filtro (GitHub: a cada 12h; XGIT no GET do board).',
+    filter: true,
+  },
+  auto_close_issue: { name: 'Auto-close issue', blurb: 'Quando o status passa para Done, fecha a issue.', column: true },
+  item_added: { name: 'Item added to project', blurb: 'Item adicionado ao board recebe este status.', column: true },
+  item_closed: { name: 'Item closed', blurb: 'Issue ou PR fechado vai para este status.', column: true },
+  item_reopened: { name: 'Item reopened', blurb: 'Issue reaberta volta a este status.', column: true },
+  item_assigned: { name: 'Item assigned', blurb: 'Assign de um dev move para este status (XGIT).', column: true },
+  branch_started: { name: 'Branch started', blurb: 'Push feat|fix|…/<N>-slug move a issue para este status.', column: true },
+  pr_linked: { name: 'Pull request linked to issue', blurb: 'PR com Closes #N ou branch numerada → este status.', column: true },
+  pr_merged: { name: 'Pull request merged', blurb: 'PR merged move o cartão (e issues ligadas) para este status.', column: true },
+  code_changes_requested: { name: 'Code changes requested', blurb: 'Review request_changes no PR ligado.', column: true },
+  code_review_approved: { name: 'Code review approved', blurb: 'Review approve no PR ligado.', column: true },
+}
 
 function canWriteForge(user: ReturnType<typeof useAuth>['user'], role?: ProjectRole) {
   return (
@@ -234,10 +254,21 @@ export function XgitProjectBoardPage() {
   const activeView = views.find((v) => v.id === viewParam) ?? views[0]
   const activeLayout = activeView?.layout || data.layout || 'board'
   const visibleItems = filterWorkItems(items, activeView?.filter)
+  const workflows = data.workflows ?? []
+  const enabledWorkflows = workflows.filter((w) => w.enabled).length
+  const workflowsTab = searchParams.get('tab') === 'workflows'
 
   function setView(id: string) {
     const next = new URLSearchParams(searchParams)
     next.set('view', id)
+    next.delete('tab')
+    setSearchParams(next, { replace: true })
+  }
+
+  function setWorkflowsTab(on: boolean) {
+    const next = new URLSearchParams(searchParams)
+    if (on) next.set('tab', 'workflows')
+    else next.delete('tab')
     setSearchParams(next, { replace: true })
   }
 
@@ -418,13 +449,14 @@ export function XgitProjectBoardPage() {
       </div>
       {data.description ? <p className="text-sm text-muted-foreground">{data.description}</p> : null}
 
-      <div className="flex flex-wrap items-center gap-1 border-b border-border/60 pb-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
+        <div className="flex flex-wrap items-center gap-1">
         {views.map((v) => (
           <Button
             key={v.id}
             type="button"
             size="sm"
-            variant={activeView?.id === v.id ? 'default' : 'ghost'}
+            variant={!workflowsTab && activeView?.id === v.id ? 'default' : 'ghost'}
             onClick={() => setView(v.id)}
           >
             {v.name}
@@ -441,7 +473,36 @@ export function XgitProjectBoardPage() {
             Roadmap views
           </Button>
         ) : null}
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant={workflowsTab ? 'default' : 'ghost'}
+          onClick={() => setWorkflowsTab(!workflowsTab)}
+        >
+          <Workflow className="mr-1 size-3.5" />
+          Workflows
+          {enabledWorkflows > 0 ? (
+            <Badge variant="secondary" className="ml-1.5 h-5 min-w-5 px-1">
+              {enabledWorkflows}
+            </Badge>
+          ) : null}
+        </Button>
       </div>
+
+      {workflowsTab ? (
+        <WorkProjectWorkflowsPanel
+          workflows={workflows}
+          columns={data.columns}
+          canUpdate={!!data.can_update}
+          onSave={async (next) => {
+            await api.patchWorkProject(`${org}/${slug}`, number, { workflows: next })
+            reload()
+            toast.success('Workflows guardados')
+          }}
+        />
+      ) : (
+      <>
 
       {activeView?.filter ? (
         <p className="font-mono text-xs text-muted-foreground">
@@ -573,6 +634,8 @@ export function XgitProjectBoardPage() {
                         paneItemId === it.id
                           ? 'border-primary bg-primary/10'
                           : 'border-border/60 bg-background/40 hover:border-border',
+                        (it.issue_status === 'closed' || it.mr_status === 'merged' || it.mr_status === 'closed') &&
+                          'opacity-55',
                       )}
                     >
                       <ItemTitle org={org} slug={slug} item={it} onOpenIssue={openIssuePane} active={paneItemId === it.id} />
@@ -612,6 +675,8 @@ export function XgitProjectBoardPage() {
         </div>
         {issuePane}
       </div>
+      </>
+      )}
     </div>
   )
 }
@@ -797,7 +862,11 @@ function ItemTitle({
       return (
         <button
           type="button"
-          className={cn('w-full text-left text-sm hover:underline', active && 'font-medium text-primary')}
+          className={cn(
+            'w-full text-left text-sm hover:underline',
+            active && 'font-medium text-primary',
+            item.issue_status === 'closed' && 'text-muted-foreground line-through',
+          )}
           onClick={() => onOpenIssue(item)}
         >
           #{item.issue} {item.title}
@@ -818,4 +887,131 @@ function ItemTitle({
     )
   }
   return <p className="text-sm">{item.title}</p>
+}
+
+function WorkProjectWorkflowsPanel({
+  workflows,
+  columns,
+  canUpdate,
+  onSave,
+}: {
+  workflows: WorkProjectWorkflow[]
+  columns: string[]
+  canUpdate: boolean
+  onSave: (next: WorkProjectWorkflow[]) => Promise<void>
+}) {
+  const [draft, setDraft] = useState(workflows)
+  const [selected, setSelected] = useState(workflows[0]?.id ?? '')
+  const [busy, setBusy] = useState(false)
+  const current = draft.find((w) => w.id === selected) ?? draft[0]
+  const meta = current ? WORKFLOW_META[current.id] : undefined
+
+  function patchCurrent(partial: Partial<WorkProjectWorkflow>) {
+    if (!current) return
+    setDraft((prev) => prev.map((w) => (w.id === current.id ? { ...w, ...partial } : w)))
+  }
+
+  async function save() {
+    setBusy(true)
+    try {
+      await onSave(draft)
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao guardar workflows')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="grid min-h-[28rem] gap-0 overflow-hidden rounded-[18px] border border-border/40 md:grid-cols-[minmax(16rem,22rem)_1fr]">
+      <aside className="border-b border-border/50 p-3 md:border-b-0 md:border-r">
+        <p className="hud-label mb-2 text-muted-foreground/70">Default workflows</p>
+        <ul className="flex flex-col gap-0.5">
+          {draft.map((w) => {
+            const label = WORKFLOW_META[w.id]?.name ?? w.id
+            return (
+              <li key={w.id}>
+                <button
+                  type="button"
+                  className={cn(
+                    'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm',
+                    current?.id === w.id ? 'bg-primary/10 text-foreground' : 'text-muted-foreground hover:bg-background/50',
+                  )}
+                  onClick={() => setSelected(w.id)}
+                >
+                  <span
+                    className={cn(
+                      'size-2 shrink-0 rounded-full',
+                      w.enabled ? 'bg-[var(--safe)]' : 'border border-muted-foreground/50',
+                    )}
+                  />
+                  <span className="truncate">{label}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </aside>
+      <section className="flex flex-col gap-4 p-4">
+        {current ? (
+          <>
+            <div>
+              <h3 className="font-display text-lg font-semibold">{meta?.name ?? current.id}</h3>
+              <p className="mt-1 text-sm text-muted-foreground">{meta?.blurb}</p>
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="size-4 accent-[color:var(--safe)]"
+                checked={current.enabled}
+                disabled={!canUpdate}
+                onChange={(e) => patchCurrent({ enabled: e.target.checked })}
+              />
+              Enabled
+            </label>
+            {meta?.column ? (
+              <div className="grid gap-1">
+                <Label>Status</Label>
+                <select
+                  className="field-glass h-9 rounded-md px-2 text-sm"
+                  value={current.column || columns[0] || ''}
+                  disabled={!canUpdate}
+                  onChange={(e) => patchCurrent({ column: e.target.value })}
+                >
+                  {columns.map((col) => (
+                    <option key={col} value={col}>
+                      {col}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+            {meta?.filter ? (
+              <div className="grid gap-1">
+                <Label>Filter</Label>
+                <Input
+                  className="field-glass font-mono text-xs"
+                  value={current.filter ?? ''}
+                  disabled={!canUpdate}
+                  onChange={(e) => patchCurrent({ filter: e.target.value })}
+                />
+              </div>
+            ) : null}
+            {canUpdate ? (
+              <div className="mt-auto flex justify-end gap-2">
+                <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setDraft(workflows)}>
+                  Discard
+                </Button>
+                <Button type="button" className="btn-glow" size="sm" disabled={busy} onClick={() => void save()}>
+                  {busy ? 'Saving…' : 'Save workflow'}
+                </Button>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">Sem workflows neste project.</p>
+        )}
+      </section>
+    </div>
+  )
 }

@@ -504,6 +504,7 @@ func (a *App) enqueuePushJobs(proj store.Project, updates []forge.RefUpdate, act
 		}
 		a.enqueueMatchingWorkflows(proj, trigger, u.Ref, u.NewHex, nil, actor, store.CiPending)
 	}
+	a.applyBranchStarted(proj, updates)
 	a.dispatchPushWebhooks(proj, updates, actor)
 }
 

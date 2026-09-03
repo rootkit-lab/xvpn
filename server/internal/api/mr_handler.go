@@ -550,6 +550,7 @@ func (a *App) handleCreateMergeRequest(c *gin.Context) {
 	}
 	_ = a.Store.LogAudit(callerUsername(c), "project.pr.open", fmt.Sprintf("%s#%d", proj.Slug, mr.Number))
 	a.enqueueCIForOpenPR(proj, user, mr)
+	a.applyPRLinked(proj, mr)
 	a.dispatchWebhooks(proj, store.WebhookEventPullRequest, map[string]any{
 		"action": "opened",
 		"number": mr.Number,
@@ -656,6 +657,7 @@ func (a *App) handleMergeMergeRequest(c *gin.Context) {
 	mr.MergedAt = &now
 	mr.MergedByID = &uid
 	a.closeLinkedIssues(proj, user, forge.LinkedIssueNumbers(mr.Description))
+	a.applyPRMerged(proj, mr)
 	noteBody := fmt.Sprintf("Pull request #%d merged into %s (%s)", mr.Number, mr.TargetBranch, method)
 	if adminOverride {
 		noteBody += " [admin override — checks ignored]"
@@ -723,6 +725,7 @@ func (a *App) handleCloseMergeRequest(c *gin.Context) {
 	}
 	mr.Status = store.MRClosed
 	_ = a.Store.LogAudit(callerUsername(c), "project.pr.close", fmt.Sprintf("%s#%d", proj.Slug, mr.Number))
+	a.applyPRClosed(proj, mr)
 	a.dispatchWebhooks(proj, store.WebhookEventPullRequest, map[string]any{
 		"action": "closed",
 		"number": mr.Number,
@@ -1099,6 +1102,7 @@ func (a *App) handleCreateMRReview(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
+	a.applyCodeReview(proj, mr, st)
 	if body != "" || st != store.MRReviewComment {
 		note := store.Message{
 			ThreadKind: store.ThreadKindDM, ThreadID: mr.ThreadID, AuthorID: user.ID, Kind: "text",
@@ -1223,5 +1227,9 @@ func (a *App) closeLinkedIssues(proj store.Project, user store.User, numbers []u
 			"closed_at":    now,
 			"closed_by_id": uid,
 		}).Error
+		issue.Status = store.IssueClosed
+		issue.ClosedAt = &now
+		issue.ClosedByID = &uid
+		a.applyIssueClosed(proj, issue)
 	}
 }

@@ -560,6 +560,7 @@ func (a *App) handleCreateIssue(c *gin.Context) {
 		return
 	}
 	_ = a.Store.LogAudit(callerUsername(c), "project.issue.open", fmt.Sprintf("%s#%d", proj.Slug, issue.Number))
+	a.applyIssueOpened(proj, user, issue)
 	c.JSON(http.StatusCreated, a.enrichIssueJSON(proj, user, issue, a.issueJSON(proj, user, issue)))
 }
 
@@ -572,6 +573,7 @@ func (a *App) handlePatchIssue(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão para editar a issue"})
 		return
 	}
+	prevStatus := issue.Status
 	var req patchIssueRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "corpo inválido"})
@@ -650,6 +652,15 @@ func (a *App) handlePatchIssue(c *gin.Context) {
 		_ = a.Store.DB.Model(&issue).Updates(map[string]any{"closed_at": nil, "closed_by_id": nil}).Error
 	}
 	_ = a.Store.LogAudit(callerUsername(c), "project.issue.patch", fmt.Sprintf("%s#%d", proj.Slug, issue.Number))
+	if prevStatus == store.IssueOpen && issue.Status == store.IssueClosed {
+		a.applyIssueClosed(proj, issue)
+	}
+	if prevStatus == store.IssueClosed && issue.Status == store.IssueOpen {
+		a.applyIssueReopened(proj, issue)
+	}
+	if req.Assignees != nil && len(issue.AssigneeIDs) > 0 {
+		a.applyIssueAssigned(proj, issue)
+	}
 	c.JSON(http.StatusOK, a.enrichIssueJSON(proj, user, issue, a.issueJSON(proj, user, issue)))
 }
 

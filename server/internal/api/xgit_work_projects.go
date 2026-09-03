@@ -106,6 +106,7 @@ func (a *App) handleCreateUserWorkProject(c *gin.Context) {
 			Template:    tpl,
 			Columns:     columns,
 			Views:       workViewsForTemplate(tpl, layout),
+			Workflows:   defaultWorkWorkflows(),
 			AuthorID:    user.ID,
 			OwnerUserID: user.ID,
 		}
@@ -143,6 +144,7 @@ func (a *App) handleGetUserWorkProject(c *gin.Context) {
 	if !ok {
 		return
 	}
+	a.persistWorkWorkflows(&wp)
 	c.JSON(http.StatusOK, a.workProjectJSON(user, store.Project{}, wp, true))
 }
 
@@ -235,6 +237,12 @@ func (a *App) handlePatchUserWorkProject(c *gin.Context) {
 			return
 		}
 		wp.Views = next
+	}
+	if req.Workflows != nil {
+		if msg := applyWorkflowsPatch(&wp, *req.Workflows); msg != "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+			return
+		}
 	}
 	if columnPatchRequested(req) {
 		if st, msg, err := a.patchWorkProjectColumns(a.Store.DB, &wp, req); err != nil {

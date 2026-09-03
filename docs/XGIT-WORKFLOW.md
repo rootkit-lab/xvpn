@@ -36,6 +36,8 @@ Script rápido: `.cursor/skills/tasks/scripts/update-issue.sh` (`comment` | `bod
 
 **Regra:** quando o pedido mudar o plano, actualizar a issue (`/refinar-task` ou `update-issue.sh body`) **antes** de codificar.
 
+O board **Backlog** (`xcorp/xvpn` project 1) move cartões sozinho: issue nova → Todo; assign / branch `feat/<N>-slug` / PR ligado → In Progress; close ou merge com `Closes #N` → Done. Aba Workflows no project. `xg project item add` após criar a issue é opcional (auto-add).
+
 ## Comandos xg úteis
 
 | Comando | Descrição |

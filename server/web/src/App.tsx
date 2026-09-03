@@ -186,6 +186,15 @@ const XMQDashboard = lazy(() =>
 const XLBDashboard = lazy(() =>
   import('@/pages/admin-section-dashboards').then((m) => ({ default: m.XLBDashboard })),
 )
+const XEC2AdminDashboard = lazy(() =>
+  import('@/pages/admin-section-dashboards').then((m) => ({ default: m.XEC2AdminDashboard })),
+)
+const XPostgresDashboard = lazy(() =>
+  import('@/pages/admin-section-dashboards').then((m) => ({ default: m.XPostgresDashboard })),
+)
+const XEC2AdminPage = lazy(() =>
+  import('@/pages/xec2-admin-page').then((m) => ({ default: m.XEC2AdminPage })),
+)
 const DNSDashboard = lazy(() =>
   import('@/pages/admin-section-dashboards').then((m) => ({ default: m.DNSDashboard })),
 )
@@ -239,6 +248,9 @@ const XPortalServicesPage = lazy(() =>
 )
 const XPortalXContainersPage = lazy(() =>
   import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalXContainersPage })),
+)
+const XPortalXEC2Page = lazy(() =>
+  import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalXEC2Page })),
 )
 const PlayStoreLayout = lazy(() => import('@/pages/play-store-page').then((m) => ({ default: m.PlayStoreLayout })))
 const PlayStoreHome = lazy(() => import('@/pages/play-store-page').then((m) => ({ default: m.PlayStoreHome })))
@@ -558,11 +570,18 @@ function XAdminCorpApp() {
             <Route path="servers/:id" element={<ServerDetailPage />} />
             <Route path="compute" element={<ComputeDashboard />} />
             <Route path="compute/settings" element={<ComputeSettingsPage />} />
+            <Route path="xec2" element={<XEC2AdminDashboard />} />
+            <Route path="xec2/instances" element={<XEC2AdminPage section="instances" />} />
+            <Route path="xec2/plans" element={<XEC2AdminPage section="plans" />} />
+            <Route path="xec2/security-groups" element={<XEC2AdminPage section="security-groups" />} />
             <Route path="services" element={<Navigate to="/admin/xmongodb/instances" replace />} />
             <Route path="services/:slug" element={<ServiceDetailPage />} />
             <Route path="xmongodb" element={<XMongoDashboard />} />
             <Route path="xmongodb/instances" element={<ServicesPage kindFilter="mongo" />} />
             <Route path="xmongodb/settings" element={<ManagedSettingsPage kind="mongo" />} />
+            <Route path="xpostgres" element={<XPostgresDashboard />} />
+            <Route path="xpostgres/instances" element={<ServicesPage kindFilter="postgres" />} />
+            <Route path="xpostgres/settings" element={<ManagedSettingsPage kind="postgres" />} />
             <Route path="xredis" element={<XRedisDashboard />} />
             <Route path="xredis/instances" element={<ServicesPage kindFilter="redis" />} />
             <Route path="xredis/settings" element={<ManagedSettingsPage kind="redis" />} />
@@ -675,6 +694,7 @@ function XPortalApp() {
           <Route path="devices" element={<PortalPage />} />
           <Route path="services" element={<XPortalServicesPage />} />
           <Route path="xcontainers" element={<XPortalXContainersPage />} />
+          <Route path="xec2" element={<XPortalXEC2Page />} />
           <Route path="account" element={<XPortalAccountPage />} />
           <Route path="billing" element={<XPortalBillingStub />} />
         </Route>

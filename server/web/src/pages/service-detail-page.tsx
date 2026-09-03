@@ -58,6 +58,7 @@ export function ServiceDetailPage() {
   }
 
   const isMongo = data.kind === 'mongo'
+  const isPostgres = data.kind === 'postgres'
   const listPath =
     data.kind === 'mongo'
       ? '/admin/xmongodb/instances'
@@ -67,7 +68,9 @@ export function ServiceDetailPage() {
           ? '/admin/xmq/instances'
           : data.kind === 'lb'
             ? '/admin/xlb/instances'
-            : '/admin/xmongodb/instances'
+            : data.kind === 'postgres'
+              ? '/admin/xpostgres/instances'
+              : '/admin/xmongodb/instances'
   const listLabel =
     data.kind === 'mongo'
       ? 'XMONGODB'
@@ -77,7 +80,9 @@ export function ServiceDetailPage() {
           ? 'XMQ'
           : data.kind === 'lb'
             ? 'XLB'
-            : 'Instâncias'
+            : data.kind === 'postgres'
+              ? 'XPOSTGRES'
+              : 'Instâncias'
 
   return (
     <div className="flex flex-col gap-6">
@@ -123,6 +128,21 @@ export function ServiceDetailPage() {
               ) : null}
             </div>
             <p className="font-mono text-xs break-all">{data.endpoint}</p>
+            {isPostgres && data.endpoint ? (
+              <div className="rounded-md border border-white/10 p-3 text-xs">
+                <p className="mb-1 text-muted-foreground">Connection URI (PostgreSQL)</p>
+                <p className="font-mono break-all">
+                  {data.password
+                    ? `postgresql://postgres:${data.password}@${data.endpoint.replace(/^https?:\/\//, '')}/postgres`
+                    : `postgresql://postgres@${data.endpoint.replace(/^https?:\/\//, '')}/postgres`}
+                </p>
+                {!data.password ? (
+                  <p className="mt-1 text-muted-foreground">
+                    A senha root só aparece na criação ou ao rotacionar — use o endpoint acima com a senha guardada.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {data.hostname ? (
               <p className="text-muted-foreground">
                 {data.hostname} → {data.listen}:{data.port}

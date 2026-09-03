@@ -56,7 +56,7 @@ export const PRODUCT_DESCRIPTIONS: Record<Product, string> = {
   forge: 'XGIT: repositórios, membros, git em xgit.corp, MRs, CI e branches protegidas.',
   compute: 'VPS da malha, contas BitLaunch, saldo, console e token do runner CI.',
   dns: 'Zona corp (dnsmasq) e DNS público (Fase 39).',
-  managed: 'XMONGODB, XREDIS, XMQ e XLB na malha (Fase 43).',
+  managed: 'XMONGODB, XREDIS, XMQ, XLB e XPOSTGRES na malha (Fase 43).',
   containers: 'Instâncias Docker com FQDN nome.container.ihuull.com (Fase 72).',
   business: 'CLIENTES, PLANOS, BILLING e lista de espera comercial.',
 }

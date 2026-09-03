@@ -378,6 +378,8 @@ export type EntitlementProduct =
   | 'xredis'
   | 'xmq'
   | 'xlb'
+  | 'xec2'
+  | 'xpostgres'
   | 'service_accounts'
 
 export interface PlanEntitlement {
@@ -903,7 +905,132 @@ export interface MeshServer {
   bootstrap?: string
 }
 
-export type ServiceKind = 'mongo' | 'redis' | 'rabbitmq' | 'lb'
+export type ServiceKind = 'mongo' | 'redis' | 'rabbitmq' | 'lb' | 'postgres'
+
+export interface XEC2Plan {
+  name: string
+  vcpu: number
+  /** Backend JSON field (preferred). */
+  memory_mb: number
+  /** Alias used in some UI sketches — prefer memory_mb. */
+  ram_mb?: number
+  disk_gb: number
+  os_types: string[]
+  allowed_os?: string[]
+  price_cents_hour?: number
+}
+
+export interface XEC2Image {
+  id: number
+  image_id: string
+  name: string
+  os_type: string
+  version?: string
+  min_disk_gb?: number
+  min_ram_mb?: number
+  path?: string
+  is_public?: boolean
+  distro?: string
+  min_plan?: string
+  default_user?: string
+}
+
+export type XEC2InstanceStatus =
+  | 'pending'
+  | 'running'
+  | 'stopping'
+  | 'stopped'
+  | 'terminating'
+  | 'terminated'
+  | 'error'
+
+export interface XEC2Instance {
+  id: number
+  client_id: number
+  name: string
+  hostname: string
+  plan_name: string
+  vcpu?: number
+  memory_mb?: number
+  disk_gb?: number
+  os_type: string
+  image_id?: string
+  status: XEC2InstanceStatus
+  private_ip?: string
+  /** Display alias for private_ip when present. */
+  ip_address?: string
+  mac_address?: string
+  vpn_domain?: string
+  public_domain?: string
+  ssh_key_id?: number
+  user_data?: string
+  created_at: string
+  updated_at: string
+  terminated_at?: string
+}
+
+export interface XEC2SecurityRule {
+  id: number
+  security_group_id?: number
+  direction: string
+  protocol: string
+  port_range_min?: number
+  port_range_max?: number
+  port_range?: string
+  cidr: string
+  action?: string
+  description?: string
+  created_at?: string
+}
+
+export interface XEC2SecurityGroup {
+  id: number
+  client_id: number
+  name: string
+  description?: string
+  rules?: XEC2SecurityRule[]
+  created_at?: string
+}
+
+export interface XEC2KeyPair {
+  id: number
+  client_id: number
+  name: string
+  fingerprint: string
+  public_key: string
+  created_at: string
+}
+
+export interface XEC2PlansResponse {
+  items: XEC2Plan[]
+  host?: string
+  max_vcpu?: number
+  max_memory_mb?: number
+  max_disk_gb?: number
+}
+
+export interface XEC2Metadata {
+  instance_id: string
+  hostname: string
+  plan: string
+  vcpu: number
+  memory_mb: number
+  disk_gb: number
+  os_type: string
+  private_ip?: string
+  public_domain?: string
+  vpn_domain?: string
+  status: string
+  created_at: string
+}
+
+function parseXEC2PortRange(portRange: string): { port_range_min: number; port_range_max: number } {
+  const trimmed = portRange.trim()
+  const [lo, hi] = trimmed.split('-').map((p) => parseInt(p.trim(), 10))
+  const min = Number.isFinite(lo) ? lo : 0
+  const max = Number.isFinite(hi) ? hi : min
+  return { port_range_min: min, port_range_max: max }
+}
 export type ServiceBind = 'wg0' | 'loopback'
 export type ServiceHost = 'local' | 'mesh'
 export type ServiceStatus = 'pending' | 'ready' | 'error' | 'stopped'
@@ -3407,6 +3534,74 @@ export const api = {
     request<{ ok: boolean }>(`/social/stories/${id}/view`, { method: 'POST', body: JSON.stringify({}) }),
   uploadSocialAttachment: (file: File) => uploadSocialAttachment(file),
   fetchSocialAttachment: (id: number) => fetchSocialAttachment(id),
+
+  listXEC2Plans: () => request<XEC2PlansResponse>('/v1/xec2/plans'),
+  listXEC2Images: () => request<{ items: XEC2Image[] }>('/v1/xec2/images'),
+  listXEC2Instances: (opts?: { scope?: 'all' }) =>
+    request<{ items: XEC2Instance[] }>(
+      opts?.scope === 'all' ? '/v1/xec2/instances?scope=all' : '/v1/xec2/instances',
+    ),
+  getXEC2Instance: (id: number) => request<XEC2Instance>('/v1/xec2/instances/' + id),
+  getXEC2Metadata: (id: number) => request<XEC2Metadata>('/v1/xec2/instances/' + id + '/metadata'),
+  createXEC2Instance: (body: {
+    name: string
+    plan_name: string
+    os_type: string
+    hostname?: string
+    image_id?: string
+    user_data?: string
+    ssh_key_id?: number
+  }) =>
+    request<XEC2Instance>('/v1/xec2/instances', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  startXEC2Instance: (id: number) =>
+    request<XEC2Instance>('/v1/xec2/instances/' + id + '/start', { method: 'POST' }),
+  stopXEC2Instance: (id: number) =>
+    request<XEC2Instance>('/v1/xec2/instances/' + id + '/stop', { method: 'POST' }),
+  rebootXEC2Instance: (id: number) =>
+    request<XEC2Instance>('/v1/xec2/instances/' + id + '/reboot', { method: 'POST' }),
+  terminateXEC2Instance: (id: number) =>
+    request<XEC2Instance>('/v1/xec2/instances/' + id, { method: 'DELETE' }),
+  attachXEC2Domain: (id: number, body: { domain: string; visibility: string }) =>
+    request<XEC2Instance>('/v1/xec2/instances/' + id + '/domains/attach', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  detachXEC2Domain: (id: number, domain: string) =>
+    request<XEC2Instance>('/v1/xec2/instances/' + id + '/domains/detach', {
+      method: 'POST',
+      body: JSON.stringify({ domain }),
+    }),
+  listXEC2SecurityGroups: () => request<{ items: XEC2SecurityGroup[] }>('/v1/xec2/security-groups'),
+  createXEC2SecurityGroup: (body: { name: string; description?: string }) =>
+    request<XEC2SecurityGroup>('/v1/xec2/security-groups', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  addXEC2SecurityRule: (
+    sgId: number,
+    body: { direction: string; protocol: string; port_range: string; cidr: string; action?: string },
+  ) => {
+    const ports = parseXEC2PortRange(body.port_range)
+    return request<XEC2SecurityRule>('/v1/xec2/security-groups/' + sgId + '/rules', {
+      method: 'POST',
+      body: JSON.stringify({
+        direction: body.direction,
+        protocol: body.protocol,
+        cidr: body.cidr,
+        description: body.action,
+        ...ports,
+      }),
+    })
+  },
+  listXEC2KeyPairs: () => request<{ items: XEC2KeyPair[] }>('/v1/xec2/key-pairs'),
+  createXEC2KeyPair: (body: { name: string; public_key: string }) =>
+    request<XEC2KeyPair>('/v1/xec2/key-pairs', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
 
   listDriver: (root: DriverRoot, path = '') => {
     const sp = new URLSearchParams({ root })

@@ -1,14 +1,16 @@
 import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
+import type { ServiceKind } from '@/lib/api'
 
 const LABELS: Record<string, { kicker: string; instancesTo: string }> = {
   mongo: { kicker: 'XMONGODB', instancesTo: '/admin/xmongodb/instances' },
   redis: { kicker: 'XREDIS', instancesTo: '/admin/xredis/instances' },
   rabbitmq: { kicker: 'XMQ', instancesTo: '/admin/xmq/instances' },
   lb: { kicker: 'XLB', instancesTo: '/admin/xlb/instances' },
+  postgres: { kicker: 'XPOSTGRES', instancesTo: '/admin/xpostgres/instances' },
 }
 
-export function ManagedSettingsPage({ kind }: { kind: 'mongo' | 'redis' | 'rabbitmq' | 'lb' }) {
+export function ManagedSettingsPage({ kind }: { kind: ServiceKind }) {
   const meta = LABELS[kind]
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6">

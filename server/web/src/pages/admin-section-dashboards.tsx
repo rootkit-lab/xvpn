@@ -162,6 +162,87 @@ export function ComputeDashboard() {
   )
 }
 
+export function XEC2AdminDashboard() {
+  const fetchPlans = useCallback(() => api.listXEC2Plans(), [])
+  const { data: plansData, loading: plansLoading } = usePollingData(fetchPlans, 60_000)
+  const fetchInstances = useCallback(() => api.listXEC2Instances({ scope: 'all' }), [])
+  const { data, loading } = usePollingData(fetchInstances, 20_000)
+  const items = data?.items ?? []
+  const running = items.filter((i) => i.status === 'running').length
+  const active = items.filter((i) => i.status !== 'terminated')
+
+  if ((loading || plansLoading) && !data) return <Skeleton className="h-48 w-full" />
+
+  return (
+    <AdminProductDashboard
+      kicker="XEC2"
+      title="Dashboard"
+      description={`VMs KVM no host ${plansData?.host ?? 'nc-ph-3726'}. Quotas: ${plansData?.max_vcpu ?? '—'} vCPU / ${plansData?.max_memory_mb ?? '—'} MB / ${plansData?.max_disk_gb ?? '—'} GB.`}
+      stats={[
+        { label: 'Instâncias', value: String(items.length) },
+        { label: 'Running', value: String(running) },
+        { label: 'Activas', value: String(active.length) },
+      ]}
+      links={[
+        { to: '/admin/xec2/instances', label: 'Instâncias', description: 'Listar, start/stop/reboot/terminar.' },
+        { to: '/admin/xec2/plans', label: 'Planos & Quotas', description: 'SKU catalog e orçamento do host.' },
+        { to: '/admin/xec2/security-groups', label: 'Security Groups', description: 'Regras default-deny.' },
+      ]}
+    />
+  )
+}
+
+/** Alias used by task wording — same as ManagedKindDashboard for postgres. */
+export function ServicesDashboard({
+  base,
+  kind,
+}: {
+  base: string
+  kind: ServiceKind
+}) {
+  const titles: Record<string, { kicker: string; title: string; description: string }> = {
+    postgres: {
+      kicker: 'XPOSTGRES',
+      title: 'Dashboard',
+      description: 'Instâncias PostgreSQL 16 geridas na malha (bind wg0/loopback).',
+    },
+    mongo: {
+      kicker: 'XMONGODB',
+      title: 'Dashboard',
+      description: 'Instâncias Mongo gerenciadas na malha.',
+    },
+    redis: {
+      kicker: 'XREDIS',
+      title: 'Dashboard',
+      description: 'Caches Redis gerenciados.',
+    },
+    rabbitmq: {
+      kicker: 'XMQ',
+      title: 'Dashboard',
+      description: 'Filas RabbitMQ gerenciadas na malha.',
+    },
+    lb: {
+      kicker: 'XLB',
+      title: 'Dashboard',
+      description: 'Load balancers internos.',
+    },
+  }
+  const meta = titles[kind] ?? { kicker: kind.toUpperCase(), title: 'Dashboard', description: '' }
+  return (
+    <ManagedKindDashboard
+      kind={kind}
+      kicker={meta.kicker}
+      title={meta.title}
+      description={meta.description}
+      base={base}
+    />
+  )
+}
+
+export function XPostgresDashboard() {
+  return <ServicesDashboard base="/admin/xpostgres" kind="postgres" />
+}
+
 
 export function XDriverDashboard() {
   return (

@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { NavLink } from 'react-router-dom'
-import { Box, CreditCard, Home, Laptop, Server, UserRound } from 'lucide-react'
+import { Box, Cpu, CreditCard, Home, Laptop, Server, UserRound } from 'lucide-react'
 import { SystemChrome } from '@/components/layout/system-chrome'
 import { cn } from '@/lib/utils'
 import { api } from '@/lib/api'
@@ -36,7 +36,17 @@ export function XPortalShell() {
               Containers
             </NavLink>
           )}
-          {(entitled('xmongodb') || entitled('xredis') || entitled('xmq') || entitled('xlb')) && (
+          {entitled('xec2') !== false && (
+            <NavLink to="/xec2" className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}>
+              <Cpu className="size-4" />
+              VMs KVM
+            </NavLink>
+          )}
+          {(entitled('xmongodb') ||
+            entitled('xredis') ||
+            entitled('xmq') ||
+            entitled('xlb') ||
+            entitled('xpostgres')) && (
             <NavLink to="/services" className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}>
               <Server className="size-4" />
               Serviços

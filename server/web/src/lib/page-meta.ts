@@ -7,6 +7,30 @@ export type PageMeta = {
 
 const USER_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
   {
+    prefix: '/xec2',
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'XEC2',
+      description: 'Máquinas virtuais KVM do cliente (planos, imagens, start/stop).',
+    },
+  },
+  {
+    prefix: '/xcontainers',
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'Containers',
+      description: 'Containers Docker do cliente.',
+    },
+  },
+  {
+    prefix: '/services',
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'Serviços',
+      description: 'Serviços geridos do cliente (Mongo, Redis, Postgres, …).',
+    },
+  },
+  {
     prefix: '/billing',
     exact: true,
     meta: {
@@ -365,6 +389,22 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
       kicker: 'Compute',
       title: 'Dashboard',
       description: 'Resumo da malha — servidores e settings.',
+    },
+  },
+  {
+    prefix: '/admin/xec2',
+    meta: {
+      kicker: 'XEC2',
+      title: 'VMs KVM',
+      description: 'Instâncias KVM, planos, quotas e security groups.',
+    },
+  },
+  {
+    prefix: '/admin/xpostgres',
+    meta: {
+      kicker: 'XPOSTGRES',
+      title: 'PostgreSQL gerido',
+      description: 'Instâncias PostgreSQL 16 na malha (bind wg0/loopback).',
     },
   },
   {

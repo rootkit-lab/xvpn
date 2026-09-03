@@ -18,7 +18,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       client: ${{ steps.filter.outputs.client }}
-      chat: ${{ steps.filter.outputs.chat }}
       server: ${{ steps.filter.outputs.server }}
       web: ${{ steps.filter.outputs.web }}
       marketplace: ${{ steps.filter.outputs.marketplace }}
@@ -49,7 +48,6 @@ jobs:
 
           if printf '%s\n' "$CHANGED" | grep -qE '^\.github/workflows/ci\.yml$'; then
             set_out client true
-            set_out chat true
             set_out server true
             set_out web true
             set_out marketplace true
@@ -62,12 +60,6 @@ jobs:
             set_out client false
           fi
 
-          if printf '%s\n' "$CHANGED" | grep -q '^apps/xvpn-chat/'; then
-            set_out chat true
-          else
-            set_out chat false
-          fi
-
           SERVER_HIT="$(printf '%s\n' "$CHANGED" | grep -E '^server/' | grep -vE '^server/web/' || true)"
           if [ -n "$SERVER_HIT" ]; then
             set_out server true
@@ -75,7 +67,7 @@ jobs:
             set_out server false
           fi
 
-          if printf '%s\n' "$CHANGED" | grep -qE '^(server/web/|shared/ui/|apps/xvpn-chat/frontend/)'; then
+          if printf '%s\n' "$CHANGED" | grep -qE '^(server/web/|shared/ui/)'; then
             set_out web true
           else
             set_out web false
@@ -166,32 +158,7 @@ jobs:
         working-directory: server/web
     steps:
       - uses: actions/checkout@v4
-      - name: Dependências do messenger compartilhado (@chat)
-        working-directory: apps/xvpn-chat/frontend
-        run: npm ci
       - run: npm ci
       - run: npm run lint
       - run: npm test
       - run: npm run build
-
-  chat-linux:
-    needs: changes
-    if: needs.changes.outputs.chat == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/xvpn-chat
-    steps:
-      - uses: actions/checkout@v4
-      - name: task build
-        run: task build
-      - run: go vet ./...
-      - name: gofmt
-        run: |
-          fmt_out="$(gofmt -l .)"
-          if [ -n "$fmt_out" ]; then
-            echo "Arquivos fora do padrão gofmt:"
-            echo "$fmt_out"
-            exit 1
-          fi
-      - run: go test ./...

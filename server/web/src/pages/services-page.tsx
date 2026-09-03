@@ -14,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { DataTable, type DataTableColumn } from '@/components/data-table'
 
-const KINDS: ServiceKind[] = ['redis', 'mongo', 'rabbitmq', 'lb']
+const KINDS: ServiceKind[] = ['redis', 'mongo', 'rabbitmq', 'lb', 'postgres']
 
 export function ServicesPage({ kindFilter }: { kindFilter?: ServiceKind } = {}) {
   const { user } = useAuth()

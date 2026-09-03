@@ -19,6 +19,7 @@ import {
   Building2,
   CreditCard,
   ClipboardList,
+  Cpu,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/lib/auth-context'
@@ -107,6 +108,42 @@ const ADMIN_NAV: AdminNavSection[] = [
         ],
       },
       {
+        id: 'xec2',
+        label: 'XEC2',
+        product: 'compute',
+        items: [
+          {
+            to: '/admin/xec2',
+            label: 'Dashboard',
+            icon: LayoutDashboard,
+            roles: VIEWER_UP_ROLES,
+            product: 'compute',
+            end: true,
+          },
+          {
+            to: '/admin/xec2/instances',
+            label: 'Instâncias',
+            icon: Cpu,
+            roles: VIEWER_UP_ROLES,
+            product: 'compute',
+          },
+          {
+            to: '/admin/xec2/plans',
+            label: 'Planos & Quotas',
+            icon: ClipboardList,
+            roles: VIEWER_UP_ROLES,
+            product: 'compute',
+          },
+          {
+            to: '/admin/xec2/security-groups',
+            label: 'Security Groups',
+            icon: Shield,
+            roles: VIEWER_UP_ROLES,
+            product: 'compute',
+          },
+        ],
+      },
+      {
         id: 'containers',
         label: 'XCONTAINERS',
         product: 'containers',
@@ -157,6 +194,35 @@ const ADMIN_NAV: AdminNavSection[] = [
           },
           {
             to: '/admin/xmongodb/settings',
+            label: 'Configurações',
+            icon: Settings,
+            roles: VIEWER_UP_ROLES,
+            product: 'managed',
+          },
+        ],
+      },
+      {
+        id: 'xpostgres',
+        label: 'XPOSTGRES',
+        product: 'managed',
+        items: [
+          {
+            to: '/admin/xpostgres',
+            label: 'Dashboard',
+            icon: LayoutDashboard,
+            roles: VIEWER_UP_ROLES,
+            product: 'managed',
+            end: true,
+          },
+          {
+            to: '/admin/xpostgres/instances',
+            label: 'Instâncias',
+            icon: Database,
+            roles: VIEWER_UP_ROLES,
+            product: 'managed',
+          },
+          {
+            to: '/admin/xpostgres/settings',
             label: 'Configurações',
             icon: Settings,
             roles: VIEWER_UP_ROLES,

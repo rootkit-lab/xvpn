@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
-import { Box, Cpu, CreditCard, Home, Laptop, Lock, Search, Server, UserRound } from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import {
+  Box,
+  Cpu,
+  CreditCard,
+  Home,
+  Info,
+  LayoutGrid,
+  Lock,
+  Menu,
+  Search,
+  UserRound,
+} from 'lucide-react'
 import { ProductMark } from '@xvpn/ui/react/product-mark'
 import { AccountMenu, ProductSwitcher } from '@/components/layout/account-menu'
 import { AppSettingsButton } from '@/components/layout/app-settings-button'
@@ -19,7 +30,6 @@ import { api } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { headerProduct } from '@/lib/product-host'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Outlet } from 'react-router-dom'
 
 type ServiceItem = {
   id: string
@@ -99,6 +109,11 @@ const SERVICE_CATALOG: ServiceItem[] = [
 
 const CATEGORIES = ['Compute', 'Network', 'Database'] as const
 
+/** Console header tone (~AWS #232f3e) and light service chrome. */
+const CONSOLE_HEADER = 'bg-[#232f3e]'
+const SERVICE_BAR = 'bg-[#eaeded] text-[#16191f] border-[#d5dbdb]'
+const SERVICE_NAV = 'bg-[#fafafa] text-[#16191f] border-[#d5dbdb]'
+
 function usePortalEntitlements() {
   const fetchPortal = useCallback(() => api.getMyPortal(), [])
   const { data } = usePollingData(fetchPortal, 60_000)
@@ -106,7 +121,7 @@ function usePortalEntitlements() {
     (product: string) => {
       const row = data?.usage.find((u) => u.product === product)
       if (row === undefined) {
-        // Match xportal-shell: xec2/xvpn default allow until usage says otherwise; xcontainers requires true
+        // xec2/xvpn default allow until usage says otherwise; xcontainers requires true
         if (product === 'xcontainers') return false
         if (product === 'xec2' || product === 'xvpn') return true
         return false
@@ -147,13 +162,20 @@ export function XPortalConsoleHeader({
     )
   }, [menuFilter])
 
+  useEffect(() => {
+    if (!servicesOpen) setMenuFilter('')
+  }, [servicesOpen])
+
   return (
     <header
       data-product={headerProduct()}
-      className="relative z-30 flex shrink-0 items-center gap-3 border-b border-white/10 bg-[#0f1115] px-3 py-2 md:px-4"
+      className={cn(
+        'relative z-30 flex shrink-0 items-center gap-3 border-b border-black/20 px-3 py-2 text-white md:px-4',
+        CONSOLE_HEADER,
+      )}
     >
       <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="XPORTAL">
-        <span className="icon-well flex size-8 items-center justify-center rounded-[10px]">
+        <span className="flex size-8 items-center justify-center rounded-[10px] bg-white/10">
           <ProductMark product="xportal" className="size-4" />
         </span>
         <span className="hidden font-display text-[15px] font-semibold tracking-tight sm:block">
@@ -167,15 +189,17 @@ export function XPortalConsoleHeader({
             type="button"
             variant="ghost"
             size="sm"
-            className="font-display text-sm text-foreground/90 hover:bg-white/8"
+            className="gap-1.5 font-display text-sm text-white/90 hover:bg-white/10 hover:text-white"
           >
+            <LayoutGrid className="size-3.5" aria-hidden />
             Services
-            <span className="ml-1 text-muted-foreground">▾</span>
+            <span className="text-white/50">▾</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
           className="w-[min(92vw,640px)] border-white/10 bg-[#16191f] p-3 text-foreground"
+          onEscapeKeyDown={() => setServicesOpen(false)}
         >
           <Input
             value={menuFilter}
@@ -202,7 +226,9 @@ export function XPortalConsoleHeader({
                               onClick={() => setServicesOpen(false)}
                               className="block rounded-md px-2 py-1.5 hover:bg-white/8"
                             >
-                              <span className="font-display text-sm font-medium">{s.label}</span>
+                              <span className="font-display text-sm font-medium text-sky-400">
+                                {s.label}
+                              </span>
                               <span className="block text-xs text-muted-foreground">
                                 {s.description}
                               </span>
@@ -221,7 +247,7 @@ export function XPortalConsoleHeader({
                               <Link
                                 to="/billing"
                                 onClick={() => setServicesOpen(false)}
-                                className="shrink-0 text-xs text-primary underline-offset-2 hover:underline"
+                                className="shrink-0 text-xs text-orange-400 underline-offset-2 hover:underline"
                               >
                                 Upgrade
                               </Link>
@@ -238,19 +264,19 @@ export function XPortalConsoleHeader({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <div className="relative ml-1 min-w-0 flex-1 max-w-md">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+      <div className="relative ml-1 min-w-0 max-w-md flex-1">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-white/45" />
         <Input
           ref={searchInputRef}
           value={searchQuery}
           onChange={(e) => onSearchQueryChange(e.target.value)}
           onFocus={() => onSearchOpenChange(true)}
           placeholder="Search (Alt+S)"
-          className="h-8 border-white/10 bg-black/40 pl-8 text-sm"
+          className="h-8 border-white/15 bg-black/35 pl-8 text-sm text-white placeholder:text-white/45"
           aria-label="Search services"
         />
         {searchOpen && (
-          <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-64 overflow-auto rounded-md border border-white/10 bg-[#16191f] p-2 shadow-lg">
+          <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-64 overflow-auto rounded-md border border-white/10 bg-[#16191f] p-2 text-foreground shadow-lg">
             {SERVICE_CATALOG.filter((s) => {
               const q = searchQuery.trim().toLowerCase()
               if (!q) return true
@@ -264,7 +290,7 @@ export function XPortalConsoleHeader({
                   key={s.id}
                   to={s.href}
                   onClick={() => onSearchOpenChange(false)}
-                  className="block rounded px-2 py-1.5 text-sm hover:bg-white/8"
+                  className="block rounded px-2 py-1.5 text-sm text-sky-400 hover:bg-white/8"
                 >
                   {s.label}
                   <span className="ml-2 text-xs text-muted-foreground">{s.category}</span>
@@ -278,7 +304,7 @@ export function XPortalConsoleHeader({
                     <Lock className="mr-1 inline size-3" />
                     {s.label}
                   </span>
-                  <Link to="/billing" className="text-xs text-primary">
+                  <Link to="/billing" className="text-xs text-orange-400">
                     Upgrade
                   </Link>
                 </div>
@@ -288,7 +314,19 @@ export function XPortalConsoleHeader({
         )}
       </div>
 
-      <div className="ml-auto flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-1.5 text-white">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-8 text-white/80 hover:bg-white/10 hover:text-white"
+          aria-label="Help"
+          asChild
+        >
+          <a href="https://docs.ihuull.com" target="_blank" rel="noreferrer">
+            <Info className="size-4" />
+          </a>
+        </Button>
         <AppSettingsButton kind="user" />
         <ProductSwitcher variant="user" />
         <AccountMenu variant="user" />
@@ -310,6 +348,7 @@ const SERVICES: ServiceDef[] = [
     label: 'XEC2',
     basePath: '/xec2',
     nav: [
+      { to: '/xec2/dashboard', label: 'EC2 Dashboard' },
       { to: '/xec2', label: 'Instances', end: true },
       { to: '/xec2/images', label: 'Images' },
       { to: '/xec2/key-pairs', label: 'Key pairs' },
@@ -340,10 +379,14 @@ function breadcrumbs(pathname: string, service: ServiceDef): { label: string; to
   const navHit = service.nav.find((n) =>
     n.end ? pathname === n.to : pathname === n.to || pathname.startsWith(`${n.to}/`),
   )
-  if (navHit && navHit.to !== service.basePath) {
-    crumbs.push({ label: navHit.label })
+  if (navHit && !(navHit.end && pathname === service.basePath && navHit.to === service.basePath)) {
+    if (navHit.to === service.basePath && pathname === service.basePath) {
+      crumbs.push({ label: navHit.label })
+    } else if (navHit.to !== service.basePath || pathname !== service.basePath) {
+      crumbs.push({ label: navHit.label })
+    }
   } else if (pathname === service.basePath) {
-    crumbs.push({ label: service.nav[0]?.label ?? 'Overview' })
+    crumbs.push({ label: service.nav.find((n) => n.end)?.label ?? 'Overview' })
   }
   return crumbs
 }
@@ -352,51 +395,79 @@ function breadcrumbs(pathname: string, service: ServiceDef): { label: string; to
 export function XPortalServiceShell({ service }: { service: ServiceDef }) {
   const location = useLocation()
   const crumbs = breadcrumbs(location.pathname, service)
+  const [navOpen, setNavOpen] = useState(true)
 
   return (
-    <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-      <div className="flex h-10 shrink-0 items-center gap-3 border-b border-white/8 bg-[#12151a] px-3 text-sm">
-        <span className="font-display text-muted-foreground" aria-hidden>
-          ☰
-        </span>
-        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 truncate">
+    <div className="relative z-10 flex min-h-0 flex-1 flex-col bg-[#f2f3f3]">
+      <div
+        className={cn(
+          'flex h-10 shrink-0 items-center gap-2 border-b px-2 text-sm',
+          SERVICE_BAR,
+        )}
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-8 shrink-0 text-[#16191f] hover:bg-black/5"
+          aria-label={navOpen ? 'Collapse service navigation' : 'Expand service navigation'}
+          aria-expanded={navOpen}
+          onClick={() => setNavOpen((v) => !v)}
+        >
+          <Menu className="size-4" />
+        </Button>
+        <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
           {crumbs.map((c, i) => (
             <span key={`${c.label}-${i}`} className="flex items-center gap-1.5">
-              {i > 0 && <span className="text-muted-foreground/50">›</span>}
+              {i > 0 && <span className="text-[#687078]">›</span>}
               {c.to && i < crumbs.length - 1 ? (
-                <Link to={c.to} className="text-muted-foreground hover:text-foreground">
+                <Link to={c.to} className="text-[#0073bb] hover:underline">
                   {c.label}
                 </Link>
               ) : (
-                <span className="font-medium text-foreground">{c.label}</span>
+                <span className="font-medium text-[#16191f]">{c.label}</span>
               )}
             </span>
           ))}
         </nav>
+        <span className="hidden items-center gap-1 px-2 text-xs text-[#687078] sm:inline-flex">
+          <Info className="size-3.5" aria-hidden />
+          Info
+        </span>
       </div>
       <div className="flex min-h-0 flex-1">
-        <aside className="flex w-52 shrink-0 flex-col border-r border-white/8 bg-[#0f1115] py-2">
-          <nav className="flex flex-col gap-0.5 px-2" aria-label={`${service.label} navigation`}>
-            {service.nav.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  cn(
-                    'rounded-md px-2.5 py-1.5 font-display text-sm',
-                    isActive
-                      ? 'bg-white/10 font-medium text-foreground'
-                      : 'text-muted-foreground hover:bg-white/5 hover:text-foreground',
-                  )
-                }
-              >
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
-        </aside>
-        <div className="relative z-10 flex min-w-0 flex-1 flex-col">
+        {navOpen && (
+          <aside
+            className={cn(
+              'flex w-52 shrink-0 flex-col border-r py-2',
+              SERVICE_NAV,
+            )}
+          >
+            <nav
+              className="flex flex-col gap-0.5 px-1.5"
+              aria-label={`${service.label} navigation`}
+            >
+              {service.nav.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    cn(
+                      'rounded-sm px-2.5 py-1.5 font-display text-sm border-l-[3px]',
+                      isActive
+                        ? 'border-l-orange-500 bg-[#f1f8ff] font-medium text-[#0073bb]'
+                        : 'border-l-transparent text-[#16191f] hover:bg-black/[0.04]',
+                    )
+                  }
+                >
+                  {item.label}
+                </NavLink>
+              ))}
+            </nav>
+          </aside>
+        )}
+        <div className="relative z-10 flex min-w-0 flex-1 flex-col bg-[#0f1115] text-foreground">
           <main className="min-h-0 min-w-0 flex-1 overflow-y-auto p-6 md:p-8">
             <AnimatePresence mode="wait">
               <motion.div
@@ -424,7 +495,6 @@ export function XPortalServiceShell({ service }: { service: ServiceDef }) {
 export function XPortalShell() {
   const location = useLocation()
   const service = matchService(location.pathname)
-  const { entitled } = usePortalEntitlements()
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -470,6 +540,7 @@ export function XPortalShell() {
     )
   }
 
+  // Portal slim: Dashboard / Conta / Faturas — compute only via Services
   return (
     <div
       data-product={product}
@@ -489,7 +560,7 @@ export function XPortalShell() {
           <div className="px-4 pt-4">
             <span className="hud-label text-muted-foreground/70">portal</span>
           </div>
-          <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-2">
+          <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-2" aria-label="Portal">
             <NavLink
               to="/"
               end
@@ -498,28 +569,6 @@ export function XPortalShell() {
               <Home className="size-4" />
               Dashboard
             </NavLink>
-            {entitled('xvpn') && (
-              <NavLink
-                to="/devices"
-                className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}
-              >
-                <Laptop className="size-4" />
-                VPN
-              </NavLink>
-            )}
-            {(entitled('xmongodb') ||
-              entitled('xredis') ||
-              entitled('xmq') ||
-              entitled('xlb') ||
-              entitled('xpostgres')) && (
-              <NavLink
-                to="/services"
-                className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}
-              >
-                <Server className="size-4" />
-                Serviços
-              </NavLink>
-            )}
             <NavLink
               to="/account"
               className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}

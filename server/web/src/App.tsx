@@ -702,6 +702,10 @@ function XPortalApp() {
             element={<XPortalServicePlaceholder title="XContainers — Images" />}
           />
           <Route path="xec2" element={<XPortalXEC2Page />} />
+          <Route
+            path="xec2/dashboard"
+            element={<XPortalServicePlaceholder title="XEC2 — Dashboard" />}
+          />
           <Route path="xec2/images" element={<XPortalServicePlaceholder title="XEC2 — Images" />} />
           <Route
             path="xec2/key-pairs"

@@ -48,6 +48,10 @@ func (a *App) buildXEC2Spec(inst store.XEC2Instance, action string) (provision.X
 	if osType == "" {
 		osType = img.OSType
 	}
+	imageID := strings.TrimSpace(inst.ImageID)
+	if imageID == "" {
+		imageID = img.ImageID
+	}
 	diskPath := img.Path
 	// Prefer dedicated per-instance overlay when already cloned.
 	instDisk := provision.InstanceDiskPath(inst.Name)
@@ -61,6 +65,7 @@ func (a *App) buildXEC2Spec(inst store.XEC2Instance, action string) (provision.X
 		VCPU:          inst.VCPU,
 		MemoryMB:      inst.MemoryMB,
 		DiskPath:      diskPath,
+		ImageID:       imageID,
 		OSType:        osType,
 		KeyPairPublic: keyPub,
 		UserData:      inst.UserData,

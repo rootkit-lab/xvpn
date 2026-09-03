@@ -102,6 +102,9 @@ func (f *fakeUserProvisioner) ApplyOverlay(_ context.Context, payload string) er
 func (f *fakeUserProvisioner) ApplyGitSSHKeys(_ context.Context, content string) error {
 	return f.record("ApplyGitSSHKeys(" + content + ")")
 }
+func (f *fakeUserProvisioner) ApplyXEC2SSHInject(_ context.Context, payload string) error {
+	return f.record("ApplyXEC2SSHInject(" + payload + ")")
+}
 
 // withProvisioner retorna um App de teste com o provisioner fake injetado.
 // Reuso do newTestApp existente, só sobrescrevendo o campo novo.

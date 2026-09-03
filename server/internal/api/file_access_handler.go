@@ -28,6 +28,7 @@ type UserProvisioner interface {
 	ApplyXContainer(ctx context.Context, payload string) error
 	ApplyOverlay(ctx context.Context, payload string) error
 	ApplyGitSSHKeys(ctx context.Context, content string) error
+	ApplyXEC2SSHInject(ctx context.Context, payload string) error
 }
 
 // fileAccessRequest é o corpo do PUT /api/users/:id/file-access. Os

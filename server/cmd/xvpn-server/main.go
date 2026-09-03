@@ -2,7 +2,8 @@ package main
 
 import (
 	"context"
-	"errors"
+	"encoding/json"
+	"errors
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -111,6 +112,14 @@ func run() error {
 	// (ErrBinaryMissing), e o handler devolve 503. Em produção o
 	// binário é instalado pelo deploy da Fase 13 (ver ROADMAP.md).
 	userProvisioner := userprovision.New(cfg.UserProvisionBinaryPath)
+
+	provision.PrivilegedXEC2SSHInject = func(p provision.XEC2SSHInjectPayload) error {
+		raw, err := json.Marshal(p)
+		if err != nil {
+			return err
+		}
+		return userProvisioner.ApplyXEC2SSHInject(context.Background(), string(raw))
+	}
 
 	tokens := auth.NewTokenManager(cfg.JWTSecret, time.Duration(cfg.JWTTokenTTLMinutes)*time.Minute)
 

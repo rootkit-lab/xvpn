@@ -28,8 +28,10 @@ import {
   instancePrivateIp,
   instancePublicDns,
   instancePublicIp,
+  isRouterOSInstance,
   isWindowsOs,
   osLabel,
+  routerOSWinboxTarget,
   resolveConnectHost,
   sshUserForInstance,
   statusCheckTone,
@@ -91,6 +93,8 @@ export function InstanceDetailsPanel({
   const connect = resolveConnectHost(instance)
   const host = connect.host
   const windows = isWindowsOs(instance.os_type)
+  const routeros = isRouterOSInstance(instance)
+  const winboxTarget = routerOSWinboxTarget(instance)
   const key = keys.find((k) => k.id === instance.ssh_key_id)
   const hasKey = !!key
   const user = sshUserForInstance(instance, images)
@@ -102,11 +106,11 @@ export function InstanceDetailsPanel({
 
   useEffect(() => {
     // Prefer serial when no private key (AWS-like recovery path).
-    setConnectMethod(hasKey || windows ? 'ssh' : 'serial')
+    setConnectMethod(routeros ? 'serial' : hasKey || windows ? 'ssh' : 'serial')
     setSerialOpen(false)
     setReplaceKeyId(keys[0] ? String(keys[0].id) : '')
     setConsoleHint('')
-  }, [instance.id, hasKey, windows, keys])
+  }, [instance.id, hasKey, windows, routeros, keys])
 
   useEffect(() => {
     let cancelled = false
@@ -305,16 +309,22 @@ export function InstanceDetailsPanel({
                 {iid} · {instance.name} ·{' '}
                 <XEC2StatusBadge status={instance.status} message={instance.status_message} />
               </p>
-              {!hasKey && !windows ? (
+              {!hasKey && !windows && !routeros ? (
                 <p className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
                   Key pair name = — — sem private key. Use <strong>Serial console</strong> ou{' '}
                   <strong>Replace / inject SSH public key</strong>.
                 </p>
               ) : null}
+              {routeros ? (
+                <p className="mt-2 rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-100">
+                  RouterOS CHR — Winbox (8291 via VPN) ou consola serial. Login: <code>admin</code> / password vazia no primeiro boot.
+                  {winboxTarget ? <> Winbox: <CopyInline value={winboxTarget} label="Winbox" className="text-foreground" /></> : null}
+                </p>
+              ) : null}
               {consoleHint ? <p className="mt-2 text-xs text-muted-foreground">{consoleHint}</p> : null}
             </div>
 
-            {!windows ? (
+            {!windows && !routeros ? (
               <fieldset className="space-y-2">
                 <legend className="sr-only">Connection method</legend>
                 {(
@@ -338,7 +348,16 @@ export function InstanceDetailsPanel({
               </fieldset>
             ) : null}
 
-            {windows || connectMethod === 'ssh' ? (
+            {routeros ? (
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold">Connect to RouterOS</h3>
+                <p className="text-sm text-muted-foreground">Winbox: <CopyInline value={winboxTarget} label="Winbox" className="text-foreground" /> — porta 8291, só VPN. Login admin, password vazia no 1.º boot.</p>
+                <Button type="button" className="bg-[#ff9900] text-black hover:bg-[#e88b00]" disabled={instance.status !== 'running' || !canManage} onClick={() => setSerialOpen(true)}>Open serial console</Button>
+                <SerialConsolePanel instanceId={instance.id} instanceName={instance.name} open={serialOpen} onClose={() => setSerialOpen(false)} />
+              </div>
+            ) : null}
+
+            {!routeros && (windows || connectMethod === 'ssh') ? (
               windows ? (
                 <div className="space-y-3">
                   <h3 className="text-sm font-semibold">Connect to your instance using Remote Desktop (RDP)</h3>
@@ -429,7 +448,7 @@ export function InstanceDetailsPanel({
               )
             ) : null}
 
-            {!windows && connectMethod === 'serial' ? (
+            {!routeros && !windows && connectMethod === 'serial' ? (
               <div className="space-y-3">
                 <p className="text-sm text-muted-foreground">
                   Serial console via WebSocket no portal (virsh console no host). Requer XVPN ligada e acesso ao
@@ -452,7 +471,7 @@ export function InstanceDetailsPanel({
               </div>
             ) : null}
 
-            {!windows && connectMethod === 'replace' ? (
+            {!routeros && !windows && connectMethod === 'replace' ? (
               <div className="space-y-3">
                 <p className="text-sm text-muted-foreground">
                   Associa um key pair e injecta a <em>public</em> key no disco da instância (clone COW se ainda

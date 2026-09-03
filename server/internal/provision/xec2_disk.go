@@ -81,7 +81,13 @@ func (d *XEC2Driver) InjectSSHAuthorizedKey(diskPath, linuxUser, publicKey strin
 		return fmt.Errorf("xec2: public key must be OpenSSH format")
 	}
 	spec := fmt.Sprintf("%s:string:%s", linuxUser, publicKey)
-	out, err := d.Runner.HostCmd("virt-customize", "-a", diskPath, "--ssh-inject", spec)
+	args := []string{"-a", diskPath, "--ssh-inject", spec}
+	if PrivilegedXEC2SSHInject != nil {
+		return PrivilegedXEC2SSHInject(XEC2SSHInjectPayload{
+			DiskPath: diskPath, LinuxUser: linuxUser, PublicKey: publicKey,
+		})
+	}
+	out, err := d.Runner.HostCmd("virt-customize", args...)
 	if err != nil {
 		return fmt.Errorf("virt-customize ssh-inject: %w (%s)", err, strings.TrimSpace(out))
 	}

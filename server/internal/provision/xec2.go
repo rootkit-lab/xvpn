@@ -52,6 +52,7 @@ type XEC2Spec struct {
 	VCPU          int    `json:"vcpu,omitempty"`
 	MemoryMB      int    `json:"memory_mb,omitempty"`
 	DiskPath      string `json:"disk_path,omitempty"`
+	ImageID       string `json:"image_id,omitempty"`
 	OSType        string `json:"os_type,omitempty"` // linux | windows | ami-*
 	MacAddress    string `json:"mac_address,omitempty"`
 	KeyPairPublic string `json:"key_pair_public,omitempty"`
@@ -438,8 +439,9 @@ func (d *XEC2Driver) DefineAndStart(spec XEC2Spec) error {
 	if err := d.PreflightCreate(spec); err != nil {
 		return err
 	}
-	if spec.KeyPairPublic != "" && IsInstanceDiskPath(spec.DiskPath) {
-		user := LinuxSSHUser(spec.OSType, spec.OSType)
+	if spec.KeyPairPublic != "" && IsInstanceDiskPath(spec.DiskPath) &&
+		SupportsSSHKeyInject(spec.OSType, spec.ImageID) {
+		user := LinuxSSHUser(spec.OSType, spec.ImageID)
 		if err := d.InjectSSHAuthorizedKey(spec.DiskPath, user, spec.KeyPairPublic); err != nil {
 			return err
 		}

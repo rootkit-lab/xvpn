@@ -105,6 +105,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		}
 		return provision.ApplyGitSSHKeys(runnerFn(), string(body))
 	}
+	if args[0] == "xec2-ssh-inject" {
+		if len(args) != 1 {
+			return errUsage
+		}
+		return provision.ApplyXEC2SSHInject(provision.NewXEC2Runner(), stdin)
+	}
 	if len(args) < 2 {
 		return errUsage
 	}

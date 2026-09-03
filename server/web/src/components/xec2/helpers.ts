@@ -35,6 +35,17 @@ export function isWindowsOs(osType: string | undefined): boolean {
   return (osType || '').toLowerCase().includes('windows')
 }
 
+export function isRouterOSInstance(inst: Pick<XEC2Instance, 'os_type' | 'image_id'>): boolean {
+  const hay = `${inst.os_type || ''} ${inst.image_id || ''}`.toLowerCase()
+  return hay.includes('routeros') || hay.includes('ami-routeros')
+}
+
+export function routerOSWinboxTarget(inst: XEC2Instance): string {
+  const host = (inst.vpn_domain || instancePrivateIp(inst) || '').trim()
+  if (!host) return ''
+  return host.includes(':') ? host : `${host}:8291`
+}
+
 export function planSupportsWindows(plan: XEC2Plan | undefined): boolean {
   return planMemoryMb(plan) >= WINDOWS_MIN_MEMORY_MB
 }
@@ -111,6 +122,7 @@ export function instanceConnectHost(inst: XEC2Instance): string {
 
 export function sshUserForInstance(inst: XEC2Instance, images: XEC2Image[] = []): string {
   if (isWindowsOs(inst.os_type)) return 'Administrator'
+  if (isRouterOSInstance(inst)) return 'admin'
   const img = images.find((i) => i.image_id === inst.image_id)
   if (img?.default_user) return img.default_user
   const name = (img?.name || inst.image_id || '').toLowerCase()
@@ -128,6 +140,7 @@ export function osLabel(inst: XEC2Instance, images: XEC2Image[] = []): string {
   if (img?.name) {
     return img.version ? `${img.name}` : img.name
   }
+  if (isRouterOSInstance(inst)) return 'MikroTik RouterOS CHR'
   if (isWindowsOs(inst.os_type)) return 'Windows Server'
   return inst.os_type ? `Linux (${inst.os_type})` : '—'
 }

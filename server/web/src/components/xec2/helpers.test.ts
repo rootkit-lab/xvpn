@@ -12,6 +12,8 @@ import {
   instanceAvailabilityZone,
   instanceConnectHost,
   isWindowsOs,
+  isRouterOSInstance,
+  routerOSWinboxTarget,
   pickWindowsSafePlan,
   planSupportsWindows,
   resolveConnectHost,
@@ -50,6 +52,24 @@ describe('xec2 helpers', () => {
     expect(planSupportsWindows(micro)).toBe(false)
     expect(planSupportsWindows(small)).toBe(true)
     expect(pickWindowsSafePlan([micro, small], 'ec2.micro')).toBe('ec2.small')
+  })
+
+  it('detects RouterOS Winbox target', () => {
+    const ros: XEC2Instance = {
+      id: 8,
+      name: 'test-ros',
+      hostname: 'test-ros',
+      status: 'stopped',
+      plan_name: 'ec2.micro',
+      os_type: 'linux',
+      image_id: 'ami-routeros',
+      vpn_domain: 'test-ros.ec2.corp.ihuull.com',
+      client_id: 1,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    }
+    expect(isRouterOSInstance(ros)).toBe(true)
+    expect(routerOSWinboxTarget(ros)).toBe('test-ros.ec2.corp.ihuull.com:8291')
   })
 
   it('builds ssh and rdp payloads', () => {

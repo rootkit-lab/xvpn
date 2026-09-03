@@ -25,6 +25,7 @@ type xec2ConsoleInfo struct {
 	InstanceID   uint   `json:"instance_id"`
 	Name         string `json:"name"`
 	Status       string `json:"status"`
+	ConnectMode  string `json:"connect_mode"`
 	Serial       bool   `json:"serial"`
 	SerialWSPath string `json:"serial_ws_path"`
 	HasKeyPair   bool   `json:"has_key_pair"`
@@ -45,20 +46,42 @@ func (a *App) handleGetXEC2Console(c *gin.Context) {
 		return
 	}
 	a.ensureXEC2Networking(&inst)
+	routeros := provision.IsRouterOSImage(inst.OSType, inst.ImageID)
+	connectMode := "linux"
+	if strings.EqualFold(inst.OSType, store.XEC2OSWindows) {
+		connectMode = "windows"
+	} else if routeros {
+		connectMode = "routeros"
+	}
 	user := provision.LinuxSSHUser(inst.OSType, inst.ImageID)
 	info := xec2ConsoleInfo{
 		InstanceID:   inst.ID,
 		Name:         inst.Name,
 		Status:       inst.Status,
+		ConnectMode:  connectMode,
 		Serial:       inst.Status == store.XEC2StatusRunning,
 		SerialWSPath: fmt.Sprintf("/api/v1/xec2/instances/%d/console/ws", inst.ID),
 		HasKeyPair:   inst.SSHKeyID != nil && *inst.SSHKeyID != 0,
 		SSHUser:      user,
 	}
-	if !info.HasKeyPair {
+	if !info.HasKeyPair && !routeros {
 		info.Hint = "Sem key pair — use Serial console ou Replace key (inject). SSH client requer private key."
 	}
-	if inst.Status == store.XEC2StatusRunning {
+	if routeros {
+		winboxHost := strings.TrimSpace(inst.VPNDomain)
+		if winboxHost == "" {
+			winboxHost = strings.TrimSpace(inst.PrivateIP)
+		}
+		if winboxHost != "" {
+			winboxHost += ":8291"
+		}
+		info.Hint = "RouterOS CHR — Winbox (porta 8291, só via VPN/overlay) ou consola serial. Login: admin / password vazia no primeiro boot. Inject SSH não se aplica."
+		if winboxHost != "" {
+			info.Hint += " Winbox: " + winboxHost + "."
+		}
+		info.SSHUser = ""
+	}
+	if inst.Status == store.XEC2StatusRunning && !routeros {
 		drv := a.xec2Driver()
 		if disp, err := drv.VNCDisplay(inst.Name); err == nil && disp != "" {
 			info.VNC = &struct {
@@ -125,6 +148,13 @@ func (a *App) handleReplaceXEC2Key(c *gin.Context) {
 	}
 	if strings.EqualFold(inst.OSType, store.XEC2OSWindows) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "inject SSH não aplica a Windows — use RDP / Serial", "code": "xec2_windows_no_ssh_inject"})
+		return
+	}
+	if provision.IsRouterOSImage(inst.OSType, inst.ImageID) {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "inject SSH não aplica a RouterOS — use Winbox (porta 8291 via VPN) ou consola serial",
+			"code":  "xec2_routeros_no_ssh_inject",
+		})
 		return
 	}
 
@@ -196,7 +226,7 @@ func (a *App) handleReplaceXEC2Key(c *gin.Context) {
 
 	linuxUser := provision.LinuxSSHUser(inst.OSType, inst.ImageID)
 	if err := drv.InjectSSHAuthorizedKey(diskPath, linuxUser, kp.PublicKey); err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": "falha ao inject SSH key: " + err.Error(), "code": "xec2_inject_failed"})
+		c.JSON(http.StatusBadGateway, gin.H{"error": provision.FormatXEC2InjectError(err), "code": "xec2_inject_failed"})
 		return
 	}
 	keyID := kp.ID

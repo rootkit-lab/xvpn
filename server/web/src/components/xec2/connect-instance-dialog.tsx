@@ -16,8 +16,10 @@ import {
   instancePrivateIp,
   instancePublicDns,
   instancePublicIp,
+  isRouterOSInstance,
   isWindowsOs,
   resolveConnectHost,
+  routerOSWinboxTarget,
   sshUserForInstance,
 } from './helpers'
 
@@ -49,6 +51,8 @@ export function ConnectInstanceDialog({
   const publicDns = instancePublicDns(instance)
   const connect = resolveConnectHost(instance)
   const windows = isWindowsOs(instance.os_type)
+  const routeros = isRouterOSInstance(instance)
+  const winboxTarget = routerOSWinboxTarget(instance)
   const key = keys.find((k) => k.id === instance.ssh_key_id)
   const user = sshUserForInstance(instance, images)
   const sshCmd = buildSshCommand({
@@ -87,7 +91,7 @@ export function ConnectInstanceDialog({
           </div>
           <div className="space-y-0.5">
             <dt className="text-xs text-muted-foreground">
-              {windows ? 'RDP host' : 'SSH hint'}
+              {windows ? 'RDP host' : routeros ? 'Winbox' : 'SSH hint'}
             </dt>
             <dd>
               {windows ? (
@@ -95,6 +99,8 @@ export function ConnectInstanceDialog({
                   value={connect.host ? `${connect.host}:3389` : ''}
                   label="RDP host"
                 />
+              ) : routeros ? (
+                <CopyInline value={winboxTarget} label="Winbox target" />
               ) : (
                 <CopyInline value={sshCmd} label="SSH command" />
               )}

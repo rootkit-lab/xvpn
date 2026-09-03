@@ -196,6 +196,25 @@ export function loginAudience(hostname = window.location.hostname): string {
   return 'xvpn'
 }
 
+
+/** Origin for XEC2 serial console WebSocket — corp-only (VPN), not eth0 public hosts. */
+export function serialConsoleWsBase(hostname = window.location.hostname): string {
+  const host = hostname.toLowerCase()
+  if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost')) {
+    if (typeof window === 'undefined') return 'http://localhost'
+    return `${window.location.protocol}//${window.location.host}`
+  }
+  const kind = productKind(host)
+  if (kind === 'xportal' || kind === 'xvpn' || kind === 'marketplace' || kind === 'xauth') {
+    return CORP_ORIGIN
+  }
+  if (host === 'corp.ihuull.com' || host.endsWith('.corp.ihuull.com')) {
+    return `https://${host}`
+  }
+  if (typeof window === 'undefined') return CORP_ORIGIN
+  return `${window.location.protocol}//${window.location.host}`
+}
+
 /** Navegação top-level no xauth: o servidor POSTA o cookie, sem JSON. */
 export function ssoHandoffContinueURL(role: string, returnTo?: string | null): string {
   const dest = new URL('/api/auth/handoff-continue', xauthOrigin())

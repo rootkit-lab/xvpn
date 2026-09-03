@@ -12,6 +12,7 @@ import {
   ssoHandoffContinueURL,
   ssoLoginURL,
   loginAudience,
+  serialConsoleWsBase,
   ssoLogoutURL,
   codespaceOpenHref,
   codespaceRuntimeURL,
@@ -81,6 +82,12 @@ describe('loginAudience', () => {
     expect(loginAudience('xadmin.corp.ihuull.com')).toBe('xadmin')
     expect(loginAudience('xvpn.ihuull.com')).toBe('xvpn')
     expect(loginAudience('xportal.ihuull.com')).toBe('xportal')
+  })
+})
+
+describe('serialConsoleWsBase', () => {
+  it('public xportal uses corp origin for WS', () => {
+    expect(serialConsoleWsBase('xportal.ihuull.com')).toBe('https://corp.ihuull.com')
   })
 })
 

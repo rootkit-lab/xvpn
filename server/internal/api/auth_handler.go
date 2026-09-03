@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -208,6 +209,37 @@ func (a *App) handleRedeemHandoff(c *gin.Context) {
 func (a *App) handleLogout(c *gin.Context) {
 	auth.ClearSessionCookie(c)
 	c.Status(http.StatusNoContent)
+}
+
+// handleGetWSToken emite um JWE curto para o primeiro frame de WebSocket
+// (serial console, chat). Sessões só-cookie (xportal SSO) não têm Bearer no
+// localStorage — este endpoint permite obter credencial WS sem re-login.
+// GET /api/auth/ws-token
+func (a *App) handleGetWSToken(c *gin.Context) {
+	uid := callerUserID(c)
+	if uid == 0 {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "sessão inválida ou expirada"})
+		return
+	}
+	var user store.User
+	if err := a.Store.DB.First(&user, uid).Error; err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "sessão inválida ou expirada"})
+		return
+	}
+	aud := auth.AudienceFromContext(c)
+	if aud == "" {
+		aud = auth.AudXvpn
+	}
+	const wsTokenTTL = 5 * time.Minute
+	token, err := a.Tokens.IssueForTTL(user.ID, user.Username, user.Role, aud, wsTokenTTL)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"token":      token,
+		"expires_in": int(wsTokenTTL.Seconds()),
+	})
 }
 
 // handleMe devolve os dados do usuário autenticado atual — usado pelo

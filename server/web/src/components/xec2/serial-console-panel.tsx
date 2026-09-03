@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { getToken } from '@/lib/api'
+import { ensureAccessToken } from '@/lib/api'
+import { serialConsoleWsBase } from '@/lib/product-host'
 import { Button } from '@/components/ui/button'
 
 /** Browser serial console over authenticated WebSocket → virsh console. */
@@ -30,54 +31,69 @@ export function SerialConsolePanel({
       setError('')
       return
     }
-    const token = getToken()
-    if (!token) {
-      setStatus('error')
-      setError('Sessão expirada — faça login de novo')
-      return
-    }
+
+    let cancelled = false
     setStatus('connecting')
     setLog('')
     setError('')
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const ws = new WebSocket(`${proto}//${window.location.host}/api/v1/xec2/instances/${instanceId}/console/ws`)
-    ws.binaryType = 'arraybuffer'
-    wsRef.current = ws
 
-    ws.onopen = () => {
-      ws.send(JSON.stringify({ type: 'auth', token }))
-    }
-    ws.onmessage = (ev) => {
-      if (typeof ev.data === 'string') {
-        try {
-          const msg = JSON.parse(ev.data) as { type?: string; payload?: string }
-          if (msg.type === 'ready') {
-            setStatus('ready')
-            setLog((prev) => prev + `\r\n[serial console connected: ${msg.payload || instanceName}]\r\n`)
-            return
-          }
-          if (msg.type === 'error') {
-            setStatus('error')
-            setError(msg.payload || 'erro')
-            return
-          }
-        } catch {
-          setLog((prev) => prev + ev.data)
-        }
+    void (async () => {
+      const token = await ensureAccessToken()
+      if (cancelled) return
+      if (!token) {
+        setStatus('error')
+        setError('Sessão expirada — faça login de novo')
         return
       }
-      const text = new TextDecoder().decode(ev.data as ArrayBuffer)
-      setLog((prev) => prev + text)
-    }
-    ws.onerror = () => {
-      setStatus('error')
-      setError('WebSocket falhou (VPN + portal *.corp necessários)')
-    }
-    ws.onclose = () => {
-      setStatus((s) => (s === 'ready' ? 'idle' : s))
-    }
+
+      const base = serialConsoleWsBase()
+      const wsProto = base.startsWith('https:') ? 'wss:' : 'ws:'
+      const wsHost = base.replace(/^https?:\/\//, '')
+      const ws = new WebSocket(
+        `${wsProto}//${wsHost}/api/v1/xec2/instances/${instanceId}/console/ws`,
+      )
+      ws.binaryType = 'arraybuffer'
+      wsRef.current = ws
+
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ type: 'auth', token }))
+      }
+      ws.onmessage = (ev) => {
+        if (typeof ev.data === 'string') {
+          try {
+            const msg = JSON.parse(ev.data) as { type?: string; payload?: string }
+            if (msg.type === 'ready') {
+              setStatus('ready')
+              setLog((prev) => prev + `\r\n[serial console connected: ${msg.payload || instanceName}]\r\n`)
+              return
+            }
+            if (msg.type === 'error') {
+              setStatus('error')
+              setError(msg.payload || 'erro')
+              return
+            }
+          } catch {
+            setLog((prev) => prev + ev.data)
+          }
+          return
+        }
+        const text = new TextDecoder().decode(ev.data as ArrayBuffer)
+        setLog((prev) => prev + text)
+      }
+      ws.onerror = () => {
+        if (cancelled) return
+        setStatus('error')
+        setError('WebSocket falhou — ligue a XVPN e aceda via *.corp.ihuull.com')
+      }
+      ws.onclose = () => {
+        if (cancelled) return
+        setStatus((s) => (s === 'ready' ? 'idle' : s))
+      }
+    })()
+
     return () => {
-      ws.close()
+      cancelled = true
+      wsRef.current?.close()
       wsRef.current = null
     }
   }, [open, instanceId, instanceName])
@@ -126,7 +142,7 @@ export function SerialConsolePanel({
         }}
       />
       <p className="text-[11px] text-muted-foreground">
-        Só via VPN/portal. Credenciais do guest (login getty) dependem da imagem — Alpine cloud costuma usar user{' '}
+        Só via VPN/portal corp. Credenciais do guest (login getty) dependem da imagem — Alpine cloud costuma usar user{' '}
         <code className="text-foreground">alpine</code> se cloud-init configurou chave; sem chave, inject ou login local.
       </p>
     </div>

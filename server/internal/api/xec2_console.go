@@ -16,6 +16,7 @@ import (
 	"github.com/gorilla/websocket"
 	"gorm.io/gorm"
 
+	"github.com/rootkit-lab/xvpn/server/internal/auth"
 	"github.com/rootkit-lab/xvpn/server/internal/provision"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 )
@@ -231,9 +232,25 @@ func (a *App) handleReplaceXEC2Key(c *gin.Context) {
 	})
 }
 
+// isSerialConsoleHost permite serial console só em *.corp (VPN) ou dev local.
+func isSerialConsoleHost(host string) bool {
+	h := strings.ToLower(host)
+	if i := strings.Index(h, ":"); i >= 0 {
+		h = h[:i]
+	}
+	if h == "localhost" || h == "127.0.0.1" || strings.HasSuffix(h, ".localhost") {
+		return true
+	}
+	return h == "corp.ihuull.com" || strings.HasSuffix(h, ".corp.ihuull.com")
+}
+
 // handleXEC2ConsoleWS upgrades to a virsh serial console (auth via first JSON frame).
 // Mounted outside RequireJWE — same pattern as /api/ws social.
 func (a *App) handleXEC2ConsoleWS(c *gin.Context) {
+	if !isSerialConsoleHost(c.Request.Host) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "serial console só via VPN (*.corp.ihuull.com)"})
+		return
+	}
 	if c.Query("token") != "" || c.Query("access_token") != "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "não envie o token na query string"})
 		return
@@ -256,13 +273,25 @@ func (a *App) handleXEC2ConsoleWS(c *gin.Context) {
 		return
 	}
 	var frame wsAuthFrame
-	if err := json.Unmarshal(raw, &frame); err != nil || frame.Type != "auth" || frame.Token == "" {
+	if err := json.Unmarshal(raw, &frame); err != nil || frame.Type != "auth" {
 		_ = conn.WriteJSON(gin.H{"type": "error", "payload": "auth inválido"})
 		return
 	}
-	claims, err := a.Tokens.Parse(frame.Token)
+	token := strings.TrimSpace(frame.Token)
+	if token == "" {
+		token = auth.TokenFromRequest(c)
+	}
+	if token == "" {
+		_ = conn.WriteJSON(gin.H{"type": "error", "payload": "auth inválido"})
+		return
+	}
+	claims, err := a.Tokens.Parse(token)
 	if err != nil {
 		_ = conn.WriteJSON(gin.H{"type": "error", "payload": "token inválido"})
+		return
+	}
+	if auth.IsPackagesScoped(claims) {
+		_ = conn.WriteJSON(gin.H{"type": "error", "payload": "token só vale no registry de packages"})
 		return
 	}
 	var user store.User

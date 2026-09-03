@@ -11,6 +11,29 @@ export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }
 
+/** Token para WebSocket quando a sessão é só-cookie (xportal SSO). */
+export async function ensureAccessToken(): Promise<string | null> {
+  const existing = getToken()
+  if (existing) return existing
+  try {
+    const res = await fetch('/api/auth/ws-token', { credentials: 'include' })
+    if (res.status === 401) {
+      clearToken()
+      return null
+    }
+    if (!res.ok) return null
+    const body = (await res.json()) as { token?: string }
+    const token = body.token?.trim()
+    if (token) {
+      setToken(token)
+      return token
+    }
+  } catch {
+    // rede / VPN
+  }
+  return null
+}
+
 export function setToken(token: string): void {
   localStorage.setItem(TOKEN_KEY, token)
 }

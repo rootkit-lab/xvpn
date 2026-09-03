@@ -344,6 +344,7 @@ func NewRouter(app *App) *gin.Engine {
 		authed.Use(auth.RequireAuth(app.Tokens), app.refreshCallerFromDB(), auth.RejectPackagesScopedToken())
 		{
 			authed.GET("/auth/me", app.handleMe)
+			authed.GET("/auth/ws-token", app.handleGetWSToken)
 
 			authed.GET("/me/devices", app.handleListMyDevices)
 			authed.POST("/me/invite", app.handleCreateMyInvite)

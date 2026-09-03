@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { ReactNode } from 'react'
@@ -51,7 +51,7 @@ vi.mock('@/components/layout/account-menu', () => ({
   ProductSwitcher: () => null,
 }))
 
-import { XPortalShell } from './xportal-shell'
+import { ServicesMegaMenuGrid, XPortalShell } from './xportal-shell'
 
 function wrap(ui: ReactNode, path: string) {
   return render(
@@ -61,6 +61,12 @@ function wrap(ui: ReactNode, path: string) {
       </Routes>
     </MemoryRouter>,
   )
+}
+
+const entitled = (product: string) => {
+  if (product === 'xcontainers') return false
+  if (product === 'xec2' || product === 'xvpn') return true
+  return false
 }
 
 afterEach(cleanup)
@@ -122,11 +128,47 @@ describe('XPortalShell console chrome', () => {
     expect(screen.queryByRole('navigation', { name: 'XEC2 navigation' })).not.toBeInTheDocument()
   })
 
-  it('search Alt+S: XContainers sem entitlement mostra Upgrade', () => {
-    wrap(<XPortalShell />, '/')
-    fireEvent.focus(screen.getByLabelText('Search services'))
+  it('Services mega-menu: categorias Compute/Network/Database', () => {
+    render(
+      <MemoryRouter>
+        <ServicesMegaMenuGrid entitled={entitled} loading={false} menuFilter="" />
+      </MemoryRouter>,
+    )
+    const menu = screen.getByTestId('services-mega-menu')
+    expect(menu).toHaveTextContent('Compute')
+    expect(menu).toHaveTextContent('Network')
+    expect(menu).toHaveTextContent('Database')
+    expect(screen.getByRole('link', { name: /XEC2/i })).toBeInTheDocument()
     expect(screen.getByText('XContainers')).toBeInTheDocument()
     expect(screen.getAllByText('Upgrade').length).toBeGreaterThan(0)
-    expect(screen.getByRole('link', { name: /XEC2/i })).toBeInTheDocument()
+  })
+
+  it('Alt+S abre overlay de search com produtos', async () => {
+    wrap(<XPortalShell />, '/')
+    fireEvent.keyDown(window, { key: 's', altKey: true })
+    const dialog = await screen.findByRole('dialog', { name: /Search products/i })
+    expect(within(dialog).getByText('XVPN Devices')).toBeInTheDocument()
+    expect(within(dialog).getByText('XContainers')).toBeInTheDocument()
+  })
+
+  it('search overlay: filtro sem matches e Esc fecha', async () => {
+    wrap(<XPortalShell />, '/')
+    fireEvent.keyDown(window, { key: 's', altKey: true })
+    const dialog = await screen.findByRole('dialog', { name: /Search products/i })
+    const input = within(dialog).getByRole('textbox')
+    fireEvent.change(input, { target: { value: 'zzznomatch' } })
+    expect(screen.getByText('No matches')).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /Search products/i })).not.toBeInTheDocument()
+    })
+  })
+
+  it('search overlay: XContainers sem entitlement mostra Upgrade', async () => {
+    wrap(<XPortalShell />, '/')
+    fireEvent.click(screen.getByLabelText('Search services'))
+    const dialog = await screen.findByRole('dialog', { name: /Search products/i })
+    expect(within(dialog).getAllByText('Upgrade').length).toBeGreaterThan(0)
+    expect(within(dialog).getByRole('link', { name: /XEC2/i })).toBeInTheDocument()
   })
 })

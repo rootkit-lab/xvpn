@@ -18,6 +18,11 @@ import { AppSettingsButton } from '@/components/layout/app-settings-button'
 import { MaintenanceBanner } from '@/components/layout/maintenance-banner'
 import { PanelStatusBar } from '@/components/layout/panel-status-bar'
 import { PageHeading } from '@/components/layout/page-heading'
+import { XPortalSearchOverlay } from '@/components/layout/xportal-search-overlay'
+import {
+  filterServiceCatalog,
+  SERVICE_CATEGORIES,
+} from '@/components/layout/xportal-service-catalog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -31,84 +36,6 @@ import { usePollingData } from '@/hooks/use-polling-data'
 import { headerProduct } from '@/lib/product-host'
 import { AnimatePresence, motion } from 'framer-motion'
 
-type ServiceItem = {
-  id: string
-  label: string
-  href: string
-  product: string
-  category: 'Compute' | 'Network' | 'Database'
-  description: string
-}
-
-const SERVICE_CATALOG: ServiceItem[] = [
-  {
-    id: 'xec2',
-    label: 'XEC2',
-    href: '/xec2',
-    product: 'xec2',
-    category: 'Compute',
-    description: 'VMs KVM',
-  },
-  {
-    id: 'xcontainers',
-    label: 'XContainers',
-    href: '/xcontainers',
-    product: 'xcontainers',
-    category: 'Compute',
-    description: 'Docker containers',
-  },
-  {
-    id: 'xvpn',
-    label: 'XVPN',
-    href: '/devices',
-    product: 'xvpn',
-    category: 'Network',
-    description: 'Devices WireGuard',
-  },
-  {
-    id: 'xlb',
-    label: 'XLB',
-    href: '/services?tab=lb',
-    product: 'xlb',
-    category: 'Network',
-    description: 'Load balancer',
-  },
-  {
-    id: 'xmongodb',
-    label: 'XMongoDB',
-    href: '/services?tab=mongo',
-    product: 'xmongodb',
-    category: 'Database',
-    description: 'Managed MongoDB',
-  },
-  {
-    id: 'xredis',
-    label: 'XRedis',
-    href: '/services?tab=redis',
-    product: 'xredis',
-    category: 'Database',
-    description: 'Managed Redis',
-  },
-  {
-    id: 'xpostgres',
-    label: 'XPostgres',
-    href: '/services?tab=postgres',
-    product: 'xpostgres',
-    category: 'Database',
-    description: 'Managed Postgres',
-  },
-  {
-    id: 'xmq',
-    label: 'XMQ',
-    href: '/services?tab=rabbitmq',
-    product: 'xmq',
-    category: 'Database',
-    description: 'Managed RabbitMQ',
-  },
-]
-
-const CATEGORIES = ['Compute', 'Network', 'Database'] as const
-
 /** Console header tone (~AWS #232f3e) and light service chrome. */
 const CONSOLE_HEADER = 'bg-[#232f3e]'
 const SERVICE_BAR = 'bg-[#eaeded] text-[#16191f] border-[#d5dbdb]'
@@ -116,30 +43,113 @@ const SERVICE_NAV = 'bg-[#fafafa] text-[#16191f] border-[#d5dbdb]'
 
 function usePortalEntitlements() {
   const fetchPortal = useCallback(() => api.getMyPortal(), [])
-  const { data } = usePollingData(fetchPortal, 60_000)
+  const { data, loading } = usePollingData(fetchPortal, 60_000)
   const entitled = useCallback(
     (product: string) => {
+      if (loading) return false
       const row = data?.usage.find((u) => u.product === product)
       if (row === undefined) {
-        // xec2/xvpn default allow until usage says otherwise; xcontainers requires true
         if (product === 'xcontainers') return false
         if (product === 'xec2' || product === 'xvpn') return true
         return false
       }
       return row.entitled
     },
-    [data],
+    [data, loading],
   )
-  return { data, entitled }
+  return { data, entitled, loading }
+}
+
+function ServicesMenuSkeleton() {
+  return (
+    <div className="grid gap-3 sm:grid-cols-3" data-testid="services-menu-skeleton">
+      {SERVICE_CATEGORIES.map((cat) => (
+        <div key={cat}>
+          <div className="mb-2 h-3 w-16 animate-pulse rounded bg-white/10" />
+          <div className="space-y-2">
+            <div className="h-10 animate-pulse rounded-md bg-white/8" />
+            <div className="h-10 animate-pulse rounded-md bg-white/8" />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Mega-menu grid — exported for unit tests (Radix dropdown is awkward in jsdom). */
+export function ServicesMegaMenuGrid({
+  entitled,
+  loading,
+  menuFilter,
+  onItemNavigate,
+}: {
+  entitled: (product: string) => boolean
+  loading: boolean
+  menuFilter: string
+  onItemNavigate?: () => void
+}) {
+  const filtered = useMemo(() => filterServiceCatalog(menuFilter), [menuFilter])
+  if (loading) return <ServicesMenuSkeleton />
+  return (
+    <div className="grid gap-3 sm:grid-cols-3" data-testid="services-mega-menu">
+      {SERVICE_CATEGORIES.map((cat) => {
+        const items = filtered.filter((s) => s.category === cat)
+        if (items.length === 0) return null
+        return (
+          <div key={cat}>
+            <p className="hud-label mb-2 text-muted-foreground/70">{cat}</p>
+            <ul className="space-y-1">
+              {items.map((s) => {
+                const ok = entitled(s.product)
+                return (
+                  <li key={s.id}>
+                    {ok ? (
+                      <Link
+                        to={s.href}
+                        onClick={onItemNavigate}
+                        className="block rounded-md px-2 py-1.5 hover:bg-white/8"
+                      >
+                        <span className="font-display text-sm font-medium text-sky-400">
+                          {s.label}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">{s.description}</span>
+                      </Link>
+                    ) : (
+                      <div className="flex items-start justify-between gap-2 rounded-md px-2 py-1.5 opacity-60">
+                        <div>
+                          <span className="flex items-center gap-1 font-display text-sm font-medium">
+                            <Lock className="size-3" />
+                            {s.label}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {s.description}
+                          </span>
+                        </div>
+                        <Link
+                          to="/billing"
+                          onClick={onItemNavigate}
+                          className="shrink-0 text-xs text-orange-400 underline-offset-2 hover:underline"
+                          title="Upgrade plan"
+                        >
+                          Upgrade
+                        </Link>
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 /** Global header AWS-like: logo, Services, search Alt+S, account. */
 export function XPortalConsoleHeader({
-  searchOpen,
-  onSearchOpenChange,
   searchQuery,
-  onSearchQueryChange,
-  searchInputRef,
+  onSearchOpenChange,
 }: {
   searchOpen: boolean
   onSearchOpenChange: (open: boolean) => void
@@ -147,20 +157,9 @@ export function XPortalConsoleHeader({
   onSearchQueryChange: (q: string) => void
   searchInputRef: React.RefObject<HTMLInputElement | null>
 }) {
-  const { entitled } = usePortalEntitlements()
+  const { entitled, loading: entitlementsLoading } = usePortalEntitlements()
   const [servicesOpen, setServicesOpen] = useState(false)
   const [menuFilter, setMenuFilter] = useState('')
-
-  const filtered = useMemo(() => {
-    const q = menuFilter.trim().toLowerCase()
-    if (!q) return SERVICE_CATALOG
-    return SERVICE_CATALOG.filter(
-      (s) =>
-        s.label.toLowerCase().includes(q) ||
-        s.description.toLowerCase().includes(q) ||
-        s.category.toLowerCase().includes(q),
-    )
-  }, [menuFilter])
 
   useEffect(() => {
     if (!servicesOpen) setMenuFilter('')
@@ -208,110 +207,26 @@ export function XPortalConsoleHeader({
             className="mb-3 h-9 border-white/10 bg-black/30"
             autoFocus
           />
-          <div className="grid gap-3 sm:grid-cols-3">
-            {CATEGORIES.map((cat) => {
-              const items = filtered.filter((s) => s.category === cat)
-              if (items.length === 0) return null
-              return (
-                <div key={cat}>
-                  <p className="hud-label mb-2 text-muted-foreground/70">{cat}</p>
-                  <ul className="space-y-1">
-                    {items.map((s) => {
-                      const ok = entitled(s.product)
-                      return (
-                        <li key={s.id}>
-                          {ok ? (
-                            <Link
-                              to={s.href}
-                              onClick={() => setServicesOpen(false)}
-                              className="block rounded-md px-2 py-1.5 hover:bg-white/8"
-                            >
-                              <span className="font-display text-sm font-medium text-sky-400">
-                                {s.label}
-                              </span>
-                              <span className="block text-xs text-muted-foreground">
-                                {s.description}
-                              </span>
-                            </Link>
-                          ) : (
-                            <div className="flex items-start justify-between gap-2 rounded-md px-2 py-1.5 opacity-60">
-                              <div>
-                                <span className="flex items-center gap-1 font-display text-sm font-medium">
-                                  <Lock className="size-3" />
-                                  {s.label}
-                                </span>
-                                <span className="block text-xs text-muted-foreground">
-                                  {s.description}
-                                </span>
-                              </div>
-                              <Link
-                                to="/billing"
-                                onClick={() => setServicesOpen(false)}
-                                className="shrink-0 text-xs text-orange-400 underline-offset-2 hover:underline"
-                              >
-                                Upgrade
-                              </Link>
-                            </div>
-                          )}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </div>
-              )
-            })}
-          </div>
+          <ServicesMegaMenuGrid
+            entitled={entitled}
+            loading={entitlementsLoading}
+            menuFilter={menuFilter}
+            onItemNavigate={() => setServicesOpen(false)}
+          />
         </DropdownMenuContent>
       </DropdownMenu>
 
       <div className="relative ml-1 min-w-0 max-w-md flex-1">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-white/45" />
         <Input
-          ref={searchInputRef}
           value={searchQuery}
-          onChange={(e) => onSearchQueryChange(e.target.value)}
           onFocus={() => onSearchOpenChange(true)}
+          onClick={() => onSearchOpenChange(true)}
           placeholder="Search (Alt+S)"
-          className="h-8 border-white/15 bg-black/35 pl-8 text-sm text-white placeholder:text-white/45"
+          className="h-8 cursor-pointer border-white/15 bg-black/35 pl-8 text-sm text-white placeholder:text-white/45"
           aria-label="Search services"
+          readOnly
         />
-        {searchOpen && (
-          <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-64 overflow-auto rounded-md border border-white/10 bg-[#16191f] p-2 text-foreground shadow-lg">
-            {SERVICE_CATALOG.filter((s) => {
-              const q = searchQuery.trim().toLowerCase()
-              if (!q) return true
-              return (
-                s.label.toLowerCase().includes(q) || s.description.toLowerCase().includes(q)
-              )
-            }).map((s) => {
-              const ok = entitled(s.product)
-              return ok ? (
-                <Link
-                  key={s.id}
-                  to={s.href}
-                  onClick={() => onSearchOpenChange(false)}
-                  className="block rounded px-2 py-1.5 text-sm text-sky-400 hover:bg-white/8"
-                >
-                  {s.label}
-                  <span className="ml-2 text-xs text-muted-foreground">{s.category}</span>
-                </Link>
-              ) : (
-                <div
-                  key={s.id}
-                  className="flex items-center justify-between rounded px-2 py-1.5 text-sm opacity-60"
-                >
-                  <span>
-                    <Lock className="mr-1 inline size-3" />
-                    {s.label}
-                  </span>
-                  <Link to="/billing" className="text-xs text-orange-400">
-                    Upgrade
-                  </Link>
-                </div>
-              )
-            })}
-          </div>
-        )}
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-1.5 text-white">
@@ -509,6 +424,7 @@ export function XPortalServiceShell({ service }: { service: ServiceDef }) {
 export function XPortalShell() {
   const location = useLocation()
   const service = matchService(location.pathname)
+  const { entitled } = usePortalEntitlements()
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -518,10 +434,6 @@ export function XPortalShell() {
       if (e.altKey && (e.key === 's' || e.key === 'S')) {
         e.preventDefault()
         setSearchOpen(true)
-        searchInputRef.current?.focus()
-      }
-      if (e.key === 'Escape') {
-        setSearchOpen(false)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -530,9 +442,20 @@ export function XPortalShell() {
 
   useEffect(() => {
     setSearchOpen(false)
+    setSearchQuery('')
   }, [location.pathname])
 
   const product = headerProduct()
+  const searchOverlay = (
+    <XPortalSearchOverlay
+      open={searchOpen}
+      onOpenChange={setSearchOpen}
+      query={searchQuery}
+      onQueryChange={setSearchQuery}
+      inputRef={searchInputRef}
+      entitled={entitled}
+    />
+  )
 
   if (service) {
     return (
@@ -549,6 +472,7 @@ export function XPortalShell() {
           onSearchQueryChange={setSearchQuery}
           searchInputRef={searchInputRef}
         />
+        {searchOverlay}
         <XPortalServiceShell service={service} />
       </div>
     )
@@ -569,6 +493,7 @@ export function XPortalShell() {
         onSearchQueryChange={setSearchQuery}
         searchInputRef={searchInputRef}
       />
+      {searchOverlay}
       <div className="relative z-10 flex min-h-0 flex-1">
         <aside className="relative z-20 flex h-full w-52 shrink-0 flex-col border-r border-white/8 bg-[#0f1115]">
           <div className="px-4 pt-4">

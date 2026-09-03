@@ -4,7 +4,7 @@
 >
 > **Estado atual (v0.8+):** single-node **dedicated** Namecheap Phoenix `66.29.147.100` (`nc-ph-3726`, bare metal — [#118](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/118)). Portal/enroll `https://xvpn.ihuull.com`. Console **xadmin** só em `xadmin.corp.ihuull.com`. XPORTAL `xportal.ihuull.com`. Marketplace `marketplace.ihuull.com`. Auth **só JWE** (`xauth.ihuull.com` — produto IdP em [`xcorp/xauth`](https://xgit.corp.ihuull.com/xcorp/xauth); 2FA em [`xcorp/xauthenticator`](https://xgit.corp.ihuull.com/xcorp/xauthenticator)). Tenancy `Client`/`Plan`/`Subscription` em produção (#48–#56). Fundação API v1 (#66) **entregue**.
 >
-> **Decisão 2026-09-03 (split de produtos):** todos os **serviços de infra** (XEC2, XCONTAINERS, managed DBs, DNS, …) ficam no **core** sob **uma API única**. **XEC2** (VMs KVM) é produto do core (milestone *XEC2 — VMs KVM*). Forge self-hosted → repo [`xcorp/xgit`](https://xgit.corp.ihuull.com/xcorp/xgit) (**BLOCKED** até XAUTH M1 + XEC2 MVP). Rename futuro do monorepo: **XVPN → XECOSIS** (não nesta onda). CLI gateway MCP: **`x-cli`** (ex-`xc`). Board `xvpn` resetado (issues/milestones antigos arquivados). Runbook DNS: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). API: [`docs/api.md`](./docs/api.md).
+> **Decisão 2026-09-03 (split de produtos):** todos os **serviços de infra** (XEC2, XCONTAINERS, managed DBs, DNS, …) ficam no **core** sob **uma API única**. **XEC2 MVP entregue no core** (milestone *XEC2 — VMs KVM*, PRs #176–#180: planos `ec2.nano`..`large`, quotas host `nc-ph-3726`, lifecycle HTTP, AMIs, SGs default-deny, XDNS attach, driver libvirt/KVM). IdP universal **XAUTH M1/M2/M3 entregue** (repo [`xcorp/xauth`](https://xgit.corp.ihuull.com/xcorp/xauth), PRs #1–#4: OIDC/JWKS rotacionável, auth code flow, federação LDAP/SAML, runbook migração JWE). Forge self-hosted → repo [`xcorp/xgit`](https://xgit.corp.ihuull.com/xcorp/xgit) (**DESBLOQUEADO**, PR #1 auth plugável). Rename futuro do monorepo: **XVPN → XECOSIS**. CLI gateway MCP: **`x-cli`** (ex-`xc`). Runbook DNS: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). API: [`docs/api.md`](./docs/api.md).
 
 ---
 
@@ -395,7 +395,7 @@ flowchart TB
 | XPORTAL + Plan | Billing console / Orgs | #48 |
 | Models (LLM) | Bedrock | — |
 
-**P0 actual (pós-reset board 2026-09-03):** XEC2 no core (milestone *XEC2 — VMs KVM*); XAUTH M1 OIDC (`xcorp/xauth`); XGIT permanece BLOCKED até ambos. Fundação API v1 (#66) e metering (#67/#57) já entregues.
+**P0 actual (pós-reset board 2026-09-03):** **XEC2 MVP entregue no core** (milestone *XEC2 — VMs KVM*, PRs #176–#180); **XAUTH M1/M2/M3 entregue** (`xcorp/xauth`, PRs #1–#4). **XGIT DESBLOQUEADO:** auth plugável entregue (`xcorp/xgit` PR #1); extração e data layer em andamento. Fundação API v1 (#66) e metering (#67/#57) já entregues.
 
 **Fora desta secção:** fatiar o binário agora; multi-região geográfica; K8s.
 

@@ -2363,6 +2363,25 @@ Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.con
 
 ---
 
+## Fase 81 — XEC2 (VMs KVM no core sob API única)
+
+> **Status: MVP Entregue (PRs #176–#180 no core `xcorp/xvpn`).** Milestone *XEC2 — VMs KVM*.
+> VMs KVM (Linux/Windows) com paridade EC2 por fases, 1 IP público `.100` e domínios via XDNS.
+
+### Checklist
+
+- [x] Camada de dados XEC2 (`server/internal/store/xec2.go`): modelo `XEC2Instance`, máquina de estados de ciclo de vida (`pending`, `running`, `stopping`, `stopped`, `terminating`, `terminated`, `error`) e AutoMigrate — PR #176
+- [x] Catálogo de planos `ec2.nano`…`ec2.large` e enforcement de quotas do host bare metal `nc-ph-3726` (12 vCPU, 62 GiB RAM, 800 GB disco) — PR #176
+- [x] Endpoints HTTP autenticados na API única do core (`/api/v1/xec2/instances`, `/plans`, `start`, `stop`, `reboot`, `terminate`) com isolamento multi-tenant — PR #177
+- [x] Catálogo de imagens AMI (`ami-ubuntu-2404`, `ami-ubuntu-2204`, `ami-win-2022`) com validação estrita de Windows exigindo plano ≥ `ec2.small` (4 GiB) — PR #178
+- [x] Security groups com arquitetura default-deny e regra de RDP (3389) restrita ao overlay VPN (`10.66.0.0/16`) + Pares de chave SSH OpenSSH — PR #178
+- [x] XDNS Attach/Detach público (`.100`/SNI) e VPN (`*.corp` / `*.corp.ihuull.com`) com integrador de registros `corpdns`/`dnsmasq` — PR #179
+- [x] Driver libvirt/KVM com renderizador de XML de domínio Q35, VNC isolado estritamente em `127.0.0.1`, runner mockável e runbook do spike de isolamento (`docs/runbooks/xec2-kvm-spike.md`) — PR #180
+
+**Critério de saída:** CRUD e lifecycle de instâncias via API única `/api/v1/xec2/`, catálogo de planos/AMIs/SGs/chaves, attach DNS e driver KVM funcional com 100% de testes unitários passando. **Cumprido**.
+
+---
+
 ## Como usar este arquivo
 
 - **Parte I (0–8):** histórica / concluída — não reabrir checkboxes sem motivo.

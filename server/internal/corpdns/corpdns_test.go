@@ -72,3 +72,12 @@ func TestParseApplyPayloadRejectsPublicBind(t *testing.T) {
 		t.Fatal("forwarder do gateway deveria falhar")
 	}
 }
+
+func TestValidateStackIPv4(t *testing.T) {
+	if _, err := ValidateStackIPv4("10.66.96.10"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ValidateStackIPv4("10.66.80.1"); err == nil {
+		t.Fatal("users pool should fail")
+	}
+}

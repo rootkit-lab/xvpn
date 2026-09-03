@@ -13,11 +13,12 @@ const (
 	Zone             = "corp.ihuull.com"
 	ListenIP         = "10.66.66.1"
 	CorpNet          = "10.66.66.0/24"
+	XEC2PrivateNet   = "10.66.96.0/24"
 	RecordsHostsPath = "/etc/xvpn/dnsmasq-records.hosts"
 	DemoHostsPath    = "/etc/xvpn/demo.hosts"
 )
 
-var corpCIDR *net.IPNet
+var corpCIDR, xec2CIDR *net.IPNet
 
 func init() {
 	_, n, err := net.ParseCIDR(CorpNet)
@@ -25,6 +26,11 @@ func init() {
 		panic(err)
 	}
 	corpCIDR = n
+	_, n2, err2 := net.ParseCIDR(XEC2PrivateNet)
+	if err2 != nil {
+		panic(err2)
+	}
+	xec2CIDR = n2
 }
 
 type Record struct {
@@ -78,6 +84,19 @@ func ValidateIPv4(raw string) (string, error) {
 		return "", fmt.Errorf("IPv4 deve estar em %s", CorpNet)
 	}
 	return ip.String(), nil
+}
+
+// ValidateStackIPv4 allows corp gateway records (10.66.66.x) and XEC2 guest overlay (10.66.96.x).
+func ValidateStackIPv4(raw string) (string, error) {
+	ip := net.ParseIP(strings.TrimSpace(raw))
+	if ip == nil || ip.To4() == nil {
+		return "", fmt.Errorf("IPv4 inválido")
+	}
+	ip = ip.To4()
+	if corpCIDR.Contains(ip) || xec2CIDR.Contains(ip) {
+		return ip.String(), nil
+	}
+	return "", fmt.Errorf("IPv4 deve estar em %s ou %s", CorpNet, XEC2PrivateNet)
 }
 
 func ValidateForwarder(raw string) (string, error) {
@@ -167,7 +186,7 @@ func ParseApplyPayload(raw []byte) (ApplyPayload, error) {
 		if h == "" || strings.ContainsAny(h, " \t/") {
 			return ApplyPayload{}, fmt.Errorf("hostname de stack inválido")
 		}
-		ip, err := ValidateIPv4(r.IPv4)
+		ip, err := ValidateStackIPv4(r.IPv4)
 		if err != nil {
 			return ApplyPayload{}, fmt.Errorf("%s: %w", h, err)
 		}

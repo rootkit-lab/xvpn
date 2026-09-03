@@ -8,8 +8,14 @@ import (
 func TestXEC2ImagesCatalog(t *testing.T) {
 	t.Parallel()
 	imgs := ListXEC2Images()
-	if len(imgs) != 3 {
-		t.Fatalf("want 3 images, got %d", len(imgs))
+	if len(imgs) < 8 {
+		t.Fatalf("want ≥8 images, got %d", len(imgs))
+	}
+	if _, err := GetXEC2Image(XEC2ImageKaliRolling); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GetXEC2Image(XEC2ImageRouterOS); err != nil {
+		t.Fatal(err)
 	}
 	u24, err := GetXEC2Image(XEC2ImageUbuntu2404)
 	if err != nil {
@@ -47,6 +53,15 @@ func TestXEC2ValidateImageForPlan(t *testing.T) {
 	}
 	if _, err := ValidateXEC2ImageForPlan(XEC2ImageWin2022, *small); err != nil {
 		t.Fatalf("windows on small: %v", err)
+	}
+	if _, err := ValidateXEC2ImageForPlan(XEC2ImageKaliRolling, *nano); !errors.Is(err, ErrXEC2ImagePlanTooSmall) {
+		t.Fatalf("kali on nano: want plan too small, got %v", err)
+	}
+	if _, err := ValidateXEC2ImageForPlan(XEC2ImageKaliRolling, *micro); err != nil {
+		t.Fatalf("kali on micro: %v", err)
+	}
+	if _, err := ValidateXEC2ImageForPlan(XEC2ImageRouterOS, *nano); err != nil {
+		t.Fatalf("routeros on nano: %v", err)
 	}
 }
 

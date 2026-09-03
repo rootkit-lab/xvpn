@@ -29,9 +29,14 @@ const (
 	XEC2OSLinux   = "linux"
 	XEC2OSWindows = "windows"
 
-	XEC2ImageUbuntu2404 = "ami-ubuntu-2404"
-	XEC2ImageUbuntu2204 = "ami-ubuntu-2204"
-	XEC2ImageWin2022    = "ami-win-2022"
+	XEC2ImageUbuntu2404  = "ami-ubuntu-2404"
+	XEC2ImageUbuntu2204  = "ami-ubuntu-2204"
+	XEC2ImageKaliRolling = "ami-kali-rolling"
+	XEC2ImageWin2022     = "ami-win-2022"
+	XEC2ImageRouterOS    = "ami-routeros"
+	XEC2ImageDebian12    = "ami-debian-12"
+	XEC2ImageAlpine      = "ami-alpine"
+	XEC2ImageFedora      = "ami-fedora"
 
 	XEC2NetworkDefault = "default"
 	XEC2NetworkUser    = "user"
@@ -225,7 +230,9 @@ func ValidXEC2InstanceName(name string) bool {
 func NormalizeXEC2OS(osType string) (string, error) {
 	s := strings.ToLower(strings.TrimSpace(osType))
 	switch s {
-	case "", XEC2OSLinux, XEC2ImageUbuntu2404, XEC2ImageUbuntu2204:
+	case "", XEC2OSLinux,
+		XEC2ImageUbuntu2404, XEC2ImageUbuntu2204, XEC2ImageKaliRolling,
+		XEC2ImageRouterOS, XEC2ImageDebian12, XEC2ImageAlpine, XEC2ImageFedora:
 		return XEC2OSLinux, nil
 	case XEC2OSWindows, XEC2ImageWin2022:
 		return XEC2OSWindows, nil

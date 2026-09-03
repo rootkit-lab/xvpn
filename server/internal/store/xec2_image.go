@@ -32,15 +32,20 @@ type XEC2Image struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// Built-in image IDs (issue #122).
+// Built-in image IDs (issue #122 / #146).
 const (
-	XEC2ImageUbuntu2404 = "ami-ubuntu-2404"
-	XEC2ImageUbuntu2204 = "ami-ubuntu-2204"
-	XEC2ImageWin2022    = "ami-win-2022"
+	XEC2ImageUbuntu2404  = "ami-ubuntu-2404"
+	XEC2ImageUbuntu2204  = "ami-ubuntu-2204"
+	XEC2ImageKaliRolling = "ami-kali-rolling"
+	XEC2ImageWin2022     = "ami-win-2022"
+	XEC2ImageRouterOS    = "ami-routeros"
+	XEC2ImageDebian12    = "ami-debian-12"
+	XEC2ImageAlpine      = "ami-alpine"
+	XEC2ImageFedora      = "ami-fedora"
 )
 
 // xec2BuiltinImages is the default public catalog on nc-ph-3726.
-// Paths are planned qcow2 locations — not provisioned by this data layer.
+// Paths are planned qcow2 locations — seed via scripts/xec2-fetch-images.sh.
 var xec2BuiltinImages = []XEC2Image{
 	{
 		ImageID:   XEC2ImageUbuntu2404,
@@ -63,13 +68,63 @@ var xec2BuiltinImages = []XEC2Image{
 		IsPublic:  true,
 	},
 	{
+		ImageID:   XEC2ImageKaliRolling,
+		Name:      "Kali Linux (rolling cloud)",
+		OSType:    XEC2OSLinux,
+		Version:   "rolling",
+		MinDiskGB: 20,
+		MinRAMMB:  2048, // cloud image is heavier than Ubuntu
+		Path:      "/var/lib/libvirt/images/kali-rolling.qcow2",
+		IsPublic:  true,
+	},
+	{
 		ImageID:   XEC2ImageWin2022,
-		Name:      "Windows Server 2022",
+		Name:      "Windows Server 2022 (Evaluation)",
 		OSType:    XEC2OSWindows,
 		Version:   "2022",
 		MinDiskGB: 60,
 		MinRAMMB:  4096, // requires at least ec2.small
 		Path:      "/var/lib/libvirt/images/windows-server-2022.qcow2",
+		IsPublic:  true,
+	},
+	{
+		ImageID:   XEC2ImageRouterOS,
+		Name:      "MikroTik RouterOS CHR",
+		OSType:    XEC2OSLinux,
+		Version:   "chr",
+		MinDiskGB: 20,
+		MinRAMMB:  1024,
+		Path:      "/var/lib/libvirt/images/routeros-chr.qcow2",
+		IsPublic:  true,
+	},
+	{
+		ImageID:   XEC2ImageDebian12,
+		Name:      "Debian 12 (bookworm cloud)",
+		OSType:    XEC2OSLinux,
+		Version:   "12",
+		MinDiskGB: 20,
+		MinRAMMB:  1024,
+		Path:      "/var/lib/libvirt/images/debian-12.qcow2",
+		IsPublic:  true,
+	},
+	{
+		ImageID:   XEC2ImageAlpine,
+		Name:      "Alpine Linux (cloud)",
+		OSType:    XEC2OSLinux,
+		Version:   "virt",
+		MinDiskGB: 20,
+		MinRAMMB:  1024,
+		Path:      "/var/lib/libvirt/images/alpine.qcow2",
+		IsPublic:  true,
+	},
+	{
+		ImageID:   XEC2ImageFedora,
+		Name:      "Fedora Server (cloud)",
+		OSType:    XEC2OSLinux,
+		Version:   "lts",
+		MinDiskGB: 20,
+		MinRAMMB:  1024,
+		Path:      "/var/lib/libvirt/images/fedora-server.qcow2",
 		IsPublic:  true,
 	},
 }

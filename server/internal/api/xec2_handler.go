@@ -422,7 +422,7 @@ func (a *App) handleTerminateXEC2Instance(c *gin.Context) {
 	c.JSON(http.StatusOK, xec2InstanceJSON(*updated))
 }
 
-// handleListXEC2Images returns the built-in AMI catalog (Ubuntu + Windows).
+// handleListXEC2Images returns the built-in AMI catalog (Ubuntu/Kali/Win/CHR/…).
 func (a *App) handleListXEC2Images(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": store.ListXEC2Images()})
 }

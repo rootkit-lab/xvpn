@@ -435,14 +435,20 @@ func TestXEC2ListImages(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if len(body.Items) != 3 {
-		t.Fatalf("want 3 images, got %d", len(body.Items))
+	if len(body.Items) < 8 {
+		t.Fatalf("want ≥8 images, got %d", len(body.Items))
 	}
 	if body.Items[0].ImageID != store.XEC2ImageUbuntu2404 {
 		t.Fatalf("first image: %+v", body.Items[0])
 	}
-	win := body.Items[2]
-	if win.ImageID != store.XEC2ImageWin2022 || win.MinRAMMB != 4096 {
+	var win *store.XEC2Image
+	for i := range body.Items {
+		if body.Items[i].ImageID == store.XEC2ImageWin2022 {
+			win = &body.Items[i]
+			break
+		}
+	}
+	if win == nil || win.MinRAMMB != 4096 {
 		t.Fatalf("windows: %+v", win)
 	}
 }

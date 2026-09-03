@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
-import { ChevronDown, RefreshCw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ChevronDown, RefreshCw, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, type XContainer } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
@@ -14,15 +15,14 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
-import { CopyInline } from '@/components/xec2/copy-inline'
 import { ContainerDetailsPanel } from './container-details-panel'
-import { LaunchContainerDialog, type LaunchContainerPayload } from './launch-container-dialog'
 import { XContainerStatusBadge } from './status-badge'
 import {
   CONTAINER_STATUS_OPTS,
   canTerminate,
   filterContainers,
   formatContainerId,
+  formatExtraPorts,
 } from './helpers'
 
 export type XContainersConsoleProps = {
@@ -31,6 +31,8 @@ export type XContainersConsoleProps = {
   entitled?: boolean
   entitledFallback?: React.ReactNode
 }
+
+const DENSE_HEAD = 'h-8 px-2 text-xs font-semibold text-muted-foreground'
 
 export function XContainersConsole({
   allowLaunch = true,
@@ -47,7 +49,6 @@ export function XContainersConsole({
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [detailsTab, setDetailsTab] = useState('details')
-  const [launchOpen, setLaunchOpen] = useState(false)
   const [busy, setBusy] = useState('')
 
   const filtered = useMemo(
@@ -79,17 +80,6 @@ export function XContainersConsole({
     }
   }
 
-  async function onLaunch(payload: LaunchContainerPayload) {
-    setBusy('create')
-    try {
-      await api.createMyXContainer(payload)
-      toast.success('Container lançado')
-      await reload()
-    } finally {
-      setBusy('')
-    }
-  }
-
   if (!entitled) {
     return <>{entitledFallback}</>
   }
@@ -98,128 +88,122 @@ export function XContainersConsole({
     <div className="flex flex-col gap-3">
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h2 className="font-display text-lg font-semibold">
-            Containers ({filtered.length}/{allItems.length})
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            XContainers · Docker · estilo AWS EC2 Management Console
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-8"
+          title="Refresh"
+          disabled={!!busy}
+          onClick={() => void reload()}
+        >
+          <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
+        </Button>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8"
+          disabled={!selected}
+          onClick={() => selected && selectContainer(selected, 'connect')}
+        >
+          Connect
+        </Button>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8"
+              disabled={!selected || !canManage || !!busy}
+            >
+              Actions
+              <ChevronDown className="size-4 opacity-60" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem disabled>Start / Stop (admin)</DropdownMenuItem>
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={!selected || !canTerminate(selected.status)}
+              onClick={() => {
+                if (!selected) return
+                if (!confirm(`Terminate ${selected.name}?`)) return
+                void runAction(`term-${selected.id}`, () => api.deleteMyXContainer(selected.name))
+              }}
+            >
+              Terminate container
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {allowLaunch && canManage ? (
+          <Button
+            asChild
+            size="sm"
+            className="h-8 bg-[#ff9900] text-black hover:bg-[#e88b00] hover:text-black"
+          >
+            <Link to="/xcontainers/launch">Launch container</Link>
+          </Button>
+        ) : null}
       </div>
 
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search containers..."
-            className="max-w-md"
+            placeholder="Find container by name or attribute"
+            className="h-8 pl-8 text-xs"
           />
-          <select
-            className="flex h-9 rounded-md border border-input bg-transparent px-3 text-sm"
-            value={stateFilter}
-            onChange={(e) => setStateFilter(e.target.value)}
-            aria-label="Filter by container state"
-          >
-            {CONTAINER_STATUS_OPTS.map((s) => (
-              <option key={s} value={s}>
-                {s === 'all' ? 'Instance state = any' : `Instance state = ${s}`}
-              </option>
-            ))}
-          </select>
-          {(query || stateFilter !== 'all') && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setQuery('')
-                setStateFilter('all')
-              }}
-            >
-              Clear filters
-            </Button>
-          )}
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+        <select
+          className="flex h-8 rounded-md border border-input bg-transparent px-2 text-xs"
+          value={stateFilter}
+          onChange={(e) => setStateFilter(e.target.value)}
+          aria-label="Filter by container state"
+        >
+          {CONTAINER_STATUS_OPTS.map((s) => (
+            <option key={s} value={s}>
+              {s === 'all' ? 'All states' : s.charAt(0).toUpperCase() + s.slice(1)}
+            </option>
+          ))}
+        </select>
+        {(query || stateFilter !== 'all') && (
           <Button
             type="button"
-            variant="outline"
-            size="icon"
-            title="Refresh"
-            disabled={!!busy}
-            onClick={() => void reload()}
-          >
-            <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!selected}
+            variant="ghost"
+            size="sm"
+            className="h-8 text-xs"
             onClick={() => {
-              if (!selected) return
-              selectContainer(selected, 'connect')
+              setQuery('')
+              setStateFilter('all')
             }}
           >
-            Connect
+            Clear filters
           </Button>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" disabled={!selected || !canManage || !!busy}>
-                Instance state
-                <ChevronDown className="size-4 opacity-60" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem disabled title="Start/stop no portal via /me — use admin se necessário">
-                Start / Stop (admin)
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                variant="destructive"
-                disabled={!selected || !canTerminate(selected.status)}
-                onClick={() => {
-                  if (!selected) return
-                  if (!confirm(`Terminate ${selected.name}?`)) return
-                  void runAction(`term-${selected.id}`, () => api.deleteMyXContainer(selected.name))
-                }}
-              >
-                Terminate container
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          {allowLaunch && canManage ? (
-            <Button
-              type="button"
-              className="bg-[#ff9900] text-black hover:bg-[#e88b00] hover:text-black"
-              onClick={() => setLaunchOpen(true)}
-            >
-              Launch container
-            </Button>
-          ) : null}
-        </div>
+        )}
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-white/10">
+      <div className="overflow-hidden rounded border border-border/80 bg-background">
         {loading && !data ? (
           <p className="p-4 text-sm text-muted-foreground">A carregar…</p>
         ) : (
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="w-10" />
-                <TableHead>Name</TableHead>
-                <TableHead>Instance ID</TableHead>
-                <TableHead>Instance state</TableHead>
-                <TableHead>Image</TableHead>
-                <TableHead>Network</TableHead>
-                <TableHead>URL / FQDN</TableHead>
-                <TableHead>CPU / Mem</TableHead>
+                <TableHead className={cn(DENSE_HEAD, 'w-8')} />
+                <TableHead className={DENSE_HEAD}>Name</TableHead>
+                <TableHead className={DENSE_HEAD}>Container ID</TableHead>
+                <TableHead className={DENSE_HEAD}>State</TableHead>
+                <TableHead className={DENSE_HEAD}>Image</TableHead>
+                <TableHead className={DENSE_HEAD}>Ports</TableHead>
+                <TableHead className={DENSE_HEAD}>Network</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -246,7 +230,7 @@ export function XContainersConsole({
                         aria-label={`Select ${row.name}`}
                       />
                     </TableCell>
-                    <TableCell className="font-medium">{row.name}</TableCell>
+                    <TableCell className="text-sm font-medium">{row.name}</TableCell>
                     <TableCell>
                       <button
                         type="button"
@@ -260,31 +244,35 @@ export function XContainersConsole({
                       </button>
                     </TableCell>
                     <TableCell>
-                      <XContainerStatusBadge status={row.status} />
+                      <XContainerStatusBadge status={row.status} className="text-xs" />
                     </TableCell>
-                    <TableCell className="max-w-[10rem] truncate font-mono text-xs">
-                      {row.image}
-                    </TableCell>
-                    <TableCell className="text-xs">{row.network || '—'}</TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <CopyInline
-                        value={row.fqdn || row.url || ''}
-                        label="FQDN"
-                        href={row.status === 'running' && row.url ? row.url : undefined}
-                      />
-                    </TableCell>
+                    <TableCell className="max-w-[10rem] truncate font-mono text-xs">{row.image}</TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">
-                      {row.cpu_limit || '—'} / {row.mem_limit || '—'}
+                      {formatExtraPorts(row)}
                     </TableCell>
+                    <TableCell className="text-xs capitalize">{row.network || '—'}</TableCell>
                   </TableRow>
                 )
               })}
               {filtered.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
-                    {allItems.length === 0
-                      ? 'Nenhum XContainer.'
-                      : 'Nenhum resultado para o filtro.'}
+                  <TableCell colSpan={7} className="h-24 text-center">
+                    {allItems.length === 0 ? (
+                      <div className="flex flex-col items-center gap-2 text-muted-foreground">
+                        <p className="text-sm">Nenhum container ainda.</p>
+                        {allowLaunch && canManage ? (
+                          <Button
+                            asChild
+                            size="sm"
+                            className="bg-[#ff9900] text-black hover:bg-[#e88b00] hover:text-black"
+                          >
+                            <Link to="/xcontainers/launch">Launch container</Link>
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground">Nenhum resultado para o filtro.</span>
+                    )}
                   </TableCell>
                 </TableRow>
               ) : null}
@@ -301,15 +289,6 @@ export function XContainersConsole({
           />
         ) : null}
       </div>
-
-      {allowLaunch && canManage ? (
-        <LaunchContainerDialog
-          open={launchOpen}
-          onOpenChange={setLaunchOpen}
-          busy={busy === 'create'}
-          onSubmit={onLaunch}
-        />
-      ) : null}
     </div>
   )
 }

@@ -25,6 +25,15 @@ const PORTAL_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
+    prefix: '/xcontainers/launch',
+    exact: true,
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'Launch a container',
+      description: 'Wizard de lançamento XContainers — imagem, rede, limites e env.',
+    },
+  },
+  {
     prefix: '/xcontainers',
     meta: {
       kicker: 'XPORTAL',

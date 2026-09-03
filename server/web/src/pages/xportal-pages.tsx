@@ -18,7 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MongoBsonView } from '@/components/mongo-bson-view'
 import { docsToCsv, downloadCsv } from '@/lib/mongo-csv'
 import { XEC2InstancesConsole, LaunchInstancePage, KeyPairsPage } from '@/components/xec2'
-import { XContainersConsole } from '@/components/xcontainers'
+import { XContainersConsole, LaunchContainerPage } from '@/components/xcontainers'
 
 /** Labels de produto no portal (cliente). */
 const PRODUCT_LABEL: Record<string, string> = {
@@ -824,6 +824,30 @@ export function XPortalXContainersPage() {
       }
     />
   )
+}
+
+export function XPortalXContainersLaunchPage() {
+  const fetchPortal = useCallback(() => api.getMyPortal(), [])
+  const { data: portal } = usePollingData(fetchPortal, 60_000)
+  const entitled = portal?.usage.find((u) => u.product === 'xcontainers')?.entitled ?? false
+
+  if (!entitled) {
+    return (
+      <Card className="border-white/5">
+        <CardHeader>
+          <CardTitle className="text-base">Fora do plano</CardTitle>
+          <CardDescription>XContainers não está no seu plano.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button asChild>
+            <Link to="/billing">Ver upgrade</Link>
+          </Button>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  return <LaunchContainerPage />
 }
 
 /** Header vem do PageHeading do shell — não repetir kicker/h1 aqui. */

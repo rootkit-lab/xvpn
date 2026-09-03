@@ -380,6 +380,13 @@ function breadcrumbs(pathname: string, service: ServiceDef): { label: string; to
       { label: 'Launch an instance' },
     ]
   }
+  if (service.id === 'xcontainers' && pathname === '/xcontainers/launch') {
+    return [
+      { label: service.label, to: service.basePath },
+      { label: 'Containers', to: '/xcontainers' },
+      { label: 'Launch a container' },
+    ]
+  }
   const crumbs: { label: string; to?: string }[] = [
     { label: service.label, to: service.basePath },
   ]

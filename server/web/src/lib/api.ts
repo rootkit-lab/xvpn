@@ -2140,8 +2140,14 @@ export const api = {
   deleteMyService: (slug: string) =>
     request<{ ok: boolean }>(`/me/services/${encodeURIComponent(slug)}`, { method: 'DELETE' }),
   listMyXContainers: () => request<{ items: XContainer[] }>('/me/xcontainers'),
-  createMyXContainer: (body: { name: string; image?: string; network?: string }) =>
-    request<XContainer>('/me/xcontainers', { method: 'POST', body: JSON.stringify(body) }),
+  createMyXContainer: (body: {
+    name: string
+    image?: string
+    network?: 'public' | 'vpn'
+    cpu_limit?: string
+    mem_limit?: string
+    env?: Record<string, string>
+  }) => request<XContainer>('/me/xcontainers', { method: 'POST', body: JSON.stringify(body) }),
   getMyXContainer: (name: string) =>
     request<XContainer>(`/me/xcontainers/${encodeURIComponent(name)}`),
   deleteMyXContainer: (name: string) =>
@@ -3576,6 +3582,7 @@ export const api = {
       status: string
       serial: boolean
       serial_ws_path: string
+      vnc_ws_path: string
       has_key_pair: boolean
       ssh_user?: string
       hint?: string

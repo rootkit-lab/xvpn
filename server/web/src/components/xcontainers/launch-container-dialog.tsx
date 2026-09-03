@@ -11,13 +11,10 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
-export type LaunchContainerPayload = {
-  name: string
-  image?: string
-  network?: string
-}
+import type { LaunchContainerPayload } from './launch-types'
+import { CONTAINER_IMAGES } from './helpers'
 
-const IMAGES = ['ubuntu:24.04', 'ubuntu:22.04', 'nginx:alpine'] as const
+const IMAGES = CONTAINER_IMAGES.map((img) => img.id)
 const NETWORKS = [
   { value: 'vpn', label: 'VPN only' },
   { value: 'public', label: 'Public + VPN' },
@@ -36,7 +33,7 @@ export function LaunchContainerDialog({
 }) {
   const [name, setName] = useState('')
   const [image, setImage] = useState<string>(IMAGES[0])
-  const [network, setNetwork] = useState('vpn')
+  const [network, setNetwork] = useState<'vpn' | 'public'>('vpn')
   const [err, setErr] = useState('')
 
   async function handleSubmit(e: React.FormEvent) {
@@ -102,7 +99,7 @@ export function LaunchContainerDialog({
               id="xc-launch-net"
               className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
               value={network}
-              onChange={(e) => setNetwork(e.target.value)}
+              onChange={(e) => setNetwork(e.target.value as 'vpn' | 'public')}
             >
               {NETWORKS.map((n) => (
                 <option key={n.value} value={n.value}>

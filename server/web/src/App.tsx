@@ -252,6 +252,9 @@ const XPortalServicesPage = lazy(() =>
 const XPortalXContainersPage = lazy(() =>
   import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalXContainersPage })),
 )
+const XPortalXContainersLaunchPage = lazy(() =>
+  import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalXContainersLaunchPage })),
+)
 const XPortalXEC2Page = lazy(() =>
   import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalXEC2Page })),
 )
@@ -703,6 +706,7 @@ function XPortalApp() {
           <Route path="devices" element={<PortalPage />} />
           <Route path="services" element={<XPortalServicesPage />} />
           <Route path="xcontainers" element={<XPortalXContainersPage />} />
+          <Route path="xcontainers/launch" element={<XPortalXContainersLaunchPage />} />
           <Route
             path="xcontainers/images"
             element={<XPortalServicePlaceholder title="XContainers — Images" />}

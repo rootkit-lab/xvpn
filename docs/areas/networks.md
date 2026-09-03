@@ -21,7 +21,7 @@ flowchart LR
 
 | Rede | Kind | CIDR | Quem |
 |---|---|---|---|
-| `infra` | infra | `10.66.66.0/24` | hub `.1` (`66.29.147.100`), malha/runner, VIP `.254` |
+| `infra` | infra | `10.66.66.0/24` | hub `.1` (dedicated `66.29.147.100` / `nc-ph-3726`), malha/runner, VIP `.254` |
 | `users` | users | `10.66.80.0/24` | devices no enroll legado (`exit=true`) |
 | custom / **cliente** | custom | fatias `/26` (ou `/24`–`/28`) de `10.66.80.0/20` | **um CIDR por `Client`** (tenancy #48/#50); times/labs no xadmin |
 
@@ -76,4 +76,4 @@ Pacote doc: `server/internal/xhub` (contrato; implementação em `store/overlay.
 
 ## Single-node
 
-Produção é um host (`66.29.147.100`). O registro mesh `data` no xadmin é legado do cutover — git, registry e runner rodam localmente; não há segundo VPS na malha.
+Produção é **um dedicated** (`66.29.147.100`, `nc-ph-3726`). O registro mesh `data` no xadmin é legado do cutover — git, registry e runner rodam localmente; não há segundo host na malha. IP secundário `66.29.147.124` não entra no overlay; ver [`compute.md`](./compute.md).

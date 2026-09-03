@@ -1,6 +1,8 @@
 # Migração single-node — tudo para `66.29.147.100` (Fase 68) ✅
 
-O VPS legado `206.189.224.72` (DigitalOcean) foi **descontinuado** após o cutover. **Único host de produção:** `66.29.147.100` (BitLaunch `nc-ph-3726`). `landpages-ops` / `ldpops.appapisip.com` **não** foram migrados — removidos do stack.
+> **Histórico de cutover.** O host destino é o dedicated Namecheap `nc-ph-3726` (bare metal) — ver classificação actual em [`docs/areas/compute.md`](../areas/compute.md) e [#118](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/118).
+
+O VPS legado `206.189.224.72` (DigitalOcean) foi **descontinuado** após o cutover. **Único host de produção:** `66.29.147.100` (`nc-ph-3726`). `landpages-ops` / `ldpops.appapisip.com` **não** foram migrados — removidos do stack.
 
 ## Estado no cutover (2026-08-23 — histórico)
 

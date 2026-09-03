@@ -2,13 +2,13 @@
 
 > **Plataforma de nuvem privada** (estilo AWS em hardware próprio): rede (XVPN/XHUB), compute, containers, forge, packages, DNS, storage, IAM e billing — monólito modular `xvpn-server` + clientes desktop. O produto **XVPN** (túnel WireGuard + enroll) é **um** dos serviços; não é mais o enquadramento do plano.
 >
-> **Estado atual (v0.8+):** single-node em `66.29.147.100`. Portal/enroll `https://xvpn.ihuull.com`. Console **xadmin** só em `xadmin.corp.ihuull.com`. XPORTAL `xportal.ihuull.com`. Marketplace `marketplace.ihuull.com`. Auth **só JWE** (`xauth.ihuull.com`). Tenancy `Client`/`Plan`/`Subscription` em produção (#48–#56). Fundação API v1 (#66) **entregue**. **Próximo ciclo P0:** metering→billing (`UsageRecord` → invoices, [#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67)/[#57](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/57)) → data plane multi-node. Runbook DNS: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). API: [`docs/api.md`](./docs/api.md). Checklist: [`ROADMAP.md`](./ROADMAP.md) Fases 74–80.
+> **Estado atual (v0.8+):** single-node **dedicated** Namecheap Phoenix `66.29.147.100` (`nc-ph-3726`, bare metal — [#118](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/118)). Portal/enroll `https://xvpn.ihuull.com`. Console **xadmin** só em `xadmin.corp.ihuull.com`. XPORTAL `xportal.ihuull.com`. Marketplace `marketplace.ihuull.com`. Auth **só JWE** (`xauth.ihuull.com`). Tenancy `Client`/`Plan`/`Subscription` em produção (#48–#56). Fundação API v1 (#66) **entregue**. **Próximo ciclo P0:** metering→billing (`UsageRecord` → invoices, [#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67)/[#57](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/57)) → data plane multi-node. Runbook DNS: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). API: [`docs/api.md`](./docs/api.md). Checklist: [`ROADMAP.md`](./ROADMAP.md) Fases 74–80.
 
 ---
 
 ## 1. Diagnóstico do ambiente real (levantado via SSH em `206.189.224.72` — **apêndice histórico**)
 
-> **Apêndice.** O control legado DigitalOcean (`206.189.224.72`) e o `landpages-ops` foram **descontinuados** após o cutover single-node (Fase 68). A produção é só `66.29.147.100`. Esta seção permanece como registro do levantamento inicial — **não** define objectivo nem escala actuais (ver §2).
+> **Apêndice.** O control legado DigitalOcean (`206.189.224.72`) e o `landpages-ops` foram **descontinuados** após o cutover single-node (Fase 68). A produção é só o dedicated `66.29.147.100` (`nc-ph-3726`). Esta seção permanece como registro do levantamento inicial — **não** define objectivo nem escala actuais (ver §2).
 
 Antes de desenhar qualquer arquitetura, inspecionei o servidor para não propor nada genérico ou que colida com o que já existe. Fatos relevantes:
 
@@ -202,7 +202,7 @@ Tema do workbench = tokens `$dark` de `shared/ui/scss/_color-system.scss` (não 
 
 ```mermaid
 graph TB
-    subgraph VPS["VPS Ubuntu — 66.29.147.100"]
+    subgraph HOST["Dedicated Ubuntu — nc-ph-3726 / 66.29.147.100"]
         NG[Nginx :80/:443<br/>reverse proxy compartilhado]
         API[xvpn-server API<br/>Go — 127.0.0.1:8080]
         WEB[Painel Admin<br/>React+Tailwind+shadcn<br/>embutido no binário Go]
@@ -221,14 +221,16 @@ graph TB
     Client1 -->|"2. WireGuard UDP 51820<br/>túnel estabelecido"| WG
     Client1 -->|"3. SMB/XDriver via túnel (10.66.66.1)"| SMB
     Client1 -->|"3. SMB/XDriver via túnel (10.66.66.1)"| API
-    Client1 -->|"4. Internet (saindo com IP público do VPS)"| Internet((Internet))
+    Client1 -->|"4. Internet (saindo com IP público do hub)"| Internet((Internet))
 ```
 
 ---
 
 ## 5. Alocação de rede, portas e domínios
 
-Fonte da verdade de portas, hostnames e bind. Qualquer serviço novo no VPS **entra nesta tabela antes** de ser configurado. Runbook Cloudflare (o que criar / o que **não** criar): [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). Skill: `port-domain-registry-check`.
+Fonte da verdade de portas, hostnames e bind. Qualquer serviço novo no host de produção **entra nesta tabela antes** de ser configurado. Runbook Cloudflare (o que criar / o que **não** criar): [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). Skill: `port-domain-registry-check`.
+
+**IPs públicos no dedicated (`wan0`):** canónico **`66.29.147.100`** (DNS A, `XVPN_WG_ENDPOINT`, Nginx de plataforma). Secundário **`66.29.147.124`** — isolamento/lab (ex. guest KVM Windows); **não** apontar registos de produto nem o endpoint WG para `.124` sem decisão explícita em §5. Ver [`docs/areas/compute.md`](./docs/areas/compute.md).
 
 **Dois planos de DNS, de propósito.** Hostnames públicos resolvem para `66.29.147.100` e saem da VPN (rota `/32` do cliente — §6.9). Comunicação de app no desktop resolve para `10.66.66.1` via DNS interno (`*.corp.ihuull.com`). Sem isso, HTTPS/WSS do chat “pelo domínio público” nunca entra no túnel.
 
@@ -521,7 +523,7 @@ Social e o app `xvpn-chat`: [§6.11](#611-xvpn-social-e-xvpn-chat). Design syste
 **Implementado na Fase 11** (ver `ROADMAP.md` para o checklist e achados completos):
 
 - **Storage content-addressed** (`server/internal/marketplace/storage.go`): cada asset é salvo em `<XVPN_MARKETPLACE_DIR>/blobs/<2 primeiros chars do sha256>/<sha256 completo>` — o hash é calculado no servidor a partir do próprio upload (`io.TeeReader` + `sha256`), nunca informado pelo cliente. Dois assets idênticos (mesmo conteúdo, nomes/versões diferentes) apontam pro mesmo arquivo em disco (deduplicação automática); remover uma versão/app só apaga o blob físico se nenhuma outra `AppAsset` ainda referenciar aquele hash (`removeOrphanBlobs`).
-- **Limite de tamanho por arquivo**: `MaxAssetSize` = 2 GiB (`server/internal/marketplace/storage.go`), aplicado em duas camadas — `http.MaxBytesReader` na request inteira (rejeita cedo, antes de gravar em disco) e `io.LimitReader`+contagem no `Put` (defesa em profundidade caso o `Content-Length` minta). VPS de produção tem ~150 GB livres (ago/2026) — folga confortável para o catálogo atual, mas sem quota por usuário/app nesta fase (ver Fase 12).
+- **Limite de tamanho por arquivo**: `MaxAssetSize` = 2 GiB (`server/internal/marketplace/storage.go`), aplicado em duas camadas — `http.MaxBytesReader` na request inteira (rejeita cedo, antes de gravar em disco) e `io.LimitReader`+contagem no `Put` (defesa em profundidade caso o `Content-Length` minta). Host de produção tem ~150 GB livres (ago/2026) — folga confortável para o catálogo atual, mas sem quota por usuário/app nesta fase (ver Fase 12).
 - **Configuração**: `XVPN_MARKETPLACE_DIR` (`internal/config/config.go`), obrigatória em produção com caminho absoluto dentro de `ReadWritePaths` do systemd (mesmo motivo do `XVPN_DB_PATH`, ver achado da Fase 2) — produção usa `/opt/xvpn/data/marketplace` (`server/deploy/xvpn-server.env.example`).
 - **Backup dos blobs**: como o conteúdo nunca muda depois de escrito (só é criado ou apagado), `server/deploy/backup.sh` passou a espelhar `XVPN_MARKETPLACE_DIR` para `$XVPN_BACKUP_DIR/marketplace/` via `rsync -a --delete` (incremental, sem gzip — os assets já costumam ser binários compactados) na mesma rotina diária que já fazia o `.backup` do `xvpn.db`. Mesma limitação de sempre: é uma cópia no mesmo disco da VPS, protege contra bug/exclusão acidental na aplicação, não contra falha física do disco (backup off-site fica fora do escopo desta fase).
 - **API**: na Fase 11 havia CRUD de app/versão/asset em `adminOnly`; a **Fase 16 removeu a publicação manual** — permanece `PUT /marketplace/apps/:id/access` (ACL operacional), `GET /marketplace/apps`, `GET /marketplace/assets/:id/download` e `POST /marketplace/sync` (token de CI / `super_admin`, ver §6.10). Modelo: `App` (com `Slug`/`Source`/`SourcePath`/`ArchivedAt`/`Network`) → `AppVersion` → `AppAsset`; `AppAccess` só para apps `restricted`. `visibility` (quem) ≠ `network` (onde): `network: vpn` só lista/baixa de `*.corp` ou com peer na VPN; a loja pública (`marketplace.ihuull.com`) sem túnel omite esses apps.
@@ -538,7 +540,7 @@ Social e o app `xvpn-chat`: [§6.11](#611-xvpn-social-e-xvpn-chat). Design syste
 
 | Opção considerada | Decisão |
 |---|---|
-| Shell completo (bash) via SSH | **Rejeitado** — acesso real de terminal à VPS de produção é risco demais para essa conveniência |
+| Shell completo (bash) via SSH | **Rejeitado** — acesso real de terminal ao host de produção é risco demais para essa conveniência |
 | FTP tradicional (vsftpd) | **Rejeitado** — exigiria porta pública nova (`21/tcp` + faixa passiva) e é texto puro sem TLS extra |
 | **SFTP apenas** (`ForceCommand internal-sftp`, sem shell) reaproveitando a porta `22/tcp` já existente | **Escolhido** — sem porta nova, sem shell, só transferência de arquivo |
 
@@ -937,23 +939,23 @@ Um projeto = um par `<org>/<slug>` (Fase 58). Pode espelhar um `App.Slug` do mar
 
 **Serviços gerenciados (Fase 43).** `ServiceInstance` no xadmin (`/admin/services`, produto `managed`). Local: `xvpn-user-provision svc-apply` (JSON stdin) instala pacote/unit com bind só `10.66.66.1` ou `127.0.0.1`. Malha: `xvpn-svc-agent` (root no peer `mesh`/`runner`) polla `GET /api/svc/desired` em `10.66.66.1:8080` — `RequireVPN` + token do host. DNS `svc-<slug>.corp.ihuull.com` no apply. Mongo gerenciado usa porta ≠ 27017. Redis/Rabbit **não** reabrem o hub do XCHAT (§6.11). LB só intranet (sem porta pública nova no §5). `deploy-xvpn-server` não instala o agent.
 
-### 6.16 Compute (BitLaunch + malha XVPN)
+### 6.16 Compute (malha XVPN + BitLaunch opcional)
 
-O VPS `66.29.147.100` está no BitLaunch. O xadmin lista, rotula e provisiona.
+Produção: **dedicated bare-metal** Namecheap Phoenix `66.29.147.100` (`nc-ph-3726`, Supermicro `SYS-5039MC-H12TRF`, `systemd-detect-virt=none`). O xadmin lista, rotula e provisiona. BitLaunch continua como **API de create/destroy de VPS** quando houver conta activa; o nó de produção **não** depende dela para existir (pode aparecer `used=0` na API enquanto o metal segue online — reconciliar inventário; [#118](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/118)).
 
-**Produção (single-node):**
+**Produção (single-node dedicated):**
 
 | Nó | IP | Papel | Função |
 |---|---|---|---|
 | `control` | `66.29.147.100` (`10.66.66.1`) | `control` + `runner` | WireGuard hub, Nginx, `xvpn-server`, enroll, dnsmasq, Samba, git bare, Docker, `xvpn-runner` |
 
-O registro mesh `data` no SQLite permanece (hostname `data`); serviços rodam no mesmo host — sem segundo VPS de produção.
+O registro mesh `data` no SQLite permanece (hostname `data`); serviços rodam no mesmo host — sem segundo nó de produção.
 
-Cadastro do data: **Compute → Cadastrar VPS existente** (`POST /api/servers/register`), não BitLaunch e **não** inventário no XGIT. Bootstrap no host via SSH do laptop; chave privada SSH e WireGuard **nunca** no control-plane. Cutover de Mongo/git/Docker é fase operacional posterior (backends ainda resolvem em `*.corp` → `.1`; Nginx faz proxy ao peer quando migrar). Bind de serviços no data: só `wg0` / loopback.
+Cadastro manual: **Compute → Cadastrar VPS existente** (`POST /api/servers/register`), não BitLaunch e **não** inventário no XGIT. Bootstrap no host via SSH do laptop; chave privada SSH e WireGuard **nunca** no control-plane. Bind de serviços: só `wg0` / loopback.
 
-- API [BitLaunch](https://developers.bitlaunch.io/) (`POST /servers`, options, destroy, rebuild). Contas (e-mail + token) em **Compute → Configurações** (`/admin/compute/settings`). Token só no banco do VPS, nunca no Git, nunca inteiro no GET. `XVPN_BITLAUNCH_TOKEN` só semeia a primeira conta se o banco estiver vazio.
+- API [BitLaunch](https://developers.bitlaunch.io/) (`POST /servers`, options, destroy, rebuild) — opcional para nós novos. Contas em **Compute → Configurações**. Token só no banco do host, nunca no Git, nunca inteiro no GET. `XVPN_BITLAUNCH_TOKEN` só semeia a primeira conta se o banco estiver vazio.
 - Modelo: `MeshServer` + `BitLaunchAccount` + `ServerGroup` + `ServerAccess`. UI em `/admin/servers` e `/admin/compute/settings` (`xadmin.corp`). Create (BitLaunch) / register (manual) / import usam o fluxo correspondente. Campo `provider`: `local` \| `manual` \| `bitlaunch`.
-- Detalhe do servidor: console tipo xterm (info + observações). **Não** é shell SSH — §3 rejeitou bash remoto na VPS.
+- Detalhe do servidor: console tipo xterm (info + observações). **Não** é shell SSH — §3 rejeitou bash remoto no host de produção.
 - Hosts com app própria ficam `role=external` (inventário só): hoje `server-cripto-prod` e `65.38.120.203`. Sem enroll, cloud-init, destroy, rebuild ou A `*.corp`. A malha XVPN: control + peers mesh (incl. `data`).
 - Conta BitLaunch: `GET /user` (saldo = USD×1000) e recarga `POST /transactions` (`amountUsd` + `cryptoSymbol` BTC/LTC/ETH). Token nunca no GET.
 - Após create/register: no BitLaunch o cloud-init instala WireGuard; no manual o operador cola o bootstrap. Em ambos a chave é gerada **no host novo**, só a pública em `POST /api/servers/enroll` (público, rate-limit, em `xvpn.ihuull.com` — o host ainda não tem `wg0`). Peer mesh recebe IP na rede **infra** (`10.66.66.0/24`). Notebooks/devices vão para **users** (`10.66.80.0/24`). **Nunca** `10.10.0.0/16` nem `10.136.0.0/16`. Sem porta nova no §5. Doc: [`docs/areas/networks.md`](./docs/areas/networks.md).

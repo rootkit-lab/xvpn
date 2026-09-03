@@ -4,11 +4,11 @@ Checklist de execução do projeto, fase a fase. Baseado nas decisões arquitetu
 
 Convenção: `[ ]` pendente · `[x]` concluído · `[~]` em andamento/parcial.
 
-> **Status:** Ciclos **v0.2**–**v0.7** (Fases 0–34) em código. **Fases 35–69** na `main`. **Fase 68** fechada — single-node `66.29.147.100`; legado `.72` e `landpages-ops` **descontinuados** (sem migração). **Fase 69** fechada (Actions no XGIT). **Próximo ciclo:** **Fase 70** (v0.8 — distribuição e fechamento MVP). **67.4** Mongo no data = **futuro**. Auth: **só JWE**. Fases 0–21 são históricas (hostname era `vpn.officeempresa.com`).
+> **Status:** Ciclos **v0.2**–**v0.7** (Fases 0–34) em código. **Fases 35–69** na `main`. **Fase 68** fechada — single-node dedicated `66.29.147.100` (`nc-ph-3726`); legado `.72` e `landpages-ops` **descontinuados** (sem migração). Classificação hardware/docs: [#118](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/118). **Fase 69** fechada (Actions no XGIT). **Próximo ciclo:** **Fase 70** (v0.8 — distribuição e fechamento MVP). **67.4** Mongo no data = **futuro**. Auth: **só JWE**. Fases 0–21 são históricas (hostname era `vpn.officeempresa.com`).
 >
-> **Único item parcial da Fase 15:** `[~]` E2E Windows real + helper como Windows Service (rota `/32` já corrigida no código — falta máquina/VM).
+> **Único item parcial da Fase 15:** `[~]` E2E Windows real + helper como Windows Service (rota `/32` já corrigida no código — falta máquina/VM; lab KVM no dedicated planeado em #118 → #1).
 >
-> **Aplicar no VPS:** runbooks Cloudflare (A já apontam), intranet-dnsmasq, certs `*.corp` + `marketplace`/`xdriver`, Nginx ihuull, Mongo — **não** ligar `XVPN_MONGO_URI` no mesmo instante que o binário JWE. Arquivos **nunca** no hostname público do XDriver.
+> **Aplicar no host de produção:** runbooks Cloudflare (A já apontam), intranet-dnsmasq, certs `*.corp` + `marketplace`/`xdriver`, Nginx ihuull, Mongo — **não** ligar `XVPN_MONGO_URI` no mesmo instante que o binário JWE. Arquivos **nunca** no hostname público do XDriver.
 >
 > Também: [backlog legado](#backlog-legado-mvp--fora-das-fases-9).
 

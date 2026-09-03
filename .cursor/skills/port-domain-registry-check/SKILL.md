@@ -5,7 +5,7 @@ description: Verifica se uma nova porta, hostname público ou *.corp colide com 
 
 # Checagem de registro de portas/domínios (XVPN / ihuull)
 
-O VPS `66.29.147.100` hospeda o stack XVPN/ihuull. Há **dois planos de DNS**: público (`xvpn.ihuull.com`, landings) e intranet (`*.corp.ihuull.com` → `10.66.66.1`, só com VPN). Antes de reservar porta, hostname ou server block, confirme que não colide com o documentado nem com o que está rodando.
+O dedicated `66.29.147.100` (`nc-ph-3726`) hospeda o stack XVPN/ihuull. Há **dois planos de DNS**: público (`xvpn.ihuull.com`, landings → `.100`) e intranet (`*.corp.ihuull.com` → `10.66.66.1`, só com VPN). O secundário `.124` não é destino de produto por omissão. Antes de reservar porta, hostname ou server block, confirme que não colide com o documentado nem com o que está rodando.
 
 ## Uso
 

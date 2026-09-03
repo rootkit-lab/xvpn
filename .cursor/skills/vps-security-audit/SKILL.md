@@ -1,17 +1,17 @@
 ---
 name: vps-security-audit
 description: >-
-  Executa uma auditoria rápida de segurança e rede no VPS de produção do XVPN
-  (66.29.147.100) — SSH, firewall (ufw), ip_forward, portas escutando e escopo
+  Executa uma auditoria rápida de segurança e rede no dedicated de produção do XVPN
+  (66.29.147.100, nc-ph-3726) — SSH, firewall (ufw), ip_forward, portas escutando e escopo
   Samba/WireGuard. Use quando o usuário pedir para checar a segurança do
   servidor, antes/depois de mudanças de firewall ou rede, ou periodicamente
   (runbook docs/runbooks/ops-security-audit.md, Fase 70.3).
 ---
 
-# Auditoria de segurança do VPS (XVPN)
+# Auditoria de segurança do host de produção (XVPN)
 
 Roda checks read-only contra o servidor de produção para detectar regressões.
-Host canónico: **`66.29.147.100`** (single-node). O legado `206.189.224.72` **não** é produção.
+Host canónico: **`66.29.147.100`** (`nc-ph-3726`, **dedicated** bare metal, single-node). O legado `206.189.224.72` **não** é produção. Esperado: `systemd-detect-virt=none`.
 
 Cadência e checklist completo: [`docs/runbooks/ops-security-audit.md`](../../../docs/runbooks/ops-security-audit.md).
 
@@ -38,7 +38,7 @@ Se `usuario@host` não for informado, usa `root@66.29.147.100`.
 - [ ] `passwordauthentication` = `no`
 - [ ] `permitrootlogin` = `prohibit-password` (ou `no`)
 - [ ] `ufw` ativo, com **apenas** as portas públicas esperadas (`22/tcp`, `80/tcp`, `443/tcp`, `51820/udp`)
-- [ ] Nenhuma porta Samba (`139`, `445`) ou serviço de ficheiros vinculada a `0.0.0.0` ou ao IP público `66.29.147.100` — só `10.66.66.1` / `127.0.0.1`
+- [ ] Nenhuma porta Samba (`139`, `445`) ou serviço de ficheiros vinculada a `0.0.0.0` ou aos IPs públicos `66.29.147.100` / `66.29.147.124` — só `10.66.66.1` / `127.0.0.1`
 - [ ] `smb.conf`: `interfaces = 10.66.66.1/24 127.0.0.1/8` e `bind interfaces only = yes` (**não** `interfaces = wg0 lo`)
 - [ ] `xvpn-server` / dnsmasq / Mongo sem bind público indevido
 - [ ] Nenhum serviço inesperado em porta não documentada em `PLAN.md` §5

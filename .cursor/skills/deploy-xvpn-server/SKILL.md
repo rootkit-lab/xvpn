@@ -1,11 +1,11 @@
 ---
 name: deploy-xvpn-server
-description: Compila o painel+binário xvpn-server (cgo) e troca o binário no VPS de produção com backup e health check. Use quando o usuário pedir deploy, após mergear uma PR que altera server/ ou server/web, ou disser continuar depois do land-pr do painel. Não abre porta, não mexe em Nginx/Samba/firewall.
+description: Compila o painel+binário xvpn-server (cgo) e troca o binário no dedicated de produção com backup e health check. Use quando o usuário pedir deploy, após mergear uma PR que altera server/ ou server/web, ou disser continuar depois do land-pr do painel. Não abre porta, não mexe em Nginx/Samba/firewall.
 ---
 
 # Deploy do xvpn-server (produção)
 
-VPS real: `root@66.29.147.100`. `go-sqlite3` exige **cgo** — nunca `CGO_ENABLED=0` no `xvpn-server`.
+Host real: **dedicated** `root@66.29.147.100` (`nc-ph-3726`). `go-sqlite3` exige **cgo** — nunca `CGO_ENABLED=0` no `xvpn-server`.
 
 ## Uso
 

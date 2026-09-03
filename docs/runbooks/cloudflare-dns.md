@@ -1,6 +1,6 @@
 # Runbook Cloudflare — DNS público vs intranet (`*.corp`)
 
-Zonas: `ihuull.com` (plataforma) e, se for sua, `ihuu.com` (landing curta). O VPS de produção é `66.29.147.100` (single-node).
+Zonas: `ihuull.com` (plataforma) e, se for sua, `ihuu.com` (landing curta). Produção: dedicated `66.29.147.100` (`nc-ph-3726`, single-node). O secundário `66.29.147.124` **não** recebe A de produto por omissão.
 
 Dois planos, de propósito:
 

@@ -1,6 +1,6 @@
 # Operação contínua — auditoria e waitlist (Fase 70.3)
 
-Produção = **só** `66.29.147.100` (BitLaunch). O VPS DigitalOcean `206.189.224.72` está **descontinuado** (Fase 68); não use esse IP em skills, deploy ou SSH.
+Produção = **só** o dedicated `66.29.147.100` (`nc-ph-3726`, Namecheap Phoenix). O DigitalOcean `206.189.224.72` está **descontinuado** (Fase 68); não use esse IP em skills, deploy ou SSH.
 
 ## Auditoria de segurança periódica
 
@@ -72,14 +72,14 @@ Estado verificado **2026-08-27**: ICMP e TCP/22 no `.72` **sem resposta** (host 
 ### No painel DigitalOcean (acção humana)
 
 1. Droplets → filtrar IP `206.189.224.72` (ou hostname antigo do control).
-2. Confirmar que **não** é `66.29.147.100` (BitLaunch — outro provedor).
+2. Confirmar que **não** é `66.29.147.100` (dedicated Namecheap `nc-ph-3726` — outro provedor).
 3. Se o droplet ainda existir: **Destroy** (ou Power off + Destroy) e confirmar que a facturação parou.
 4. Remover volumes/snapshots órfãos associados a esse droplet.
 5. Se já não existir: marcar este item como feito — só documentar.
 
 Não há API DO neste monorepo; cancelamento é manual no console do provedor.
 
-Inventário Compute no painel (`xadmin` → Servers): se ainda listar o host `.72`, arquivar/remover o `MeshServer` legado para não confundir ops.
+Inventário Compute no painel (`xadmin` → Servers): se ainda listar o host `.72` como `control`, arquivar/remover o `MeshServer` legado e alinhar papéis ao single-node dedicated (ver [#118](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/118)).
 
 ## Waitlist e usuários (painel)
 

@@ -18,17 +18,21 @@ tasks:
   build:
     summary: Builds the application for Windows
     cmds:
-      # Auto-detect CGO: if CGO_ENABLED=1, use Docker; otherwise use native Go cross-compile
-      - task: '{{if and (ne OS "windows") (eq .CGO_ENABLED "1")}}build:docker{{else}}build:native{{end}}'
+      # Native Go cross-compile by default. Docker/Zig only when USE_WAILS_DOCKER=1
+      # (do NOT key off ambient CGO_ENABLED=1 from CI images — that wrongly selects
+      # build:docker on act/xvpn-runner and fails without docker.sock / wails-cross).
+      - task: '{{if and (ne OS "windows") (eq .USE_WAILS_DOCKER "1")}}build:docker{{else}}build:native{{end}}'
         vars:
           ARCH: '{{.ARCH}}'
           DEV: '{{.DEV}}'
           EXTRA_TAGS: '{{.EXTRA_TAGS}}'
           OBFUSCATED: '{{.OBFUSCATED}}'
           GARBLE_ARGS: '{{.GARBLE_ARGS}}'
+          CGO_ENABLED: '{{.CGO_ENABLED}}'
     vars:
-      # Default to CGO_ENABLED=0 if not explicitly set
-      CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'
+      # Force pure-Go cross-compile unless caller opts into Docker CGO.
+      CGO_ENABLED: '{{if eq .USE_WAILS_DOCKER "1"}}{{.CGO_ENABLED | default "1"}}{{else}}0{{end}}'
+      USE_WAILS_DOCKER: '{{.USE_WAILS_DOCKER | default "0"}}'
 
   build:native:
     summary: Builds the application using native Go cross-compilation

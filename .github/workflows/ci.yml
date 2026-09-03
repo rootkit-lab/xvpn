@@ -147,7 +147,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: task build GOOS=windows (só valida que compila — sem runner Windows real)
-        run: task build GOOS=windows
+        # CGO_ENABLED=0 / USE_WAILS_DOCKER=0: CI image sets CGO_ENABLED=1; do not pick build:docker.
+        run: task build GOOS=windows CGO_ENABLED=0 USE_WAILS_DOCKER=0
 
   web:
     needs: changes

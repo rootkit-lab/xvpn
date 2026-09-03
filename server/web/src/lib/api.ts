@@ -11,10 +11,12 @@ export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }
 
-/** Token para WebSocket quando a sessão é só-cookie (xportal SSO). */
-export async function ensureAccessToken(): Promise<string | null> {
-  const existing = getToken()
-  if (existing) return existing
+/**
+ * JWE curto para o primeiro frame de WebSocket (serial console).
+ * Sempre pede ao servidor — não reutiliza localStorage (token expirado
+ * dava "token inválido" em sessões SSO só-cookie no xportal público).
+ */
+export async function fetchWsToken(): Promise<string | null> {
   try {
     const res = await fetch('/api/auth/ws-token', { credentials: 'include' })
     if (res.status === 401) {
@@ -33,6 +35,9 @@ export async function ensureAccessToken(): Promise<string | null> {
   }
   return null
 }
+
+/** @deprecated use fetchWsToken */
+export const ensureAccessToken = fetchWsToken
 
 export function setToken(token: string): void {
   localStorage.setItem(TOKEN_KEY, token)

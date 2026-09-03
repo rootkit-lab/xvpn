@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ensureAccessToken } from '@/lib/api'
+import { fetchWsToken } from '@/lib/api'
 import { serialConsoleWsBase } from '@/lib/product-host'
 import { Button } from '@/components/ui/button'
 
@@ -38,7 +38,7 @@ export function SerialConsolePanel({
     setError('')
 
     void (async () => {
-      const token = await ensureAccessToken()
+      const token = await fetchWsToken()
       if (cancelled) return
       if (!token) {
         setStatus('error')

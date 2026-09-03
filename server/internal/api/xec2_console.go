@@ -287,7 +287,17 @@ func (a *App) handleXEC2ConsoleWS(c *gin.Context) {
 	}
 	claims, err := a.Tokens.Parse(token)
 	if err != nil {
-		_ = conn.WriteJSON(gin.H{"type": "error", "payload": "token inválido"})
+		// Bearer velho no frame não pode bloquear cookie SSO válido no upgrade.
+		if ck := auth.TokenFromRequest(c); ck != "" && ck != token {
+			claims, err = a.Tokens.Parse(ck)
+		}
+	}
+	if err != nil {
+		payload := "token inválido"
+		if strings.Contains(err.Error(), "expirado") {
+			payload = "sessão expirada — recarregue a página"
+		}
+		_ = conn.WriteJSON(gin.H{"type": "error", "payload": payload})
 		return
 	}
 	if auth.IsPackagesScoped(claims) {

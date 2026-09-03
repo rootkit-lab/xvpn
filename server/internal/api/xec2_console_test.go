@@ -147,3 +147,33 @@ func TestXEC2ConsoleWS_AuthViaCookie(t *testing.T) {
 		t.Fatalf("cookie auth failed: %s", raw)
 	}
 }
+
+func TestXEC2ConsoleWS_StaleFrameTokenFallsBackToCookie(t *testing.T) {
+	_, router, tok := setupXEC2App(t)
+	rec := doJSON(t, router, http.MethodPost, "/api/v1/xec2/instances",
+		createXEC2InstanceRequest{Name: "ws-stale-frame", PlanName: "ec2.nano", OSType: "linux", ImageID: store.XEC2ImageAlpine}, tok)
+	var created store.XEC2Instance
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	srv := httptest.NewServer(router)
+	t.Cleanup(srv.Close)
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1/xec2/instances/" + strconv.FormatUint(uint64(created.ID), 10) + "/console/ws"
+	header := http.Header{}
+	header.Set("Cookie", auth.SessionCookieName+"="+tok)
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, header)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer conn.Close()
+	stale := "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1aWQiOjF9.sig"
+	_ = conn.WriteJSON(map[string]string{"type": "auth", "token": stale})
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	_, raw, err := conn.ReadMessage()
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	var msg map[string]string
+	_ = json.Unmarshal(raw, &msg)
+	if msg["type"] == "error" {
+		t.Fatalf("stale frame should fall back to cookie, got: %s", raw)
+	}
+}

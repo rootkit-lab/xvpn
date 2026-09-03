@@ -166,7 +166,7 @@ export function statusDotClass(status: XEC2InstanceStatus): string {
 }
 
 export function canStart(status: XEC2InstanceStatus): boolean {
-  return status === 'stopped' || status === 'pending'
+  return status === 'stopped' || status === 'pending' || status === 'error'
 }
 
 export function canStop(status: XEC2InstanceStatus): boolean {

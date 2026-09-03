@@ -336,11 +336,16 @@ export function XEC2InstancesConsole({
                       </button>
                     </TableCell>
                     <TableCell>
-                      <XEC2StatusBadge status={inst.status} />
+                      <XEC2StatusBadge status={inst.status} message={inst.status_message} />
                     </TableCell>
                     <TableCell className="font-mono text-xs">{inst.plan_name}</TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      {statusCheckLabel(inst.status)}
+                    <TableCell
+                      className="max-w-[12rem] truncate text-xs text-muted-foreground"
+                      title={inst.status_message || undefined}
+                    >
+                      {inst.status === 'error' && inst.status_message
+                        ? inst.status_message
+                        : statusCheckLabel(inst.status)}
                     </TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       <CopyInline

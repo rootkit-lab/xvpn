@@ -182,14 +182,17 @@ func TestXEC2DriverDefineAndStart(t *testing.T) {
 	if !strings.Contains(body, "listen='127.0.0.1'") {
 		t.Fatalf("xml missing loopback VNC: %s", body)
 	}
-	if len(r.Calls) < 2 {
+	if len(r.Calls) < 3 {
 		t.Fatalf("virsh calls: %v", r.Calls)
 	}
-	if r.Calls[0][0] != "virsh" || r.Calls[0][1] != "define" {
-		t.Fatalf("want define: %v", r.Calls[0])
+	if r.Calls[0][0] != "virsh" || r.Calls[0][1] != "version" {
+		t.Fatalf("want version: %v", r.Calls[0])
 	}
-	if r.Calls[1][1] != "start" || r.Calls[1][2] != "lab-ubuntu" {
-		t.Fatalf("want start: %v", r.Calls[1])
+	if r.Calls[1][1] != "define" {
+		t.Fatalf("want define: %v", r.Calls[1])
+	}
+	if r.Calls[2][1] != "start" || r.Calls[2][2] != "lab-ubuntu" {
+		t.Fatalf("want start: %v", r.Calls[2])
 	}
 }
 

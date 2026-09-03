@@ -195,7 +195,7 @@ export function InstanceDetailsPanel({
                 <CopyInline value={privateIp} label="Private IP" />
               </SummaryField>
               <SummaryField label="Instance state">
-                <XEC2StatusBadge status={instance.status} />
+                <XEC2StatusBadge status={instance.status} message={instance.status_message} />
               </SummaryField>
               <SummaryField label="Public IPv4 DNS">
                 <CopyInline
@@ -452,8 +452,11 @@ export function InstanceDetailsPanel({
               <div className="rounded-lg border border-white/10 p-3">
                 <p className="text-xs text-muted-foreground">Instance status</p>
                 <div className="mt-1">
-                  <XEC2StatusBadge status={instance.status} />
+                  <XEC2StatusBadge status={instance.status} message={instance.status_message} />
                 </div>
+                {instance.status_message ? (
+                  <p className="mt-2 text-xs text-destructive">{instance.status_message}</p>
+                ) : null}
               </div>
             </div>
             <p className="text-xs text-muted-foreground">Cloud-init / metadata (`/v1/xec2/instances/:id/metadata`)</p>

@@ -1,12 +1,15 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/rootkit-lab/xvpn/server/internal/provision"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 )
 
@@ -60,8 +63,8 @@ func TestXEC2CreateListGetLifecycle(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}
-	if created.ID == 0 || created.Status != store.XEC2StatusPending || created.VCPU != 1 {
-		t.Fatalf("created: %+v", created)
+	if created.ID == 0 || created.Status != store.XEC2StatusRunning || created.VCPU != 1 {
+		t.Fatalf("created (expect running after provision): %+v", created)
 	}
 
 	rec = doJSON(t, router, http.MethodGet, "/api/v1/xec2/instances", nil, tok)
@@ -83,13 +86,8 @@ func TestXEC2CreateListGetLifecycle(t *testing.T) {
 	}
 
 	rec = doJSON(t, router, http.MethodPost, path+"/start", nil, tok)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("start %d: %s", rec.Code, rec.Body.String())
-	}
-	var running store.XEC2Instance
-	_ = json.Unmarshal(rec.Body.Bytes(), &running)
-	if running.Status != store.XEC2StatusRunning {
-		t.Fatalf("after start: %s", running.Status)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("start running: want 400, got %d %s", rec.Code, rec.Body.String())
 	}
 
 	rec = doJSON(t, router, http.MethodPost, path+"/reboot", nil, tok)
@@ -123,6 +121,11 @@ func TestXEC2CreateListGetLifecycle(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("restart %d: %s", rec.Code, rec.Body.String())
 	}
+	var restarted store.XEC2Instance
+	_ = json.Unmarshal(rec.Body.Bytes(), &restarted)
+	if restarted.Status != store.XEC2StatusRunning {
+		t.Fatalf("after restart: %s", restarted.Status)
+	}
 
 	rec = doJSON(t, router, http.MethodDelete, path, nil, tok)
 	if rec.Code != http.StatusOK {
@@ -132,6 +135,72 @@ func TestXEC2CreateListGetLifecycle(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &term)
 	if term.Status != store.XEC2StatusTerminated || term.TerminatedAt == nil {
 		t.Fatalf("terminated: %+v", term)
+	}
+}
+
+func TestXEC2CreateProvisionFailureMarksError(t *testing.T) {
+	app, router, tok := setupXEC2App(t)
+	fail := &provision.FakeRunner{
+		FailVirsh: map[string]error{"version": fmt.Errorf("virsh: executable file not found")},
+	}
+	app.XEC2 = provision.NewXEC2Driver(fail)
+
+	rec := doJSON(t, router, http.MethodPost, "/api/v1/xec2/instances",
+		createXEC2InstanceRequest{Name: "no-kvm", PlanName: "ec2.nano", OSType: "linux"}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create %d: %s", rec.Code, rec.Body.String())
+	}
+	var created store.XEC2Instance
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.Status != store.XEC2StatusError {
+		t.Fatalf("want error status, got %s", created.Status)
+	}
+	if created.StatusMessage == "" || !strings.Contains(created.StatusMessage, "libvirt/virsh") {
+		t.Fatalf("status_message: %q", created.StatusMessage)
+	}
+
+	path := "/api/v1/xec2/instances/" + strconv.FormatUint(uint64(created.ID), 10)
+	rec = doJSON(t, router, http.MethodPost, path+"/start", nil, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("start retry %d: %s", rec.Code, rec.Body.String())
+	}
+	var again store.XEC2Instance
+	_ = json.Unmarshal(rec.Body.Bytes(), &again)
+	if again.Status != store.XEC2StatusError {
+		t.Fatalf("retry want error, got %s", again.Status)
+	}
+}
+
+func TestXEC2ReconcilePendingMarksError(t *testing.T) {
+	app, _ := newTestApp(t)
+	user := createTestUser(t, app, "admin", "senha-admin-ok")
+	client, err := store.ResolveClientForUser(app.Store.DB, user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst := &store.XEC2Instance{
+		ClientID: client.ID, Name: "orphan-01", PlanName: "ec2.nano", OSType: "linux",
+		Status: store.XEC2StatusPending,
+	}
+	if err := app.Store.CreateXEC2Instance(inst); err != nil {
+		t.Fatal(err)
+	}
+	fail := &provision.FakeRunner{
+		FailVirsh:  map[string]error{"version": fmt.Errorf("virsh missing")},
+		ExistPaths: map[string]bool{},
+	}
+	app.XEC2 = provision.NewXEC2Driver(fail)
+	if err := app.ReconcileXEC2Pending(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := app.Store.GetXEC2Instance(inst.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != store.XEC2StatusError || got.StatusMessage == "" {
+		t.Fatalf("reconcile: %+v", got)
 	}
 }
 
@@ -174,8 +243,10 @@ func TestXEC2QuotaRejection(t *testing.T) {
 		}
 		var inst store.XEC2Instance
 		_ = json.Unmarshal(rec.Body.Bytes(), &inst)
-		if err := app.Store.UpdateXEC2InstanceStatus(inst.ID, store.XEC2StatusRunning); err != nil {
-			t.Fatal(err)
+		if inst.Status != store.XEC2StatusRunning {
+			if err := app.Store.UpdateXEC2InstanceStatus(inst.ID, store.XEC2StatusRunning); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 
@@ -252,12 +323,11 @@ func TestXEC2StartAlreadyRunning(t *testing.T) {
 		createXEC2InstanceRequest{Name: "run-once", PlanName: "ec2.micro"}, tok)
 	var created store.XEC2Instance
 	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	if created.Status != store.XEC2StatusRunning {
+		t.Fatalf("create should provision to running, got %s", created.Status)
+	}
 	path := fmt.Sprintf("/api/v1/xec2/instances/%d", created.ID)
 
-	rec = doJSON(t, router, http.MethodPost, path+"/start", nil, tok)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("start %d: %s", rec.Code, rec.Body.String())
-	}
 	rec = doJSON(t, router, http.MethodPost, path+"/start", nil, tok)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("start running: want 400, got %d %s", rec.Code, rec.Body.String())

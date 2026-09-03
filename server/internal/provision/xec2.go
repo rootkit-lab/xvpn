@@ -67,6 +67,7 @@ type XEC2Runner interface {
 	MkdirAll(path string, perm os.FileMode) error
 	WriteFile(path, content string, perm os.FileMode) error
 	Remove(path string) error
+	FileExists(path string) bool
 }
 
 type osXEC2Runner struct{}
@@ -95,6 +96,11 @@ func (osXEC2Runner) Remove(path string) error {
 	return os.Remove(path)
 }
 
+func (osXEC2Runner) FileExists(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && !st.IsDir()
+}
+
 func virshCombined(args ...string) (string, error) {
 	bin, err := exec.LookPath("virsh")
 	if err != nil {
@@ -110,9 +116,11 @@ func virshCombined(args ...string) (string, error) {
 
 // FakeRunner records virsh/file calls for unit tests (no host side effects).
 type FakeRunner struct {
-	Calls [][]string
-	Files map[string]string
-	Dirs  map[string]bool
+	Calls      [][]string
+	Files      map[string]string
+	Dirs       map[string]bool
+	Defined    map[string]bool
+	ExistPaths map[string]bool
 	// FailVirsh maps the first virsh arg (e.g. "start") to an error.
 	FailVirsh map[string]error
 	Output    map[string]string
@@ -124,6 +132,17 @@ func (f *FakeRunner) Virsh(args ...string) error {
 		if err, ok := f.FailVirsh[args[0]]; ok {
 			return err
 		}
+	}
+	if len(args) >= 2 && args[0] == "define" {
+		base := filepath.Base(args[1])
+		name := strings.TrimSuffix(base, filepath.Ext(base))
+		if f.Defined == nil {
+			f.Defined = map[string]bool{}
+		}
+		f.Defined[name] = true
+	}
+	if len(args) >= 2 && args[0] == "undefine" {
+		delete(f.Defined, args[1])
 	}
 	return nil
 }
@@ -140,6 +159,12 @@ func (f *FakeRunner) VirshOutput(args ...string) (string, error) {
 		if s, ok := f.Output[key]; ok {
 			return s, nil
 		}
+	}
+	if len(args) >= 2 && args[0] == "dominfo" {
+		if f.Defined != nil && f.Defined[args[1]] {
+			return "State: shut off\n", nil
+		}
+		return "", fmt.Errorf("failed to get domain '%s'", args[1])
 	}
 	return "", nil
 }
@@ -163,6 +188,18 @@ func (f *FakeRunner) WriteFile(path, content string, _ os.FileMode) error {
 func (f *FakeRunner) Remove(path string) error {
 	delete(f.Files, path)
 	return nil
+}
+
+func (f *FakeRunner) FileExists(path string) bool {
+	if f.ExistPaths != nil {
+		return f.ExistPaths[path]
+	}
+	if f.Files != nil {
+		if _, ok := f.Files[path]; ok {
+			return true
+		}
+	}
+	return xec2DiskPathRe.MatchString(path)
 }
 
 // XEC2Driver drives libvirt guests via virsh (define/start/stop/reboot/destroy).
@@ -323,9 +360,33 @@ func writeInterfaceXML(b *strings.Builder, spec XEC2Spec) {
 	}
 }
 
+// PreflightCreate verifies virsh is usable and the guest disk image exists
+// before define/start — surfaces clear errors instead of eternal pending.
+func (d *XEC2Driver) PreflightCreate(spec XEC2Spec) error {
+	if err := validateXEC2CreateSpec(spec); err != nil {
+		return err
+	}
+	if err := d.Runner.Virsh("version"); err != nil {
+		return fmt.Errorf("libvirt/virsh unavailable on host (install qemu-kvm + libvirt-daemon): %w", err)
+	}
+	if !d.Runner.FileExists(spec.DiskPath) {
+		return fmt.Errorf("qcow2 image missing at %s (seed catalog images under /var/lib/libvirt/images/)", spec.DiskPath)
+	}
+	return nil
+}
+
+// DomainDefined reports whether a libvirt domain with the given name exists.
+func (d *XEC2Driver) DomainDefined(name string) bool {
+	if err := requireXEC2Name(name); err != nil {
+		return false
+	}
+	_, err := d.Runner.VirshOutput("dominfo", name)
+	return err == nil
+}
+
 // DefineAndStart writes domain XML, virsh define, then virsh start.
 func (d *XEC2Driver) DefineAndStart(spec XEC2Spec) error {
-	if err := validateXEC2CreateSpec(spec); err != nil {
+	if err := d.PreflightCreate(spec); err != nil {
 		return err
 	}
 	xmlBody, err := RenderDomainXML(spec)

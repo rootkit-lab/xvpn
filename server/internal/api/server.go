@@ -19,6 +19,7 @@ import (
 	"github.com/rootkit-lab/xvpn/server/internal/config"
 	"github.com/rootkit-lab/xvpn/server/internal/marketplace"
 	"github.com/rootkit-lab/xvpn/server/internal/objectstore"
+	"github.com/rootkit-lab/xvpn/server/internal/provision"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 	"github.com/rootkit-lab/xvpn/server/internal/wireguard"
 )
@@ -120,6 +121,10 @@ type App struct {
 	// o handler devolve 503 nesse caso. Em produção é inicializado em
 	// cmd/xvpn-server/main.go junto com o restante do App.
 	UserProvisioner UserProvisioner
+
+	// XEC2 drives libvirt/KVM guests (define/start/stop). Tests inject
+	// provision.FakeRunner; production uses provision.NewXEC2Driver(nil).
+	XEC2 *provision.XEC2Driver
 
 	// Backup (Fase 44 / #19) roda restic/rclone. Nil = backup.Runner no PATH.
 	Backup backupEngine

@@ -19,6 +19,7 @@ import (
 	"github.com/rootkit-lab/xvpn/server/internal/logging"
 	"github.com/rootkit-lab/xvpn/server/internal/marketplace"
 	"github.com/rootkit-lab/xvpn/server/internal/objectstore"
+	"github.com/rootkit-lab/xvpn/server/internal/provision"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 	"github.com/rootkit-lab/xvpn/server/internal/userprovision"
 	"github.com/rootkit-lab/xvpn/server/internal/wireguard"
@@ -124,6 +125,7 @@ func run() error {
 		Packages:         packagesStore,
 		Objects:          objectsStore,
 		UserProvisioner:  userProvisioner,
+		XEC2:             provision.NewXEC2Driver(nil),
 		ServerPublicKey:  privateKey.PublicKey().String(),
 	}
 	if err := app.SeedBitLaunchEnvAccount(); err != nil {
@@ -150,6 +152,10 @@ func run() error {
 			"err", err.Error())
 	} else {
 		slog.Info("unix accounts reconciled from database")
+	}
+	if err := app.ReconcileXEC2Pending(context.Background()); err != nil {
+		slog.Error("reconcile XEC2 pending falhou (servidor continua subindo; ver log)",
+			"err", err.Error())
 	}
 	reaperCtx, reaperCancel := context.WithCancel(context.Background())
 	defer reaperCancel()

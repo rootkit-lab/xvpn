@@ -14,13 +14,19 @@ const LABELS: Record<XEC2InstanceStatus, string> = {
 
 export function XEC2StatusBadge({
   status,
+  message,
   className,
 }: {
   status: XEC2InstanceStatus
+  message?: string
   className?: string
 }) {
+  const title = message?.trim() || undefined
   return (
-    <span className={cn('inline-flex items-center gap-1.5 text-sm capitalize', className)}>
+    <span
+      className={cn('inline-flex items-center gap-1.5 text-sm capitalize', className)}
+      title={title}
+    >
       <span className={cn('size-2.5 shrink-0 rounded-full', statusDotClass(status))} aria-hidden />
       {LABELS[status] ?? status}
     </span>

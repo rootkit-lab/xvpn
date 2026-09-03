@@ -15,6 +15,7 @@ import (
 	"github.com/rootkit-lab/xvpn/server/internal/config"
 	"github.com/rootkit-lab/xvpn/server/internal/marketplace"
 	"github.com/rootkit-lab/xvpn/server/internal/objectstore"
+	"github.com/rootkit-lab/xvpn/server/internal/provision"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 	"github.com/rootkit-lab/xvpn/server/internal/wireguard"
 )
@@ -194,6 +195,7 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 		IssueAttachments: issueAttStore,
 		Packages:         packagesStore,
 		Objects:          objectsStore,
+		XEC2:             provision.NewXEC2Driver(&provision.FakeRunner{}),
 		ServerPublicKey:  "test-server-public-key=",
 	}
 	return app, fakeWG

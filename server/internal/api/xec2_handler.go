@@ -163,7 +163,8 @@ func (a *App) handleListXEC2Instances(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 
-// handleCreateXEC2Instance creates a pending instance (quota + plan/OS validated in store).
+// handleCreateXEC2Instance creates a pending instance then provisions KVM
+// (pending→running, or pending→error with status_message).
 func (a *App) handleCreateXEC2Instance(c *gin.Context) {
 	clientID, ok := a.resolveXEC2ClientID(c)
 	if !ok {
@@ -189,8 +190,13 @@ func (a *App) handleCreateXEC2Instance(c *gin.Context) {
 		writeXEC2StoreError(c, err)
 		return
 	}
-	_ = a.logV1Audit(c, "xec2.create", "id="+strconv.FormatUint(uint64(inst.ID), 10)+" name="+inst.Name, &clientID)
-	c.JSON(http.StatusCreated, xec2InstanceJSON(*inst))
+	updated, provErr := a.provisionXEC2ToRunning(inst)
+	if updated == nil {
+		writeXEC2StoreError(c, provErr)
+		return
+	}
+	_ = a.logV1Audit(c, "xec2.create", "id="+strconv.FormatUint(uint64(inst.ID), 10)+" name="+inst.Name+" status="+updated.Status, &clientID)
+	c.JSON(http.StatusCreated, xec2InstanceJSON(*updated))
 }
 
 // handleGetXEC2Instance returns one instance owned by the caller's client.
@@ -254,46 +260,40 @@ func (a *App) handleGetXEC2UserData(c *gin.Context) {
 	})
 }
 
-// handleStartXEC2Instance: stopped→pending→running (or pending→running).
+// handleStartXEC2Instance: stopped|pending|error → provision → running (or error).
 func (a *App) handleStartXEC2Instance(c *gin.Context) {
 	inst, clientID, ok := a.loadXEC2Instance(c)
 	if !ok {
 		return
 	}
 	switch inst.Status {
-	case store.XEC2StatusStopped:
+	case store.XEC2StatusStopped, store.XEC2StatusError:
 		if err := a.Store.UpdateXEC2InstanceStatus(inst.ID, store.XEC2StatusPending); err != nil {
 			writeXEC2StoreError(c, err)
 			return
 		}
-		if err := a.Store.UpdateXEC2InstanceStatus(inst.ID, store.XEC2StatusRunning); err != nil {
-			writeXEC2StoreError(c, err)
-			return
-		}
+		inst.Status = store.XEC2StatusPending
 	case store.XEC2StatusPending:
-		if err := a.Store.UpdateXEC2InstanceStatus(inst.ID, store.XEC2StatusRunning); err != nil {
-			writeXEC2StoreError(c, err)
-			return
-		}
+		// already pending — attempt provision
 	default:
 		c.JSON(http.StatusBadRequest, gin.H{
-			"error":  "só é possível iniciar instância pending ou stopped",
+			"error":  "só é possível iniciar instância pending, stopped ou error",
 			"code":   "xec2_invalid_transition",
 			"status": inst.Status,
 		})
 		return
 	}
-	updated, err := a.Store.GetXEC2Instance(inst.ID)
-	if err != nil {
-		writeXEC2StoreError(c, err)
+	updated, _ := a.provisionXEC2ToRunning(&inst)
+	if updated == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
 	a.ensureXEC2Networking(updated)
-	_ = a.logV1Audit(c, "xec2.start", "id="+strconv.FormatUint(uint64(inst.ID), 10), &clientID)
+	_ = a.logV1Audit(c, "xec2.start", "id="+strconv.FormatUint(uint64(inst.ID), 10)+" status="+updated.Status, &clientID)
 	c.JSON(http.StatusOK, xec2InstanceJSON(*updated))
 }
 
-// handleStopXEC2Instance: running→stopping→stopped.
+// handleStopXEC2Instance: running→stopping→stopped (+ libvirt shutdown best-effort).
 func (a *App) handleStopXEC2Instance(c *gin.Context) {
 	inst, clientID, ok := a.loadXEC2Instance(c)
 	if !ok {
@@ -311,6 +311,7 @@ func (a *App) handleStopXEC2Instance(c *gin.Context) {
 		writeXEC2StoreError(c, err)
 		return
 	}
+	_ = a.xec2Driver().Stop(inst.Name)
 	if err := a.Store.UpdateXEC2InstanceStatus(inst.ID, store.XEC2StatusStopped); err != nil {
 		writeXEC2StoreError(c, err)
 		return
@@ -324,7 +325,7 @@ func (a *App) handleStopXEC2Instance(c *gin.Context) {
 	c.JSON(http.StatusOK, xec2InstanceJSON(*updated))
 }
 
-// handleRebootXEC2Instance acknowledges reboot when status is running (data-layer stub).
+// handleRebootXEC2Instance issues libvirt reboot when status is running.
 func (a *App) handleRebootXEC2Instance(c *gin.Context) {
 	inst, clientID, ok := a.loadXEC2Instance(c)
 	if !ok {
@@ -335,6 +336,13 @@ func (a *App) handleRebootXEC2Instance(c *gin.Context) {
 			"error":  "só é possível reiniciar instância running",
 			"code":   "xec2_invalid_transition",
 			"status": inst.Status,
+		})
+		return
+	}
+	if err := a.xec2Driver().Reboot(inst.Name); err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{
+			"error": "falha ao reiniciar guest no libvirt",
+			"code":  "xec2_reboot_failed",
 		})
 		return
 	}
@@ -394,12 +402,13 @@ func (a *App) handleDetachXEC2Domain(c *gin.Context) {
 	c.JSON(http.StatusOK, xec2InstanceJSON(*updated))
 }
 
-// handleTerminateXEC2Instance terminates via store.TerminateXEC2Instance.
+// handleTerminateXEC2Instance terminates via store + best-effort libvirt destroy.
 func (a *App) handleTerminateXEC2Instance(c *gin.Context) {
 	inst, clientID, ok := a.loadXEC2Instance(c)
 	if !ok {
 		return
 	}
+	_ = a.xec2Driver().Destroy(inst.Name)
 	if err := a.Store.TerminateXEC2Instance(inst.ID); err != nil {
 		writeXEC2StoreError(c, err)
 		return

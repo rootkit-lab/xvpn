@@ -82,25 +82,26 @@ var xec2Plans = []XEC2Plan{
 
 // XEC2Instance is a KVM guest tracked by the core control-plane (data layer only).
 type XEC2Instance struct {
-	ID           uint       `gorm:"primaryKey" json:"id"`
-	ClientID     uint       `gorm:"index;not null" json:"client_id"`
-	Name         string     `gorm:"uniqueIndex;not null;size:64" json:"name"`
-	Hostname     string     `gorm:"not null;size:128" json:"hostname"`
-	PlanName     string     `gorm:"not null;size:32;index" json:"plan_name"`
-	VCPU         int        `gorm:"column:vcpu;not null" json:"vcpu"`
-	MemoryMB     int        `gorm:"column:memory_mb;not null" json:"memory_mb"`
-	DiskGB       int        `gorm:"column:disk_gb;not null" json:"disk_gb"`
-	OSType       string     `gorm:"column:os_type;not null;size:16" json:"os_type"`
-	ImageID      string     `gorm:"column:image_id;size:128" json:"image_id,omitempty"`
-	Status       string     `gorm:"not null;default:pending;index" json:"status"`
-	PrivateIP    string     `gorm:"column:private_ip;size:64" json:"private_ip,omitempty"`
-	PublicDomain string     `gorm:"column:public_domain;size:255" json:"public_domain,omitempty"`
-	VPNDomain    string     `gorm:"column:vpn_domain;size:255" json:"vpn_domain,omitempty"`
-	SSHKeyID     *uint      `gorm:"column:ssh_key_id" json:"ssh_key_id,omitempty"`
-	UserData     string     `gorm:"column:user_data;type:text" json:"user_data,omitempty"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
-	TerminatedAt *time.Time `gorm:"column:terminated_at" json:"terminated_at,omitempty"`
+	ID            uint       `gorm:"primaryKey" json:"id"`
+	ClientID      uint       `gorm:"index;not null" json:"client_id"`
+	Name          string     `gorm:"uniqueIndex;not null;size:64" json:"name"`
+	Hostname      string     `gorm:"not null;size:128" json:"hostname"`
+	PlanName      string     `gorm:"not null;size:32;index" json:"plan_name"`
+	VCPU          int        `gorm:"column:vcpu;not null" json:"vcpu"`
+	MemoryMB      int        `gorm:"column:memory_mb;not null" json:"memory_mb"`
+	DiskGB        int        `gorm:"column:disk_gb;not null" json:"disk_gb"`
+	OSType        string     `gorm:"column:os_type;not null;size:16" json:"os_type"`
+	ImageID       string     `gorm:"column:image_id;size:128" json:"image_id,omitempty"`
+	Status        string     `gorm:"not null;default:pending;index" json:"status"`
+	StatusMessage string     `gorm:"column:status_message;size:512" json:"status_message,omitempty"`
+	PrivateIP     string     `gorm:"column:private_ip;size:64" json:"private_ip,omitempty"`
+	PublicDomain  string     `gorm:"column:public_domain;size:255" json:"public_domain,omitempty"`
+	VPNDomain     string     `gorm:"column:vpn_domain;size:255" json:"vpn_domain,omitempty"`
+	SSHKeyID      *uint      `gorm:"column:ssh_key_id" json:"ssh_key_id,omitempty"`
+	UserData      string     `gorm:"column:user_data;type:text" json:"user_data,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+	TerminatedAt  *time.Time `gorm:"column:terminated_at" json:"terminated_at,omitempty"`
 
 	Client Client `gorm:"foreignKey:ClientID" json:"-"`
 }
@@ -316,6 +317,12 @@ func (s *Store) ListXEC2Instances(clientID uint) ([]XEC2Instance, error) {
 
 // UpdateXEC2InstanceStatus enforces CanTransition and persists the new status.
 func (s *Store) UpdateXEC2InstanceStatus(id uint, newStatus string) error {
+	return s.UpdateXEC2InstanceStatusMsg(id, newStatus, "")
+}
+
+// UpdateXEC2InstanceStatusMsg is UpdateXEC2InstanceStatus with an optional
+// operator-facing status_message (used for status=error after provision failure).
+func (s *Store) UpdateXEC2InstanceStatusMsg(id uint, newStatus, message string) error {
 	if s == nil || s.DB == nil {
 		return gorm.ErrInvalidDB
 	}
@@ -328,11 +335,36 @@ func (s *Store) UpdateXEC2InstanceStatus(id uint, newStatus string) error {
 		return fmt.Errorf("%w: %s → %s", ErrXEC2InvalidTransition, inst.Status, newStatus)
 	}
 	updates := map[string]any{"status": newStatus}
+	switch newStatus {
+	case XEC2StatusError:
+		updates["status_message"] = truncateXEC2StatusMessage(message)
+	case XEC2StatusRunning, XEC2StatusStopped, XEC2StatusTerminated, XEC2StatusPending:
+		updates["status_message"] = ""
+	}
 	if newStatus == XEC2StatusTerminated {
 		now := time.Now()
 		updates["terminated_at"] = &now
 	}
 	return s.DB.Model(&XEC2Instance{}).Where("id = ?", id).Updates(updates).Error
+}
+
+func truncateXEC2StatusMessage(msg string) string {
+	msg = strings.TrimSpace(msg)
+	if len(msg) > 512 {
+		return msg[:509] + "..."
+	}
+	return msg
+}
+
+// ListXEC2InstancesByStatus returns instances in the given status (newest first).
+func (s *Store) ListXEC2InstancesByStatus(status string) ([]XEC2Instance, error) {
+	if s == nil || s.DB == nil {
+		return nil, gorm.ErrInvalidDB
+	}
+	status = strings.TrimSpace(status)
+	var rows []XEC2Instance
+	err := s.DB.Where("status = ?", status).Order("id DESC").Find(&rows).Error
+	return rows, err
 }
 
 // TerminateXEC2Instance moves the instance toward terminated (via terminating).

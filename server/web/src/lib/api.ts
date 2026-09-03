@@ -956,6 +956,7 @@ export interface XEC2Instance {
   os_type: string
   image_id?: string
   status: XEC2InstanceStatus
+  status_message?: string
   private_ip?: string
   /** Display alias for private_ip when present. */
   ip_address?: string

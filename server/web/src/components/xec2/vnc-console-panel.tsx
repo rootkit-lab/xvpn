@@ -4,6 +4,39 @@ import { fetchWsToken } from '@/lib/api'
 import { serialConsoleWsBase } from '@/lib/product-host'
 import { Button } from '@/components/ui/button'
 
+export type VncPreset = 'quality' | 'balanced' | 'fast'
+
+type PresetConfig = {
+  qualityLevel: number
+  compressionLevel: number
+  resizeSession: boolean
+  clipViewport: boolean
+}
+
+/** Defaults tuned for corp VPN / high-latency links (Fast). */
+export const VNC_PRESETS: Record<VncPreset, PresetConfig> = {
+  quality: { qualityLevel: 8, compressionLevel: 2, resizeSession: true, clipViewport: false },
+  balanced: { qualityLevel: 5, compressionLevel: 4, resizeSession: true, clipViewport: false },
+  fast: { qualityLevel: 2, compressionLevel: 7, resizeSession: false, clipViewport: true },
+}
+
+const PRESET_LABELS: Record<VncPreset, string> = {
+  quality: 'Quality',
+  balanced: 'Balanced',
+  fast: 'Fast (VPN)',
+}
+
+function applyVncPreset(rfb: RFB, preset: VncPreset) {
+  const cfg = VNC_PRESETS[preset]
+  rfb.viewOnly = false
+  rfb.scaleViewport = true
+  rfb.focusOnClick = true
+  rfb.qualityLevel = cfg.qualityLevel
+  rfb.compressionLevel = cfg.compressionLevel
+  rfb.resizeSession = cfg.resizeSession
+  rfb.clipViewport = cfg.clipViewport
+}
+
 export function VncConsolePanel({
   instanceId,
   instanceName,
@@ -19,9 +52,18 @@ export function VncConsolePanel({
 }) {
   const [status, setStatus] = useState<'idle' | 'connecting' | 'ready' | 'error'>('idle')
   const [error, setError] = useState('')
+  const [preset, setPreset] = useState<VncPreset>('fast')
   const screenRef = useRef<HTMLDivElement>(null)
   const rfbRef = useRef<RFB | null>(null)
+  const presetRef = useRef<VncPreset>(preset)
   const page = layout === 'page'
+
+  useEffect(() => {
+    presetRef.current = preset
+    if (rfbRef.current) {
+      applyVncPreset(rfbRef.current, preset)
+    }
+  }, [preset])
 
   useEffect(() => {
     if (!open) {
@@ -56,8 +98,7 @@ export function VncConsolePanel({
             ws.send(JSON.stringify({ type: 'go' }))
             if (screenRef.current && !rfbRef.current) {
               const rfb = new RFB(screenRef.current, ws, { wsProtocols: [] })
-              rfb.scaleViewport = true
-              rfb.resizeSession = true
+              applyVncPreset(rfb, presetRef.current)
               rfbRef.current = rfb
               setStatus('ready')
             }
@@ -94,14 +135,34 @@ export function VncConsolePanel({
           : 'space-y-2 rounded-lg border border-white/10 bg-black/60 p-3'
       }
     >
-      <div className="flex shrink-0 justify-between gap-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <p className="font-mono text-xs text-muted-foreground">
           VNC · {instanceName} · {status}
         </p>
-        <Button type="button" size="sm" variant="outline" onClick={onClose}>
-          Close
-        </Button>
+        <div className="flex flex-wrap items-center gap-1">
+          {(Object.keys(PRESET_LABELS) as VncPreset[]).map((key) => (
+            <Button
+              key={key}
+              type="button"
+              size="sm"
+              variant={preset === key ? 'default' : 'outline'}
+              className={preset === key ? 'bg-[#ff9900] text-black hover:bg-[#e88b00]' : undefined}
+              onClick={() => setPreset(key)}
+            >
+              {PRESET_LABELS[key]}
+            </Button>
+          ))}
+          <Button type="button" size="sm" variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        </div>
       </div>
+      {preset === 'fast' ? (
+        <p className="shrink-0 text-xs text-muted-foreground">
+          VPN: Fast reduz qualidade JPEG. Para uso diário, preferir RDP após definir a password
+          Administrator.
+        </p>
+      ) : null}
       {error ? <p className="shrink-0 text-sm text-destructive">{error}</p> : null}
       <div
         ref={screenRef}

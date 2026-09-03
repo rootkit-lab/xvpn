@@ -237,8 +237,34 @@ func (a *App) authenticateXEC2ConsoleWS(conn *websocket.Conn, c *gin.Context, in
 	return inst, nil
 }
 
+// vncWsUpgrader uses larger buffers for framebuffer traffic. Shared social/serial
+// upgrader stays smaller; VNC frames are already Tight/JPEG-compressed.
+var vncWsUpgrader = websocket.Upgrader{
+	ReadBufferSize:  32 * 1024,
+	WriteBufferSize: 32 * 1024,
+	CheckOrigin: func(r *http.Request) bool {
+		return true
+	},
+}
+
+func dialVNCTCP(tcpAddr string) (net.Conn, error) {
+	d := net.Dialer{Timeout: 5 * time.Second}
+	c, err := d.Dial("tcp", tcpAddr)
+	if err != nil {
+		return nil, err
+	}
+	if tc, ok := c.(*net.TCPConn); ok {
+		_ = tc.SetNoDelay(true)
+		_ = tc.SetKeepAlive(true)
+		_ = tc.SetKeepAlivePeriod(30 * time.Second)
+		_ = tc.SetReadBuffer(64 * 1024)
+		_ = tc.SetWriteBuffer(64 * 1024)
+	}
+	return c, nil
+}
+
 func bridgeWebSocketTCP(conn *websocket.Conn, tcpAddr string) {
-	tcp, err := net.Dial("tcp", tcpAddr)
+	tcp, err := dialVNCTCP(tcpAddr)
 	if err != nil {
 		_ = conn.WriteJSON(gin.H{"type": "error", "payload": "falha ao ligar VNC: " + err.Error()})
 		return
@@ -246,7 +272,7 @@ func bridgeWebSocketTCP(conn *websocket.Conn, tcpAddr string) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		buf := make([]byte, 32*1024)
+		buf := make([]byte, 64*1024)
 		for {
 			n, err := tcp.Read(buf)
 			if n > 0 {
@@ -263,6 +289,8 @@ func bridgeWebSocketTCP(conn *websocket.Conn, tcpAddr string) {
 		_ = tcp.Close()
 		<-done
 	}()
+	// VNC payload is already compressed — WS deflate adds CPU/latency.
+	conn.EnableWriteCompression(false)
 	for {
 		msgType, data, err := conn.ReadMessage()
 		if err != nil {
@@ -298,11 +326,12 @@ func (a *App) handleXEC2VNCWS(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "id inválido"})
 		return
 	}
-	conn, err := wsUpgrader.Upgrade(c.Writer, c.Request, nil)
+	conn, err := vncWsUpgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		return
 	}
 	defer conn.Close()
+	conn.EnableWriteCompression(false)
 	inst, err := a.authenticateXEC2ConsoleWS(conn, c, uint(id))
 	if err != nil {
 		return

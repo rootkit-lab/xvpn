@@ -49,7 +49,11 @@ export function WindowsConnectPanel({
     <div className="space-y-4">
       <div className="space-y-2 rounded-lg border border-white/10 p-3">
         <h4 className="text-sm font-semibold">VNC console</h4>
-        <p className="text-xs text-muted-foreground">OOBE / primeiro boot — Windows não tem serial console.</p>
+        <p className="text-xs text-muted-foreground">
+          OOBE / primeiro boot — Windows não tem serial console. Em VPN use o preset{' '}
+          <span className="text-foreground">Fast (VPN)</span>. Para uso diário, RDP é mais rápido
+          depois da password Administrator.
+        </p>
         <Button
           type="button"
           className="bg-[#ff9900] text-black hover:bg-[#e88b00]"

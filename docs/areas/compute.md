@@ -55,6 +55,7 @@ nc-ph-3726 (Ubuntu bare metal)
 - Preferir rede user/`wg0` ou NAT para `.124`; **não** bridge bridged em `wan0` sem firewall explícito.
 - Teto: **1** guest lab; idle-stop; chave privada WG só **dentro** do guest.
 - Não confundir com XCODESPACES (Docker): Windows lab = KVM, não container.
+- **Consola Windows:** VNC no browser (noVNC, corp + ws-token) serve OOBE/recuperação; em VPN o default **Fast (VPN)** baixa qualidade JPEG. **RDP** (após password Administrator) continua o caminho preferido no dia a dia — menos latência/bandwidth que framebuffer VNC.
 
 Runbook operacional do spike libvirt (diagnósticos read-only, isolamento NAT/VNC loopback, create/destroy lab): [`../runbooks/xec2-kvm-spike.md`](../runbooks/xec2-kvm-spike.md) · driver Go `server/internal/provision/xec2.go` (#120).
 

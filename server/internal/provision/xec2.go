@@ -368,6 +368,8 @@ func RenderDomainXML(spec XEC2Spec) (string, error) {
 		if spec.VNCPassword != "" {
 			passwdAttr = fmt.Sprintf(" passwd='%s'", xmlEscape(spec.VNCPassword))
 		}
+		// VNC (not Spice): loopback only. Tight/JPEG quality is negotiated by noVNC
+		// (qualityLevel/compressionLevel) — libvirt has no portable JPEG attr on VNC.
 		fmt.Fprintf(&b, "    <graphics type='vnc' port='-1' autoport='yes' listen='127.0.0.1'%s>\n", passwdAttr)
 		b.WriteString("      <listen type='address' address='127.0.0.1'/>\n")
 		b.WriteString("    </graphics>\n")

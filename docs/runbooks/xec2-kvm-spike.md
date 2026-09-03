@@ -61,8 +61,8 @@ nc-ph-3726 (Ubuntu LTS, bare metal)
 
 | Canal | Onde escuta | Regra |
 |---|---|---|
-| **VNC** | `127.0.0.1` (loopback do host) | Nunca `0.0.0.0`. Túnel SSH/VPN ou proxy `*.corp` depois. Password opcional (≤8 chars libvirt). |
-| **RDP** (Windows) | Só via VPN (`wg0` / users) | Sem porta RDP no firewall público (`PLAN.md` §5). |
+| **VNC** | `127.0.0.1` (loopback do host) | Nunca `0.0.0.0`. Túnel SSH/VPN ou proxy `*.corp` (noVNC + ws-token). Em VPN preferir preset **Fast (VPN)** (Tight/JPEG). Encoding negociado pelo cliente — não Spice. |
+| **RDP** (Windows) | Só via VPN (`wg0` / users) | Sem porta RDP no firewall público (`PLAN.md` §5). **Mais rápido** que VNC para uso diário após password Administrator; VNC fica para OOBE/console. |
 | **SSH** (Linux) | Preferir via VPN / NAT | Sem shell na `22` pública do **host** a partir do guest (filtro / path separado). |
 
 O XML gerado por `RenderDomainXML` força:

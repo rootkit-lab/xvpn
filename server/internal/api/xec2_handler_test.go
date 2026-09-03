@@ -275,3 +275,119 @@ func TestXEC2GetInvalidID(t *testing.T) {
 		t.Fatalf("want 404, got %d", rec.Code)
 	}
 }
+
+func TestXEC2ListImages(t *testing.T) {
+	_, router, tok := setupXEC2App(t)
+	rec := doJSON(t, router, http.MethodGet, "/api/v1/xec2/images", nil, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("images %d: %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Items []store.XEC2Image `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Items) != 3 {
+		t.Fatalf("want 3 images, got %d", len(body.Items))
+	}
+	if body.Items[0].ImageID != store.XEC2ImageUbuntu2404 {
+		t.Fatalf("first image: %+v", body.Items[0])
+	}
+	win := body.Items[2]
+	if win.ImageID != store.XEC2ImageWin2022 || win.MinRAMMB != 4096 {
+		t.Fatalf("windows: %+v", win)
+	}
+}
+
+func TestXEC2CreateWithImageValidation(t *testing.T) {
+	_, router, tok := setupXEC2App(t)
+
+	rec := doJSON(t, router, http.MethodPost, "/api/v1/xec2/instances",
+		createXEC2InstanceRequest{Name: "win-nano", PlanName: "ec2.nano", ImageID: store.XEC2ImageWin2022}, tok)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("windows on nano: want 400, got %d %s", rec.Code, rec.Body.String())
+	}
+	var errBody map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &errBody)
+	if errBody["code"] != "xec2_image_plan_too_small" {
+		t.Fatalf("code: %v", errBody["code"])
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/v1/xec2/instances",
+		createXEC2InstanceRequest{Name: "ubu-ok", PlanName: "ec2.micro", ImageID: store.XEC2ImageUbuntu2404}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("ubuntu create: %d %s", rec.Code, rec.Body.String())
+	}
+	var created store.XEC2Instance
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	if created.ImageID != store.XEC2ImageUbuntu2404 || created.OSType != store.XEC2OSLinux {
+		t.Fatalf("created: %+v", created)
+	}
+}
+
+func TestXEC2SecurityGroupsAndKeyPairs(t *testing.T) {
+	_, router, tok := setupXEC2App(t)
+
+	rec := doJSON(t, router, http.MethodPost, "/api/v1/xec2/security-groups",
+		createXEC2SecurityGroupRequest{Name: "default", Description: "deny all"}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create sg: %d %s", rec.Code, rec.Body.String())
+	}
+	var sg store.XEC2SecurityGroup
+	_ = json.Unmarshal(rec.Body.Bytes(), &sg)
+	if sg.ID == 0 {
+		t.Fatal("sg id")
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/v1/xec2/security-groups", nil, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list sg: %d", rec.Code)
+	}
+
+	// RDP public denied
+	rec = doJSON(t, router, http.MethodPost,
+		fmt.Sprintf("/api/v1/xec2/security-groups/%d/rules", sg.ID),
+		addXEC2SecurityRuleRequest{
+			Direction: "ingress", Protocol: "tcp",
+			PortRangeMin: 3389, PortRangeMax: 3389, CIDR: "0.0.0.0/0",
+		}, tok)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("rdp public: want 400, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodPost,
+		fmt.Sprintf("/api/v1/xec2/security-groups/%d/rules", sg.ID),
+		addXEC2SecurityRuleRequest{
+			Direction: "ingress", Protocol: "tcp",
+			PortRangeMin: 3389, PortRangeMax: 3389, CIDR: store.XEC2VPNIngressCIDR,
+			Description: "RDP VPN",
+		}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("rdp vpn: %d %s", rec.Code, rec.Body.String())
+	}
+
+	pub := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILTYoGsWEHYK4VLPmEChWGOybBFUiOkQ4LIvw5gTf0II xec2-test"
+	rec = doJSON(t, router, http.MethodPost, "/api/v1/xec2/key-pairs",
+		createXEC2KeyPairRequest{Name: "dev", PublicKey: pub}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("keypair: %d %s", rec.Code, rec.Body.String())
+	}
+	var kp store.XEC2KeyPair
+	_ = json.Unmarshal(rec.Body.Bytes(), &kp)
+	if kp.Fingerprint == "" || kp.Name != "dev" {
+		t.Fatalf("kp: %+v", kp)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/v1/xec2/key-pairs", nil, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list kp: %d", rec.Code)
+	}
+	var kpList struct {
+		Items []store.XEC2KeyPair `json:"items"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &kpList)
+	if len(kpList.Items) != 1 {
+		t.Fatalf("kp list: %+v", kpList.Items)
+	}
+}

@@ -125,6 +125,8 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 		&store.ServiceInstance{}, &store.ServiceMongoDatabase{}, &store.ServiceMongoUser{},
 		&store.XContainer{},
 		&store.XEC2Instance{},
+		&store.XEC2Image{},
+		&store.XEC2SecurityGroup{}, &store.XEC2SecurityRule{}, &store.XEC2KeyPair{},
 		&store.OverlayNetwork{}, &store.NetworkMember{}, &store.NetworkRule{},
 		&store.BackupSettings{}, &store.BackupDestination{}, &store.BackupJob{},
 		&store.Client{}, &store.ClientMember{}, &store.Plan{}, &store.Subscription{},

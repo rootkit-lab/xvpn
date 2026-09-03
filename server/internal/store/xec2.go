@@ -245,6 +245,19 @@ func (s *Store) CreateXEC2Instance(inst *XEC2Instance) error {
 		return err
 	}
 	osType := strings.ToLower(strings.TrimSpace(inst.OSType))
+	imageID := strings.TrimSpace(inst.ImageID)
+	if imageID != "" {
+		img, err := ValidateXEC2ImageForPlan(imageID, *plan)
+		if err != nil {
+			return err
+		}
+		if osType == "" {
+			osType = img.OSType
+		} else if osType != img.OSType {
+			return fmt.Errorf("%w: image %s is %q, got %q", ErrXEC2InvalidOS, img.ImageID, img.OSType, osType)
+		}
+		inst.ImageID = img.ImageID
+	}
 	if osType == "" {
 		osType = XEC2OSLinux
 	}

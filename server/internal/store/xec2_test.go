@@ -17,7 +17,10 @@ func openXEC2TestStore(t *testing.T) *Store {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	if err := db.AutoMigrate(&Client{}, &XEC2Instance{}); err != nil {
+	if err := db.AutoMigrate(
+		&Client{}, &XEC2Instance{},
+		&XEC2Image{}, &XEC2SecurityGroup{}, &XEC2SecurityRule{}, &XEC2KeyPair{},
+	); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	cli := Client{Slug: "acme", DisplayName: "Acme"}

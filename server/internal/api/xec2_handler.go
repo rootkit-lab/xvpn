@@ -70,14 +70,24 @@ func writeXEC2StoreError(c *gin.Context, err error) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "quota do host esgotada", "code": "xec2_quota_exceeded"})
 	case errors.Is(err, store.ErrXEC2UnknownPlan):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "plano desconhecido", "code": "xec2_unknown_plan"})
+	case errors.Is(err, store.ErrXEC2UnknownImage):
+		c.JSON(http.StatusBadRequest, gin.H{"error": "imagem desconhecida", "code": "xec2_unknown_image"})
+	case errors.Is(err, store.ErrXEC2ImagePlanTooSmall):
+		c.JSON(http.StatusBadRequest, gin.H{"error": "plano insuficiente para a imagem (Windows ≥ ec2.small)", "code": "xec2_image_plan_too_small"})
 	case errors.Is(err, store.ErrXEC2InvalidName):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "nome inválido (ex.: my-vm)", "code": "xec2_invalid_name"})
 	case errors.Is(err, store.ErrXEC2InvalidOS):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "SO não permitido para o plano", "code": "xec2_invalid_os"})
 	case errors.Is(err, store.ErrXEC2InvalidTransition):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "transição de estado inválida", "code": "xec2_invalid_transition"})
+	case errors.Is(err, store.ErrXEC2InvalidSecurityRule):
+		c.JSON(http.StatusBadRequest, gin.H{"error": "regra de security group inválida", "code": "xec2_invalid_security_rule"})
+	case errors.Is(err, store.ErrXEC2RDPPublicDenied):
+		c.JSON(http.StatusBadRequest, gin.H{"error": "RDP não pode abrir 0.0.0.0/0; use CIDR VPN", "code": "xec2_rdp_public_denied"})
+	case errors.Is(err, store.ErrXEC2InvalidKeyPair):
+		c.JSON(http.StatusBadRequest, gin.H{"error": "chave SSH inválida", "code": "xec2_invalid_key_pair"})
 	case errors.Is(err, gorm.ErrRecordNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": "instância não encontrada"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "recurso não encontrado"})
 	default:
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
 			c.JSON(http.StatusConflict, gin.H{"error": "nome já existe"})
@@ -271,4 +281,150 @@ func (a *App) handleTerminateXEC2Instance(c *gin.Context) {
 	}
 	_ = a.logV1Audit(c, "xec2.terminate", "id="+strconv.FormatUint(uint64(inst.ID), 10), &clientID)
 	c.JSON(http.StatusOK, xec2InstanceJSON(*updated))
+}
+
+// handleListXEC2Images returns the built-in AMI catalog (Ubuntu + Windows).
+func (a *App) handleListXEC2Images(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"items": store.ListXEC2Images()})
+}
+
+type createXEC2SecurityGroupRequest struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+type addXEC2SecurityRuleRequest struct {
+	Direction    string `json:"direction"`
+	Protocol     string `json:"protocol"`
+	PortRangeMin int    `json:"port_range_min"`
+	PortRangeMax int    `json:"port_range_max"`
+	CIDR         string `json:"cidr"`
+	Description  string `json:"description"`
+}
+
+type createXEC2KeyPairRequest struct {
+	Name      string `json:"name"`
+	PublicKey string `json:"public_key"`
+}
+
+// handleListXEC2SecurityGroups lists SGs for the caller's client (default-deny empty rules).
+func (a *App) handleListXEC2SecurityGroups(c *gin.Context) {
+	clientID, ok := a.resolveXEC2ClientID(c)
+	if !ok {
+		return
+	}
+	rows, err := a.Store.ListXEC2SecurityGroups(clientID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": rows})
+}
+
+// handleCreateXEC2SecurityGroup creates an empty (default-deny) security group.
+func (a *App) handleCreateXEC2SecurityGroup(c *gin.Context) {
+	clientID, ok := a.resolveXEC2ClientID(c)
+	if !ok {
+		return
+	}
+	var req createXEC2SecurityGroupRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "JSON inválido"})
+		return
+	}
+	sg := &store.XEC2SecurityGroup{
+		ClientID:    clientID,
+		Name:        req.Name,
+		Description: req.Description,
+	}
+	if err := a.Store.CreateXEC2SecurityGroup(sg); err != nil {
+		writeXEC2StoreError(c, err)
+		return
+	}
+	_ = a.logV1Audit(c, "xec2.sg.create", "id="+strconv.FormatUint(uint64(sg.ID), 10)+" name="+sg.Name, &clientID)
+	c.JSON(http.StatusCreated, sg)
+}
+
+// handleAddXEC2SecurityRule appends a rule to a security group owned by the client.
+func (a *App) handleAddXEC2SecurityRule(c *gin.Context) {
+	clientID, ok := a.resolveXEC2ClientID(c)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseUint(strings.TrimSpace(c.Param("id")), 10, 64)
+	if err != nil || id == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id inválido"})
+		return
+	}
+	sg, err := a.Store.GetXEC2SecurityGroup(uint(id))
+	if err != nil {
+		writeXEC2StoreError(c, err)
+		return
+	}
+	var user store.User
+	_ = a.Store.DB.First(&user, callerUserID(c)).Error
+	if sg.ClientID != clientID && !consoleSeesAllResources(user) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "security group não encontrado"})
+		return
+	}
+	var req addXEC2SecurityRuleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "JSON inválido"})
+		return
+	}
+	rule := &store.XEC2SecurityRule{
+		SecurityGroupID: sg.ID,
+		Direction:       req.Direction,
+		Protocol:        req.Protocol,
+		PortRangeMin:    req.PortRangeMin,
+		PortRangeMax:    req.PortRangeMax,
+		CIDR:            req.CIDR,
+		Description:     req.Description,
+	}
+	if err := a.Store.AddXEC2SecurityRule(rule); err != nil {
+		writeXEC2StoreError(c, err)
+		return
+	}
+	_ = a.logV1Audit(c, "xec2.sg.rule.add",
+		"sg="+strconv.FormatUint(uint64(sg.ID), 10)+" rule="+strconv.FormatUint(uint64(rule.ID), 10), &clientID)
+	c.JSON(http.StatusCreated, rule)
+}
+
+// handleListXEC2KeyPairs lists SSH key pairs for the caller's client.
+func (a *App) handleListXEC2KeyPairs(c *gin.Context) {
+	clientID, ok := a.resolveXEC2ClientID(c)
+	if !ok {
+		return
+	}
+	rows, err := a.Store.ListXEC2KeyPairs(clientID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": rows})
+}
+
+// handleCreateXEC2KeyPair registers an OpenSSH public key (ed25519/rsa).
+func (a *App) handleCreateXEC2KeyPair(c *gin.Context) {
+	clientID, ok := a.resolveXEC2ClientID(c)
+	if !ok {
+		return
+	}
+	var req createXEC2KeyPairRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "JSON inválido"})
+		return
+	}
+	kp := &store.XEC2KeyPair{
+		ClientID:  clientID,
+		Name:      req.Name,
+		PublicKey: req.PublicKey,
+	}
+	if err := a.Store.CreateXEC2KeyPair(kp); err != nil {
+		writeXEC2StoreError(c, err)
+		return
+	}
+	_ = a.logV1Audit(c, "xec2.keypair.create",
+		"id="+strconv.FormatUint(uint64(kp.ID), 10)+" fp="+kp.Fingerprint, &clientID)
+	c.JSON(http.StatusCreated, kp)
 }

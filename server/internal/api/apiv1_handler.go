@@ -26,10 +26,11 @@ func (a *App) mountAPIv1(r *gin.Engine) {
 			authed.GET("/me", a.handleV1Me)
 			authed.GET("/resources/:type/:id/tags", a.handleListResourceTags)
 
-			// XEC2 — VMs KVM lifecycle (issue #121 · discussion #1).
+			// XEC2 — VMs KVM lifecycle (issue #121 · discussion #1) + images/SG/keys (#122/#125).
 			xec2 := authed.Group("/xec2")
 			{
 				xec2.GET("/plans", a.handleListXEC2Plans)
+				xec2.GET("/images", a.handleListXEC2Images)
 				xec2.GET("/instances", a.handleListXEC2Instances)
 				xec2.POST("/instances", a.handleCreateXEC2Instance)
 				xec2.GET("/instances/:id", a.handleGetXEC2Instance)
@@ -37,6 +38,11 @@ func (a *App) mountAPIv1(r *gin.Engine) {
 				xec2.POST("/instances/:id/stop", a.handleStopXEC2Instance)
 				xec2.POST("/instances/:id/reboot", a.handleRebootXEC2Instance)
 				xec2.DELETE("/instances/:id", a.handleTerminateXEC2Instance)
+				xec2.GET("/security-groups", a.handleListXEC2SecurityGroups)
+				xec2.POST("/security-groups", a.handleCreateXEC2SecurityGroup)
+				xec2.POST("/security-groups/:id/rules", a.handleAddXEC2SecurityRule)
+				xec2.GET("/key-pairs", a.handleListXEC2KeyPairs)
+				xec2.POST("/key-pairs", a.handleCreateXEC2KeyPair)
 			}
 
 			netsRead := authed.Group("")

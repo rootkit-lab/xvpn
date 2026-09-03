@@ -49,6 +49,8 @@ func allModels() []any {
 		&ServiceInstance{}, &ServiceMongoDatabase{}, &ServiceMongoUser{},
 		&XContainer{},
 		&XEC2Instance{},
+		&XEC2Image{},
+		&XEC2SecurityGroup{}, &XEC2SecurityRule{}, &XEC2KeyPair{},
 		&OverlayNetwork{}, &NetworkMember{}, &NetworkRule{},
 		&BackupSettings{}, &BackupDestination{}, &BackupJob{},
 		&MonitorCheck{}, &MonitorNodeMetric{},

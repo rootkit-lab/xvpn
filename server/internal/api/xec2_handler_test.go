@@ -537,8 +537,9 @@ func TestXEC2AttachDetachDomain(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("detach vpn: %d %s", rec.Code, rec.Body.String())
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &detached)
-	if detached.VPNDomain != "" {
-		t.Fatalf("after detach vpn: %+v", detached)
+	var detachedVPN store.XEC2Instance
+	_ = json.Unmarshal(rec.Body.Bytes(), &detachedVPN)
+	if detachedVPN.VPNDomain != "" {
+		t.Fatalf("after detach vpn: %+v", detachedVPN)
 	}
 }

@@ -6,6 +6,22 @@ export const XEC2_PUBLIC_IPV4 = '66.29.147.100'
 export const WINDOWS_MIN_MEMORY_MB = 4096
 export const WINDOWS_MIN_PLAN = 'ec2.small'
 
+export type ConnectHostSource =
+  | 'vpn_domain'
+  | 'private_ip'
+  | 'public_domain'
+  | 'platform_public'
+  | 'none'
+
+export type ConnectHostInfo = {
+  host: string
+  source: ConnectHostSource
+  /** Short operator-facing reason (shown under Host address). */
+  reason: string
+  /** Extra caution when falling back to the shared public IP (esp. Windows RDP). */
+  warning?: string
+}
+
 export function formatInstanceId(id: number): string {
   return `i-${id.toString(16).padStart(8, '0')}`
 }
@@ -46,14 +62,51 @@ export function instancePublicDns(inst: XEC2Instance): string {
   return inst.public_domain || ''
 }
 
+/**
+ * Resolve SSH/RDP host for Connect.
+ * Preference: vpn_domain → private_ip → public_domain → platform .100 (Running only).
+ */
+export function resolveConnectHost(inst: XEC2Instance): ConnectHostInfo {
+  const vpn = (inst.vpn_domain || '').trim()
+  if (vpn) {
+    return {
+      host: vpn,
+      source: 'vpn_domain',
+      reason: 'VPN domain (*.corp) — preferir com XVPN ligado',
+    }
+  }
+  const priv = instancePrivateIp(inst)
+  if (priv) {
+    return {
+      host: priv,
+      source: 'private_ip',
+      reason: 'Private IPv4 no pool overlay XEC2',
+    }
+  }
+  const pubDom = (inst.public_domain || '').trim()
+  if (pubDom) {
+    return {
+      host: pubDom,
+      source: 'public_domain',
+      reason: 'Public domain (XDNS → 66.29.147.100 via Nginx SNI)',
+    }
+  }
+  if (inst.status === 'running') {
+    const windows = isWindowsOs(inst.os_type)
+    return {
+      host: XEC2_PUBLIC_IPV4,
+      source: 'platform_public',
+      reason: 'Fallback: IP público partilhado da plataforma (sem EIP por VM)',
+      warning: windows
+        ? 'RDP Windows deve usar VPN/overlay — não abrir 3389 em 0.0.0.0/0. Anexe um domínio VPN ou use o private_ip após alocação.'
+        : 'SSH preferencialmente via overlay/VPN; .100 é o endpoint partilhado (SNI/Nginx), não um shell directo na VM.',
+    }
+  }
+  return { host: '', source: 'none', reason: 'Sem host — instância sem rede ou não Running' }
+}
+
 export function instanceConnectHost(inst: XEC2Instance): string {
-  return (
-    inst.public_domain ||
-    inst.vpn_domain ||
-    instancePublicIp(inst) ||
-    instancePrivateIp(inst) ||
-    ''
-  )
+  return resolveConnectHost(inst).host
 }
 
 export function sshUserForInstance(inst: XEC2Instance, images: XEC2Image[] = []): string {

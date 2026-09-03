@@ -286,6 +286,9 @@ func (s *Store) CreateXEC2Instance(inst *XEC2Instance) error {
 	if inst.Status != XEC2StatusPending {
 		return fmt.Errorf("create status must be %q", XEC2StatusPending)
 	}
+	if err := s.assignXEC2NetworkingDefaults(inst); err != nil {
+		return err
+	}
 	return s.DB.Create(inst).Error
 }
 

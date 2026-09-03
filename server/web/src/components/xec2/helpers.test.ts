@@ -4,10 +4,13 @@ import {
   buildSshCommand,
   filterInstances,
   formatInstanceId,
+  instanceConnectHost,
   isWindowsOs,
   pickWindowsSafePlan,
   planSupportsWindows,
+  resolveConnectHost,
   userDataPlaceholder,
+  XEC2_PUBLIC_IPV4,
 } from './helpers'
 import type { XEC2Instance, XEC2Plan } from '@/lib/api'
 
@@ -83,5 +86,31 @@ describe('xec2 helpers', () => {
     expect(filterInstances(items, 'web', 'all')).toHaveLength(1)
     expect(filterInstances(items, '', 'stopped')).toHaveLength(1)
     expect(filterInstances(items, 'i-0000000a', 'all')[0]?.name).toBe('web')
+  })
+
+  it('resolves connect host with vpn_domain preference and platform fallback', () => {
+    const base: XEC2Instance = {
+      id: 1,
+      client_id: 1,
+      name: 'teste',
+      hostname: 'teste',
+      plan_name: 'ec2.small',
+      os_type: 'windows',
+      status: 'running',
+      created_at: '',
+      updated_at: '',
+    }
+    expect(resolveConnectHost({ ...base, vpn_domain: 'teste.ec2.corp.ihuull.com' }).source).toBe(
+      'vpn_domain',
+    )
+    expect(instanceConnectHost({ ...base, private_ip: '10.66.96.2' })).toBe('10.66.96.2')
+    expect(resolveConnectHost({ ...base, public_domain: 'app.example.com' }).host).toBe(
+      'app.example.com',
+    )
+    const fallback = resolveConnectHost(base)
+    expect(fallback.host).toBe(XEC2_PUBLIC_IPV4)
+    expect(fallback.source).toBe('platform_public')
+    expect(fallback.warning).toMatch(/RDP/)
+    expect(resolveConnectHost({ ...base, status: 'stopped' }).host).toBe('')
   })
 })

@@ -28,6 +28,21 @@ func xec2InstanceJSON(inst store.XEC2Instance) store.XEC2Instance {
 	return inst
 }
 
+// ensureXEC2Networking backfills private_ip / vpn_domain for legacy rows.
+func (a *App) ensureXEC2Networking(inst *store.XEC2Instance) {
+	if a == nil || a.Store == nil || inst == nil || inst.ID == 0 {
+		return
+	}
+	if strings.TrimSpace(inst.PrivateIP) != "" && strings.TrimSpace(inst.VPNDomain) != "" {
+		return
+	}
+	updated, err := a.Store.EnsureXEC2InstanceNetworking(inst.ID)
+	if err != nil || updated == nil {
+		return
+	}
+	*inst = *updated
+}
+
 func (a *App) resolveXEC2ClientID(c *gin.Context) (uint, bool) {
 	client, err := store.ResolveClientForUser(a.Store.DB, callerUserID(c))
 	if err != nil {
@@ -69,6 +84,8 @@ func writeXEC2StoreError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, store.ErrXEC2QuotaExceeded):
 		c.JSON(http.StatusForbidden, gin.H{"error": "quota do host esgotada", "code": "xec2_quota_exceeded"})
+	case errors.Is(err, store.ErrXEC2IPExhausted):
+		c.JSON(http.StatusConflict, gin.H{"error": "pool de IPs privados XEC2 esgotado", "code": "xec2_ip_exhausted"})
 	case errors.Is(err, store.ErrXEC2UnknownPlan):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "plano desconhecido", "code": "xec2_unknown_plan"})
 	case errors.Is(err, store.ErrXEC2UnknownImage):
@@ -139,8 +156,9 @@ func (a *App) handleListXEC2Instances(c *gin.Context) {
 		return
 	}
 	items := make([]store.XEC2Instance, 0, len(rows))
-	for _, row := range rows {
-		items = append(items, xec2InstanceJSON(row))
+	for i := range rows {
+		a.ensureXEC2Networking(&rows[i])
+		items = append(items, xec2InstanceJSON(rows[i]))
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
@@ -181,6 +199,7 @@ func (a *App) handleGetXEC2Instance(c *gin.Context) {
 	if !ok {
 		return
 	}
+	a.ensureXEC2Networking(&inst)
 	c.JSON(http.StatusOK, xec2InstanceJSON(inst))
 }
 
@@ -206,6 +225,7 @@ func (a *App) handleGetXEC2Metadata(c *gin.Context) {
 	if !ok {
 		return
 	}
+	a.ensureXEC2Networking(&inst)
 	c.JSON(http.StatusOK, xec2MetadataResponse{
 		InstanceID:   strconv.FormatUint(uint64(inst.ID), 10),
 		Hostname:     inst.Hostname,
@@ -268,6 +288,7 @@ func (a *App) handleStartXEC2Instance(c *gin.Context) {
 		writeXEC2StoreError(c, err)
 		return
 	}
+	a.ensureXEC2Networking(updated)
 	_ = a.logV1Audit(c, "xec2.start", "id="+strconv.FormatUint(uint64(inst.ID), 10), &clientID)
 	c.JSON(http.StatusOK, xec2InstanceJSON(*updated))
 }

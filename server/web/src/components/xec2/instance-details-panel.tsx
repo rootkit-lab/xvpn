@@ -20,12 +20,12 @@ import {
   buildSshCommand,
   downloadRdpFile,
   formatInstanceId,
-  instanceConnectHost,
   instancePrivateIp,
   instancePublicDns,
   instancePublicIp,
   isWindowsOs,
   osLabel,
+  resolveConnectHost,
   sshUserForInstance,
 } from './helpers'
 
@@ -77,7 +77,8 @@ export function InstanceDetailsPanel({
   const privateIp = instancePrivateIp(instance)
   const publicIp = instancePublicIp(instance)
   const publicDns = instancePublicDns(instance)
-  const host = instanceConnectHost(instance)
+  const connect = resolveConnectHost(instance)
+  const host = connect.host
   const windows = isWindowsOs(instance.os_type)
   const key = keys.find((k) => k.id === instance.ssh_key_id)
   const user = sshUserForInstance(instance, images)
@@ -240,6 +241,14 @@ export function InstanceDetailsPanel({
                   <li>
                     Host address:{' '}
                     <CopyInline value={host ? `${host}:3389` : ''} label="RDP host" className="text-foreground" />
+                    {host ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Fonte: <span className="font-mono text-foreground">{connect.source}</span> — {connect.reason}
+                      </p>
+                    ) : null}
+                    {connect.warning ? (
+                      <p className="mt-1 text-xs text-amber-400">{connect.warning}</p>
+                    ) : null}
                   </li>
                   <li>
                     Username:{' '}
@@ -265,6 +274,18 @@ export function InstanceDetailsPanel({
               <div className="space-y-3">
                 <h3 className="text-sm font-semibold">Connect to your instance using SSH</h3>
                 <ol className="list-decimal space-y-3 pl-5 text-sm text-muted-foreground">
+                  <li>
+                    Host:{' '}
+                    <CopyInline value={host} label="SSH host" className="text-foreground" />
+                    {host ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Fonte: <span className="font-mono text-foreground">{connect.source}</span> — {connect.reason}
+                      </p>
+                    ) : null}
+                    {connect.warning ? (
+                      <p className="mt-1 text-xs text-amber-400">{connect.warning}</p>
+                    ) : null}
+                  </li>
                   <li>
                     Locate your private key file (for example{' '}
                     <code className="text-foreground">~/.ssh/{key?.name || 'key'}.pem</code>).

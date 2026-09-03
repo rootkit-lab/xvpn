@@ -1,6 +1,9 @@
 package provision
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestInstanceDiskPathHelpers(t *testing.T) {
 	p := InstanceDiskPath("test-alpine")
@@ -31,7 +34,12 @@ func TestLinuxSSHUser(t *testing.T) {
 	}
 }
 
-func TestVNCLoopbackTCPAddr(t *testing.T) { a, e := VNCLoopbackTCPAddr("127.0.0.1:0"); if e != nil || a != "127.0.0.1:5900" { t.Fatal(e, a) } }
+func TestVNCLoopbackTCPAddr(t *testing.T) {
+	a, e := VNCLoopbackTCPAddr("127.0.0.1:0")
+	if e != nil || a != "127.0.0.1:5900" {
+		t.Fatal(e, a)
+	}
+}
 
 func TestCloneAndInjectSSH(t *testing.T) {
 	r := &FakeRunner{}
@@ -54,12 +62,21 @@ func TestCloneAndInjectSSH(t *testing.T) {
 		t.Fatal("must refuse catalog AMI inject")
 	}
 	found := false
+	hostKeys := false
 	for _, c := range r.Calls {
-		if len(c) >= 1 && c[0] == "virt-customize" {
-			found = true
+		if len(c) < 1 || c[0] != "virt-customize" {
+			continue
+		}
+		found = true
+		joined := strings.Join(c, " ")
+		if strings.Contains(joined, "--run-command") && strings.Contains(joined, "ssh-keygen -A") {
+			hostKeys = true
 		}
 	}
 	if !found {
 		t.Fatalf("expected virt-customize call: %v", r.Calls)
+	}
+	if !hostKeys {
+		t.Fatalf("expected virt-customize --run-command ssh-keygen -A: %v", r.Calls)
 	}
 }

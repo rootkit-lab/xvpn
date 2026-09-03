@@ -106,7 +106,9 @@ func (a *App) applyXEC2Provision(inst *store.XEC2Instance) error {
 	}
 	if drv.DomainDefined(inst.Name) {
 		if provision.IsWindowsOSType(inst.OSType) && !drv.DomainHasVNCLoopback(inst.Name) {
-			if _, err := drv.EnsureVNCLoopback(spec); err != nil { return err }
+			if _, err := drv.EnsureVNCLoopback(spec); err != nil {
+				return err
+			}
 		}
 		if err := drv.Start(inst.Name); err != nil {
 			return err

@@ -2,9 +2,9 @@ package api
 
 import (
 	"encoding/json"
-	"net/http"
 	"fmt"
 	"net"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -154,7 +154,6 @@ func bridgeWebSocketTCP(conn *websocket.Conn, tcpAddr string) {
 		_ = conn.WriteJSON(gin.H{"type": "error", "payload": "falha ao ligar VNC: " + err.Error()})
 		return
 	}
-	defer tcp.Close()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -170,6 +169,10 @@ func bridgeWebSocketTCP(conn *websocket.Conn, tcpAddr string) {
 				return
 			}
 		}
+	}()
+	defer func() {
+		_ = tcp.Close()
+		<-done
 	}()
 	for {
 		msgType, data, err := conn.ReadMessage()
@@ -190,7 +193,6 @@ func bridgeWebSocketTCP(conn *websocket.Conn, tcpAddr string) {
 			}
 		}
 	}
-	<-done
 }
 
 func (a *App) handleXEC2VNCWS(c *gin.Context) {

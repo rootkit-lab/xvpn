@@ -63,8 +63,11 @@ func (d *XEC2Driver) CloneInstanceDisk(instanceName, catalogAMI string) (string,
 	return dest, nil
 }
 
-// InjectSSHAuthorizedKey writes pubkey into the guest disk via virt-customize.
-// Disk must be offline (domain shut off). Refuses catalog AMI paths.
+// InjectSSHAuthorizedKey writes pubkey into the guest disk via virt-customize
+// and ensures SSH host keys exist (`ssh-keygen -A`). Cloud images (Ubuntu AMI)
+// often ship without host keys; without them sshd never listens and clients
+// see Connection refused after inject. Disk must be offline (domain shut off).
+// Refuses catalog AMI paths.
 func (d *XEC2Driver) InjectSSHAuthorizedKey(diskPath, linuxUser, publicKey string) error {
 	diskPath = strings.TrimSpace(diskPath)
 	linuxUser = strings.TrimSpace(linuxUser)
@@ -82,7 +85,8 @@ func (d *XEC2Driver) InjectSSHAuthorizedKey(diskPath, linuxUser, publicKey strin
 		return fmt.Errorf("xec2: public key must be OpenSSH format")
 	}
 	spec := fmt.Sprintf("%s:string:%s", linuxUser, publicKey)
-	args := []string{"-a", diskPath, "--ssh-inject", spec}
+	// ssh-keygen -A is idempotent: only creates missing host keys.
+	args := []string{"-a", diskPath, "--ssh-inject", spec, "--run-command", "ssh-keygen -A"}
 	if PrivilegedXEC2SSHInject != nil {
 		return PrivilegedXEC2SSHInject(XEC2SSHInjectPayload{
 			DiskPath: diskPath, LinuxUser: linuxUser, PublicKey: publicKey,
@@ -97,12 +101,20 @@ func (d *XEC2Driver) InjectSSHAuthorizedKey(diskPath, linuxUser, publicKey strin
 
 func VNCLoopbackTCPAddr(display string) (string, error) {
 	display = strings.TrimSpace(display)
-	if display == "" { return "", fmt.Errorf("xec2: empty vnc display") }
+	if display == "" {
+		return "", fmt.Errorf("xec2: empty vnc display")
+	}
 	host, disp := "127.0.0.1", display
-	if i := strings.LastIndex(display, ":"); i >= 0 { host, disp = display[:i], display[i+1:] }
-	if strings.TrimSpace(host) != "127.0.0.1" && strings.TrimSpace(host) != "::1" { return "", fmt.Errorf("xec2: refuse VNC outside loopback") }
+	if i := strings.LastIndex(display, ":"); i >= 0 {
+		host, disp = display[:i], display[i+1:]
+	}
+	if strings.TrimSpace(host) != "127.0.0.1" && strings.TrimSpace(host) != "::1" {
+		return "", fmt.Errorf("xec2: refuse VNC outside loopback")
+	}
 	n, err := strconv.Atoi(strings.TrimSpace(disp))
-	if err != nil || n < 0 || n > 99 { return "", fmt.Errorf("xec2: invalid vnc display %q", display) }
+	if err != nil || n < 0 || n > 99 {
+		return "", fmt.Errorf("xec2: invalid vnc display %q", display)
+	}
 	return fmt.Sprintf("127.0.0.1:%d", 5900+n), nil
 }
 func (d *XEC2Driver) DomainHasVNCLoopback(instanceName string) bool {
@@ -111,29 +123,48 @@ func (d *XEC2Driver) DomainHasVNCLoopback(instanceName string) bool {
 }
 func (d *XEC2Driver) RedefineDomain(spec XEC2Spec) error {
 	xmlBody, err := RenderDomainXML(spec)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	dir := d.XMLDir
-	if dir == "" { dir = defaultXEC2XMLDir }
-	if err := d.Runner.MkdirAll(dir, 0o750); err != nil { return err }
+	if dir == "" {
+		dir = defaultXEC2XMLDir
+	}
+	if err := d.Runner.MkdirAll(dir, 0o750); err != nil {
+		return err
+	}
 	xmlPath := filepath.Join(dir, spec.InstanceName+".xml")
-	if err := d.Runner.WriteFile(xmlPath, xmlBody, 0o640); err != nil { return err }
+	if err := d.Runner.WriteFile(xmlPath, xmlBody, 0o640); err != nil {
+		return err
+	}
 	return d.Runner.Virsh("define", xmlPath)
 }
 func (d *XEC2Driver) EnsureVNCLoopback(spec XEC2Spec) (bool, error) {
-	if d.DomainHasVNCLoopback(spec.InstanceName) { return false, nil }
+	if d.DomainHasVNCLoopback(spec.InstanceName) {
+		return false, nil
+	}
 	spec.VNCEnabled = true
 	state, err := d.Runner.VirshOutput("domstate", spec.InstanceName)
-	if err != nil || strings.TrimSpace(state) != "shut off" { return false, fmt.Errorf("xec2: stop guest before adding VNC") }
+	if err != nil || strings.TrimSpace(state) != "shut off" {
+		return false, fmt.Errorf("xec2: stop guest before adding VNC")
+	}
 	return true, d.RedefineDomain(spec)
 }
 func (d *XEC2Driver) ResetWindowsAdministratorPassword(diskPath, password string) error {
-	if !IsInstanceDiskPath(strings.TrimSpace(diskPath)) { return fmt.Errorf("xec2: refuse password reset on non-instance disk") }
+	if !IsInstanceDiskPath(strings.TrimSpace(diskPath)) {
+		return fmt.Errorf("xec2: refuse password reset on non-instance disk")
+	}
 	password = strings.TrimSpace(password)
-	if len(password) < 8 || strings.Contains(password, ":") { return fmt.Errorf("xec2: invalid windows password") }
+	if len(password) < 8 || strings.Contains(password, ":") {
+		return fmt.Errorf("xec2: invalid windows password")
+	}
 	out, err := d.Runner.HostCmd("virt-customize", "-a", diskPath, "--password", "Administrator:password:"+password)
-	if err != nil { return fmt.Errorf("virt-customize: %w (%s)", err, strings.TrimSpace(out)) }
+	if err != nil {
+		return fmt.Errorf("virt-customize: %w (%s)", err, strings.TrimSpace(out))
+	}
 	return nil
 }
+
 // VNCDisplay returns virsh vncdisplay output (e.g. "127.0.0.1:0") or empty when none.
 func (d *XEC2Driver) VNCDisplay(instanceName string) (string, error) {
 	if err := requireXEC2Name(instanceName); err != nil {

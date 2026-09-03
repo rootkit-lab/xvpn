@@ -703,6 +703,10 @@ function XPortalApp() {
           />
           <Route path="xec2" element={<XPortalXEC2Page />} />
           <Route
+            path="xec2/launch"
+            element={<XPortalServicePlaceholder title="XEC2 — Launch instances" />}
+          />
+          <Route
             path="xec2/dashboard"
             element={<XPortalServicePlaceholder title="XEC2 — Dashboard" />}
           />

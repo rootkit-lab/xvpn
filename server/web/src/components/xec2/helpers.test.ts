@@ -4,11 +4,16 @@ import {
   buildSshCommand,
   filterInstances,
   formatInstanceId,
+  formatVolumeId,
+  instanceAvailabilityZone,
   instanceConnectHost,
   isWindowsOs,
   pickWindowsSafePlan,
   planSupportsWindows,
   resolveConnectHost,
+  statusCheckLabel,
+  statusCheckTextClass,
+  statusCheckTone,
   userDataPlaceholder,
   XEC2_PUBLIC_IPV4,
 } from './helpers'
@@ -112,5 +117,14 @@ describe('xec2 helpers', () => {
     expect(fallback.source).toBe('platform_public')
     expect(fallback.warning).toMatch(/RDP/)
     expect(resolveConnectHost({ ...base, status: 'stopped' }).host).toBe('')
+  })
+
+  it('derives status check tone and AZ/volume stubs', () => {
+    expect(statusCheckLabel('running')).toBe('2/2 checks passed')
+    expect(statusCheckTone('running')).toBe('ok')
+    expect(statusCheckTextClass('ok')).toContain('emerald')
+    expect(statusCheckTone('error')).toBe('fail')
+    expect(instanceAvailabilityZone({} as XEC2Instance)).toBe('ihuull-1a')
+    expect(formatVolumeId(1)).toBe('vol-00000001')
   })
 })

@@ -132,6 +132,8 @@ export function osLabel(inst: XEC2Instance, images: XEC2Image[] = []): string {
   return inst.os_type ? `Linux (${inst.os_type})` : '—'
 }
 
+export type StatusCheckTone = 'ok' | 'warn' | 'fail' | 'na'
+
 export function statusCheckLabel(status: XEC2InstanceStatus): string {
   switch (status) {
     case 'running':
@@ -139,7 +141,7 @@ export function statusCheckLabel(status: XEC2InstanceStatus): string {
     case 'pending':
     case 'stopping':
     case 'terminating':
-      return '1/2 checks'
+      return 'Initializing'
     case 'stopped':
       return '—'
     case 'error':
@@ -149,6 +151,45 @@ export function statusCheckLabel(status: XEC2InstanceStatus): string {
     default:
       return '—'
   }
+}
+
+export function statusCheckTone(status: XEC2InstanceStatus): StatusCheckTone {
+  switch (status) {
+    case 'running':
+      return 'ok'
+    case 'pending':
+    case 'stopping':
+    case 'terminating':
+      return 'warn'
+    case 'error':
+      return 'fail'
+    case 'stopped':
+    case 'terminated':
+    default:
+      return 'na'
+  }
+}
+
+export function statusCheckTextClass(tone: StatusCheckTone): string {
+  switch (tone) {
+    case 'ok':
+      return 'text-emerald-400'
+    case 'warn':
+      return 'text-amber-400'
+    case 'fail':
+      return 'text-red-400'
+    default:
+      return 'text-muted-foreground'
+  }
+}
+
+/** Single-node dedicated — stable stub until multi-AZ lands in API. */
+export function instanceAvailabilityZone(_inst: XEC2Instance): string {
+  return 'ihuull-1a'
+}
+
+export function formatVolumeId(instanceId: number): string {
+  return `vol-${instanceId.toString(16).padStart(8, '0')}`
 }
 
 export function statusDotClass(status: XEC2InstanceStatus): string {

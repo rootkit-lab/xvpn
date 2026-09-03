@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
-import { ChevronDown, RefreshCw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ChevronDown, Info, RefreshCw, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   api,
@@ -18,13 +19,16 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
+import { ConnectInstanceDialog } from './connect-instance-dialog'
 import { CopyInline } from './copy-inline'
 import { InstanceDetailsPanel } from './instance-details-panel'
 import { LaunchInstanceDialog, type LaunchInstancePayload } from './launch-instance-dialog'
+import { StatusCheckLabel } from './status-check'
 import { XEC2StatusBadge } from './status-badge'
 import {
   canReboot,
@@ -33,11 +37,10 @@ import {
   canTerminate,
   filterInstances,
   formatInstanceId,
+  instanceAvailabilityZone,
   instancePrivateIp,
   instancePublicDns,
   instancePublicIp,
-  osLabel,
-  statusCheckLabel,
 } from './helpers'
 
 export type XEC2InstancesConsoleProps = {
@@ -52,6 +55,25 @@ export type XEC2InstancesConsoleProps = {
   /** Empty / entitlement gate rendered by parent when false */
   entitled?: boolean
   entitledFallback?: React.ReactNode
+}
+
+const DENSE_HEAD = 'h-8 px-2 text-xs font-semibold text-muted-foreground'
+const DENSE_CELL = 'px-2 py-1.5 text-xs'
+
+function TableSkeleton({ cols }: { cols: number }) {
+  return (
+    <>
+      {Array.from({ length: 4 }).map((_, i) => (
+        <TableRow key={i} className="hover:bg-transparent">
+          {Array.from({ length: cols }).map((__, j) => (
+            <TableCell key={j} className={DENSE_CELL}>
+              <div className="h-3 w-full max-w-[8rem] animate-pulse rounded bg-muted/60" />
+            </TableCell>
+          ))}
+        </TableRow>
+      ))}
+    </>
+  )
 }
 
 export function XEC2InstancesConsole({
@@ -85,9 +107,9 @@ export function XEC2InstancesConsole({
   const [query, setQuery] = useState('')
   const [stateFilter, setStateFilter] = useState<string>('all')
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [detailsOpen, setDetailsOpen] = useState(false)
   const [detailsTab, setDetailsTab] = useState('details')
   const [launchOpen, setLaunchOpen] = useState(false)
+  const [connectOpen, setConnectOpen] = useState(false)
   const [busy, setBusy] = useState('')
 
   const filtered = useMemo(
@@ -103,7 +125,6 @@ export function XEC2InstancesConsole({
   function selectInstance(inst: XEC2Instance, tab = 'details') {
     setSelectedId(inst.id)
     setDetailsTab(tab)
-    setDetailsOpen(true)
   }
 
   async function runAction(label: string, fn: () => Promise<unknown>) {
@@ -144,251 +165,322 @@ export function XEC2InstancesConsole({
     'terminated',
   ]
 
-  return (
-    <div className="flex flex-col gap-3">
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+  const colCount = showClientColumn ? 12 : 11
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h2 className="font-display text-lg font-semibold">
-            Instances ({filtered.length}/{allItems.length})
-          </h2>
-          <p className="text-xs text-muted-foreground">XEC2 · KVM · estilo AWS EC2 Management Console</p>
+  return (
+    <div className="flex flex-col gap-2">
+      {error ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <span>{error}</span>
+          <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>
+            Retry
+          </Button>
         </div>
+      ) : null}
+
+      <div className="flex items-center gap-2">
+        <h2 className="text-base font-semibold">
+          Instances <span className="font-normal text-muted-foreground">({filtered.length})</span>
+        </h2>
+        <span
+          className="text-muted-foreground"
+          title="XEC2 KVM — lista estilo AWS EC2. Seleccione uma instância para ver detalhes no painel inferior."
+        >
+          <Info className="size-4" aria-hidden />
+        </span>
       </div>
 
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-8"
+          title="Refresh"
+          disabled={!!busy}
+          onClick={() => void reload()}
+        >
+          <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
+        </Button>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8"
+          disabled={!selected || !canManage}
+          onClick={() => setConnectOpen(true)}
+        >
+          Connect
+        </Button>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8"
+              disabled={!selected || !canManage || !!busy}
+            >
+              Instance state
+              <ChevronDown className="size-3.5 opacity-60" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            <DropdownMenuItem
+              disabled={!selected || !canStart(selected.status)}
+              onClick={() => {
+                if (!selected) return
+                void runAction(`start-${selected.id}`, () => api.startXEC2Instance(selected.id))
+              }}
+            >
+              Start instance
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!selected || !canStop(selected.status)}
+              onClick={() => {
+                if (!selected) return
+                void runAction(`stop-${selected.id}`, () => api.stopXEC2Instance(selected.id))
+              }}
+            >
+              Stop instance
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!selected || !canReboot(selected.status)}
+              onClick={() => {
+                if (!selected) return
+                void runAction(`reboot-${selected.id}`, () => api.rebootXEC2Instance(selected.id))
+              }}
+            >
+              Reboot instance
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={!selected || !canTerminate(selected.status)}
+              onClick={() => {
+                if (!selected) return
+                if (!confirm(`Terminate ${selected.name}?`)) return
+                void runAction(`term-${selected.id}`, () => api.terminateXEC2Instance(selected.id))
+              }}
+            >
+              Terminate instance
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8"
+              disabled={!selected || !!busy}
+            >
+              Actions
+              <ChevronDown className="size-3.5 opacity-60" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            <DropdownMenuItem
+              disabled={!selected}
+              onClick={() => {
+                if (!selected) return
+                selectInstance(selected, 'status')
+              }}
+            >
+              Monitor and troubleshoot — Status checks
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!selected}
+              onClick={() => {
+                toast.info('Get system log — API viewer chega em follow-up (Fig.4).')
+              }}
+            >
+              Get system log
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!selected}
+              onClick={() => {
+                if (!selected) return
+                selectInstance(selected, 'connect')
+              }}
+            >
+              Connect
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {allowLaunch && canManage ? (
+          <Button
+            asChild
+            size="sm"
+            className="h-8 bg-[#ff9900] text-black hover:bg-[#e88b00] hover:text-black"
+          >
+            <Link to="/xec2/launch">Launch instances</Link>
+          </Button>
+        ) : null}
+      </div>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search instances..."
-            className="max-w-md"
+            placeholder="Find instance by attribute or tag (case-sensitive)"
+            className="h-8 pl-8 text-xs"
           />
-          <select
-            className="flex h-9 rounded-md border border-input bg-transparent px-3 text-sm"
-            value={stateFilter}
-            onChange={(e) => setStateFilter(e.target.value)}
-            aria-label="Filter by instance state"
-          >
-            {statusOpts.map((s) => (
-              <option key={s} value={s}>
-                {s === 'all' ? 'Instance state = any' : `Instance state = ${s}`}
-              </option>
-            ))}
-          </select>
-          {(query || stateFilter !== 'all') && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setQuery('')
-                setStateFilter('all')
-              }}
-            >
-              Clear filters
-            </Button>
-          )}
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+        <select
+          className="flex h-8 rounded-md border border-input bg-transparent px-2 text-xs"
+          value={stateFilter}
+          onChange={(e) => setStateFilter(e.target.value)}
+          aria-label="Filter by instance state"
+        >
+          {statusOpts.map((s) => (
+            <option key={s} value={s}>
+              {s === 'all' ? 'All states' : s.charAt(0).toUpperCase() + s.slice(1)}
+            </option>
+          ))}
+        </select>
+        {(query || stateFilter !== 'all') && (
           <Button
             type="button"
-            variant="outline"
-            size="icon"
-            title="Refresh"
-            disabled={!!busy}
-            onClick={() => void reload()}
-          >
-            <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!selected || !canManage}
+            variant="ghost"
+            size="sm"
+            className="h-8 text-xs"
             onClick={() => {
-              if (!selected) return
-              selectInstance(selected, 'connect')
+              setQuery('')
+              setStateFilter('all')
             }}
           >
-            Connect
+            Clear filters
           </Button>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" disabled={!selected || !canManage || !!busy}>
-                Instance state
-                <ChevronDown className="size-4 opacity-60" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                disabled={!selected || !canStart(selected.status)}
-                onClick={() => {
-                  if (!selected) return
-                  void runAction(`start-${selected.id}`, () => api.startXEC2Instance(selected.id))
-                }}
-              >
-                Start instance
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={!selected || !canStop(selected.status)}
-                onClick={() => {
-                  if (!selected) return
-                  void runAction(`stop-${selected.id}`, () => api.stopXEC2Instance(selected.id))
-                }}
-              >
-                Stop instance
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={!selected || !canReboot(selected.status)}
-                onClick={() => {
-                  if (!selected) return
-                  void runAction(`reboot-${selected.id}`, () => api.rebootXEC2Instance(selected.id))
-                }}
-              >
-                Reboot instance
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                variant="destructive"
-                disabled={!selected || !canTerminate(selected.status)}
-                onClick={() => {
-                  if (!selected) return
-                  if (!confirm(`Terminate ${selected.name}?`)) return
-                  void runAction(`term-${selected.id}`, () => api.terminateXEC2Instance(selected.id))
-                }}
-              >
-                Terminate instance
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          {allowLaunch && canManage ? (
-            <Button
-              type="button"
-              className="bg-[#ff9900] text-black hover:bg-[#e88b00] hover:text-black"
-              onClick={() => setLaunchOpen(true)}
-            >
-              Launch instances
-            </Button>
-          ) : null}
-        </div>
+        )}
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-white/10">
-        {loading && !data ? (
-          <p className="p-4 text-sm text-muted-foreground">A carregar…</p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="w-10" />
-                <TableHead>Name</TableHead>
-                <TableHead>Instance ID</TableHead>
-                <TableHead>Instance state</TableHead>
-                <TableHead>Instance type</TableHead>
-                <TableHead>Status check</TableHead>
-                <TableHead>Public IPv4 DNS</TableHead>
-                <TableHead>Public IPv4 address</TableHead>
-                <TableHead>Private IPv4 addresses</TableHead>
-                <TableHead>VPN Domain</TableHead>
-                <TableHead>OS / AMI</TableHead>
-                {showClientColumn ? <TableHead>Client</TableHead> : null}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.map((inst) => {
-                const selectedRow = selectedId === inst.id && detailsOpen
-                const iid = formatInstanceId(inst.id)
-                return (
-                  <TableRow
-                    key={inst.id}
-                    data-state={selectedRow ? 'selected' : undefined}
-                    className="cursor-pointer"
-                    onClick={() => selectInstance(inst)}
-                  >
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <Checkbox
-                        checked={selectedRow}
-                        onCheckedChange={(v) => {
-                          if (v) selectInstance(inst)
-                          else {
-                            setDetailsOpen(false)
-                            setSelectedId(null)
-                          }
-                        }}
-                        aria-label={`Select ${inst.name}`}
-                      />
-                    </TableCell>
-                    <TableCell className="font-medium">{inst.name}</TableCell>
-                    <TableCell>
-                      <button
-                        type="button"
-                        className="font-mono text-xs text-primary hover:underline"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          selectInstance(inst)
-                        }}
-                      >
-                        {iid}
-                      </button>
-                    </TableCell>
-                    <TableCell>
-                      <XEC2StatusBadge status={inst.status} message={inst.status_message} />
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">{inst.plan_name}</TableCell>
-                    <TableCell
-                      className="max-w-[12rem] truncate text-xs text-muted-foreground"
-                      title={inst.status_message || undefined}
+      <div className="overflow-hidden rounded border border-border/80 bg-background">
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className={cn(DENSE_HEAD, 'w-8')} />
+              <TableHead className={DENSE_HEAD}>Name</TableHead>
+              <TableHead className={DENSE_HEAD}>Instance ID</TableHead>
+              <TableHead className={DENSE_HEAD}>Instance state</TableHead>
+              <TableHead className={DENSE_HEAD}>Instance type</TableHead>
+              <TableHead className={DENSE_HEAD}>Status check</TableHead>
+              <TableHead className={DENSE_HEAD}>Availability Zone</TableHead>
+              <TableHead className={DENSE_HEAD}>Public IPv4 DNS</TableHead>
+              <TableHead className={DENSE_HEAD}>Public IPv4 address</TableHead>
+              <TableHead className={DENSE_HEAD}>Private IPv4 addresses</TableHead>
+              <TableHead className={DENSE_HEAD}>VPN Domain</TableHead>
+              {showClientColumn ? <TableHead className={DENSE_HEAD}>Client</TableHead> : null}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading && !data ? (
+              <TableSkeleton cols={colCount} />
+            ) : (
+              <>
+                {filtered.map((inst) => {
+                  const selectedRow = selectedId === inst.id
+                  const iid = formatInstanceId(inst.id)
+                  return (
+                    <TableRow
+                      key={inst.id}
+                      data-state={selectedRow ? 'selected' : undefined}
+                      className="cursor-pointer hover:bg-muted/40"
+                      onClick={() => selectInstance(inst)}
                     >
-                      {inst.status === 'error' && inst.status_message
-                        ? inst.status_message
-                        : statusCheckLabel(inst.status)}
+                      <TableCell className={DENSE_CELL} onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selectedRow}
+                          onCheckedChange={(v) => {
+                            if (v) selectInstance(inst)
+                            else setSelectedId(null)
+                          }}
+                          aria-label={`Select ${inst.name}`}
+                        />
+                      </TableCell>
+                      <TableCell className={cn(DENSE_CELL, 'font-medium')}>{inst.name}</TableCell>
+                      <TableCell className={DENSE_CELL}>
+                        <button
+                          type="button"
+                          className="font-mono text-primary hover:underline"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            selectInstance(inst)
+                          }}
+                        >
+                          {iid}
+                        </button>
+                      </TableCell>
+                      <TableCell className={DENSE_CELL}>
+                        <XEC2StatusBadge
+                          status={inst.status}
+                          message={inst.status_message}
+                          className="text-xs"
+                        />
+                      </TableCell>
+                      <TableCell className={cn(DENSE_CELL, 'font-mono')}>{inst.plan_name}</TableCell>
+                      <TableCell className={DENSE_CELL}>
+                        <StatusCheckLabel status={inst.status} message={inst.status_message} />
+                      </TableCell>
+                      <TableCell className={cn(DENSE_CELL, 'font-mono text-muted-foreground')}>
+                        {instanceAvailabilityZone(inst)}
+                      </TableCell>
+                      <TableCell className={DENSE_CELL} onClick={(e) => e.stopPropagation()}>
+                        <CopyInline
+                          value={instancePublicDns(inst)}
+                          label="Public DNS"
+                          className="text-xs"
+                          href={
+                            instancePublicDns(inst) ? `https://${instancePublicDns(inst)}` : undefined
+                          }
+                        />
+                      </TableCell>
+                      <TableCell className={DENSE_CELL} onClick={(e) => e.stopPropagation()}>
+                        <CopyInline value={instancePublicIp(inst)} label="Public IP" className="text-xs" />
+                      </TableCell>
+                      <TableCell className={DENSE_CELL} onClick={(e) => e.stopPropagation()}>
+                        <CopyInline value={instancePrivateIp(inst)} label="Private IP" className="text-xs" />
+                      </TableCell>
+                      <TableCell className={DENSE_CELL} onClick={(e) => e.stopPropagation()}>
+                        <CopyInline value={inst.vpn_domain || ''} label="VPN Domain" className="text-xs" />
+                      </TableCell>
+                      {showClientColumn ? (
+                        <TableCell className={cn(DENSE_CELL, 'font-mono')}>#{inst.client_id}</TableCell>
+                      ) : null}
+                    </TableRow>
+                  )
+                })}
+                {filtered.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={colCount} className="h-20 text-center text-xs text-muted-foreground">
+                      {allItems.length === 0 ? (
+                        <span>
+                          Nenhuma instância XEC2.{' '}
+                          {allowLaunch && canManage ? (
+                            <Link to="/xec2/launch" className="text-primary hover:underline">
+                              Launch instances
+                            </Link>
+                          ) : null}
+                        </span>
+                      ) : (
+                        'Nenhum resultado para o filtro.'
+                      )}
                     </TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <CopyInline
-                        value={instancePublicDns(inst)}
-                        label="Public DNS"
-                        href={
-                          instancePublicDns(inst) ? `https://${instancePublicDns(inst)}` : undefined
-                        }
-                      />
-                    </TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <CopyInline value={instancePublicIp(inst)} label="Public IP" />
-                    </TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <CopyInline value={instancePrivateIp(inst)} label="Private IP" />
-                    </TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <CopyInline value={inst.vpn_domain || ''} label="VPN Domain" />
-                    </TableCell>
-                    <TableCell className="max-w-[10rem] truncate text-xs">
-                      {osLabel(inst, images)}
-                    </TableCell>
-                    {showClientColumn ? (
-                      <TableCell className="font-mono text-xs">#{inst.client_id}</TableCell>
-                    ) : null}
                   </TableRow>
-                )
-              })}
-              {filtered.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={showClientColumn ? 12 : 11}
-                    className="h-24 text-center text-muted-foreground"
-                  >
-                    {allItems.length === 0 ? 'Nenhuma instância XEC2.' : 'Nenhum resultado para o filtro.'}
-                  </TableCell>
-                </TableRow>
-              ) : null}
-            </TableBody>
-          </Table>
-        )}
+                ) : null}
+              </>
+            )}
+          </TableBody>
+        </Table>
 
-        {detailsOpen && selected ? (
+        {selected ? (
           <InstanceDetailsPanel
             key={selected.id}
             instance={selected}
@@ -399,13 +491,26 @@ export function XEC2InstancesConsole({
             busy={busy}
             setBusy={setBusy}
             initialTab={detailsTab}
-            onClose={() => {
-              setDetailsOpen(false)
-            }}
+            onClose={() => setSelectedId(null)}
             onReload={reload}
           />
-        ) : null}
+        ) : (
+          <div className="border-t border-border/80 px-4 py-10 text-center text-sm text-muted-foreground">
+            Select an instance
+          </div>
+        )}
       </div>
+
+      <ConnectInstanceDialog
+        open={connectOpen}
+        onOpenChange={setConnectOpen}
+        instance={selected}
+        images={images}
+        keys={keys}
+        onOpenConnectTab={() => {
+          if (selected) selectInstance(selected, 'connect')
+        }}
+      />
 
       {allowLaunch && canManage ? (
         <LaunchInstanceDialog

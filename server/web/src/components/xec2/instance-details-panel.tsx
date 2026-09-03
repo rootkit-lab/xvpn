@@ -12,15 +12,19 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { XMONITOR_CORP_ORIGIN } from '@/lib/product-host'
 import { CopyInline } from './copy-inline'
+import { StatusCheckLabel } from './status-check'
 import { XEC2StatusBadge } from './status-badge'
 import { SerialConsolePanel } from './serial-console-panel'
 import {
   buildSshCommand,
   downloadRdpFile,
   formatInstanceId,
+  formatVolumeId,
+  instanceAvailabilityZone,
   instancePrivateIp,
   instancePublicDns,
   instancePublicIp,
@@ -28,6 +32,7 @@ import {
   osLabel,
   resolveConnectHost,
   sshUserForInstance,
+  statusCheckTone,
 } from './helpers'
 
 function SummaryField({
@@ -77,6 +82,7 @@ export function InstanceDetailsPanel({
   const [serialOpen, setSerialOpen] = useState(false)
   const [replaceKeyId, setReplaceKeyId] = useState('')
   const [consoleHint, setConsoleHint] = useState('')
+  const [monitorRange, setMonitorRange] = useState('3h')
 
   const iid = formatInstanceId(instance.id)
   const privateIp = instancePrivateIp(instance)
@@ -194,8 +200,8 @@ export function InstanceDetailsPanel({
   }
 
   return (
-    <div className="flex flex-col border-t border-white/10 bg-card/40">
-      <div className="flex items-center justify-between gap-3 border-b border-white/5 px-4 py-2">
+    <div className="flex flex-col border-t border-border/80 bg-muted/20">
+      <div className="flex items-center justify-between gap-3 border-b border-border/60 px-4 py-2">
         <h2 className="truncate font-mono text-sm">
           Instance: <span className="text-primary">{iid}</span>
           <span className="text-muted-foreground"> ({instance.name})</span>
@@ -206,8 +212,8 @@ export function InstanceDetailsPanel({
       </div>
 
       <Tabs value={tab} onValueChange={setTab} className="gap-0">
-        <div className="overflow-x-auto border-b border-white/5 px-2">
-          <TabsList variant="line" className="h-10 w-max min-w-full justify-start rounded-none bg-transparent p-0">
+        <div className="overflow-x-auto border-b border-border/60 px-2">
+          <TabsList variant="line" className="h-9 w-max min-w-full justify-start rounded-none bg-transparent p-0">
             {(
               [
                 ['details', 'Details'],
@@ -217,6 +223,7 @@ export function InstanceDetailsPanel({
                 ['storage', 'Storage'],
                 ['status', 'Status checks'],
                 ['monitoring', 'Monitoring'],
+                ['tags', 'Tags'],
               ] as const
             ).map(([value, label]) => (
               <TabsTrigger
@@ -284,6 +291,9 @@ export function InstanceDetailsPanel({
               </SummaryField>
               <SummaryField label="VPN Domain">
                 <CopyInline value={instance.vpn_domain || ''} label="VPN Domain" />
+              </SummaryField>
+              <SummaryField label="Availability Zone">
+                <span className="font-mono text-xs">{instanceAvailabilityZone(instance)}</span>
               </SummaryField>
             </dl>
           </TabsContent>
@@ -597,33 +607,97 @@ export function InstanceDetailsPanel({
             ) : null}
           </TabsContent>
 
-          <TabsContent value="storage" className="mt-0">
-            <div className="rounded-lg border border-white/10 p-3">
-              <p className="font-mono text-sm">/dev/vda</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Root volume · qcow2 / KVM Virtual Disk · {instance.disk_gb ?? '—'} GB allocated
-              </p>
+          <TabsContent value="storage" className="mt-0 space-y-4">
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Root device</p>
+              <p className="mt-1 font-mono text-sm">/dev/vda</p>
             </div>
+            <div className="overflow-x-auto rounded border border-border/80">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="h-8 px-2 text-xs">Volume ID</TableHead>
+                    <TableHead className="h-8 px-2 text-xs">Device</TableHead>
+                    <TableHead className="h-8 px-2 text-xs">Size (GiB)</TableHead>
+                    <TableHead className="h-8 px-2 text-xs">Volume state</TableHead>
+                    <TableHead className="h-8 px-2 text-xs">Attachment status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  <TableRow>
+                    <TableCell className="px-2 py-1.5 font-mono text-xs text-primary">
+                      {formatVolumeId(instance.id)}
+                    </TableCell>
+                    <TableCell className="px-2 py-1.5 font-mono text-xs">/dev/sda</TableCell>
+                    <TableCell className="px-2 py-1.5 text-xs">{instance.disk_gb ?? '—'}</TableCell>
+                    <TableCell className="px-2 py-1.5 text-xs font-medium text-emerald-400">In-use</TableCell>
+                    <TableCell className="px-2 py-1.5 text-xs font-medium text-emerald-400">Attached</TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              qcow2 / KVM virtual disk — volume único root até EBS-like multi-volume na API.
+            </p>
           </TabsContent>
 
           <TabsContent value="status" className="mt-0 space-y-3">
-            <div className="grid gap-2 sm:grid-cols-2">
-              <div className="rounded-lg border border-white/10 p-3">
-                <p className="text-xs text-muted-foreground">System reachability</p>
-                <p className="mt-1 text-sm">
-                  {instance.status === 'running' ? 'Reachable' : instance.status === 'error' ? 'Failed' : 'N/A'}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <StatusCheckLabel status={instance.status} message={instance.status_message} />
+              {instance.status === 'error' && canManage ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!!busy}
+                  onClick={() => {
+                    setBusy('reboot-status')
+                    void api
+                      .rebootXEC2Instance(instance.id)
+                      .then(() => onReload())
+                      .catch((err) => toast.error(err instanceof Error ? err.message : 'Falha'))
+                      .finally(() => setBusy(''))
+                  }}
+                >
+                  Reboot instance
+                </Button>
+              ) : null}
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <div className="rounded border border-border/80 p-3">
+                <p className="text-xs text-muted-foreground">System status check</p>
+                <p
+                  className={`mt-1 text-sm font-medium ${
+                    statusCheckTone(instance.status) === 'ok'
+                      ? 'text-emerald-400'
+                      : statusCheckTone(instance.status) === 'fail'
+                        ? 'text-red-400'
+                        : 'text-muted-foreground'
+                  }`}
+                >
+                  {instance.status === 'running'
+                    ? 'Passed'
+                    : instance.status === 'error'
+                      ? 'Failed'
+                      : '—'}
                 </p>
               </div>
-              <div className="rounded-lg border border-white/10 p-3">
-                <p className="text-xs text-muted-foreground">Instance status</p>
+              <div className="rounded border border-border/80 p-3">
+                <p className="text-xs text-muted-foreground">Instance status check</p>
                 <div className="mt-1">
-                  <XEC2StatusBadge status={instance.status} message={instance.status_message} />
+                  <XEC2StatusBadge status={instance.status} message={instance.status_message} className="text-xs" />
                 </div>
-                {instance.status_message ? (
-                  <p className="mt-2 text-xs text-destructive">{instance.status_message}</p>
-                ) : null}
+              </div>
+              <div className="rounded border border-border/80 p-3">
+                <p className="text-xs text-muted-foreground">EBS status check</p>
+                <p className="mt-1 text-sm font-medium text-emerald-400">
+                  {instance.status === 'terminated' ? '—' : 'Passed'}
+                </p>
               </div>
             </div>
+            {instance.status_message ? (
+              <p className="text-xs text-destructive">{instance.status_message}</p>
+            ) : null}
             <p className="text-xs text-muted-foreground">Cloud-init / metadata (`/v1/xec2/instances/:id/metadata`)</p>
             {metaError ? <p className="text-sm text-destructive">{metaError}</p> : null}
             {meta ? (
@@ -635,16 +709,52 @@ export function InstanceDetailsPanel({
             ) : null}
           </TabsContent>
 
-          <TabsContent value="monitoring" className="mt-0 space-y-3">
+          <TabsContent value="monitoring" className="mt-0 space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground">Time range</span>
+              {(['1h', '3h', '12h', '1d', '1w'] as const).map((r) => (
+                <Button
+                  key={r}
+                  type="button"
+                  size="sm"
+                  variant={monitorRange === r ? 'secondary' : 'ghost'}
+                  className="h-7 px-2 text-xs"
+                  onClick={() => setMonitorRange(r)}
+                >
+                  {r}
+                </Button>
+              ))}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {['CPU utilization (%)', 'Network in (bytes)', 'Network out (bytes)', 'Disk read (ops)', 'Disk write (ops)', 'Status check failed (count)'].map(
+                (title) => (
+                  <div key={title} className="rounded border border-border/80 p-3">
+                    <p className="text-xs text-muted-foreground">{title}</p>
+                    <div className="mt-3 flex h-24 items-end gap-0.5">
+                      {Array.from({ length: 12 }).map((_, i) => (
+                        <div
+                          key={i}
+                          className="flex-1 rounded-sm bg-muted/60"
+                          style={{ height: `${20 + ((i * 17) % 70)}%` }}
+                        />
+                      ))}
+                    </div>
+                    <p className="mt-2 text-[10px] text-muted-foreground">
+                      Placeholder — métricas reais via XMONITOR ({monitorRange})
+                    </p>
+                  </div>
+                ),
+              )}
+            </div>
             <dl className="grid gap-3 sm:grid-cols-3">
               <SummaryField label="vCPUs">
-                <span className="font-mono">{instance.vcpu ?? meta?.vcpu ?? '—'}</span>
+                <span className="font-mono text-xs">{instance.vcpu ?? meta?.vcpu ?? '—'}</span>
               </SummaryField>
               <SummaryField label="Memory (MB)">
-                <span className="font-mono">{instance.memory_mb ?? meta?.memory_mb ?? '—'}</span>
+                <span className="font-mono text-xs">{instance.memory_mb ?? meta?.memory_mb ?? '—'}</span>
               </SummaryField>
               <SummaryField label="Disk (GB)">
-                <span className="font-mono">{instance.disk_gb ?? meta?.disk_gb ?? '—'}</span>
+                <span className="font-mono text-xs">{instance.disk_gb ?? meta?.disk_gb ?? '—'}</span>
               </SummaryField>
             </dl>
             <Button asChild variant="outline" size="sm">
@@ -652,6 +762,32 @@ export function InstanceDetailsPanel({
                 Open XMONITOR
               </a>
             </Button>
+          </TabsContent>
+
+          <TabsContent value="tags" className="mt-0 space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Tags de recurso (Name, tenant, etc.) chegam quando a API expuser key/value.
+            </p>
+            <div className="overflow-x-auto rounded border border-border/80">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="h-8 px-2 text-xs">Key</TableHead>
+                    <TableHead className="h-8 px-2 text-xs">Value</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  <TableRow>
+                    <TableCell className="px-2 py-1.5 text-xs">Name</TableCell>
+                    <TableCell className="px-2 py-1.5 text-xs">{instance.name}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="px-2 py-1.5 text-xs">client_id</TableCell>
+                    <TableCell className="px-2 py-1.5 font-mono text-xs">#{instance.client_id}</TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
+            </div>
           </TabsContent>
         </div>
       </Tabs>

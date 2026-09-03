@@ -391,3 +391,77 @@ func TestXEC2SecurityGroupsAndKeyPairs(t *testing.T) {
 		t.Fatalf("kp list: %+v", kpList.Items)
 	}
 }
+
+func TestXEC2AttachDetachDomain(t *testing.T) {
+	_, router, tok := setupXEC2App(t)
+
+	rec := doJSON(t, router, http.MethodPost, "/api/v1/xec2/instances",
+		createXEC2InstanceRequest{Name: "dns-vm", PlanName: "ec2.nano"}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	var created store.XEC2Instance
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	base := fmt.Sprintf("/api/v1/xec2/instances/%d/domains", created.ID)
+
+	rec = doJSON(t, router, http.MethodPost, base+"/attach",
+		attachXEC2DomainRequest{Visibility: "public", Domain: "VM1.Client.COM"}, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("attach public: %d %s", rec.Code, rec.Body.String())
+	}
+	var withPublic store.XEC2Instance
+	_ = json.Unmarshal(rec.Body.Bytes(), &withPublic)
+	if withPublic.PublicDomain != "vm1.client.com" {
+		t.Fatalf("public domain: %+v", withPublic)
+	}
+
+	rec = doJSON(t, router, http.MethodPost, base+"/attach",
+		attachXEC2DomainRequest{Visibility: "vpn", Domain: "dns-vm.corp.ihuull.com"}, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("attach vpn: %d %s", rec.Code, rec.Body.String())
+	}
+	var withVPN store.XEC2Instance
+	_ = json.Unmarshal(rec.Body.Bytes(), &withVPN)
+	if withVPN.VPNDomain != "dns-vm.corp.ihuull.com" || withVPN.PublicDomain != "vm1.client.com" {
+		t.Fatalf("vpn domain: %+v", withVPN)
+	}
+
+	rec = doJSON(t, router, http.MethodPost, base+"/attach",
+		attachXEC2DomainRequest{Visibility: "public", Domain: "vm.corp"}, tok)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("public .corp: want 400, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Second instance cannot steal the domain.
+	rec = doJSON(t, router, http.MethodPost, "/api/v1/xec2/instances",
+		createXEC2InstanceRequest{Name: "dns-vm-2", PlanName: "ec2.nano"}, tok)
+	var other store.XEC2Instance
+	_ = json.Unmarshal(rec.Body.Bytes(), &other)
+	rec = doJSON(t, router, http.MethodPost,
+		fmt.Sprintf("/api/v1/xec2/instances/%d/domains/attach", other.ID),
+		attachXEC2DomainRequest{Visibility: "public", Domain: "vm1.client.com"}, tok)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("duplicate: want 409, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodPost, base+"/detach",
+		detachXEC2DomainRequest{Visibility: "public"}, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("detach public: %d %s", rec.Code, rec.Body.String())
+	}
+	var detached store.XEC2Instance
+	_ = json.Unmarshal(rec.Body.Bytes(), &detached)
+	if detached.PublicDomain != "" || detached.VPNDomain != "dns-vm.corp.ihuull.com" {
+		t.Fatalf("after detach public: %+v", detached)
+	}
+
+	rec = doJSON(t, router, http.MethodPost, base+"/detach",
+		detachXEC2DomainRequest{Visibility: "vpn"}, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("detach vpn: %d %s", rec.Code, rec.Body.String())
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &detached)
+	if detached.VPNDomain != "" {
+		t.Fatalf("after detach vpn: %+v", detached)
+	}
+}

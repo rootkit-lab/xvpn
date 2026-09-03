@@ -86,6 +86,12 @@ func writeXEC2StoreError(c *gin.Context, err error) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "RDP não pode abrir 0.0.0.0/0; use CIDR VPN", "code": "xec2_rdp_public_denied"})
 	case errors.Is(err, store.ErrXEC2InvalidKeyPair):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "chave SSH inválida", "code": "xec2_invalid_key_pair"})
+	case errors.Is(err, store.ErrXEC2InvalidDomain):
+		c.JSON(http.StatusBadRequest, gin.H{"error": "domínio inválido", "code": "xec2_invalid_domain"})
+	case errors.Is(err, store.ErrXEC2DomainForbidden):
+		c.JSON(http.StatusBadRequest, gin.H{"error": "domínio incompatível com visibility", "code": "xec2_domain_forbidden"})
+	case errors.Is(err, store.ErrXEC2DomainInUse):
+		c.JSON(http.StatusConflict, gin.H{"error": "domínio já em uso", "code": "xec2_domain_in_use"})
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": "recurso não encontrado"})
 	default:
@@ -262,6 +268,58 @@ func (a *App) handleRebootXEC2Instance(c *gin.Context) {
 	}
 	_ = a.logV1Audit(c, "xec2.reboot", "id="+strconv.FormatUint(uint64(inst.ID), 10), &clientID)
 	c.JSON(http.StatusOK, xec2InstanceJSON(inst))
+}
+
+type attachXEC2DomainRequest struct {
+	Visibility string `json:"visibility"`
+	Domain     string `json:"domain"`
+}
+
+type detachXEC2DomainRequest struct {
+	Visibility string `json:"visibility"`
+}
+
+// handleAttachXEC2Domain attaches a public or vpn domain to an instance (issue #124).
+func (a *App) handleAttachXEC2Domain(c *gin.Context) {
+	inst, clientID, ok := a.loadXEC2Instance(c)
+	if !ok {
+		return
+	}
+	var req attachXEC2DomainRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "JSON inválido"})
+		return
+	}
+	updated, err := a.Store.AttachXEC2Domain(inst.ID, clientID, req.Visibility, req.Domain)
+	if err != nil {
+		writeXEC2StoreError(c, err)
+		return
+	}
+	_ = a.logV1Audit(c, "xec2.domain.attach",
+		"id="+strconv.FormatUint(uint64(inst.ID), 10)+" vis="+req.Visibility+" domain="+req.Domain,
+		&clientID)
+	c.JSON(http.StatusOK, xec2InstanceJSON(*updated))
+}
+
+// handleDetachXEC2Domain clears a public or vpn domain from an instance (issue #124).
+func (a *App) handleDetachXEC2Domain(c *gin.Context) {
+	inst, clientID, ok := a.loadXEC2Instance(c)
+	if !ok {
+		return
+	}
+	var req detachXEC2DomainRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "JSON inválido"})
+		return
+	}
+	updated, err := a.Store.DetachXEC2Domain(inst.ID, clientID, req.Visibility)
+	if err != nil {
+		writeXEC2StoreError(c, err)
+		return
+	}
+	_ = a.logV1Audit(c, "xec2.domain.detach",
+		"id="+strconv.FormatUint(uint64(inst.ID), 10)+" vis="+req.Visibility, &clientID)
+	c.JSON(http.StatusOK, xec2InstanceJSON(*updated))
 }
 
 // handleTerminateXEC2Instance terminates via store.TerminateXEC2Instance.

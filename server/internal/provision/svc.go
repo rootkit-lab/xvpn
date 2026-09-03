@@ -177,7 +177,7 @@ func ParseSvcSpec(raw []byte) (SvcSpec, error) {
 		return SvcSpec{}, fmt.Errorf("slug inválido")
 	}
 	switch spec.Kind {
-	case "mongo", "redis", "rabbitmq", "lb":
+	case "mongo", "redis", "postgres", "rabbitmq", "lb":
 	default:
 		return SvcSpec{}, fmt.Errorf("kind inválido")
 	}
@@ -312,6 +312,9 @@ func applyService(r SvcRunner, spec SvcSpec) error {
 	if spec.Kind == "mongo" {
 		return applyMongoDocker(r, spec)
 	}
+	if spec.Kind == "postgres" {
+		return applyPostgresDocker(r, spec)
+	}
 	dir := svcDir(spec.Slug)
 	if err := r.MkdirAll(filepath.Join(dir, "data"), 0o750); err != nil {
 		return fmt.Errorf("criando dir do serviço: %w", err)
@@ -350,6 +353,9 @@ func stopService(r SvcRunner, spec SvcSpec) error {
 	if spec.Kind == "mongo" {
 		return stopMongoDocker(r, spec)
 	}
+	if spec.Kind == "postgres" {
+		return stopPostgresDocker(r, spec)
+	}
 	_ = r.Systemctl("disable", "--now", unitName(spec.Slug))
 	_ = r.RemoveFile(unitPath(spec.Slug))
 	_ = r.Systemctl("daemon-reload")
@@ -367,6 +373,8 @@ func renderKind(spec SvcSpec, dir string) (bin string, conf svcFile, unit, pkg s
 		return renderRedis(spec, dir)
 	case "mongo":
 		return "", svcFile{}, "", "", fmt.Errorf("mongo gerenciado usa Docker (applyMongoDocker)")
+	case "postgres":
+		return "", svcFile{}, "", "", fmt.Errorf("postgres gerenciado usa Docker (applyPostgresDocker)")
 	case "rabbitmq":
 		return renderRabbit(spec, dir)
 	case "lb":

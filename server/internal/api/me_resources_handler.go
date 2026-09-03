@@ -126,7 +126,7 @@ func (a *App) handleMeCreateService(c *gin.Context) {
 	}
 	kind := store.ServiceKind(strings.ToLower(strings.TrimSpace(req.Kind)))
 	if !kind.Valid() {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "kind deve ser mongo, redis, rabbitmq ou lb"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "kind deve ser mongo, redis, postgres, rabbitmq ou lb"})
 		return
 	}
 	entProduct, okKind := store.EntitlementForServiceKind(kind)

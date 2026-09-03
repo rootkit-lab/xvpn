@@ -9,15 +9,16 @@ import (
 type ServiceKind string
 
 const (
-	ServiceKindMongo  ServiceKind = "mongo"
-	ServiceKindRedis  ServiceKind = "redis"
-	ServiceKindRabbit ServiceKind = "rabbitmq"
-	ServiceKindLB     ServiceKind = "lb"
+	ServiceKindMongo    ServiceKind = "mongo"
+	ServiceKindRedis    ServiceKind = "redis"
+	ServiceKindPostgres ServiceKind = "postgres"
+	ServiceKindRabbit   ServiceKind = "rabbitmq"
+	ServiceKindLB       ServiceKind = "lb"
 )
 
 func (k ServiceKind) Valid() bool {
 	switch k {
-	case ServiceKindMongo, ServiceKindRedis, ServiceKindRabbit, ServiceKindLB:
+	case ServiceKindMongo, ServiceKindRedis, ServiceKindPostgres, ServiceKindRabbit, ServiceKindLB:
 		return true
 	}
 	return false
@@ -31,6 +32,8 @@ func (k ServiceKind) DefaultPort() uint16 {
 		return 5672
 	case ServiceKindMongo:
 		return 27018
+	case ServiceKindPostgres:
+		return 5432
 	case ServiceKindLB:
 		return 9080
 	}
@@ -113,6 +116,8 @@ func EntitlementForServiceKind(k ServiceKind) (EntitlementProduct, bool) {
 		return EntitlementXMongoDB, true
 	case ServiceKindRedis:
 		return EntitlementXRedis, true
+	case ServiceKindPostgres:
+		return EntitlementXPostgres, true
 	case ServiceKindRabbit:
 		return EntitlementXMQ, true
 	case ServiceKindLB:

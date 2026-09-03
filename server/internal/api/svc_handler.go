@@ -107,6 +107,8 @@ func serviceEndpoint(kind store.ServiceKind, hostname, listen string, port uint1
 		return "redis://" + net.JoinHostPort(host, strconv.Itoa(int(port)))
 	case store.ServiceKindMongo:
 		return "mongodb://" + net.JoinHostPort(host, strconv.Itoa(int(port)))
+	case store.ServiceKindPostgres:
+		return "postgres://" + net.JoinHostPort(host, strconv.Itoa(int(port))) + "/" + provision.PostgresDefaultDB + "?sslmode=disable"
 	case store.ServiceKindRabbit:
 		return "amqp://" + net.JoinHostPort(host, strconv.Itoa(int(port)))
 	default:
@@ -209,7 +211,7 @@ func (a *App) handleCreateService(c *gin.Context) {
 	}
 	kind := store.ServiceKind(strings.ToLower(strings.TrimSpace(req.Kind)))
 	if !kind.Valid() {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "kind deve ser mongo, redis, rabbitmq ou lb"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "kind deve ser mongo, redis, postgres, rabbitmq ou lb"})
 		return
 	}
 	host := store.ServiceHost(strings.ToLower(strings.TrimSpace(req.Host)))
@@ -469,6 +471,10 @@ func (a *App) applyLocalService(ctx context.Context, row *store.ServiceInstance,
 		Action: action, Slug: row.Slug, Kind: string(row.Kind),
 		Bind: listen, Port: row.Port, Password: row.AuthSecret, Backends: row.Backends,
 		DockerNetwork: a.dockerNetForClientID(row.ClientID),
+	}
+	if row.Kind == store.ServiceKindPostgres {
+		spec.Username = provision.PostgresDefaultUser
+		spec.Database = provision.PostgresDefaultDB
 	}
 	raw, err := json.Marshal(spec)
 	if err != nil {

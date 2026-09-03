@@ -203,6 +203,9 @@ func (a *App) handleMePortal(c *gin.Context) {
 		case store.EntitlementXRedis:
 			_ = a.Store.DB.Model(&store.ServiceInstance{}).Where("client_id = ? AND kind = ?", client.ID, store.ServiceKindRedis).Count(&used).Error
 			href = "/services?kind=redis"
+		case store.EntitlementXPostgres:
+			_ = a.Store.DB.Model(&store.ServiceInstance{}).Where("client_id = ? AND kind = ?", client.ID, store.ServiceKindPostgres).Count(&used).Error
+			href = "/services?kind=postgres"
 		case store.EntitlementXMQ:
 			_ = a.Store.DB.Model(&store.ServiceInstance{}).Where("client_id = ? AND kind = ?", client.ID, store.ServiceKindRabbit).Count(&used).Error
 			href = "/services?kind=rabbitmq"

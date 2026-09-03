@@ -476,8 +476,6 @@ func tagOverlayPaths(tag string) []string {
 	switch {
 	case strings.HasPrefix(tag, "xvpn-client-v"):
 		return []string{"apps/xvpn-client"}
-	case strings.HasPrefix(tag, "xvpn-chat-v"):
-		return []string{"apps/xvpn-chat"}
 	default:
 		return nil
 	}

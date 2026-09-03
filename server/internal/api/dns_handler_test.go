@@ -62,7 +62,7 @@ func TestDNSDefaultsAndCRUD(t *testing.T) {
 
 	var systemID uint
 	for _, r := range got.Records {
-		if r.System && r.Hostname == "xchat.corp.ihuull.com" {
+		if r.System && r.Hostname == "xgit.corp.ihuull.com" {
 			systemID = r.ID
 		}
 	}

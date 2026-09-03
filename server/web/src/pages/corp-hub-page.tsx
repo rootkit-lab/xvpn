@@ -1,13 +1,11 @@
-import { Activity, Code2, ExternalLink, GitBranch, HardDrive, LayoutDashboard, MessageCircle, MessagesSquare, Shield } from 'lucide-react'
+import { Activity, Code2, ExternalLink, GitBranch, HardDrive, LayoutDashboard, Shield } from 'lucide-react'
 import { ProductHeader } from '@xvpn/ui/react/product-header'
 import {
   PANEL_ORIGIN,
   XADMIN_CORP_ORIGIN,
-  XCHAT_CORP_ORIGIN,
   XDRIVER_CORP_ORIGIN,
   XGIT_CORP_ORIGIN,
   XCODESPACES_CORP_ORIGIN,
-  XGROUP_CORP_ORIGIN,
   XMONITOR_CORP_ORIGIN,
 } from '@/lib/product-host'
 import { AccountMenu } from '@/components/layout/account-menu'
@@ -17,18 +15,6 @@ import { useAuth } from '@/lib/auth-context'
 import { isViewerUpRole } from '@/lib/roles'
 
 const APPS = [
-  {
-    href: XCHAT_CORP_ORIGIN,
-    label: 'XCHAT',
-    description: 'Messenger',
-    icon: MessagesSquare,
-  },
-  {
-    href: XGROUP_CORP_ORIGIN,
-    label: 'XGROUP',
-    description: 'Rede social',
-    icon: MessageCircle,
-  },
   {
     href: XDRIVER_CORP_ORIGIN,
     label: 'XDRIVER',

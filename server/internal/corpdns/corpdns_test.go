@@ -6,13 +6,13 @@ import (
 )
 
 func TestNormalizeHostname(t *testing.T) {
-	ok := []string{"corp.ihuull.com", "xchat.corp.ihuull.com", "APP.CORP.IHUULL.COM."}
+	ok := []string{"corp.ihuull.com", "xgit.corp.ihuull.com", "APP.CORP.IHUULL.COM."}
 	for _, h := range ok {
 		if _, err := NormalizeHostname(h); err != nil {
 			t.Errorf("%q: %v", h, err)
 		}
 	}
-	bad := []string{"", "xchat.ihuull.com", "a.b.corp.ihuull.com", "evil.com", "corp.ihuull.com.evil"}
+	bad := []string{"", "xgit.ihuull.com", "a.b.corp.ihuull.com", "evil.com", "corp.ihuull.com.evil"}
 	for _, h := range bad {
 		if _, err := NormalizeHostname(h); err == nil {
 			t.Errorf("%q deveria falhar", h)
@@ -35,7 +35,7 @@ func TestValidateIPv4(t *testing.T) {
 }
 
 func TestParseApplyPayloadAndRender(t *testing.T) {
-	raw := []byte(`{"forwarders":["8.8.8.8","1.1.1.1"],"cache_size":500,"catch_all":true,"records":[{"hostname":"xchat.corp.ihuull.com","ipv4":"10.66.66.1"}]}`)
+	raw := []byte(`{"forwarders":["8.8.8.8","1.1.1.1"],"cache_size":500,"catch_all":true,"records":[{"hostname":"xgit.corp.ihuull.com","ipv4":"10.66.66.1"}]}`)
 	p, err := ParseApplyPayload(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +50,7 @@ func TestParseApplyPayloadAndRender(t *testing.T) {
 		}
 	}
 	hosts := RenderHosts(p.Records)
-	if !strings.Contains(hosts, "10.66.66.1 xchat.corp.ihuull.com") {
+	if !strings.Contains(hosts, "10.66.66.1 xgit.corp.ihuull.com") {
 		t.Fatalf("hosts: %q", hosts)
 	}
 }

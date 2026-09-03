@@ -19,8 +19,8 @@ func TestNormalizeRecordNameBlocksCorp(t *testing.T) {
 	if _, err := NormalizeRecordName("ihuull.com", "corp"); err == nil {
 		t.Fatal("corp.ihuull.com não pode ser público")
 	}
-	if _, err := NormalizeRecordName("ihuull.com", "xchat.corp"); err == nil {
-		t.Fatal("xchat.corp.ihuull.com não pode ser público")
+	if _, err := NormalizeRecordName("ihuull.com", "xgit.corp"); err == nil {
+		t.Fatal("xgit.corp.ihuull.com não pode ser público")
 	}
 	n, err := NormalizeRecordName("ihuull.com", "lab")
 	if err != nil || n != "lab.ihuull.com" {

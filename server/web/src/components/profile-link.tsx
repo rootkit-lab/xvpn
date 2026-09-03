@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { profileLocation } from '@/lib/social-profile'
+import { PANEL_ORIGIN, productKind } from '@/lib/product-host'
 
+/** Link para a página de perfil da conta (sem rede social). */
 export function ProfileLink({
   username,
   className,
@@ -11,17 +12,18 @@ export function ProfileLink({
   className?: string
   children: ReactNode
 }) {
-  const { href, external } = profileLocation(username)
-  if (external) {
+  const onPanel = productKind() === 'xvpn'
+  const path = '/my/profile'
+  if (onPanel) {
     return (
-      <a href={href} className={className}>
+      <Link to={path} className={className} title={username}>
         {children}
-      </a>
+      </Link>
     )
   }
   return (
-    <Link to={href} className={className}>
+    <a href={`${PANEL_ORIGIN}${path}`} className={className} title={username}>
       {children}
-    </Link>
+    </a>
   )
 }

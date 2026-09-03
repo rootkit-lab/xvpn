@@ -6,7 +6,6 @@ import { ServiceStatusBadge } from '@/pages/services-page'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { useAuth } from '@/lib/auth-context'
 import { canWriteAdminProduct, isAdminRole } from '@/lib/roles'
-import { XGROUP_CORP_ORIGIN } from '@/lib/product-host'
 import { xgitPath, xgitReposPath } from '@/lib/xgit'
 import { UserPicker } from '@/components/user-picker'
 import { Button } from '@/components/ui/button'
@@ -273,7 +272,7 @@ export function MembersForm({ project, onSaved }: { project: Project; onSaved: (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Membros</CardTitle>
-        <CardDescription>O mesmo conjunto entra no grupo XGROUP do slug.</CardDescription>
+        <CardDescription>Membros com acesso a este projeto.</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} className="flex flex-col gap-4">
@@ -650,7 +649,7 @@ export function MergeRequestsCard({
       <CardHeader>
         <CardTitle className="text-base">Pull requests</CardTitle>
         <CardDescription>
-          Review no XCHAT (uma thread por MR). Comentários de issue no XGROUP. Merge em branch protegida exige
+          Reviews e comentários ficam no XGIT. Merge em branch protegida exige
           maintainer+.
         </CardDescription>
       </CardHeader>
@@ -822,14 +821,5 @@ export function ProjectServicesCard({ org, slug }: { org: string; slug: string }
 }
 
 function GroupLink({ id }: { id: number }) {
-  return (
-    <a
-      href={`${XGROUP_CORP_ORIGIN}/social/groups`}
-      className="text-sm text-primary hover:underline"
-      target="_blank"
-      rel="noreferrer"
-    >
-      Grupo XGROUP #{id}
-    </a>
-  )
+  return <span className="text-sm text-muted-foreground">Grupo #{id}</span>
 }

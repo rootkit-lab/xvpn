@@ -9,9 +9,7 @@ import {
   FolderGit2,
   GitCommit,
   GitPullRequest,
-  MessageCircle,
 } from 'lucide-react'
-import { openChat } from '@chat/messenger/open-chat'
 import { api, type XgitActivityItem } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { formatRelativeTime } from '@/lib/format'
@@ -550,16 +548,6 @@ function ActivityItemRow({ item, groupKey }: { item: XgitActivityItem; groupKey:
         <Badge variant="outline" className="hidden shrink-0 sm:inline-flex">
           {prStatusLabel(item.status)}
         </Badge>
-      ) : null}
-      {isPr && item.thread_id ? (
-        <button
-          type="button"
-          title="Discutir no XCHAT"
-          onClick={() => openChat({ dmId: item.thread_id, title: `!${item.number} ${item.title}` })}
-          className="shrink-0 rounded-md p-1 text-muted-foreground opacity-0 transition hover:text-primary group-hover/row:opacity-100"
-        >
-          <MessageCircle className="size-3.5" />
-        </button>
       ) : null}
       <span className="shrink-0 text-xs text-muted-foreground">{formatRelativeTime(item.created_at)}</span>
     </div>

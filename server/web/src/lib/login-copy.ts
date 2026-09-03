@@ -50,7 +50,7 @@ export function loginCopy(variant: LoginVariant): {
       return {
         product: 'ihuull',
         title: 'Entrar na ihuull',
-        subtitle: 'Uma conta para XVPN, XGROUP, XCHAT e o restante.',
+        subtitle: 'Uma conta para XVPN e o restante da plataforma.',
         brandTitle: 'Onde a rede se encontra',
         brandBody: 'Login único com cookie .ihuull.com. Sem senha em cada app.',
         kicker: 'login único · cookie .ihuull.com',

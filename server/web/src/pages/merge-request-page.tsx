@@ -10,7 +10,6 @@ import {
   ChevronUp,
   Terminal,
 } from 'lucide-react'
-import { openChat } from '@chat/messenger/open-chat'
 import { api, ApiError, type CiJob, type GitCommit, type MergeRequestStatus, type MRReview, type MRReviewState, type ProjectMember } from '@/lib/api'
 import { formatRelativeTime } from '@/lib/format'
 import { usePollingData } from '@/hooks/use-polling-data'
@@ -730,23 +729,9 @@ export function MergeRequestPage() {
                   <Button type="button" variant="outline" disabled={busy} onClick={() => void review('request_changes')}>
                     Request changes
                   </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => openChat({ dmId: data.thread_id, title: `#${data.number} ${data.title}` })}
-                  >
-                    Open in XCHAT
-                  </Button>
                 </div>
               </div>
-            ) : (
-              <Button
-                type="button"
-                onClick={() => openChat({ dmId: data.thread_id, title: `#${data.number} ${data.title}` })}
-              >
-                Open in XCHAT
-              </Button>
-            )}
+            ) : null}
           </div>
         ) : null}
 
@@ -855,14 +840,6 @@ export function MergeRequestPage() {
                   <span className="text-destructive">−{diffStats.deletions}</span>
                 </p>
               ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => openChat({ dmId: data.thread_id, title: `#${data.number} files` })}
-              >
-                Comment in XCHAT
-              </Button>
             </div>
             {fileItems.length === 0 ? (
               <pre className="watch-complication max-h-[32rem] overflow-auto rounded-[18px] p-4 font-mono text-[11px] leading-relaxed">

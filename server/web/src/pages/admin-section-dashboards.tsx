@@ -60,7 +60,7 @@ export function XRedisDashboard() {
       kind="redis"
       kicker="XREDIS"
       title="Dashboard"
-      description="Caches Redis gerenciados. Não misturar com o hub do XCHAT."
+      description="Caches Redis gerenciados. Caches Redis gerenciados."
       base="/admin/xredis"
     />
   )
@@ -162,23 +162,6 @@ export function ComputeDashboard() {
   )
 }
 
-export function XGroupDashboard() {
-  return (
-    <AdminProductDashboard
-      kicker="XGROUP"
-      title="Dashboard"
-      description="Operação da rede social (perfis, follows, grupos)."
-      links={[
-        { to: '/admin/xgroup/social', label: 'Rede social', description: 'Ferramentas de moderação / ops.' },
-        {
-          to: '/admin/xgroup/settings',
-          label: 'Configurações',
-          description: 'Política do produto (placeholder).',
-        },
-      ]}
-    />
-  )
-}
 
 export function XDriverDashboard() {
   return (

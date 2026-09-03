@@ -10,7 +10,6 @@ import {
   ListChecks,
   Store,
   Shield,
-  AtSign,
   GitBranch,
   Server,
   Boxes,
@@ -235,29 +234,6 @@ const ADMIN_NAV: AdminNavSection[] = [
             product: 'marketplace',
           },
           { to: '/admin/marketplace/acl', label: 'ACL da loja', icon: Shield, roles: VIEWER_UP_ROLES, product: 'marketplace' },
-        ],
-      },
-      {
-        id: 'xgroup',
-        label: 'XGROUP',
-        product: 'xgroup',
-        items: [
-          {
-            to: '/admin/xgroup',
-            label: 'Dashboard',
-            icon: LayoutDashboard,
-            roles: VIEWER_UP_ROLES,
-            product: 'xgroup',
-            end: true,
-          },
-          { to: '/admin/xgroup/social', label: 'Rede social', icon: AtSign, roles: VIEWER_UP_ROLES, product: 'xgroup' },
-          {
-            to: '/admin/xgroup/settings',
-            label: 'Configurações',
-            icon: Settings,
-            roles: VIEWER_UP_ROLES,
-            product: 'xgroup',
-          },
         ],
       },
       {

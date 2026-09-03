@@ -18,10 +18,8 @@ describe('ProductHeader', () => {
     expect(within(header).getByRole('button', { name: 'Sair' })).toBeInTheDocument()
   })
 
-  it('usa a convenção de vitrine XVPN/XCHAT Client, XGROUP Social', () => {
+  it('usa a convenção de vitrine do produto', () => {
     expect(productDisplayName('xvpn')).toBe('XVPN Client')
-    expect(productDisplayName('xchat')).toBe('XCHAT Client')
-    expect(productDisplayName('xgroup')).toBe('XGROUP Social')
     expect(productDisplayName('xdriver')).toBe('XDRIVER Drive')
     expect(productDisplayName('marketplace')).toBe('Marketplace Store')
     expect(productDisplayName('xadmin')).toBe('XADMIN Console')

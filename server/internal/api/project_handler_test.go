@@ -156,7 +156,7 @@ func TestEnsureProjectForAppOnSync(t *testing.T) {
 	market := store.App{
 		Slug: "xchat", Name: "XCHAT", Visibility: store.AppVisibilityGlobal,
 		Network: store.AppNetworkVPN, Kind: store.AppKindDesktop,
-		Source: store.AppSourceBuild, SourcePath: "apps/xvpn-chat",
+		Source: store.AppSourceBuild, SourcePath: "apps/xvpn-client",
 	}
 	if err := app.Store.DB.Create(&market).Error; err != nil {
 		t.Fatal(err)

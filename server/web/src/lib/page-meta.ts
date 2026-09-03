@@ -1,4 +1,3 @@
-import { profileUsernameFromPath } from '@/lib/social-profile'
 
 export type PageMeta = {
   kicker: string
@@ -483,31 +482,6 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
-    prefix: '/admin/xgroup/social',
-    meta: {
-      kicker: 'XGROUP',
-      title: 'Rede social',
-      description: 'Operação do XGROUP. A rede em si vive em /social.',
-    },
-  },
-  {
-    prefix: '/admin/xgroup/settings',
-    meta: {
-      kicker: 'XGROUP',
-      title: 'Configurações',
-      description: 'Política do produto XGROUP.',
-    },
-  },
-  {
-    prefix: '/admin/xgroup',
-    exact: true,
-    meta: {
-      kicker: 'XGROUP',
-      title: 'Dashboard',
-      description: 'Resumo operacional do XGROUP.',
-    },
-  },
-  {
     prefix: '/admin/xdriver',
     meta: {
       kicker: 'XDRIVER',
@@ -590,50 +564,6 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
   },
 ]
 
-const SOCIAL_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
-  {
-    prefix: '/xgroup/messages',
-    meta: { kicker: 'XCHAT', title: 'Mensagens', description: 'Messenger (XCHAT Client). A rede social é o XGROUP.' },
-  },
-  {
-    prefix: '/xgroup/groups',
-    meta: { kicker: 'XGROUP', title: 'Grupos', description: 'Espaços do XGROUP. O XCHAT abre no dock, sem sair desta página.' },
-  },
-  {
-    prefix: '/xgroup/u',
-    meta: { kicker: 'XGROUP', title: 'Perfil', description: 'Página do membro no XGROUP.' },
-  },
-  {
-    prefix: '/xgroup/explore',
-    meta: { kicker: 'XGROUP', title: 'Explorar', description: 'Encontre pessoas na VPN e siga.' },
-  },
-  {
-    prefix: '/xgroup',
-    exact: true,
-    meta: { kicker: 'XGROUP', title: 'Início', description: 'O que está acontecendo na VPN.' },
-  },
-  {
-    prefix: '/social/messages',
-    meta: { kicker: 'XCHAT', title: 'Mensagens', description: 'Messenger (XCHAT Client). A rede social é o XGROUP.' },
-  },
-  {
-    prefix: '/social/groups',
-    meta: { kicker: 'XGROUP', title: 'Grupos', description: 'Espaços do XGROUP. O XCHAT abre no dock, sem sair desta página.' },
-  },
-  {
-    prefix: '/social/u',
-    meta: { kicker: 'XGROUP', title: 'Perfil', description: 'Página do membro no XGROUP.' },
-  },
-  {
-    prefix: '/social/explore',
-    meta: { kicker: 'XGROUP', title: 'Explorar', description: 'Encontre pessoas na VPN e siga.' },
-  },
-  {
-    prefix: '/social',
-    exact: true,
-    meta: { kicker: 'XGROUP', title: 'Início', description: 'O que está acontecendo na VPN.' },
-  },
-]
 
 function matchMeta(pathname: string, table: { prefix: string; exact?: boolean; meta: PageMeta }[]): PageMeta | null {
   for (const row of table) {
@@ -647,6 +577,7 @@ function matchMeta(pathname: string, table: { prefix: string; exact?: boolean; m
 }
 
 export function pageMetaForPath(pathname: string, hostname?: string): PageMeta {
+  void hostname
   if (pathname.includes('/actions/new')) {
     return {
       kicker: 'XGIT',
@@ -661,24 +592,11 @@ export function pageMetaForPath(pathname: string, hostname?: string): PageMeta {
       description: 'Runs e workflows do repositório no XGIT.',
     }
   }
-  const profile = profileUsernameFromPath(pathname, hostname)
-  if (profile) {
-    return { kicker: 'XGROUP', title: profile, description: 'Página do membro no XGROUP.' }
-  }
   if (pathname.startsWith('/admin')) {
     return (
       matchMeta(pathname, ADMIN_PAGES) ?? {
         kicker: 'Administração',
         title: 'Painel',
-        description: '',
-      }
-    )
-  }
-  if (pathname.startsWith('/social') || pathname.startsWith('/xgroup') || pathname.startsWith('/xchat')) {
-    return (
-      matchMeta(pathname, SOCIAL_PAGES) ?? {
-        kicker: 'XGROUP',
-        title: 'XGROUP',
         description: '',
       }
     )

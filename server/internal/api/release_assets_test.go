@@ -166,7 +166,6 @@ func TestMarketplaceYAML_PointsAtXGIT(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	for _, rel := range []string{
 		"apps/xvpn-client/marketplace.yaml",
-		"apps/xvpn-chat/marketplace.yaml",
 	} {
 		path := filepath.Join(root, rel)
 		data, err := os.ReadFile(path)

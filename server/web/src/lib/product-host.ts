@@ -8,10 +8,6 @@ export const XADMIN_CORP_ORIGIN = 'https://xadmin.corp.ihuull.com'
 export const MARKETPLACE_ORIGIN = 'https://marketplace.ihuull.com'
 export const XDRIVER_ORIGIN = 'https://xdriver.ihuull.com'
 export const XDRIVER_CORP_ORIGIN = 'https://xdriver.corp.ihuull.com'
-export const XGROUP_ORIGIN = 'https://xgroup.ihuull.com'
-export const XGROUP_CORP_ORIGIN = 'https://xgroup.corp.ihuull.com'
-export const XCHAT_CORP_ORIGIN = 'https://xchat.corp.ihuull.com'
-export const XCHAT_ORIGIN = 'https://xchat.ihuull.com'
 export const CORP_ORIGIN = 'https://corp.ihuull.com'
 export const XAUTH_ORIGIN = 'https://xauth.ihuull.com'
 export const XGIT_CORP_ORIGIN = 'https://xgit.corp.ihuull.com'
@@ -22,10 +18,6 @@ export type ProductKind =
   | 'marketplace'
   | 'xdriver'
   | 'xdriver-corp'
-  | 'xgroup'
-  | 'xgroup-corp'
-  | 'xchat'
-  | 'xchat-corp'
   | 'corp'
   | 'xvpn'
   | 'xportal'
@@ -43,10 +35,6 @@ const SAFE_RETURN_HOSTS = new Set([
   'marketplace.ihuull.com',
   'xdriver.ihuull.com',
   'xdriver.corp.ihuull.com',
-  'xgroup.ihuull.com',
-  'xgroup.corp.ihuull.com',
-  'xchat.ihuull.com',
-  'xchat.corp.ihuull.com',
   'corp.ihuull.com',
   'xadmin.corp.ihuull.com',
   'xgit.corp.ihuull.com',
@@ -64,10 +52,6 @@ const SAFE_RETURN_HOSTS = new Set([
   'marketplace.localhost',
   'xdriver.localhost',
   'xdriver.corp.localhost',
-  'xgroup.localhost',
-  'xgroup.corp.localhost',
-  'xchat.localhost',
-  'xchat.corp.localhost',
   'corp.localhost',
   'localhost',
   '127.0.0.1',
@@ -79,10 +63,6 @@ export function productKind(hostname = window.location.hostname): ProductKind {
   if (host === 'marketplace.ihuull.com' || host === 'marketplace.localhost') return 'marketplace'
   if (host === 'xdriver.corp.ihuull.com' || host === 'xdriver.corp.localhost') return 'xdriver-corp'
   if (host === 'xdriver.ihuull.com' || host === 'xdriver.localhost') return 'xdriver'
-  if (host === 'xgroup.corp.ihuull.com' || host === 'xgroup.corp.localhost') return 'xgroup-corp'
-  if (host === 'xgroup.ihuull.com' || host === 'xgroup.localhost') return 'xgroup'
-  if (host === 'xchat.corp.ihuull.com' || host === 'xchat.corp.localhost') return 'xchat-corp'
-  if (host === 'xchat.ihuull.com' || host === 'xchat.localhost') return 'xchat'
   if (host === 'corp.ihuull.com' || host === 'corp.localhost') return 'corp'
   if (host === 'xadmin.corp.ihuull.com' || host === 'xadmin.corp.localhost') return 'xadmin-corp'
   if (host === 'xgit.corp.ihuull.com' || host === 'xgit.corp.localhost') return 'xgit-corp'
@@ -99,14 +79,13 @@ export function productKind(hostname = window.location.hostname): ProductKind {
 /** Produto do header — host + path. Não muda o roteamento de `productKind`. */
 export function headerProduct(
   hostname = window.location.hostname,
-  pathname = typeof window === 'undefined' ? '/' : window.location.pathname,
+  _pathname = typeof window === 'undefined' ? '/' : window.location.pathname,
 ): ProductId {
+  void _pathname
   const kind = productKind(hostname)
   if (kind === 'xauth') return 'ihuull'
   if (kind === 'marketplace') return 'marketplace'
   if (kind === 'xdriver' || kind === 'xdriver-corp') return 'xdriver'
-  if (kind === 'xchat' || kind === 'xchat-corp') return 'xchat'
-  if (kind === 'xgroup' || kind === 'xgroup-corp') return 'xgroup'
   if (kind === 'xadmin-corp') return 'xadmin'
   if (kind === 'xgit-corp') return 'xgit'
   if (kind === 'xcodespaces-corp') return 'xcodespaces'
@@ -123,8 +102,6 @@ export function headerProduct(
   ) {
     return 'ihuull'
   }
-  if (pathname.includes('/messages') || pathname.startsWith('/xchat')) return 'xchat'
-  if (pathname.startsWith('/social') || pathname.startsWith('/xgroup')) return 'xgroup'
   return 'xvpn'
 }
 
@@ -139,9 +116,6 @@ export function isProductAppHost(hostname = window.location.hostname): boolean {
   return (
     kind === 'marketplace' ||
     kind === 'xdriver-corp' ||
-    kind === 'xchat-corp' ||
-    kind === 'xgroup' ||
-    kind === 'xgroup-corp' ||
     kind === 'xgit-corp' ||
     kind === 'xcodespaces-corp' ||
     kind === 'xmonitor-corp' ||
@@ -217,8 +191,6 @@ export function loginAudience(hostname = window.location.hostname): string {
   if (kind === 'xgit-corp') return 'xgit'
   if (kind === 'xcodespaces-corp') return 'xcodespaces'
   if (kind === 'xmonitor-corp') return 'xmonitor'
-  if (kind === 'xchat' || kind === 'xchat-corp') return 'xchat'
-  if (kind === 'xgroup' || kind === 'xgroup-corp') return 'xgroup'
   if (kind === 'xdriver' || kind === 'xdriver-corp') return 'xdriver'
   if (kind === 'xportal') return 'xportal'
   return 'xvpn'

@@ -124,7 +124,7 @@ function CreateServiceForm({
       <CardHeader>
         <CardTitle className="text-base">Novo serviço</CardTitle>
         <CardDescription>
-          Bind só em wg0 ou loopback. Mongo via Docker (`mongo:7`). Redis/Rabbit não são o hub do XCHAT. LB = Load
+          Bind só em wg0 ou loopback. Mongo via Docker (`mongo:7`). Redis/Rabbit gerenciados. LB = Load
           Balancer.
         </CardDescription>
       </CardHeader>

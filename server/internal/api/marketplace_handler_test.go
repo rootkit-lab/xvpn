@@ -425,7 +425,7 @@ func seedVpnAndPublicApps(t *testing.T, app *App) (vpnID, publicID, vpnAssetID u
 	t.Helper()
 	vpn := store.App{
 		Slug: "xchat", Name: "xchat", Visibility: store.AppVisibilityGlobal,
-		Network: store.AppNetworkVPN, Source: store.AppSourceBuild, SourcePath: "apps/xvpn-chat",
+		Network: store.AppNetworkVPN, Source: store.AppSourceBuild, SourcePath: "apps/xvpn-client",
 	}
 	if err := app.Store.DB.Create(&vpn).Error; err != nil {
 		t.Fatal(err)
@@ -490,7 +490,7 @@ func TestHandleMarketplaceSync_PersistsNetwork(t *testing.T) {
 		CommitSHA: "def456",
 		Apps: []marketplaceSyncAppInput{{
 			Slug: "xchat", Name: "xchat", Source: store.AppSourceBuild,
-			SourcePath: "apps/xvpn-chat", Version: "0.2.0", Channel: store.ChannelStable,
+			SourcePath: "apps/xvpn-client", Version: "0.2.0", Channel: store.ChannelStable,
 			Visibility: store.AppVisibilityGlobal, Network: store.AppNetworkVPN,
 			Assets: []marketplaceSyncAssetInput{{
 				Platform: "linux", Arch: "amd64", URL: "https://example.com/xchat.deb", SHA256: sha, Filename: "xchat.deb",
@@ -554,13 +554,13 @@ func TestHandleListMarketplaceApps_NetworkFilter(t *testing.T) {
 	// Host *.corp sozinho não basta: o default_server público também
 	// encaminha Host forjado para 127.0.0.1:8080.
 	spoofedHost := listedIDs(t, doMarketplaceJSON(t, router, http.MethodGet, "/api/marketplace/apps", nil, tok,
-		"xchat.corp.ihuull.com", "127.0.0.1:443", map[string]string{"X-Forwarded-For": "203.0.113.9"}))
+		"xdriver.corp.ihuull.com", "127.0.0.1:443", map[string]string{"X-Forwarded-For": "203.0.113.9"}))
 	if _, ok := spoofedHost[vpnID]; ok {
 		t.Fatal("Host *.corp forjado via Nginx público não deve revelar app vpn")
 	}
 
 	corp := listedIDs(t, doMarketplaceJSON(t, router, http.MethodGet, "/api/marketplace/apps", nil, tok,
-		"xchat.corp.ihuull.com", "127.0.0.1:443", map[string]string{"X-Forwarded-For": "10.66.66.8"}))
+		"xdriver.corp.ihuull.com", "127.0.0.1:443", map[string]string{"X-Forwarded-For": "10.66.66.8"}))
 	if _, ok := corp[vpnID]; !ok {
 		t.Fatal("app network:vpn deve aparecer em *.corp quando o peer está na VPN")
 	}

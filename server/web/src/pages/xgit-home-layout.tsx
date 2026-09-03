@@ -1,15 +1,10 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { AtSign, Mail, MessageCircle, Package, Star, Trophy } from 'lucide-react'
-import { toast } from 'sonner'
-import { api, ApiError, type XgitAchievements } from '@/lib/api'
+import { Package, Star, Trophy, UserRound } from 'lucide-react'
+import { api, type XgitAchievements } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { useAuth } from '@/lib/auth-context'
-import { useOptionalChat } from '@chat/messenger/ChatProvider'
-import { XCHAT_CORP_ORIGIN, XGROUP_ORIGIN } from '@/lib/product-host'
-import { SocialAvatar } from '@/components/social-avatar'
-import { EditSocialProfileDialog } from '@/components/edit-social-profile-dialog'
-import { Button } from '@/components/ui/button'
+import { PANEL_ORIGIN, productKind } from '@/lib/product-host'
 import { cn } from '@/lib/utils'
 
 const TABS: { to: string; label: string; end?: boolean; count?: 'repos' | 'stars' }[] = [
@@ -22,14 +17,11 @@ const TABS: { to: string; label: string; end?: boolean; count?: 'repos' | 'stars
 
 export function XgitHomeLayout() {
   const { user } = useAuth()
-  const chat = useOptionalChat()
   const fetchOverview = useCallback(() => api.getXgitOverview(), [])
-  const fetchMe = useCallback(() => api.getSocialMe(), [])
   const { data: overview } = usePollingData(fetchOverview, 30_000)
-  const { data: me, reload } = usePollingData(fetchMe, 30_000)
-  const [editing, setEditing] = useState(false)
-  const profile = me ?? overview?.profile
-  const display = profile?.display_name || user?.username || ''
+  const display = user?.username || ''
+  const onPanel = productKind() === 'xvpn'
+  const profileHref = onPanel ? '/my/profile' : `${PANEL_ORIGIN}/my/profile`
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
@@ -61,42 +53,23 @@ export function XgitHomeLayout() {
 
       <div className="grid gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <aside className="flex flex-col items-start gap-3">
-          <SocialAvatar
-            name={display}
-            src={profile?.avatar_url}
-            presence={profile?.presence}
-            className="size-40 text-4xl"
-            textClassName="text-4xl"
-          />
+          <div className="flex size-40 items-center justify-center rounded-full bg-white/8 text-4xl font-semibold">
+            {(display || '?').slice(0, 1).toUpperCase()}
+          </div>
           <div>
             <h1 className="font-display text-2xl font-semibold tracking-tight">{display}</h1>
             <p className="text-sm text-muted-foreground">{user?.username}</p>
           </div>
-          {profile?.bio ? <p className="text-sm text-muted-foreground">{profile.bio}</p> : null}
-          <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => setEditing(true)}>
-            Editar perfil
-          </Button>
           <div className="flex flex-col gap-1.5 text-sm text-muted-foreground">
-            <a
-              href={`${XGROUP_ORIGIN}/${user?.username ?? ''}`}
-              className="inline-flex items-center gap-2 hover:text-foreground"
-            >
-              <AtSign className="size-3.5" />
-              Perfil XGROUP
-            </a>
-            {chat ? (
-              <button
-                type="button"
-                className="inline-flex items-center gap-2 text-left hover:text-foreground"
-                onClick={() => chat.setDockOpen(true)}
-              >
-                <MessageCircle className="size-3.5" />
-                Abrir XCHAT
-              </button>
+            {onPanel ? (
+              <NavLink to="/my/profile" className="inline-flex items-center gap-2 hover:text-foreground">
+                <UserRound className="size-3.5" />
+                Perfil
+              </NavLink>
             ) : (
-              <a href={`${XCHAT_CORP_ORIGIN}/social/messages`} className="inline-flex items-center gap-2 hover:text-foreground">
-                <Mail className="size-3.5" />
-                Mensagens
+              <a href={profileHref} className="inline-flex items-center gap-2 hover:text-foreground">
+                <UserRound className="size-3.5" />
+                Perfil
               </a>
             )}
             <NavLink to="/packages" className="inline-flex items-center gap-2 hover:text-foreground">
@@ -114,21 +87,6 @@ export function XgitHomeLayout() {
           <Outlet />
         </div>
       </div>
-
-      {profile ? (
-        <EditSocialProfileDialog
-          open={editing}
-          onOpenChange={setEditing}
-          profile={profile}
-          onSaved={async () => {
-            try {
-              await reload()
-            } catch (err) {
-              toast.error(err instanceof ApiError ? err.message : 'Falha ao recarregar perfil')
-            }
-          }}
-        />
-      ) : null}
     </div>
   )
 }

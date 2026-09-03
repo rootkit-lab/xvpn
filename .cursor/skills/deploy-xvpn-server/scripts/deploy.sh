@@ -204,9 +204,6 @@ baseline_readonly() {
 build_server_assets() {
   local workdir="$1"
   echo "=== npm (painel) ==="
-  if [[ -d "$workdir/apps/xvpn-chat/frontend" ]]; then
-    (cd "$workdir/apps/xvpn-chat/frontend" && npm ci)
-  fi
   (cd "$workdir/server/web" && npm ci && npm run build)
 }
 
@@ -294,9 +291,6 @@ for c in "\${COMP_ARR[@]}"; do
 done
 if test "\$build_server" -eq 1; then
   echo "=== npm (painel) ==="
-  if test -d apps/xvpn-chat/frontend; then
-    (cd apps/xvpn-chat/frontend && npm ci)
-  fi
   (cd server/web && npm ci && npm run build)
 fi
 cd server

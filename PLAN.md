@@ -2,7 +2,9 @@
 
 > **Plataforma de nuvem privada** (estilo AWS em hardware próprio): rede (XVPN/XHUB), compute, containers, forge, packages, DNS, storage, IAM e billing — monólito modular `xvpn-server` + clientes desktop. O produto **XVPN** (túnel WireGuard + enroll) é **um** dos serviços; não é mais o enquadramento do plano.
 >
-> **Estado atual (v0.8+):** single-node **dedicated** Namecheap Phoenix `66.29.147.100` (`nc-ph-3726`, bare metal — [#118](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/118)). Portal/enroll `https://xvpn.ihuull.com`. Console **xadmin** só em `xadmin.corp.ihuull.com`. XPORTAL `xportal.ihuull.com`. Marketplace `marketplace.ihuull.com`. Auth **só JWE** (`xauth.ihuull.com`). Tenancy `Client`/`Plan`/`Subscription` em produção (#48–#56). Fundação API v1 (#66) **entregue**. **Próximo ciclo P0:** metering→billing (`UsageRecord` → invoices, [#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67)/[#57](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/57)) → data plane multi-node. Runbook DNS: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). API: [`docs/api.md`](./docs/api.md). Checklist: [`ROADMAP.md`](./ROADMAP.md) Fases 74–80.
+> **Estado atual (v0.8+):** single-node **dedicated** Namecheap Phoenix `66.29.147.100` (`nc-ph-3726`, bare metal — [#118](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/118)). Portal/enroll `https://xvpn.ihuull.com`. Console **xadmin** só em `xadmin.corp.ihuull.com`. XPORTAL `xportal.ihuull.com`. Marketplace `marketplace.ihuull.com`. Auth **só JWE** (`xauth.ihuull.com` — produto IdP em [`xcorp/xauth`](https://xgit.corp.ihuull.com/xcorp/xauth); 2FA em [`xcorp/xauthenticator`](https://xgit.corp.ihuull.com/xcorp/xauthenticator)). Tenancy `Client`/`Plan`/`Subscription` em produção (#48–#56). Fundação API v1 (#66) **entregue**.
+>
+> **Decisão 2026-09-03 (split de produtos):** todos os **serviços de infra** (XEC2, XCONTAINERS, managed DBs, DNS, …) ficam no **core** sob **uma API única**. **XEC2** (VMs KVM) é produto do core (milestone *XEC2 — VMs KVM*). Forge self-hosted → repo [`xcorp/xgit`](https://xgit.corp.ihuull.com/xcorp/xgit) (**BLOCKED** até XAUTH M1 + XEC2 MVP). Rename futuro do monorepo: **XVPN → XECOSIS** (não nesta onda). CLI gateway MCP: **`x-cli`** (ex-`xc`). Board `xvpn` resetado (issues/milestones antigos arquivados). Runbook DNS: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). API: [`docs/api.md`](./docs/api.md).
 
 ---
 
@@ -66,10 +68,15 @@ Estas frases estavam no plano original e **deixam de ser verdade**. Mantidas aqu
 ### 2.2 Premissas actuais
 
 - Domínios ihuull / `*.corp` + TLS (Certbot / DNS-01) — mantidos.
-- Monólito modular `xvpn-server` (§6.13) — **mantido** até um produto precisar de ciclo de release/escala próprios.
+- Monólito modular `xvpn-server` (§6.13) — **mantido** como **core** (rename futuro **XECOSIS**); produtos com ciclo próprio saem para repos dedicados (`xcorp/xauth`, `xcorp/xgit`).
+- **API única de infra no core:** XEC2, XCONTAINERS, managed services (Mongo/Redis/…), DNS e metering partilham a mesma superfície `/api/v1` — não um API server por produto de infra.
+- **XEC2 no core** (não repo próprio): VMs KVM Linux/Windows; 1 IP público `.100` + XDNS (público/vpn); discussion [#1](https://xgit.corp.ihuull.com/xcorp/xvpn/discussions/1).
+- **XAUTH** = IdP OIDC (`xcorp/xauth`); **xauthenticator** = 2FA/TOTP (produto separado).
+- **XGIT** = forge self-hosted (`xcorp/xgit`); runtime ainda no monólito até extração; bloqueado até XAUTH M1 + XEC2 MVP.
 - Binário/cliente/helper privilegiado do XVPN — mantidos como produto de rede.
 - Nginx multi-*server block* — mantido (`landpages-ops` descontinuado).
 - Invariantes AGENTS.md (chave WG no cliente; Samba/Mongo/dnsmasq só overlay/`lo`; firewall padrão-nega; sem secrets no Git) — **não negociáveis**.
+- CLI gateway (MCP/código): binário **`x-cli`** (renomeado de `xc`); `xcontainer` / `xcorp` / `xc-*.corp` não são o binário.
 
 ---
 
@@ -371,22 +378,24 @@ flowchart TB
 
 | Produto ihuull | Análogo | § / doc |
 |---|---|---|
-| XVPN + XHUB | Client VPN + VPC | §6.21 · `networks.md` |
-| Compute | EC2 (revenda BitLaunch) | §6.16 · `compute.md` |
+| XVPN (transporte) + XHUB | Client VPN + VPC | §6.21 · `networks.md` |
+| **XEC2** (KVM no core) | EC2 | discussion #1 · milestone *XEC2* |
+| XNODE (inventário de hosts; ex-Compute/BitLaunch) | Ops inventory | §6.16 · `compute.md` |
 | XCONTAINERS | App Runner / Cloud Run | §6.20 · `xcontainers.md` |
-| XCODESPACES | Cloud9 | §3.6 / §6.15 |
-| XGIT + Actions | CodeCommit + CodeBuild | §6.15 · `xgit.md` |
+| XCODESPACES | Cloud9 (feature nativa do XGIT) | §3.6 / §6.15 |
+| XGIT + Actions (`xcorp/xgit`) | CodeCommit + CodeBuild / GitLab | §6.15 · `xgit.md` · **BLOCKED** |
 | registry + Packages | ECR + CodeArtifact | §6.15 |
 | XMONGODB / XREDIS / XMQ / XLB | DocumentDB / ElastiCache / MQ / ELB | §6.18 |
 | XDRIVER + Samba | EFS / WorkDocs | §6.4 / §6.9 |
-| DNS | Route 53 | §6.17 |
+| DNS (XDNS) | Route 53 | §6.17 |
 | XMONITOR | CloudWatch (parcial) | — |
 | Marketplace | Marketplace | §6.8 |
-| xauth + IAM | Cognito + IAM | §6.7 / §6.13 |
+| **XAUTH** (`xcorp/xauth`) + IAM | Cognito + IAM | §6.7 / §6.13 · OIDC alvo |
+| xauthenticator | Authenticator app (2FA) | repo separado |
 | XPORTAL + Plan | Billing console / Orgs | #48 |
 | Models (LLM) | Bedrock | — |
 
-**Lacunas P0/P1 (não inventário):** API v1 + SA ([#66](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/66), Fase 77); metering→billing ([#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67)/[#57](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/57), 75/78); data plane + isolamento tenant ([#68](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/68), 79); object storage + confiabilidade/legal ([#69](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/69), 80). Docs de carta: [#65](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/65).
+**P0 actual (pós-reset board 2026-09-03):** XEC2 no core (milestone *XEC2 — VMs KVM*); XAUTH M1 OIDC (`xcorp/xauth`); XGIT permanece BLOCKED até ambos. Fundação API v1 (#66) e metering (#67/#57) já entregues.
 
 **Fora desta secção:** fatiar o binário agora; multi-região geográfica; K8s.
 

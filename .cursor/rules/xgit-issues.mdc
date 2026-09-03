@@ -45,7 +45,7 @@ Permite ao utilizador continuar trabalhando sem replanejar do zero.
 
 **Proibido** implementar sem comentário na issue. Board Backlog (#1) deve reflectir estado real (Todo / In Progress / Done).
 
-MCP/`xc` em erro ou sem a tool: regra [`mcp-gap.mdc`](./mcp-gap.mdc) — issue neste repo, sem duplicar, esperar deploy.
+MCP/`x-cli` em erro ou sem a tool: regra [`mcp-gap.mdc`](./mcp-gap.mdc) — issue neste repo, sem duplicar, esperar deploy.
 
 Não deixar divergência entre chat, código e issue.
 

@@ -1,15 +1,15 @@
 ---
-description: MCP/xc em erro ou sem capacidade → issue xvpn sem duplicar; esperar deploy
+description: MCP/x-cli em erro ou sem capacidade → issue xvpn sem duplicar; esperar deploy
 alwaysApply: true
 ---
 
-# MCP / xc — gap não se contorna
+# MCP / x-cli — gap não se contorna
 
-Quando **MCP** (qualquer namespace: `xc`, `intel-feed`, …) ou o binário **`xc`** falhar, der timeout persistente, `namespaceStatus: error`, ou **não tiver a tool/dado** necessário para o pedido:
+Quando **MCP** (qualquer namespace: `x-cli`, `intel-feed`, …) ou o binário **`x-cli`** (ex-`xc`) falhar, der timeout persistente, `namespaceStatus: error`, ou **não tiver a tool/dado** necessário para o pedido:
 
 1. **Dedup:** `xg issue search --repo xcorp/xvpn --query "<sintoma>" --state open`.
 2. **Se não existir aberta:** criar issue em `xcorp/xvpn` (template `docs/templates/issue-body.md`), board Backlog **Todo**. Incluir evidência (erro, namespace, comando).
-3. **Parar** o trabalho que **dependia** desse MCP/`xc`. Não improvisar equivalente, não fingir sucesso, não fail-soft silencioso.
+3. **Parar** o trabalho que **dependia** desse MCP/`x-cli`. Não improvisar equivalente, não fingir sucesso, não fail-soft silencioso.
 4. **Continuar** esse pedido só após implementação **mergeada e deploy**, ou workaround **explícito** do utilizador.
 5. No chat: URL da issue + o que ficou bloqueado.
 

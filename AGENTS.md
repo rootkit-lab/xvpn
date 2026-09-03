@@ -4,11 +4,17 @@ Este arquivo contém o contexto que qualquer agente (Cursor, ou outro compatíve
 
 ## O que é este projeto
 
-**Plataforma de nuvem privada ihuull** (monorepo `xcorp/xvpn`): rede (XVPN/XHUB), compute, containers, forge XGIT, packages, DNS, storage, IAM, billing — control-plane Go + painéis React + clientes desktop. O produto **XVPN** (WireGuard + enroll + cliente) é um dos serviços, não o enquadramento único. Arquitectura: [`PLAN.md`](./PLAN.md) (§2 objectivo, §6.0 contrato de plataforma). Progresso: [`ROADMAP.md`](./ROADMAP.md) — **sempre actualize checkboxes** ao concluir. Trabalho executável vive em **issues XGIT** (`xcorp/xvpn`) — [`docs/XGIT-WORKFLOW.md`](./docs/XGIT-WORKFLOW.md), template [`docs/templates/issue-body.md`](./docs/templates/issue-body.md), skill `xvpn-branch-task`. **Quando o usuário pedir alteração de escopo/plano, actualizar a issue antes de codificar** (skill `tasks`, `/refinar-task`).
+**Plataforma de nuvem privada ihuull** (monorepo core `xcorp/xvpn`, rename futuro **XECOSIS**): rede (XVPN/XHUB), **XEC2** (VMs KVM), containers, packages, DNS, storage, IAM, billing — control-plane Go + painéis React + clientes desktop. O produto **XVPN** (WireGuard + enroll + cliente) é um dos serviços, não o enquadramento único. **Todos os serviços de infra** no core sob **uma API única**. Forge self-hosted → [`xcorp/xgit`](https://xgit.corp.ihuull.com/xcorp/xgit) (**BLOCKED** até XAUTH M1 + XEC2 MVP). IdP → [`xcorp/xauth`](https://xgit.corp.ihuull.com/xcorp/xauth); 2FA → [`xcorp/xauthenticator`](https://xgit.corp.ihuull.com/xcorp/xauthenticator). Arquitectura: [`PLAN.md`](./PLAN.md) (§2 objectivo, §6.0). Progresso: [`ROADMAP.md`](./ROADMAP.md). Trabalho executável: issues no repo do produto (`xcorp/xvpn` para core/XEC2; `xcorp/xauth`; `xcorp/xgit`). Template [`docs/templates/issue-body.md`](./docs/templates/issue-body.md). **Quando o usuário pedir alteração de escopo/plano, actualizar a issue antes de codificar**.
 
-## Prioridade actual (pós-reformulação plataforma)
+## Prioridade actual (pós-reset board 2026-09-03)
 
-**P0 — Metering & billing (Fase 75, épico [#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67)):** `UsageRecord` + rate card → invoices manuais ([#57](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/57)). Fundação API (Fase 77 [#66](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/66)) **fechada**. Ver [`PLAN.md` §6.0](./PLAN.md). Carta docs: [#65](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/65). **Em paralelo / a seguir:** XHUB Fase 76 (#60–#64); data plane ([#68](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/68)); storage/legal ([#69](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/69)). **Backlog (não P0):** Windows E2E [#1](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/1) (70.2). 70.3 ops fechada; 70.4 cancelada. Épico ofensivo [#35](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/35) fechado. Open relevantes: [#19](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/19) backup.
+**P0 — XEC2 no core** (milestone *XEC2 — VMs KVM*; discussion [#1](https://xgit.corp.ihuull.com/xcorp/xvpn/discussions/1)): VMs KVM Linux/Windows, 1 IP `.100` + XDNS, API única de infra.
+
+**P0 paralelo — XAUTH M1** ([`xcorp/xauth`](https://xgit.corp.ihuull.com/xcorp/xauth)): OIDC/OAuth2 provider + JWKS (pré-requisito do XGIT self-hosted).
+
+**BLOCKED — XGIT produto** ([`xcorp/xgit`](https://xgit.corp.ihuull.com/xcorp/xgit)): não extrair forge do monólito até XAUTH M1 + XEC2 MVP.
+
+**Já entregue / arquivado no reset:** metering (#67/#57), API v1 (#66), épicos 79/80 (#68/#69) e restantes issues abertas do board antigo fechadas com comentário de arquivamento. CLI gateway: **`x-cli`** (ex-`xc`).
 
 ## Fatos que não mudam (não redescubra, não contradiga sem justificar)
 
@@ -40,7 +46,7 @@ Este arquivo contém o contexto que qualquer agente (Cursor, ou outro compatíve
 
 ## Regras, hooks e skills do Cursor neste repositório
 
-- `.cursor/rules/*.mdc` — convenções específicas por tipo de arquivo (Go do servidor, Go do cliente, frontend React, infraestrutura). São carregadas automaticamente conforme o contexto. **MCP/`xc` em erro ou sem a tool:** criar issue em `xcorp/xvpn` sem duplicar e **parar** até merge+deploy — regra [`.cursor/rules/mcp-gap.mdc`](./.cursor/rules/mcp-gap.mdc) · [#112](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/112). CLI `xg` continua válida para a issue de gap.
+- `.cursor/rules/*.mdc` — convenções específicas por tipo de arquivo (Go do servidor, Go do cliente, frontend React, infraestrutura). São carregadas automaticamente conforme o contexto. **MCP/`x-cli` em erro ou sem a tool:** criar issue em `xcorp/xvpn` sem duplicar e **parar** até merge+deploy — regra [`.cursor/rules/mcp-gap.mdc`](./.cursor/rules/mcp-gap.mdc) · [#112](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/112). CLI `xg` continua válida para a issue de gap.
 - `.cursor/hooks.json` — bloqueia comandos de shell claramente destrutivos e formata arquivos Go/TS automaticamente após edição.
 - `.cursor/skills/` — workflows executáveis para tarefas recorrentes:
   - Infraestrutura: auditoria de segurança do VPS (`vps-security-audit`), operações manuais de peer WireGuard (`wireguard-peer-ops`), checagem de colisão de porta/domínio/corp (`port-domain-registry-check`), deploy do binário (`deploy-xvpn-server`), app de intranet novo (`new-intranet-app`) e notify do xbot (`xbot-notify`).

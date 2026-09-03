@@ -18,8 +18,8 @@ import { XMONITOR_CORP_ORIGIN } from '@/lib/product-host'
 import { CopyInline } from './copy-inline'
 import { StatusCheckLabel } from './status-check'
 import { XEC2StatusBadge } from './status-badge'
-import { SerialConsolePanel } from './serial-console-panel'
 import { WindowsConnectPanel } from './windows-connect-panel'
+import { openXEC2ConsoleWindow } from './open-console-window'
 import {
   buildSshCommand,
   formatInstanceId,
@@ -81,7 +81,6 @@ export function InstanceDetailsPanel({
   const [domain, setDomain] = useState('')
   const [visibility, setVisibility] = useState('vpn')
   const [connectMethod, setConnectMethod] = useState<'serial' | 'ssh' | 'replace'>('serial')
-  const [serialOpen, setSerialOpen] = useState(false)
   const [replaceKeyId, setReplaceKeyId] = useState('')
   const [consoleHint, setConsoleHint] = useState('')
   const [monitorRange, setMonitorRange] = useState('3h')
@@ -107,7 +106,6 @@ export function InstanceDetailsPanel({
   useEffect(() => {
     // Prefer serial when no private key (AWS-like recovery path).
     setConnectMethod(routeros ? 'serial' : hasKey || windows ? 'ssh' : 'serial')
-    setSerialOpen(false)
     setReplaceKeyId(keys[0] ? String(keys[0].id) : '')
     setConsoleHint('')
   }, [instance.id, hasKey, windows, routeros, keys])
@@ -352,8 +350,14 @@ export function InstanceDetailsPanel({
               <div className="space-y-3">
                 <h3 className="text-sm font-semibold">Connect to RouterOS</h3>
                 <p className="text-sm text-muted-foreground">Winbox: <CopyInline value={winboxTarget} label="Winbox" className="text-foreground" /> — porta 8291, só VPN. Login admin, password vazia no 1.º boot.</p>
-                <Button type="button" className="bg-[#ff9900] text-black hover:bg-[#e88b00]" disabled={instance.status !== 'running' || !canManage} onClick={() => setSerialOpen(true)}>Open serial console</Button>
-                <SerialConsolePanel instanceId={instance.id} instanceName={instance.name} open={serialOpen} onClose={() => setSerialOpen(false)} />
+                <Button
+                  type="button"
+                  className="bg-[#ff9900] text-black hover:bg-[#e88b00]"
+                  disabled={instance.status !== 'running' || !canManage}
+                  onClick={() => openXEC2ConsoleWindow('console', instance.id)}
+                >
+                  Open serial console
+                </Button>
               </div>
             ) : null}
 
@@ -430,16 +434,10 @@ export function InstanceDetailsPanel({
                   type="button"
                   className="bg-[#ff9900] text-black hover:bg-[#e88b00]"
                   disabled={instance.status !== 'running' || !canManage}
-                  onClick={() => setSerialOpen(true)}
+                  onClick={() => openXEC2ConsoleWindow('console', instance.id)}
                 >
                   Open serial console
                 </Button>
-                <SerialConsolePanel
-                  instanceId={instance.id}
-                  instanceName={instance.name}
-                  open={serialOpen}
-                  onClose={() => setSerialOpen(false)}
-                />
               </div>
             ) : null}
 

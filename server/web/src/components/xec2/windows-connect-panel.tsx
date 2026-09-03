@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { api, type XEC2Instance } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { CopyInline } from './copy-inline'
-import { VncConsolePanel } from './vnc-console-panel'
+import { openXEC2ConsoleWindow } from './open-console-window'
 import { downloadRdpFile, type ConnectHostInfo } from './helpers'
 
 export function WindowsConnectPanel({
@@ -24,7 +24,6 @@ export function WindowsConnectPanel({
   setBusy: (v: string) => void
   onReload: () => void | Promise<void>
 }) {
-  const [vncOpen, setVncOpen] = useState(false)
   const [shownPassword, setShownPassword] = useState('')
 
   async function setPassword() {
@@ -55,16 +54,10 @@ export function WindowsConnectPanel({
           type="button"
           className="bg-[#ff9900] text-black hover:bg-[#e88b00]"
           disabled={instance.status !== 'running' || !canManage}
-          onClick={() => setVncOpen(true)}
+          onClick={() => openXEC2ConsoleWindow('vnc', instance.id)}
         >
           Open VNC console
         </Button>
-        <VncConsolePanel
-          instanceId={instance.id}
-          instanceName={instance.name}
-          open={vncOpen}
-          onClose={() => setVncOpen(false)}
-        />
       </div>
       <div className="space-y-2 rounded-lg border border-white/10 p-3">
         <h4 className="text-sm font-semibold">Set Administrator password</h4>

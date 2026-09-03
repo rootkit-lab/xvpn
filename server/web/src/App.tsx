@@ -266,6 +266,12 @@ const XPortalXEC2LaunchPage = lazy(() =>
 const XPortalXEC2KeyPairsPage = lazy(() =>
   import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalXEC2KeyPairsPage })),
 )
+const XEC2SerialConsolePage = lazy(() =>
+  import('@/pages/xec2-console-pages').then((m) => ({ default: m.XEC2SerialConsolePage })),
+)
+const XEC2VncConsolePage = lazy(() =>
+  import('@/pages/xec2-console-pages').then((m) => ({ default: m.XEC2VncConsolePage })),
+)
 const PlayStoreLayout = lazy(() => import('@/pages/play-store-page').then((m) => ({ default: m.PlayStoreLayout })))
 const PlayStoreHome = lazy(() => import('@/pages/play-store-page').then((m) => ({ default: m.PlayStoreHome })))
 const PlayStoreDetail = lazy(() => import('@/pages/play-store-page').then((m) => ({ default: m.PlayStoreDetail })))
@@ -505,6 +511,8 @@ function XAdminCorpApp() {
       <Route path="/admin/login" element={<SSOLoginRedirect />} />
 
       <Route element={<ProtectedRoute />}>
+        <Route path="/admin/xec2/instances/:id/console" element={<XEC2SerialConsolePage />} />
+        <Route path="/admin/xec2/instances/:id/vnc" element={<XEC2VncConsolePage />} />
         <Route path="/admin" element={<AdminShell />}>
           <Route index element={<AdminIndex />} />
           <Route element={<ProtectedRoute allowedRoles={VIEWER_UP_ROLES} />}>
@@ -711,6 +719,8 @@ function XPortalApp() {
     <Routes>
       <Route path="/login" element={<SSOLoginRedirect />} />
       <Route element={<ProtectedRoute />}>
+        <Route path="/xec2/instances/:id/console" element={<XEC2SerialConsolePage />} />
+        <Route path="/xec2/instances/:id/vnc" element={<XEC2VncConsolePage />} />
         <Route path="/" element={<XPortalShell />}>
           <Route index element={<XPortalDashboardPage />} />
           <Route path="devices" element={<PortalPage />} />

@@ -92,6 +92,44 @@ func TestTunnelIdentity_AcceptsPeerInsideTunnel(t *testing.T) {
 	}
 }
 
+func TestTunnelRefreshConfig_ReturnsAllowedIPs(t *testing.T) {
+	app, _ := newTestApp(t)
+	admin := createTestUser(t, app, "admin", "senha-admin-123")
+	router := NewRouter(app)
+	device := enrollDeviceFor(t, app, router, admin, "notebook", testPublicKey)
+
+	ip := device.AllowedIP
+	if len(ip) > 3 && ip[len(ip)-3:] == "/32" {
+		ip = ip[:len(ip)-3]
+	}
+
+	rec := doJSONFrom(t, router, http.MethodPost, "/api/me/config", nil, ip+":12345", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("esperava 200, obtido %d: %s", rec.Code, rec.Body.String())
+	}
+	var body enrollResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.AssignedIP != device.AllowedIP {
+		t.Errorf("assigned_ip = %q, want %q", body.AssignedIP, device.AllowedIP)
+	}
+	if body.AllowedIPs == "" {
+		t.Fatal("allowed_ips vazio")
+	}
+	if body.Username != "admin" {
+		t.Errorf("username = %q, want admin", body.Username)
+	}
+	if body.ServerPublicKey == "" || body.Endpoint == "" {
+		t.Fatal("faltam server_public_key ou endpoint")
+	}
+
+	rec = doJSONFrom(t, router, http.MethodPost, "/api/me/config", nil, "127.0.0.1:54321", nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("fora do túnel: esperava 403, obtido %d", rec.Code)
+	}
+}
+
 func TestRegisterDeviceSSHKey_IdempotentAndDBOnlyWhenSFTPOff(t *testing.T) {
 	fp := &fakeUserProvisioner{}
 	app, _ := withProvisioner(t, fp)

@@ -46,6 +46,11 @@ const (
 	MethodGetMTU = "get_mtu"
 	MethodSetMTU = "set_mtu"
 
+	// MethodRefreshServerConfig pulls AllowedIPs / endpoint / DNS from
+	// the control plane over the tunnel without wiping the private key
+	// (Preferências → «Atualizar configuração do servidor»).
+	MethodRefreshServerConfig = "refresh_server_config"
+
 	// MethodGetLogs devolve as últimas linhas do log do helper (buffer em
 	// memória, ver internal/helper/logbuffer.go) — usado pela página de
 	// diagnóstico da GUI.

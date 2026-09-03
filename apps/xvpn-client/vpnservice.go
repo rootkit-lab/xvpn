@@ -660,6 +660,35 @@ func (s *VPNService) SetMTU(mtu int) error {
 	return client.Call(ipc.MethodSetMTU, helper.MTUSetting{MTU: mtu}, nil)
 }
 
+// RefreshServerConfigResult is what Preferências shows after a successful
+// overlay refresh (no private key).
+type RefreshServerConfigResult struct {
+	AllowedIPs     []string `json:"allowed_ips"`
+	AssignedIP     string   `json:"assigned_ip"`
+	ServerEndpoint string   `json:"server_endpoint"`
+}
+
+// RefreshServerConfig re-fetches AllowedIPs / endpoint / DNS from the
+// server over the tunnel and reapplies the WireGuard peer without wiping
+// the local private key (issue #155).
+func (s *VPNService) RefreshServerConfig() (RefreshServerConfigResult, error) {
+	client, err := ipc.Dial()
+	if err != nil {
+		return RefreshServerConfigResult{}, fmt.Errorf("serviço xvpn-client-helper indisponível: %w", err)
+	}
+	defer client.Close()
+
+	var result helper.RefreshServerConfigResponse
+	if err := client.Call(ipc.MethodRefreshServerConfig, nil, &result); err != nil {
+		return RefreshServerConfigResult{}, fmt.Errorf("actualizando configuração do servidor: %w", err)
+	}
+	return RefreshServerConfigResult{
+		AllowedIPs:     result.AllowedIPs,
+		AssignedIP:     result.AssignedIP,
+		ServerEndpoint: result.ServerEndpoint,
+	}, nil
+}
+
 // GetAutostart/SetAutostart não passam pelo helper — inicialização
 // automática é uma preferência do processo GUI sem privilégio (atalho no
 // espaço do usuário/chave de registro HKCU), ver internal/autostart.

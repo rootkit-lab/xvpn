@@ -290,6 +290,7 @@ func NewRouter(app *App) *gin.Engine {
 		tunnel := apiGroup.Group("", app.RequireTunnelOrigin())
 		{
 			tunnel.GET("/me", app.handleTunnelIdentity)
+			tunnel.POST("/me/config", app.handleTunnelRefreshConfig)
 			tunnel.POST("/me/ssh-key", rateLimit(app.sshKeyLimiter), app.handleRegisterDeviceSSHKey)
 		}
 

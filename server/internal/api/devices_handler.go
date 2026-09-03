@@ -290,9 +290,31 @@ func (a *App) handleListMyDevices(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+// deviceConfigResponse rebuilds the enroll payload for an existing device
+// (AllowedIPs / endpoint / DNS). Private key never appears here.
+func (a *App) deviceConfigResponse(device store.Device) (enrollResponse, error) {
+	var owner store.User
+	_ = a.Store.DB.First(&owner, device.UserID)
+	allowed, err := store.ClientAllowedIPs(a.Store.DB, device)
+	if err != nil {
+		return enrollResponse{}, err
+	}
+	return enrollResponse{
+		AssignedIP:          device.AllowedIP,
+		ServerPublicKey:     a.ServerPublicKey,
+		Endpoint:            a.Config.WireGuardEndpoint,
+		AllowedIPs:          allowed,
+		Username:            owner.Username,
+		PersistentKeepalive: 25,
+		APIVersion:          APIVersion,
+		DNS:                 []string{store.ControlPlaneIP},
+		IntranetHosts:       a.enabledIntranetHosts(),
+	}, nil
+}
+
 // handleRefreshMyDeviceConfig re-emits WireGuard AllowedIPs + endpoint
 // after a network rehome (tenancy /26). Client must apply locally; private
-// key never leaves the device.
+// key never leaves the device. JWT path for the portal.
 // POST /api/me/devices/:id/config
 func (a *App) handleRefreshMyDeviceConfig(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
@@ -305,24 +327,12 @@ func (a *App) handleRefreshMyDeviceConfig(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "dispositivo não encontrado"})
 		return
 	}
-	var owner store.User
-	_ = a.Store.DB.First(&owner, device.UserID)
-	allowed, err := store.ClientAllowedIPs(a.Store.DB, device)
+	resp, err := a.deviceConfigResponse(device)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
-	c.JSON(http.StatusOK, enrollResponse{
-		AssignedIP:          device.AllowedIP,
-		ServerPublicKey:     a.ServerPublicKey,
-		Endpoint:            a.Config.WireGuardEndpoint,
-		AllowedIPs:          allowed,
-		Username:            owner.Username,
-		PersistentKeepalive: 25,
-		APIVersion:          APIVersion,
-		DNS:                 []string{store.ControlPlaneIP},
-		IntranetHosts:       a.enabledIntranetHosts(),
-	})
+	c.JSON(http.StatusOK, resp)
 }
 
 // handleDeleteMyDevice revoga um dispositivo do próprio usuário autenticado

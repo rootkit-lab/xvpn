@@ -103,6 +103,14 @@ type MTUSetting struct {
 	MTU int `json:"mtu"`
 }
 
+// RefreshServerConfigResponse is returned after Preferências pulls a fresh
+// overlay config without wiping the local private key.
+type RefreshServerConfigResponse struct {
+	AllowedIPs     []string `json:"allowed_ips"`
+	AssignedIP     string   `json:"assigned_ip"`
+	ServerEndpoint string   `json:"server_endpoint"`
+}
+
 // Helper orquestra o motor de túnel, o cliente de API e o estado
 // persistido do dispositivo.
 type Helper struct {
@@ -142,8 +150,9 @@ type Helper struct {
 	// escrever no arquivo de estado real (root-only, em /var/lib). Nulos
 	// — como sempre são em produção — caem no comportamento real, ver
 	// identity() e persistState().
-	fetchIdentity func(context.Context) (*apiclient.MeResult, error)
-	saveState     func(*config.DeviceState) error
+	fetchIdentity     func(context.Context) (*apiclient.MeResult, error)
+	fetchDeviceConfig func(context.Context) (*apiclient.DeviceConfigResult, error)
+	saveState         func(*config.DeviceState) error
 }
 
 // identity consulta o servidor por dentro do túnel (só ali a rota
@@ -153,6 +162,13 @@ func (h *Helper) identity(ctx context.Context) (*apiclient.MeResult, error) {
 		return h.fetchIdentity(ctx)
 	}
 	return apiclient.New(apiclient.TunnelBaseURL).Me(ctx)
+}
+
+func (h *Helper) deviceConfig(ctx context.Context) (*apiclient.DeviceConfigResult, error) {
+	if h.fetchDeviceConfig != nil {
+		return h.fetchDeviceConfig(ctx)
+	}
+	return apiclient.New(apiclient.TunnelBaseURL).RefreshDeviceConfig(ctx)
 }
 
 func (h *Helper) persistState(state *config.DeviceState) error {
@@ -233,6 +249,7 @@ func (h *Helper) registerHandlers(server *ipc.Server) {
 	server.Handle(ipc.MethodSetPreferences, h.handleSetPreferences)
 	server.Handle(ipc.MethodGetMTU, h.handleGetMTU)
 	server.Handle(ipc.MethodSetMTU, h.handleSetMTU)
+	server.Handle(ipc.MethodRefreshServerConfig, h.handleRefreshServerConfig)
 	server.Handle(ipc.MethodGetLogs, h.handleGetLogs)
 	server.HandlePeer(ipc.MethodMountSMB, h.handleMountSMB)
 	server.HandlePeer(ipc.MethodUnmountSMB, h.handleUnmountSMB)
@@ -377,6 +394,10 @@ func (h *Helper) handleConnect(_ json.RawMessage) (any, error) {
 // identityRetryDelays: 1ª tentativa imediata + backoff curto. Best-effort —
 // esgotar não falha o Connect.
 var identityRetryDelays = []time.Duration{0, time.Second, 2 * time.Second, 4 * time.Second}
+
+// refreshConfigSettle is a short pause after Connect so 10.66.66.1:8080 is
+// reachable before POST /api/me/config. Tests shrink this to zero.
+var refreshConfigSettle = 300 * time.Millisecond
 
 // refreshIdentityWithRetry tenta GET /api/me várias vezes após o túnel subir.
 func (h *Helper) refreshIdentityWithRetry() {
@@ -595,6 +616,95 @@ func (h *Helper) handleSetMTU(raw json.RawMessage) (any, error) {
 		}
 	}
 	return MTUSetting{MTU: req.MTU}, nil
+}
+
+// handleRefreshServerConfig pulls AllowedIPs / endpoint / DNS from the
+// control plane over the tunnel and reapplies the WireGuard peer without
+// regenerating keys or consuming a new invite.
+func (h *Helper) handleRefreshServerConfig(_ json.RawMessage) (any, error) {
+	h.mu.Lock()
+	if h.state == nil {
+		h.mu.Unlock()
+		return nil, fmt.Errorf("este dispositivo ainda não fez enrollment")
+	}
+	privateKeyBefore := h.state.PrivateKey
+	h.mu.Unlock()
+
+	h.engineMu.Lock()
+	status, err := h.engine.Status()
+	needConnect := err != nil || !status.Connected
+	h.engineMu.Unlock()
+	if needConnect {
+		if _, err := h.handleConnect(nil); err != nil {
+			return nil, fmt.Errorf("não foi possível ligar a VPN para actualizar a configuração: %w", err)
+		}
+		if refreshConfigSettle > 0 {
+			time.Sleep(refreshConfigSettle)
+		}
+	}
+
+	cfgResult, err := h.deviceConfig(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	if len(cfgResult.AllowedIPs) == 0 {
+		return nil, fmt.Errorf("servidor devolveu AllowedIPs vazio — tente de novo ou use um novo convite")
+	}
+
+	h.mu.Lock()
+	if h.state == nil {
+		h.mu.Unlock()
+		return nil, fmt.Errorf("este dispositivo ainda não fez enrollment")
+	}
+	if h.state.PrivateKey != privateKeyBefore {
+		h.mu.Unlock()
+		return nil, fmt.Errorf("estado do dispositivo mudou durante a actualização — tente de novo")
+	}
+	h.state.AssignedIP = cfgResult.AssignedIP
+	h.state.ServerPublicKey = cfgResult.ServerPublicKey
+	h.state.ServerEndpoint = cfgResult.Endpoint
+	h.state.AllowedIPs = cfgResult.AllowedIPs
+	if cfgResult.PersistentKeepalive > 0 {
+		h.state.PersistentKeepalive = int(cfgResult.PersistentKeepalive.Seconds())
+	}
+	if cfgResult.Username != "" {
+		h.state.Username = cfgResult.Username
+	}
+	h.state.DNS = intranetDNS(cfgResult.DNS)
+	if hosts := toConfigHosts(cfgResult.IntranetHosts); len(hosts) > 0 {
+		h.state.IntranetHosts = hosts
+	}
+	saveErr := h.persistState(h.state)
+	tunnelCfg, cfgErr := h.buildTunnelConfig()
+	allowed := append([]string(nil), h.state.AllowedIPs...)
+	assigned := h.state.AssignedIP
+	endpoint := h.state.ServerEndpoint
+	cachedHosts := h.state.IntranetHosts
+	h.mu.Unlock()
+	if saveErr != nil {
+		return nil, fmt.Errorf("salvando configuração actualizada: %w", saveErr)
+	}
+	if cfgErr != nil {
+		return nil, cfgErr
+	}
+
+	h.engineMu.Lock()
+	defer h.engineMu.Unlock()
+	if err := h.engine.Connect(tunnelCfg); err != nil {
+		return nil, fmt.Errorf("configuração salva, mas falha ao reaplicar o túnel: %w", err)
+	}
+	applyIntranetHosts(cachedHosts)
+
+	slog.Info("server config refreshed",
+		"assigned_ip", assigned,
+		"endpoint", endpoint,
+		"allowed_ips", strings.Join(allowed, ","),
+	)
+	return RefreshServerConfigResponse{
+		AllowedIPs:     allowed,
+		AssignedIP:     assigned,
+		ServerEndpoint: endpoint,
+	}, nil
 }
 
 func (h *Helper) handleGetLogs(_ json.RawMessage) (any, error) {

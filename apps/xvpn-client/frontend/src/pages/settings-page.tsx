@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Loader2 } from 'lucide-react'
+import { Loader2, RefreshCw } from 'lucide-react'
 
 import type { Preferences } from '../../bindings/github.com/rootkit-lab/xvpn/client'
 import { VPNService } from '../../bindings/github.com/rootkit-lab/xvpn/client'
@@ -20,7 +20,9 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
   const [mtuDraft, setMtuDraft] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [refreshOk, setRefreshOk] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -98,16 +100,38 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
     }
   }
 
+  async function refreshServerConfig() {
+    setRefreshing(true)
+    setError(null)
+    setRefreshOk(null)
+    try {
+      const result = await VPNService.RefreshServerConfig()
+      const ips = (result.allowed_ips ?? []).join(', ')
+      setRefreshOk(ips ? `Configuração actualizada (${ips}).` : 'Configuração actualizada.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }} className="h-full">
       <WatchShell scroll className="gap-4">
         <WatchPageHeader
           title="Preferências"
           onBack={onBack}
-          trailing={saving ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /> : undefined}
+          trailing={
+            saving || refreshing ? (
+              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+            ) : undefined
+          }
         />
 
         {error && <p className="relative z-10 font-display text-[13px] text-destructive">{error}</p>}
+        {refreshOk && !error && (
+          <p className="relative z-10 font-display text-[13px] text-emerald-400">{refreshOk}</p>
+        )}
 
         {loading || !prefs ? (
           <p className="relative z-10 font-display text-[13px] text-muted-foreground">Carregando…</p>
@@ -145,7 +169,10 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
               </p>
               <div className="mt-3 flex items-end gap-2">
                 <div className="flex flex-1 flex-col gap-1.5">
-                  <Label htmlFor="mtu-override" className="font-display text-[10px] uppercase tracking-[0.14em] text-muted-foreground/80">
+                  <Label
+                    htmlFor="mtu-override"
+                    className="font-display text-[10px] uppercase tracking-[0.14em] text-muted-foreground/80"
+                  >
                     MTU
                   </Label>
                   <Input
@@ -162,12 +189,28 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
                 <button
                   type="button"
                   onClick={saveMTU}
-                  disabled={saving}
+                  disabled={saving || refreshing}
                   className="rounded-xl bg-primary px-3.5 py-2 font-display text-[13px] font-semibold text-primary-foreground disabled:opacity-50"
                 >
                   Salvar
                 </button>
               </div>
+            </div>
+            <div className="watch-complication rounded-[18px] px-3.5 py-3">
+              <p className="font-display text-[13px] font-semibold tracking-tight">Configuração do servidor</p>
+              <p className="mt-1 font-display text-[11px] leading-snug text-muted-foreground">
+                Actualiza AllowedIPs, endpoint e DNS do painel sem apagar este dispositivo (a chave privada permanece
+                local). Liga a VPN se ainda não estiver conectada.
+              </p>
+              <button
+                type="button"
+                onClick={refreshServerConfig}
+                disabled={saving || refreshing}
+                className="mt-3 inline-flex items-center gap-2 rounded-xl bg-primary px-3.5 py-2 font-display text-[13px] font-semibold text-primary-foreground disabled:opacity-50"
+              >
+                {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                Atualizar configuração do servidor
+              </button>
             </div>
           </div>
         )}

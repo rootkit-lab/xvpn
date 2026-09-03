@@ -44,6 +44,7 @@ Auth no browser: cookie `ihuull_session` (`Domain=.ihuull.com`, Secure, HttpOnly
 | Método | Path | Auth |
 |---|---|---|
 | GET | `/api/me` | IP do peer na subnet |
+| POST | `/api/me/config` | IP do peer — refresh AllowedIPs/endpoint sem wipe de chave |
 | POST | `/api/me/ssh-key` | IP do peer |
 
 ## Usuários e devices (RBAC)

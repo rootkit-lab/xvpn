@@ -22,6 +22,7 @@ func TestMain(m *testing.M) {
 	// Retries de /api/me em produção usam segundos; nos testes mantém
 	// o pacote rápido (Connect dispara refresh em background).
 	identityRetryDelays = []time.Duration{0, time.Millisecond}
+	refreshConfigSettle = 0
 	os.Exit(m.Run())
 }
 
@@ -473,6 +474,49 @@ func TestBuildTunnelConfig_FullTunnelKeepsServerAllowedIPs(t *testing.T) {
 	}
 	if len(cfg.AllowedIPs) != 2 || cfg.AllowedIPs[0] != "0.0.0.0/0" {
 		t.Fatalf("full tunnel deveria preservar AllowedIPs do servidor, obtido %v", cfg.AllowedIPs)
+	}
+}
+
+func TestHandleRefreshServerConfig_UpdatesAllowedIPsKeepsPrivateKey(t *testing.T) {
+	engine := &fakeEngine{}
+	state := testDeviceState(t)
+	state.AllowedIPs = []string{"10.66.66.0/24"}
+	privBefore := state.PrivateKey
+	pubBefore := state.PublicKey
+
+	h := newTestHelper(t, engine, state)
+	h.fetchDeviceConfig = func(context.Context) (*apiclient.DeviceConfigResult, error) {
+		return &apiclient.DeviceConfigResult{
+			AssignedIP:          "10.66.66.9/32",
+			ServerPublicKey:     state.ServerPublicKey,
+			Endpoint:            "203.0.113.10:51820",
+			AllowedIPs:          []string{"10.66.66.0/24", "10.66.96.0/24"},
+			PersistentKeepalive: 25 * time.Second,
+			Username:            "alice",
+			DNS:                 []string{"10.66.66.1"},
+		}, nil
+	}
+
+	raw, err := h.handleRefreshServerConfig(nil)
+	if err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	resp, ok := raw.(RefreshServerConfigResponse)
+	if !ok {
+		t.Fatalf("tipo inesperado: %T", raw)
+	}
+	if len(resp.AllowedIPs) != 2 || resp.AllowedIPs[1] != "10.66.96.0/24" {
+		t.Fatalf("AllowedIPs na resposta = %v", resp.AllowedIPs)
+	}
+	if h.state.PrivateKey != privBefore || h.state.PublicKey != pubBefore {
+		t.Fatal("refresh não pode alterar o par de chaves")
+	}
+	if h.state.Username != "alice" {
+		t.Fatalf("username = %q", h.state.Username)
+	}
+	last := engine.LastConfig()
+	if len(last.AllowedIPs) != 2 || last.AllowedIPs[1] != "10.66.96.0/24" {
+		t.Fatalf("motor recebeu AllowedIPs=%v", last.AllowedIPs)
 	}
 }
 

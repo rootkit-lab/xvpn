@@ -184,6 +184,61 @@ func (c *Client) Me(ctx context.Context) (*MeResult, error) {
 	return &result, nil
 }
 
+// DeviceConfigResult is the public half of an enroll response — enough to
+// refresh local AllowedIPs / endpoint without touching the private key.
+type DeviceConfigResult struct {
+	AssignedIP          string
+	ServerPublicKey     string
+	Endpoint            string
+	AllowedIPs          []string
+	PersistentKeepalive time.Duration
+	Username            string
+	DNS                 []string
+	IntranetHosts       []HostEntry
+}
+
+type deviceConfigResponse struct {
+	AssignedIP          string      `json:"assigned_ip"`
+	ServerPublicKey     string      `json:"server_public_key"`
+	Endpoint            string      `json:"endpoint"`
+	AllowedIPs          string      `json:"allowed_ips"`
+	PersistentKeepalive int         `json:"persistent_keepalive"`
+	Username            string      `json:"username"`
+	DNS                 []string    `json:"dns"`
+	IntranetHosts       []HostEntry `json:"intranet_hosts"`
+}
+
+// RefreshDeviceConfig pulls current overlay AllowedIPs from the control
+// plane over the tunnel (POST /api/me/config). Private key stays local.
+func (c *Client) RefreshDeviceConfig(ctx context.Context) (*DeviceConfigResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, tunnelTimeout)
+	defer cancel()
+
+	var resp deviceConfigResponse
+	if err := c.doJSON(ctx, http.MethodPost, "/api/me/config", nil, &resp); err != nil {
+		return nil, fmt.Errorf("não foi possível actualizar a configuração do servidor — conecte a VPN e tente de novo: %w", err)
+	}
+
+	allowedIPs := make([]string, 0, 4)
+	for _, ip := range strings.Split(resp.AllowedIPs, ",") {
+		ip = strings.TrimSpace(ip)
+		if ip != "" {
+			allowedIPs = append(allowedIPs, ip)
+		}
+	}
+
+	return &DeviceConfigResult{
+		AssignedIP:          resp.AssignedIP,
+		ServerPublicKey:     resp.ServerPublicKey,
+		Endpoint:            resp.Endpoint,
+		AllowedIPs:          allowedIPs,
+		PersistentKeepalive: time.Duration(resp.PersistentKeepalive) * time.Second,
+		Username:            resp.Username,
+		DNS:                 resp.DNS,
+		IntranetHosts:       resp.IntranetHosts,
+	}, nil
+}
+
 // SSHKeyResult é a confirmação do registro da chave pública. Changed é
 // false quando a mesma chave já estava registrada (o servidor é
 // idempotente); SFTPEnabled reflete o toggle do painel — a chave é aceita

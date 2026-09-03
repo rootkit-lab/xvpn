@@ -116,6 +116,9 @@ export function sshUserForInstance(inst: XEC2Instance, images: XEC2Image[] = [])
   const name = (img?.name || inst.image_id || '').toLowerCase()
   if (name.includes('ubuntu')) return 'ubuntu'
   if (name.includes('debian')) return 'debian'
+  if (name.includes('alpine')) return 'alpine'
+  if (name.includes('fedora')) return 'fedora'
+  if (name.includes('kali')) return 'kali'
   if (name.includes('centos') || name.includes('rocky') || name.includes('alma')) return 'centos'
   return 'ubuntu'
 }

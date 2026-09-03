@@ -367,6 +367,14 @@ func (s *Store) ListXEC2InstancesByStatus(status string) ([]XEC2Instance, error)
 	return rows, err
 }
 
+// UpdateXEC2InstanceSSHKeyID associates (or clears) the key pair on an instance.
+func (s *Store) UpdateXEC2InstanceSSHKeyID(id uint, keyID *uint) error {
+	if s == nil || s.DB == nil {
+		return gorm.ErrInvalidDB
+	}
+	return s.DB.Model(&XEC2Instance{}).Where("id = ?", id).Update("ssh_key_id", keyID).Error
+}
+
 // TerminateXEC2Instance moves the instance toward terminated (via terminating).
 // Idempotent if already terminated.
 func (s *Store) TerminateXEC2Instance(id uint) error {

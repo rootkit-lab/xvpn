@@ -3544,6 +3544,28 @@ export const api = {
     ),
   getXEC2Instance: (id: number) => request<XEC2Instance>('/v1/xec2/instances/' + id),
   getXEC2Metadata: (id: number) => request<XEC2Metadata>('/v1/xec2/instances/' + id + '/metadata'),
+  getXEC2Console: (id: number) =>
+    request<{
+      instance_id: number
+      name: string
+      status: string
+      serial: boolean
+      serial_ws_path: string
+      has_key_pair: boolean
+      ssh_user?: string
+      hint?: string
+      vnc?: { available: boolean; listen?: string; display?: string; note?: string }
+    }>('/v1/xec2/instances/' + id + '/console'),
+  replaceXEC2Key: (id: number, body: { ssh_key_id: number; stop_if_running?: boolean }) =>
+    request<{
+      instance: XEC2Instance
+      ssh_user: string
+      injected: boolean
+      started: boolean
+    }>('/v1/xec2/instances/' + id + '/replace-key', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   createXEC2Instance: (body: {
     name: string
     plan_name: string

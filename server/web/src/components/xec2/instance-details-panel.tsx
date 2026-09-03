@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { XMONITOR_CORP_ORIGIN } from '@/lib/product-host'
 import { CopyInline } from './copy-inline'
 import { XEC2StatusBadge } from './status-badge'
+import { SerialConsolePanel } from './serial-console-panel'
 import {
   buildSshCommand,
   downloadRdpFile,
@@ -72,6 +73,10 @@ export function InstanceDetailsPanel({
   const [metaError, setMetaError] = useState('')
   const [domain, setDomain] = useState('')
   const [visibility, setVisibility] = useState('vpn')
+  const [connectMethod, setConnectMethod] = useState<'serial' | 'ssh' | 'replace'>('serial')
+  const [serialOpen, setSerialOpen] = useState(false)
+  const [replaceKeyId, setReplaceKeyId] = useState('')
+  const [consoleHint, setConsoleHint] = useState('')
 
   const iid = formatInstanceId(instance.id)
   const privateIp = instancePrivateIp(instance)
@@ -81,12 +86,37 @@ export function InstanceDetailsPanel({
   const host = connect.host
   const windows = isWindowsOs(instance.os_type)
   const key = keys.find((k) => k.id === instance.ssh_key_id)
+  const hasKey = !!key
   const user = sshUserForInstance(instance, images)
   const sshCmd = buildSshCommand({ keyName: key?.name, user, host: host || privateIp })
 
   useEffect(() => {
     setTab(initialTab)
   }, [instance.id, initialTab])
+
+  useEffect(() => {
+    // Prefer serial when no private key (AWS-like recovery path).
+    setConnectMethod(hasKey || windows ? 'ssh' : 'serial')
+    setSerialOpen(false)
+    setReplaceKeyId(keys[0] ? String(keys[0].id) : '')
+    setConsoleHint('')
+  }, [instance.id, hasKey, windows, keys])
+
+  useEffect(() => {
+    let cancelled = false
+    if (tab !== 'connect') return
+    void (async () => {
+      try {
+        const info = await api.getXEC2Console(instance.id)
+        if (!cancelled) setConsoleHint(info.hint || info.vnc?.note || '')
+      } catch {
+        if (!cancelled) setConsoleHint('')
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [tab, instance.id])
 
   useEffect(() => {
     let cancelled = false
@@ -133,6 +163,31 @@ export function InstanceDetailsPanel({
       await onReload()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Falha ao desanexar')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function injectKey() {
+    const id = Number(replaceKeyId)
+    if (!id) {
+      toast.error('Seleccione um key pair')
+      return
+    }
+    setBusy('replace-key')
+    try {
+      const res = await api.replaceXEC2Key(instance.id, {
+        ssh_key_id: id,
+        stop_if_running: instance.status === 'running',
+      })
+      toast.success(
+        res.started
+          ? `Chave injectada e instância a arrancar (user ${res.ssh_user})`
+          : `Chave injectada (user ${res.ssh_user}) — Start quando quiser SSH`,
+      )
+      await onReload()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao injectar chave')
     } finally {
       setBusy('')
     }
@@ -233,89 +288,199 @@ export function InstanceDetailsPanel({
             </dl>
           </TabsContent>
 
-          <TabsContent value="connect" className="mt-0 space-y-6">
-            {windows ? (
+          <TabsContent value="connect" className="mt-0 space-y-4">
+            <div>
+              <h3 className="text-sm font-semibold">Connect to instance</h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {iid} · {instance.name} ·{' '}
+                <XEC2StatusBadge status={instance.status} message={instance.status_message} />
+              </p>
+              {!hasKey && !windows ? (
+                <p className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                  Key pair name = — — sem private key. Use <strong>Serial console</strong> ou{' '}
+                  <strong>Replace / inject SSH public key</strong>.
+                </p>
+              ) : null}
+              {consoleHint ? <p className="mt-2 text-xs text-muted-foreground">{consoleHint}</p> : null}
+            </div>
+
+            {!windows ? (
+              <fieldset className="space-y-2">
+                <legend className="sr-only">Connection method</legend>
+                {(
+                  [
+                    ['serial', 'EC2 Instance Connect — Serial console (recomendado sem chave)'],
+                    ['ssh', 'SSH client (requer private key)'],
+                    ['replace', 'Replace / inject SSH public key'],
+                  ] as const
+                ).map(([value, label]) => (
+                  <label key={value} className="flex cursor-pointer items-start gap-2 text-sm">
+                    <input
+                      type="radio"
+                      className="mt-1"
+                      name="xec2-connect-method"
+                      checked={connectMethod === value}
+                      onChange={() => setConnectMethod(value)}
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </fieldset>
+            ) : null}
+
+            {windows || connectMethod === 'ssh' ? (
+              windows ? (
+                <div className="space-y-3">
+                  <h3 className="text-sm font-semibold">Connect to your instance using Remote Desktop (RDP)</h3>
+                  <ol className="list-decimal space-y-3 pl-5 text-sm text-muted-foreground">
+                    <li>
+                      Host address:{' '}
+                      <CopyInline value={host ? `${host}:3389` : ''} label="RDP host" className="text-foreground" />
+                      {host ? (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Fonte: <span className="font-mono text-foreground">{connect.source}</span> — {connect.reason}
+                        </p>
+                      ) : null}
+                      {connect.warning ? (
+                        <p className="mt-1 text-xs text-amber-400">{connect.warning}</p>
+                      ) : null}
+                    </li>
+                    <li>
+                      Username:{' '}
+                      <CopyInline value="Administrator" label="Username" className="text-foreground" />
+                    </li>
+                    <li>Download and open the Remote Desktop file, then enter the Administrator password when prompted.</li>
+                  </ol>
+                  <Button
+                    type="button"
+                    className="bg-[#ff9900] text-black hover:bg-[#e88b00]"
+                    disabled={!host}
+                    onClick={() => {
+                      if (!host) return
+                      downloadRdpFile(instance.name || iid, host)
+                      toast.success('Ficheiro .rdp descarregado')
+                    }}
+                  >
+                    <Download className="size-4" />
+                    Download Remote Desktop file
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <h3 className="text-sm font-semibold">Connect to your instance using SSH</h3>
+                  {!hasKey ? (
+                    <p className="text-xs text-amber-400">
+                      Sem key pair associada — o comando abaixo assume um ficheiro `.pem` que pode não existir.
+                      Prefira Serial ou Inject key.
+                    </p>
+                  ) : null}
+                  <ol className="list-decimal space-y-3 pl-5 text-sm text-muted-foreground">
+                    <li>
+                      Host:{' '}
+                      <CopyInline value={host} label="SSH host" className="text-foreground" />
+                      {host ? (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Fonte: <span className="font-mono text-foreground">{connect.source}</span> — {connect.reason}
+                        </p>
+                      ) : null}
+                      {connect.warning ? (
+                        <p className="mt-1 text-xs text-amber-400">{connect.warning}</p>
+                      ) : null}
+                    </li>
+                    <li>
+                      Locate your private key file (for example{' '}
+                      <code className="text-foreground">~/.ssh/{key?.name || 'key'}.pem</code>).
+                    </li>
+                    <li>
+                      Run{' '}
+                      <CopyInline
+                        value={`chmod 400 ~/.ssh/${key?.name || 'key'}.pem`}
+                        label="chmod"
+                        className="text-foreground"
+                      />
+                    </li>
+                    <li>
+                      Connect with:
+                      <div className="mt-1">
+                        <CopyInline value={sshCmd} label="SSH command" className="text-foreground" />
+                      </div>
+                    </li>
+                    <li>
+                      Via VPN overlay, prefer the <code className="text-foreground">*.corp</code> domain (
+                      <CopyInline
+                        value={instance.vpn_domain || ''}
+                        label="VPN domain"
+                        className="text-foreground"
+                      />
+                      ).
+                    </li>
+                  </ol>
+                </div>
+              )
+            ) : null}
+
+            {!windows && connectMethod === 'serial' ? (
               <div className="space-y-3">
-                <h3 className="text-sm font-semibold">Connect to your instance using Remote Desktop (RDP)</h3>
-                <ol className="list-decimal space-y-3 pl-5 text-sm text-muted-foreground">
-                  <li>
-                    Host address:{' '}
-                    <CopyInline value={host ? `${host}:3389` : ''} label="RDP host" className="text-foreground" />
-                    {host ? (
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Fonte: <span className="font-mono text-foreground">{connect.source}</span> — {connect.reason}
-                      </p>
-                    ) : null}
-                    {connect.warning ? (
-                      <p className="mt-1 text-xs text-amber-400">{connect.warning}</p>
-                    ) : null}
-                  </li>
-                  <li>
-                    Username:{' '}
-                    <CopyInline value="Administrator" label="Username" className="text-foreground" />
-                  </li>
-                  <li>Download and open the Remote Desktop file, then enter the Administrator password when prompted.</li>
-                </ol>
+                <p className="text-sm text-muted-foreground">
+                  Serial console via WebSocket no portal (virsh console no host). Requer XVPN ligada e acesso ao
+                  portal *.corp — VNC/serial nunca em eth0.
+                </p>
                 <Button
                   type="button"
                   className="bg-[#ff9900] text-black hover:bg-[#e88b00]"
-                  disabled={!host}
-                  onClick={() => {
-                    if (!host) return
-                    downloadRdpFile(instance.name || iid, host)
-                    toast.success('Ficheiro .rdp descarregado')
-                  }}
+                  disabled={instance.status !== 'running' || !canManage}
+                  onClick={() => setSerialOpen(true)}
                 >
-                  <Download className="size-4" />
-                  Download Remote Desktop file
+                  Open serial console
                 </Button>
+                <SerialConsolePanel
+                  instanceId={instance.id}
+                  instanceName={instance.name}
+                  open={serialOpen}
+                  onClose={() => setSerialOpen(false)}
+                />
               </div>
-            ) : (
+            ) : null}
+
+            {!windows && connectMethod === 'replace' ? (
               <div className="space-y-3">
-                <h3 className="text-sm font-semibold">Connect to your instance using SSH</h3>
-                <ol className="list-decimal space-y-3 pl-5 text-sm text-muted-foreground">
-                  <li>
-                    Host:{' '}
-                    <CopyInline value={host} label="SSH host" className="text-foreground" />
-                    {host ? (
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Fonte: <span className="font-mono text-foreground">{connect.source}</span> — {connect.reason}
-                      </p>
-                    ) : null}
-                    {connect.warning ? (
-                      <p className="mt-1 text-xs text-amber-400">{connect.warning}</p>
-                    ) : null}
-                  </li>
-                  <li>
-                    Locate your private key file (for example{' '}
-                    <code className="text-foreground">~/.ssh/{key?.name || 'key'}.pem</code>).
-                  </li>
-                  <li>
-                    Run{' '}
-                    <CopyInline
-                      value={`chmod 400 ~/.ssh/${key?.name || 'key'}.pem`}
-                      label="chmod"
-                      className="text-foreground"
-                    />
-                  </li>
-                  <li>
-                    Connect with:
-                    <div className="mt-1">
-                      <CopyInline value={sshCmd} label="SSH command" className="text-foreground" />
+                <p className="text-sm text-muted-foreground">
+                  Associa um key pair e injecta a <em>public</em> key no disco da instância (clone COW se ainda
+                  usar AMI partilhada). Se Running, a VM é stop→inject→start. Depois:{' '}
+                  <code className="text-foreground">ssh -i ~/.ssh/&lt;key&gt;.pem {user}@{host || privateIp || '…'}</code>
+                </p>
+                {keys.length === 0 ? (
+                  <p className="text-sm text-amber-400">
+                    Nenhum key pair no tenant — crie em Key pairs (importe a public key OpenSSH).
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap items-end gap-2">
+                    <div className="min-w-[200px] flex-1 space-y-1">
+                      <Label htmlFor="xec2-replace-key">Key pair</Label>
+                      <select
+                        id="xec2-replace-key"
+                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                        value={replaceKeyId}
+                        onChange={(e) => setReplaceKeyId(e.target.value)}
+                      >
+                        {keys.map((k) => (
+                          <option key={k.id} value={k.id}>
+                            {k.name}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                  </li>
-                  <li>
-                    Via VPN overlay, prefer the <code className="text-foreground">*.corp</code> domain when attached (
-                    <CopyInline
-                      value={instance.vpn_domain || ''}
-                      label="VPN domain"
-                      className="text-foreground"
-                    />
-                    ).
-                  </li>
-                </ol>
+                    <Button
+                      type="button"
+                      disabled={!!busy || !canManage || !replaceKeyId}
+                      onClick={() => void injectKey()}
+                    >
+                      {busy === 'replace-key' ? '…' : 'Inject into instance'}
+                    </Button>
+                  </div>
+                )}
               </div>
-            )}
+            ) : null}
           </TabsContent>
 
           <TabsContent value="security" className="mt-0 space-y-3">

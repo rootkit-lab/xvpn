@@ -48,20 +48,28 @@ func (a *App) buildXEC2Spec(inst store.XEC2Instance, action string) (provision.X
 	if osType == "" {
 		osType = img.OSType
 	}
+	diskPath := img.Path
+	// Prefer dedicated per-instance overlay when already cloned.
+	instDisk := provision.InstanceDiskPath(inst.Name)
+	drv := a.xec2Driver()
+	if drv.Runner.FileExists(instDisk) {
+		diskPath = instDisk
+	}
 	return provision.XEC2Spec{
 		Action:        action,
 		InstanceName:  inst.Name,
 		VCPU:          inst.VCPU,
 		MemoryMB:      inst.MemoryMB,
-		DiskPath:      img.Path,
+		DiskPath:      diskPath,
 		OSType:        osType,
 		KeyPairPublic: keyPub,
 		UserData:      inst.UserData,
 		Network:       provision.XEC2NetworkDefault,
+		VNCEnabled:    true, // loopback only — never 0.0.0.0 (RenderDomainXML)
 	}, nil
 }
 
-// applyXEC2Provision runs preflight + define/start (or start if domain exists).
+// applyXEC2Provision runs preflight + clone overlay + define/start (or start if domain exists).
 func (a *App) applyXEC2Provision(inst *store.XEC2Instance) error {
 	if inst == nil {
 		return fmt.Errorf("xec2 instance nil")
@@ -75,6 +83,18 @@ func (a *App) applyXEC2Provision(inst *store.XEC2Instance) error {
 		_ = a.Store.DB.Model(&store.XEC2Instance{}).Where("id = ?", inst.ID).
 			Update("image_id", defaultXEC2ImageID(inst.OSType)).Error
 		inst.ImageID = defaultXEC2ImageID(inst.OSType)
+	}
+	img, err := resolveXEC2Image(*inst)
+	if err != nil {
+		return err
+	}
+	// Clone catalog AMI → dedicated overlay before define (never mutate shared AMI).
+	if !provision.IsInstanceDiskPath(spec.DiskPath) {
+		cloned, err := drv.CloneInstanceDisk(inst.Name, img.Path)
+		if err != nil {
+			return err
+		}
+		spec.DiskPath = cloned
 	}
 	if err := drv.PreflightCreate(spec); err != nil {
 		return err

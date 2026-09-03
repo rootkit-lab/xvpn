@@ -69,6 +69,7 @@ type XEC2Spec struct {
 type XEC2Runner interface {
 	Virsh(args ...string) error
 	VirshOutput(args ...string) (string, error)
+	HostCmd(name string, args ...string) (string, error)
 	MkdirAll(path string, perm os.FileMode) error
 	WriteFile(path, content string, perm os.FileMode) error
 	Remove(path string) error
@@ -87,6 +88,19 @@ func (osXEC2Runner) Virsh(args ...string) error {
 
 func (osXEC2Runner) VirshOutput(args ...string) (string, error) {
 	return virshCombined(args...)
+}
+
+func (osXEC2Runner) HostCmd(name string, args ...string) (string, error) {
+	bin, err := exec.LookPath(name)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", name, err)
+	}
+	cmd := exec.Command(bin, args...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return string(out), fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+	}
+	return string(out), nil
 }
 
 func (osXEC2Runner) MkdirAll(path string, perm os.FileMode) error {
@@ -129,6 +143,8 @@ type FakeRunner struct {
 	// FailVirsh maps the first virsh arg (e.g. "start") to an error.
 	FailVirsh map[string]error
 	Output    map[string]string
+	// FailHost maps binary name to error for HostCmd.
+	FailHost map[string]error
 }
 
 func (f *FakeRunner) Virsh(args ...string) error {
@@ -174,6 +190,24 @@ func (f *FakeRunner) VirshOutput(args ...string) (string, error) {
 	return "", nil
 }
 
+func (f *FakeRunner) HostCmd(name string, args ...string) (string, error) {
+	f.Calls = append(f.Calls, append([]string{name}, args...))
+	if f.FailHost != nil {
+		if err, ok := f.FailHost[name]; ok {
+			return "", err
+		}
+	}
+	// qemu-img create … dest → mark dest as existing for FileExists.
+	if name == "qemu-img" && len(args) >= 1 && args[0] == "create" {
+		dest := args[len(args)-1]
+		if f.ExistPaths == nil {
+			f.ExistPaths = map[string]bool{}
+		}
+		f.ExistPaths[dest] = true
+	}
+	return "", nil
+}
+
 func (f *FakeRunner) MkdirAll(path string, _ os.FileMode) error {
 	if f.Dirs == nil {
 		f.Dirs = map[string]bool{}
@@ -197,12 +231,18 @@ func (f *FakeRunner) Remove(path string) error {
 
 func (f *FakeRunner) FileExists(path string) bool {
 	if f.ExistPaths != nil {
-		return f.ExistPaths[path]
+		if v, ok := f.ExistPaths[path]; ok {
+			return v
+		}
 	}
 	if f.Files != nil {
 		if _, ok := f.Files[path]; ok {
 			return true
 		}
+	}
+	// Per-instance overlays do not exist until qemu-img create.
+	if IsInstanceDiskPath(path) {
+		return false
 	}
 	return xec2DiskPathRe.MatchString(path)
 }
@@ -392,9 +432,17 @@ func (d *XEC2Driver) DomainDefined(name string) bool {
 }
 
 // DefineAndStart writes domain XML, virsh define, then virsh start.
+// When KeyPairPublic is set and DiskPath is an instance disk, injects the
+// pubkey offline via virt-customize before start.
 func (d *XEC2Driver) DefineAndStart(spec XEC2Spec) error {
 	if err := d.PreflightCreate(spec); err != nil {
 		return err
+	}
+	if spec.KeyPairPublic != "" && IsInstanceDiskPath(spec.DiskPath) {
+		user := LinuxSSHUser(spec.OSType, spec.OSType)
+		if err := d.InjectSSHAuthorizedKey(spec.DiskPath, user, spec.KeyPairPublic); err != nil {
+			return err
+		}
 	}
 	xmlBody, err := RenderDomainXML(spec)
 	if err != nil {

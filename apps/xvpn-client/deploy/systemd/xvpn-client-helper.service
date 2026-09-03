@@ -1,8 +1,8 @@
 [Unit]
 Description=XVPN client helper (gerencia o túnel WireGuard com privilégio)
 Documentation=https://github.com/rootkit-lab/xvpn
-After=network-online.target
-Wants=network-online.target
+After=network-online.target dbus.socket
+Wants=network-online.target dbus.socket
 
 [Service]
 Type=simple

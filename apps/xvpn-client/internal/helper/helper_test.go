@@ -432,6 +432,12 @@ func TestCheckConnection_ReconnectDoesNotBlockUnrelatedIPCCalls(t *testing.T) {
 	}
 }
 
+func TestIntranetDNS_IgnoresEmpty(t *testing.T) {
+	if got := intranetDNS([]string{"", "  ", "10.66.66.1"}); len(got) != 1 || got[0] != "10.66.66.1" {
+		t.Fatalf("deveria filtrar entradas vazias, obtido %v", got)
+	}
+}
+
 func TestIntranetDNS_DefaultsToGateway(t *testing.T) {
 	if got := intranetDNS(nil); len(got) != 1 || got[0] != "10.66.66.1" {
 		t.Fatalf("sem DNS do servidor deveria cair no gateway, obtido %v", got)

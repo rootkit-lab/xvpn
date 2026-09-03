@@ -12,6 +12,7 @@ import (
 	"log"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -594,8 +595,14 @@ func (h *Helper) handleGetLogs(_ json.RawMessage) (any, error) {
 // intranetDNS garante o resolvedor da wg0 mesmo em devices enrolled
 // antes da Fase 23 (estado sem o campo DNS).
 func intranetDNS(fromServer []string) []string {
-	if len(fromServer) > 0 {
-		return fromServer
+	out := make([]string, 0, len(fromServer))
+	for _, s := range fromServer {
+		if ip := strings.TrimSpace(s); ip != "" {
+			out = append(out, ip)
+		}
+	}
+	if len(out) > 0 {
+		return out
 	}
 	return []string{"10.66.66.1"}
 }

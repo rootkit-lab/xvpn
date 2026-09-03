@@ -4,6 +4,7 @@ import type { ProductId } from '@xvpn/ui/react/products'
 
 export const PANEL_ORIGIN = 'https://xvpn.ihuull.com'
 export const XPORTAL_ORIGIN = 'https://xportal.ihuull.com'
+export const XPORTAL_CORP_ORIGIN = 'https://xportal.corp.ihuull.com'
 export const XADMIN_CORP_ORIGIN = 'https://xadmin.corp.ihuull.com'
 export const MARKETPLACE_ORIGIN = 'https://marketplace.ihuull.com'
 export const XDRIVER_ORIGIN = 'https://xdriver.ihuull.com'
@@ -32,6 +33,7 @@ const SAFE_RETURN_HOSTS = new Set([
   'xauth.ihuull.com',
   'xvpn.ihuull.com',
   'xportal.ihuull.com',
+  'xportal.corp.ihuull.com',
   'marketplace.ihuull.com',
   'xdriver.ihuull.com',
   'xdriver.corp.ihuull.com',
@@ -45,6 +47,7 @@ const SAFE_RETURN_HOSTS = new Set([
   'xauth.localhost',
   'xvpn.localhost',
   'xportal.localhost',
+  'xportal.corp.localhost',
   'xadmin.corp.localhost',
   'xgit.corp.localhost',
   'xcodespaces.corp.localhost',
@@ -69,7 +72,14 @@ export function productKind(hostname = window.location.hostname): ProductKind {
   if (host === 'xcodespaces.corp.ihuull.com' || host === 'xcodespaces.corp.localhost') return 'xcodespaces-corp'
   if (host === 'xmonitor.corp.ihuull.com' || host === 'xmonitor.corp.localhost') return 'xmonitor-corp'
   if (/^cs-[a-f0-9]{12}\.corp\.(ihuull\.com|localhost)$/.test(host)) return 'xcodespaces-corp'
-  if (host === 'xportal.ihuull.com' || host === 'xportal.localhost') return 'xportal'
+  if (
+    host === 'xportal.ihuull.com' ||
+    host === 'xportal.corp.ihuull.com' ||
+    host === 'xportal.localhost' ||
+    host === 'xportal.corp.localhost'
+  ) {
+    return 'xportal'
+  }
   if (host === 'xvpn.ihuull.com' || host === 'xvpn.localhost' || host === 'localhost' || host === '127.0.0.1') {
     return 'xvpn'
   }
@@ -138,6 +148,22 @@ export function xauthOrigin(hostname = typeof window === 'undefined' ? '' : wind
   return XAUTH_ORIGIN
 }
 
+/** Compute console paths on public xportal should return on xportal.corp (VPN). */
+function rewriteXportalComputeReturn(u: URL): URL {
+  const host = u.hostname.toLowerCase()
+  if (host !== 'xportal.ihuull.com' && host !== 'xportal.localhost') return u
+  const p = u.pathname.replace(/\/+$/, '') || '/'
+  if (
+    p === '/xec2' ||
+    p.startsWith('/xec2/') ||
+    p === '/xcontainers' ||
+    p.startsWith('/xcontainers/')
+  ) {
+    u.hostname = host.endsWith('.localhost') ? 'xportal.corp.localhost' : 'xportal.corp.ihuull.com'
+  }
+  return u
+}
+
 /** Return URL só para hosts ihuull conhecidos — bloqueia open redirect. */
 export function safeReturnURL(raw: string | null | undefined): string | null {
   if (!raw) return null
@@ -150,6 +176,7 @@ export function safeReturnURL(raw: string | null | undefined): string | null {
     if (host === 'vpn.ihuull.com' || host === 'vpn.localhost') {
       u.hostname = host.endsWith('.localhost') ? 'xvpn.localhost' : 'xvpn.ihuull.com'
     }
+    rewriteXportalComputeReturn(u)
     const hostOk =
       SAFE_RETURN_HOSTS.has(u.hostname.toLowerCase()) ||
       /^cs-[a-f0-9]{12}\.corp\.(ihuull\.com|localhost)$/.test(u.hostname.toLowerCase())
@@ -204,8 +231,14 @@ export function serialConsoleWsBase(hostname = window.location.hostname): string
     if (typeof window === 'undefined') return 'http://localhost'
     return `${window.location.protocol}//${window.location.host}`
   }
+  if (host === 'xportal.corp.ihuull.com' || host === 'xportal.corp.localhost') {
+    return `https://${host}`
+  }
   const kind = productKind(host)
-  if (kind === 'xportal' || kind === 'xvpn' || kind === 'marketplace' || kind === 'xauth') {
+  if (kind === 'xportal') {
+    return XPORTAL_CORP_ORIGIN
+  }
+  if (kind === 'xvpn' || kind === 'marketplace' || kind === 'xauth') {
     return CORP_ORIGIN
   }
   if (host === 'corp.ihuull.com' || host.endsWith('.corp.ihuull.com')) {

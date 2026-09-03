@@ -643,7 +643,10 @@ export function pageMetaForPath(pathname: string, hostname?: string): PageMeta {
     hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '')
   // Lazy import avoided: productKind is tiny and host-only.
   const isPortal =
-    host === 'xportal.ihuull.com' || host === 'xportal.localhost'
+    host === 'xportal.ihuull.com' ||
+    host === 'xportal.corp.ihuull.com' ||
+    host === 'xportal.localhost' ||
+    host === 'xportal.corp.localhost'
 
   if (isPortal) {
     return (

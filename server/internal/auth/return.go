@@ -27,6 +27,7 @@ var safeReturnHosts = map[string]struct{}{
 	"xauth.ihuull.com":            {},
 	"xvpn.ihuull.com":             {},
 	"xportal.ihuull.com":          {},
+	"xportal.corp.ihuull.com":     {},
 	"marketplace.ihuull.com":      {},
 	"xdriver.ihuull.com":          {},
 	"xdriver.corp.ihuull.com":     {},
@@ -41,6 +42,7 @@ var safeReturnHosts = map[string]struct{}{
 	"xauth.localhost":             {},
 	"xvpn.localhost":              {},
 	"xportal.localhost":           {},
+	"xportal.corp.localhost":      {},
 	"xadmin.corp.localhost":       {},
 	"xgit.corp.localhost":         {},
 	"xcodespaces.corp.localhost":  {},
@@ -106,6 +108,25 @@ func HandoffAllowed(origin, referer, fetchSite, requestHost string) bool {
 	return ok || isCodespaceRuntimeHost(host)
 }
 
+func rewriteXportalComputeReturn(u *url.URL) {
+	host := strings.ToLower(u.Hostname())
+	if host != "xportal.ihuull.com" && host != "xportal.localhost" {
+		return
+	}
+	p := strings.TrimSuffix(u.Path, "/")
+	if p == "" {
+		p = "/"
+	}
+	if p == "/xec2" || strings.HasPrefix(p, "/xec2/") ||
+		p == "/xcontainers" || strings.HasPrefix(p, "/xcontainers/") {
+		if strings.HasSuffix(host, ".localhost") {
+			u.Host = "xportal.corp.localhost"
+		} else {
+			u.Host = "xportal.corp.ihuull.com"
+		}
+	}
+}
+
 // SafeReturnURL aceita só hosts ihuull conhecidos — bloqueia open redirect.
 // Espelha server/web/src/lib/product-host.ts.
 func SafeReturnURL(raw string) string {
@@ -129,6 +150,8 @@ func SafeReturnURL(raw string) string {
 		}
 		host = strings.ToLower(u.Hostname())
 	}
+	rewriteXportalComputeReturn(u)
+	host = strings.ToLower(u.Hostname())
 	if _, ok := safeReturnHosts[host]; !ok && !isCodespaceRuntimeHost(host) {
 		return ""
 	}

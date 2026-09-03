@@ -25,7 +25,9 @@ describe('productKind', () => {
     expect(productKind('xdriver.corp.ihuull.com')).toBe('xdriver-corp')
     expect(productKind('xvpn.ihuull.com')).toBe('xvpn')
     expect(productKind('xportal.ihuull.com')).toBe('xportal')
+    expect(productKind('xportal.corp.ihuull.com')).toBe('xportal')
     expect(productKind('xportal.localhost')).toBe('xportal')
+    expect(productKind('xportal.corp.localhost')).toBe('xportal')
     expect(productKind('xvpn.localhost')).toBe('xvpn')
     expect(productKind('localhost')).toBe('xvpn')
     expect(productKind('corp.ihuull.com')).toBe('corp')
@@ -86,14 +88,20 @@ describe('loginAudience', () => {
 })
 
 describe('serialConsoleWsBase', () => {
-  it('public xportal uses corp origin for WS', () => {
-    expect(serialConsoleWsBase('xportal.ihuull.com')).toBe('https://corp.ihuull.com')
+  it('public xportal uses xportal corp origin for WS', () => {
+    expect(serialConsoleWsBase('xportal.ihuull.com')).toBe('https://xportal.corp.ihuull.com')
+  })
+
+  it('xportal corp uses its own origin for WS', () => {
+    expect(serialConsoleWsBase('xportal.corp.ihuull.com')).toBe('https://xportal.corp.ihuull.com')
   })
 })
 
 describe('safeReturnURL', () => {
   it('aceita só hosts ihuull conhecidos', () => {
     expect(safeReturnURL('https://marketplace.ihuull.com/')).toBe('https://marketplace.ihuull.com/')
+    expect(safeReturnURL('https://xportal.ihuull.com/xec2')).toBe('https://xportal.corp.ihuull.com/xec2')
+    expect(safeReturnURL('https://xportal.corp.ihuull.com/xec2')).toBe('https://xportal.corp.ihuull.com/xec2')
     expect(safeReturnURL('https://xvpn.ihuull.com/admin')).toBe('https://xadmin.corp.ihuull.com/admin')
     expect(safeReturnURL('https://xadmin.corp.ihuull.com/admin')).toBe('https://xadmin.corp.ihuull.com/admin')
     expect(safeReturnURL('https://evil.example/phish')).toBeNull()

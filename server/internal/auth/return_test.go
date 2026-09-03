@@ -9,6 +9,8 @@ func TestSafeReturnURL(t *testing.T) {
 		{"https://xvpn.ihuull.com/admin", AdminOrigin + "/admin"},
 		{"https://xadmin.corp.ihuull.com/admin", "https://xadmin.corp.ihuull.com/admin"},
 		{"https://vpn.ihuull.com/social", "https://xvpn.ihuull.com/social"},
+		{"https://xportal.ihuull.com/xec2", "https://xportal.corp.ihuull.com/xec2"},
+		{"https://xportal.corp.ihuull.com/xec2", "https://xportal.corp.ihuull.com/xec2"},
 		{"https://cs-aabbccddeeff.corp.ihuull.com/", "https://cs-aabbccddeeff.corp.ihuull.com/"},
 		{"https://evil.example/phish", ""},
 		{"http://xvpn.ihuull.com/admin", ""},

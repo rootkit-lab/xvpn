@@ -11,6 +11,7 @@ import {
   XGIT_CORP_ORIGIN,
   XCODESPACES_CORP_ORIGIN,
   XMONITOR_CORP_ORIGIN,
+  XPORTAL_CORP_ORIGIN,
   XPORTAL_ORIGIN,
   productKind,
 } from '@/lib/product-host'
@@ -44,6 +45,12 @@ export function AppLauncher({ variant }: { variant: LauncherVariant }) {
   const xgitOn = Boolean(user?.xgit_enabled)
   const csOn = Boolean(user?.xcodespaces_enabled)
   const kind = productKind()
+  const xportalHref =
+    kind === 'xportal'
+      ? undefined
+      : kind.endsWith('-corp') || kind === 'corp'
+        ? XPORTAL_CORP_ORIGIN
+        : XPORTAL_ORIGIN
   const onPanel = kind === 'xvpn'
   const onMarketplace = kind === 'marketplace' || location.pathname.endsWith('/marketplace')
   const onXDriver =
@@ -62,7 +69,7 @@ export function AppLauncher({ variant }: { variant: LauncherVariant }) {
     {
       id: 'xportal',
       label: PRODUCT_META.xportal.label,
-      ...(kind === 'xportal' ? { to: '/' } : { href: XPORTAL_ORIGIN }),
+      ...(kind === 'xportal' ? { to: '/' } : { href: xportalHref ?? XPORTAL_ORIGIN }),
       icon: Building2,
       current: kind === 'xportal',
     },

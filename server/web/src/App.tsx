@@ -234,6 +234,9 @@ const IAMDashboard = lazy(() =>
 const XPortalShell = lazy(() =>
   import('@/components/layout/xportal-shell').then((m) => ({ default: m.XPortalShell })),
 )
+const XPortalServicePlaceholder = lazy(() =>
+  import('@/components/layout/xportal-shell').then((m) => ({ default: m.XPortalServicePlaceholder })),
+)
 const XPortalDashboardPage = lazy(() =>
   import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalDashboardPage })),
 )
@@ -694,7 +697,20 @@ function XPortalApp() {
           <Route path="devices" element={<PortalPage />} />
           <Route path="services" element={<XPortalServicesPage />} />
           <Route path="xcontainers" element={<XPortalXContainersPage />} />
+          <Route
+            path="xcontainers/images"
+            element={<XPortalServicePlaceholder title="XContainers — Images" />}
+          />
           <Route path="xec2" element={<XPortalXEC2Page />} />
+          <Route path="xec2/images" element={<XPortalServicePlaceholder title="XEC2 — Images" />} />
+          <Route
+            path="xec2/key-pairs"
+            element={<XPortalServicePlaceholder title="XEC2 — Key pairs" />}
+          />
+          <Route
+            path="xec2/security-groups"
+            element={<XPortalServicePlaceholder title="XEC2 — Security groups" />}
+          />
           <Route path="account" element={<XPortalAccountPage />} />
           <Route path="billing" element={<XPortalBillingStub />} />
         </Route>

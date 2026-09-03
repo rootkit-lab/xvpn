@@ -68,12 +68,37 @@ Ver ficheiro completo em `docs/templates/issue-body.md`. Secções obrigatórias
 | Objetivo | sempre |
 | Contexto | sempre |
 | Detalhes | ficheiros, decisões, comandos teste |
-| Wireframe | UI/UX — ASCII ou mermaid; senão `_N/A — sem UI_` |
+| Wireframe | UI/UX — layout funcional (header/sidebar/main/summary); senão `_N/A — sem UI_` |
+| Validação do wireframe | UI — checkbox `[ ] Wireframe aprovado pelo utilizador` |
+| Estados | tela (vazio/loading/erro/preenchido) |
+| Rotas | UI/redesign — paths afectados |
 | Escopo | checkboxes executáveis |
 | Fora de escopo | evitar scope creep |
 | Riscos | tabela impacto/mitigação (mín. 1 linha) |
 | Critério de aceite | mensurável |
 | Como melhorar? | **sempre** 1–3 quick wins |
+
+### UI / redesign / console — padrão obrigatório
+
+Ao criar ou refinar issues de **layout, console, wizard ou redesign**:
+
+1. **Wireframe funcional** — ASCII box-drawing (preferido) ou mermaid mostrando regiões reais (não um rectângulo vazio).
+2. **Estados** — tabela vazio / loading / erro / preenchido.
+3. **Rotas** — tabela path → papel nesta issue.
+4. **Como melhorar?** — 1–3 quick wins.
+5. **Validação** — checkbox `Wireframe aprovado pelo utilizador`. O agente **não** implementa a etapa até ok no checkbox, chat ou comentário. Excepção: 1.ª etapa (P0) de épico com pedido explícito implementar+deploy — publicar wireframe, comentar pedindo review em paralelo, e seguir. Em P1+, wireframe da etapa tem de estar na issue antes do código.
+
+Exemplo mínimo de chrome console:
+
+```
+┌─ Global header ─────────────────────────────────────────┐
+│ [Logo] Services ▾  [Search]              Account ▾     │
+├─ Service bar ───────────────────────────────────────────┤
+│ ☰  Serviço > Secção                                     │
+├────────────┬────────────────────────────┬───────────────┤
+│ Service nav│ Main                       │ Summary       │
+└────────────┴────────────────────────────┴───────────────┘
+```
 
 ## Scripts
 

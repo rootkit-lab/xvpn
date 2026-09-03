@@ -61,6 +61,22 @@ Review de **código** → preferir PR (`xg pr comment --cursor`) com trecho actu
 - Comentar como Cursor **sem** `--cursor`
 - Responder só ao título ignorando `issue comments`
 
+## Criar / refinar issues (templates)
+
+Ao **criar** ou pedir body rico (não só opinião), use o template
+[`docs/templates/issue-body.md`](../../../docs/templates/issue-body.md) e a skill
+`tasks` / `xvpn-branch-task`.
+
+Para **UI / redesign / console**, o body deve incluir:
+
+1. Wireframe funcional (ASCII ou mermaid com regiões)
+2. Estados (vazio / loading / erro / preenchido)
+3. Rotas afectadas
+4. Como melhorar? (1–3)
+5. `[ ] Wireframe aprovado pelo utilizador`
+
+Não aprove bodies de UI sem essas secções — peça ao autor (ou edite o body) antes de tratar a issue como pronta para implementação.
+
 ## Relação
 
 | Skill | Canal |

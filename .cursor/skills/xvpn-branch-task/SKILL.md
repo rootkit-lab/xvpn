@@ -32,10 +32,11 @@ Template: [`docs/templates/issue-body.md`](../../docs/templates/issue-body.md)
 1. `git branch --show-current` — se `main`, parar.
 2. `xg issue list --repo xcorp/xvpn --state open` — dedup.
 3. Preencher [`docs/templates/issue-body.md`](../../docs/templates/issue-body.md) → `/tmp/issue-body.md`.
-   - UI: wireframe ASCII (rápido) ou mermaid (fluxo).
-   - Backend/ops: `Wireframe` → `_N/A — sem UI_`.
+   - **UI / redesign / console:** wireframe **funcional** (header / sidebar / main / summary), secções **Estados** + **Rotas**, checklist `[ ] Wireframe aprovado pelo utilizador`. Não basta um rectângulo vazio.
+   - Backend/ops: `Wireframe` → `_N/A — sem UI_` (Estados/Rotas omitidos).
    - Riscos: tabela com pelo menos 1 linha.
    - **Como melhorar?**: 1–3 itens para o utilizador escolher e continuar.
+   - **Gate de implementação:** sem aprovação do wireframe (checkbox, chat ou comentário), não codificar a etapa — excepto P0 de épico com “implementar+deploy” explícito (publicar wireframe + review em paralelo).
 4. `xg issue create --repo xcorp/xvpn --title "<tipo>: …" --labels <tipo> --milestone 1 --assignee rootkit --body-file /tmp/issue-body.md`
 5. `git checkout main && git pull --ff-only && git checkout -b <prefixo>/<slug>`
 6. `xg project item add --repo xcorp/xvpn 1 --issue <N> --column Todo`

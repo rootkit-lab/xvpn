@@ -29,10 +29,13 @@ Em **toda** issue (criação e revisões), incluir 1–3 quick wins accionáveis
 
 Permite ao utilizador continuar trabalhando sem replanejar do zero.
 
-## Wireframes
+## Wireframes (UI / redesign / console)
 
-- UI/UX: ASCII rápido no body ou mermaid para fluxos.
+- Layout **funcional**: ASCII box-drawing (header / sidebar / main / summary) ou mermaid — não rectângulo vazio nem só “N/A”.
+- Secções extra obrigatórias em telas: **Estados** (vazio/loading/erro/preenchido) e **Rotas** afectadas.
+- Checklist: `[ ] Wireframe aprovado pelo utilizador` — agente não implementa a etapa até ok (chat/comentário/checkbox). Excepção: P0 com pedido explícito implementar+deploy (wireframe publicado + review em paralelo).
 - Só backend: `_N/A — sem UI_` na secção Wireframe.
+- Template canónico: `docs/templates/issue-body.md`.
 
 ## Progresso vs replaneamento
 

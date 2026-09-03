@@ -54,7 +54,7 @@ Runbook completo: [`docs/runbooks/deploy-xvpn-server.md`](../../../docs/runbooks
 
 | `--only` | Binário | Restart |
 |----------|---------|---------|
-| `server` | `xvpn-server` (+ npm `server/web` + chat) | `xvpn-server` |
+| `server` | `xvpn-server` (+ npm `server/web`) | `xvpn-server` |
 | `provision` | `xvpn-user-provision` | — |
 | `git-shell` | `xvpn-git-shell` | — |
 | `runner` | `xvpn-runner` | `xvpn-runner` |

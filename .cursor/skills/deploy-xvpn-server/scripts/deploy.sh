@@ -106,7 +106,7 @@ path_matches_component() {
   local comp="$2"
   case "$comp" in
     server)
-      [[ "$path" == server/cmd/xvpn-server/* || "$path" == server/internal/* || "$path" == server/web/* || "$path" == apps/xvpn-chat/frontend/* ]]
+      [[ "$path" == server/cmd/xvpn-server/* || "$path" == server/internal/* || "$path" == server/web/* ]]
       ;;
     provision)
       [[ "$path" == server/cmd/xvpn-user-provision/* || "$path" == server/internal/provision/* ]]
@@ -203,8 +203,10 @@ baseline_readonly() {
 
 build_server_assets() {
   local workdir="$1"
-  echo "=== npm (chat + painel) ==="
-  (cd "$workdir/apps/xvpn-chat/frontend" && npm ci)
+  echo "=== npm (painel) ==="
+  if [[ -d "$workdir/apps/xvpn-chat/frontend" ]]; then
+    (cd "$workdir/apps/xvpn-chat/frontend" && npm ci)
+  fi
   (cd "$workdir/server/web" && npm ci && npm run build)
 }
 
@@ -291,8 +293,10 @@ for c in "\${COMP_ARR[@]}"; do
   if test "\$c" = server; then build_server=1; fi
 done
 if test "\$build_server" -eq 1; then
-  echo "=== npm (chat + painel) ==="
-  (cd apps/xvpn-chat/frontend && npm ci)
+  echo "=== npm (painel) ==="
+  if test -d apps/xvpn-chat/frontend; then
+    (cd apps/xvpn-chat/frontend && npm ci)
+  fi
   (cd server/web && npm ci && npm run build)
 fi
 cd server

@@ -48,6 +48,7 @@ func allModels() []any {
 		&MeshServer{}, &ServerGroup{}, &ServerAccess{}, &BitLaunchAccount{},
 		&ServiceInstance{}, &ServiceMongoDatabase{}, &ServiceMongoUser{},
 		&XContainer{},
+		&XEC2Instance{},
 		&OverlayNetwork{}, &NetworkMember{}, &NetworkRule{},
 		&BackupSettings{}, &BackupDestination{}, &BackupJob{},
 		&MonitorCheck{}, &MonitorNodeMetric{},

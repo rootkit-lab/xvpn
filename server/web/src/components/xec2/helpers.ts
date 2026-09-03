@@ -269,6 +269,96 @@ export function userDataPlaceholder(osType: string | undefined): string {
   return isWindowsOs(osType) ? '#ps1_sysnative\n# PowerShell user-data…' : '#!/bin/bash\n# cloud-init / bash…'
 }
 
+export function encodeLaunchUserData(raw: string, alreadyBase64: boolean): string | undefined {
+  const trimmed = raw.trim()
+  if (!trimmed) return undefined
+  if (alreadyBase64) return trimmed
+  return btoa(unescape(encodeURIComponent(trimmed)))
+}
+
+const QUICK_START_IDS = [
+  'ami-ubuntu-2404',
+  'ami-win-2022',
+  'ami-debian-12',
+  'ami-fedora',
+] as const
+
+export type AmiTab = 'recents' | 'quick'
+
+export function quickStartImageIds(): readonly string[] {
+  return QUICK_START_IDS
+}
+
+export function isFreeTierPlan(planName: string | undefined): boolean {
+  return planName === 'ec2.micro' || planName === 'ec2.nano'
+}
+
+export function loadRecentAmiIds(): string[] {
+  try {
+    const raw = localStorage.getItem('xec2-launch-recent-amis')
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((v): v is string => typeof v === 'string').slice(0, 6)
+  } catch {
+    return []
+  }
+}
+
+export function rememberRecentAmi(imageId: string): void {
+  const id = imageId.trim()
+  if (!id) return
+  const prev = loadRecentAmiIds().filter((x) => x !== id)
+  prev.unshift(id)
+  localStorage.setItem('xec2-launch-recent-amis', JSON.stringify(prev.slice(0, 6)))
+}
+
+export function sgShowsAnywhereWarning(rules: {
+  ssh: boolean
+  http: boolean
+  https: boolean
+  sshSource: 'anywhere' | 'vpn'
+}): boolean {
+  if (rules.http || rules.https) return true
+  return rules.ssh && rules.sshSource === 'anywhere'
+}
+
+export function clampRootDiskGiB(input: number, plan: XEC2Plan | undefined, minDisk = 8): number {
+  const max = plan?.disk_gb ?? 320
+  const min = Math.max(minDisk, 8)
+  return Math.min(max, Math.max(min, Math.floor(input)))
+}
+
+export function buildLaunchTags(
+  name: string,
+  extra: Array<{ key: string; value: string }>,
+): Record<string, string> | undefined {
+  const tags: Record<string, string> = {}
+  const trimmedName = name.trim()
+  if (trimmedName) tags.Name = trimmedName
+  for (const row of extra) {
+    const key = row.key.trim()
+    const value = row.value.trim()
+    if (!key || key === 'Name') continue
+    tags[key] = value
+  }
+  if (Object.keys(tags).length === 0) return undefined
+  return tags
+}
+
+export function downloadPrivateKeyFile(name: string, body: string, ext: string): void {
+  const safe = name.trim().replace(/[^\w.-]+/g, '-') || 'key'
+  const blob = new Blob([body], { type: 'application/octet-stream' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${safe}.${ext}`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
 export function filterInstances(
   items: XEC2Instance[],
   query: string,
@@ -311,8 +401,10 @@ export function buildLaunchSummaryLines(input: {
   keyLabel?: string
   sgLabel?: string
   storageLabel?: string
+  tagsLabel?: string
+  userDataLabel?: string
 }): LaunchSummaryLine[] {
-  return [
+  const lines: LaunchSummaryLine[] = [
     { label: 'Software Image (AMI)', value: input.imageLabel || 'Not selected' },
     { label: 'Virtual server type (instance type)', value: input.planLabel || 'Not selected' },
     { label: 'Firewall (security group)', value: input.sgLabel || 'Default (platform)' },
@@ -323,4 +415,11 @@ export function buildLaunchSummaryLines(input: {
       muted: !input.keyLabel,
     },
   ]
+  if (input.tagsLabel) {
+    lines.push({ label: 'Tags', value: input.tagsLabel })
+  }
+  if (input.userDataLabel) {
+    lines.push({ label: 'User data', value: input.userDataLabel, muted: true })
+  }
+  return lines
 }

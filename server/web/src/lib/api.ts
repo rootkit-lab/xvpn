@@ -987,6 +987,8 @@ export interface XEC2Instance {
   vpn_domain?: string
   public_domain?: string
   ssh_key_id?: number
+  security_group_id?: number
+  tags?: Record<string, string>
   user_data?: string
   created_at: string
   updated_at: string
@@ -3589,6 +3591,19 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  setXEC2WindowsPassword: (
+    id: number,
+    body: { password?: string; generate?: boolean; stop_if_running?: boolean },
+  ) =>
+    request<{
+      instance: XEC2Instance
+      password: string
+      hint: string
+      started: boolean
+    }>('/v1/xec2/instances/' + id + '/windows-password', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   createXEC2Instance: (body: {
     name: string
     plan_name: string
@@ -3597,6 +3612,9 @@ export const api = {
     image_id?: string
     user_data?: string
     ssh_key_id?: number
+    security_group_id?: number
+    disk_gb?: number
+    tags?: Record<string, string>
   }) =>
     request<XEC2Instance>('/v1/xec2/instances', {
       method: 'POST',
@@ -3643,8 +3661,19 @@ export const api = {
     })
   },
   listXEC2KeyPairs: () => request<{ items: XEC2KeyPair[] }>('/v1/xec2/key-pairs'),
-  createXEC2KeyPair: (body: { name: string; public_key: string }) =>
-    request<XEC2KeyPair>('/v1/xec2/key-pairs', {
+  createXEC2KeyPair: (body: {
+    name: string
+    public_key?: string
+    key_type?: 'rsa' | 'ed25519'
+    format?: 'pem' | 'ppk'
+  }) =>
+    request<
+      XEC2KeyPair & {
+        private_key?: string
+        private_key_format?: string
+        private_key_file_ext?: string
+      }
+    >('/v1/xec2/key-pairs', {
       method: 'POST',
       body: JSON.stringify(body),
     }),

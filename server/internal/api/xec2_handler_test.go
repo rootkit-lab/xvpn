@@ -619,3 +619,67 @@ func TestXEC2AttachDetachDomain(t *testing.T) {
 		t.Fatalf("after detach vpn: %+v", detachedVPN)
 	}
 }
+
+func TestXEC2LaunchP3CreateInstance(t *testing.T) {
+	_, router, tok := setupXEC2App(t)
+
+	rec := doJSON(t, router, http.MethodPost, "/api/v1/xec2/security-groups",
+		createXEC2SecurityGroupRequest{Name: "launch-sg", Description: "wizard"}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create sg: %d %s", rec.Code, rec.Body.String())
+	}
+	var sg store.XEC2SecurityGroup
+	_ = json.Unmarshal(rec.Body.Bytes(), &sg)
+
+	disk := 30
+	rec = doJSON(t, router, http.MethodPost, "/api/v1/xec2/instances",
+		createXEC2InstanceRequest{
+			Name:            "p3-launch",
+			PlanName:        "ec2.micro",
+			OSType:          "linux",
+			ImageID:         store.XEC2ImageUbuntu2404,
+			SecurityGroupID: &sg.ID,
+			DiskGB:          &disk,
+			Tags:            map[string]string{"Name": "p3-launch", "env": "test"},
+		}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create with sg/disk/tags: %d %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+	if body["disk_gb"] != float64(30) {
+		t.Fatalf("disk_gb: %+v", body["disk_gb"])
+	}
+	if body["security_group_id"] != float64(sg.ID) {
+		t.Fatalf("security_group_id: %+v", body["security_group_id"])
+	}
+	tags, _ := body["tags"].(map[string]any)
+	if tags["env"] != "test" {
+		t.Fatalf("tags: %+v", body["tags"])
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/v1/xec2/key-pairs",
+		createXEC2KeyPairRequest{Name: "gen-key", KeyType: "ed25519", Format: "pem"}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("generate key: %d %s", rec.Code, rec.Body.String())
+	}
+	var kpBody map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &kpBody)
+	if kpBody["private_key"] == nil || kpBody["private_key"] == "" {
+		t.Fatal("expected one-shot private_key in create response")
+	}
+}
+
+func TestXEC2LaunchP3InvalidDisk(t *testing.T) {
+	_, router, tok := setupXEC2App(t)
+	tooBig := 999
+	rec := doJSON(t, router, http.MethodPost, "/api/v1/xec2/instances",
+		createXEC2InstanceRequest{
+			Name:     "bad-disk",
+			PlanName: "ec2.micro",
+			DiskGB:   &tooBig,
+		}, tok)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("want 400 for disk > plan, got %d %s", rec.Code, rec.Body.String())
+	}
+}

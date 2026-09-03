@@ -46,7 +46,8 @@ var (
 	// ErrXEC2InvalidName is returned for an invalid instance name.
 	ErrXEC2InvalidName = errors.New("xec2_invalid_name")
 	// ErrXEC2InvalidOS is returned when OS is not allowed for the plan.
-	ErrXEC2InvalidOS = errors.New("xec2_invalid_os")
+	ErrXEC2InvalidOS   = errors.New("xec2_invalid_os")
+	ErrXEC2InvalidDisk = errors.New("xec2_invalid_disk")
 
 	xec2NameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}[a-z0-9]$`)
 )
@@ -82,26 +83,28 @@ var xec2Plans = []XEC2Plan{
 
 // XEC2Instance is a KVM guest tracked by the core control-plane (data layer only).
 type XEC2Instance struct {
-	ID            uint       `gorm:"primaryKey" json:"id"`
-	ClientID      uint       `gorm:"index;not null" json:"client_id"`
-	Name          string     `gorm:"uniqueIndex;not null;size:64" json:"name"`
-	Hostname      string     `gorm:"not null;size:128" json:"hostname"`
-	PlanName      string     `gorm:"not null;size:32;index" json:"plan_name"`
-	VCPU          int        `gorm:"column:vcpu;not null" json:"vcpu"`
-	MemoryMB      int        `gorm:"column:memory_mb;not null" json:"memory_mb"`
-	DiskGB        int        `gorm:"column:disk_gb;not null" json:"disk_gb"`
-	OSType        string     `gorm:"column:os_type;not null;size:16" json:"os_type"`
-	ImageID       string     `gorm:"column:image_id;size:128" json:"image_id,omitempty"`
-	Status        string     `gorm:"not null;default:pending;index" json:"status"`
-	StatusMessage string     `gorm:"column:status_message;size:512" json:"status_message,omitempty"`
-	PrivateIP     string     `gorm:"column:private_ip;size:64" json:"private_ip,omitempty"`
-	PublicDomain  string     `gorm:"column:public_domain;size:255" json:"public_domain,omitempty"`
-	VPNDomain     string     `gorm:"column:vpn_domain;size:255" json:"vpn_domain,omitempty"`
-	SSHKeyID      *uint      `gorm:"column:ssh_key_id" json:"ssh_key_id,omitempty"`
-	UserData      string     `gorm:"column:user_data;type:text" json:"user_data,omitempty"`
-	CreatedAt     time.Time  `json:"created_at"`
-	UpdatedAt     time.Time  `json:"updated_at"`
-	TerminatedAt  *time.Time `gorm:"column:terminated_at" json:"terminated_at,omitempty"`
+	ID              uint       `gorm:"primaryKey" json:"id"`
+	ClientID        uint       `gorm:"index;not null" json:"client_id"`
+	Name            string     `gorm:"uniqueIndex;not null;size:64" json:"name"`
+	Hostname        string     `gorm:"not null;size:128" json:"hostname"`
+	PlanName        string     `gorm:"not null;size:32;index" json:"plan_name"`
+	VCPU            int        `gorm:"column:vcpu;not null" json:"vcpu"`
+	MemoryMB        int        `gorm:"column:memory_mb;not null" json:"memory_mb"`
+	DiskGB          int        `gorm:"column:disk_gb;not null" json:"disk_gb"`
+	OSType          string     `gorm:"column:os_type;not null;size:16" json:"os_type"`
+	ImageID         string     `gorm:"column:image_id;size:128" json:"image_id,omitempty"`
+	Status          string     `gorm:"not null;default:pending;index" json:"status"`
+	StatusMessage   string     `gorm:"column:status_message;size:512" json:"status_message,omitempty"`
+	PrivateIP       string     `gorm:"column:private_ip;size:64" json:"private_ip,omitempty"`
+	PublicDomain    string     `gorm:"column:public_domain;size:255" json:"public_domain,omitempty"`
+	VPNDomain       string     `gorm:"column:vpn_domain;size:255" json:"vpn_domain,omitempty"`
+	SSHKeyID        *uint      `gorm:"column:ssh_key_id" json:"ssh_key_id,omitempty"`
+	SecurityGroupID *uint      `gorm:"column:security_group_id" json:"security_group_id,omitempty"`
+	TagsJSON        string     `gorm:"column:tags_json;type:text" json:"-"`
+	UserData        string     `gorm:"column:user_data;type:text" json:"user_data,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+	TerminatedAt    *time.Time `gorm:"column:terminated_at" json:"terminated_at,omitempty"`
 
 	Client Client `gorm:"foreignKey:ClientID" json:"-"`
 }
@@ -268,7 +271,26 @@ func (s *Store) CreateXEC2Instance(inst *XEC2Instance) error {
 	if inst.ClientID == 0 {
 		return fmt.Errorf("client_id required")
 	}
-	if err := CheckXEC2Quota(s.DB, inst.ClientID, *plan); err != nil {
+	diskGB := plan.DiskGB
+	if inst.DiskGB > 0 {
+		diskGB = inst.DiskGB
+	}
+	if imageID != "" {
+		if img, imgErr := GetXEC2Image(imageID); imgErr == nil && img != nil {
+			if diskGB < img.MinDiskGB {
+				return fmt.Errorf("%w: disk_gb %d < image min %d", ErrXEC2InvalidDisk, diskGB, img.MinDiskGB)
+			}
+		}
+	}
+	if diskGB > plan.DiskGB {
+		return fmt.Errorf("%w: disk_gb %d > plan max %d", ErrXEC2InvalidDisk, diskGB, plan.DiskGB)
+	}
+	if diskGB < 8 {
+		return fmt.Errorf("%w: disk_gb %d < minimum 8", ErrXEC2InvalidDisk, diskGB)
+	}
+	quotaPlan := *plan
+	quotaPlan.DiskGB = diskGB
+	if err := CheckXEC2Quota(s.DB, inst.ClientID, quotaPlan); err != nil {
 		return err
 	}
 
@@ -279,7 +301,7 @@ func (s *Store) CreateXEC2Instance(inst *XEC2Instance) error {
 	inst.PlanName = plan.Name
 	inst.VCPU = plan.VCPU
 	inst.MemoryMB = plan.MemoryMB
-	inst.DiskGB = plan.DiskGB
+	inst.DiskGB = diskGB
 	inst.OSType = osType
 	if inst.Status == "" {
 		inst.Status = XEC2StatusPending

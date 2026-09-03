@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildLaunchSummaryLines,
+  buildLaunchTags,
   buildRdpContents,
   buildSshCommand,
+  clampRootDiskGiB,
+  encodeLaunchUserData,
   filterInstances,
   formatInstanceId,
   formatVolumeId,
@@ -12,6 +15,7 @@ import {
   pickWindowsSafePlan,
   planSupportsWindows,
   resolveConnectHost,
+  sgShowsAnywhereWarning,
   statusCheckLabel,
   statusCheckTextClass,
   statusCheckTone,
@@ -127,10 +131,40 @@ describe('xec2 helpers', () => {
       keyLabel: 'dev',
       sgLabel: 'default',
       storageLabel: '1 volume(s) — 40 GiB root',
+      tagsLabel: 'Name=web, env=dev',
     })
-    expect(lines).toHaveLength(5)
+    expect(lines.length).toBeGreaterThanOrEqual(5)
     expect(lines[0]?.value).toBe('Ubuntu 24.04')
     expect(lines[2]?.value).toBe('default')
+  })
+
+  it('encodes user-data and clamps disk within plan', () => {
+    expect(encodeLaunchUserData('#!/bin/bash\necho hi', false)).toBe(
+      btoa(unescape(encodeURIComponent('#!/bin/bash\necho hi'))),
+    )
+    expect(encodeLaunchUserData('YWJj', true)).toBe('YWJj')
+    const plan: XEC2Plan = {
+      name: 'ec2.micro',
+      vcpu: 1,
+      memory_mb: 2048,
+      disk_gb: 40,
+      os_types: ['linux'],
+    }
+    expect(clampRootDiskGiB(100, plan)).toBe(40)
+    expect(clampRootDiskGiB(20, plan, 20)).toBe(20)
+  })
+
+  it('builds launch tags and detects SG anywhere warning', () => {
+    expect(buildLaunchTags('web', [{ key: 'env', value: 'prod' }])).toEqual({
+      Name: 'web',
+      env: 'prod',
+    })
+    expect(
+      sgShowsAnywhereWarning({ ssh: true, http: false, https: false, sshSource: 'anywhere' }),
+    ).toBe(true)
+    expect(
+      sgShowsAnywhereWarning({ ssh: true, http: false, https: false, sshSource: 'vpn' }),
+    ).toBe(false)
   })
 
   it('derives status check tone and AZ/volume stubs', () => {

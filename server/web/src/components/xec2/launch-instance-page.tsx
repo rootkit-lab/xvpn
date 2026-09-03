@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Info } from 'lucide-react'
+import { AlertTriangle, Info } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   api,
@@ -10,22 +10,26 @@ import {
   type XEC2SecurityGroup,
 } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { cn } from '@/lib/utils'
 import { CreateKeyPairDialog } from './create-key-pair-dialog'
+import { LaunchAmiSelector } from './launch-ami-selector'
 import { LaunchSummaryPanel } from './launch-summary-panel'
 import { LaunchWizardSection } from './launch-wizard-section'
-import type { LaunchInstancePayload } from './launch-types'
+import type { LaunchNetworkRules, LaunchSgMode, LaunchTagRow } from './launch-types'
 import {
   buildLaunchSummaryLines,
+  buildLaunchTags,
+  clampRootDiskGiB,
+  encodeLaunchUserData,
   isWindowsOs,
   pickWindowsSafePlan,
   planMemoryMb,
   planSupportsWindows,
+  rememberRecentAmi,
+  sgShowsAnywhereWarning,
   userDataPlaceholder,
 } from './helpers'
 
@@ -51,6 +55,13 @@ const DEFAULT_OPEN: Record<SectionId, boolean> = {
   advanced: false,
 }
 
+const DEFAULT_RULES: LaunchNetworkRules = {
+  ssh: true,
+  http: false,
+  https: false,
+  sshSource: 'anywhere',
+}
+
 function LoadingSkeleton() {
   return (
     <div className="space-y-4" aria-busy="true" aria-label="Loading launch wizard">
@@ -59,6 +70,54 @@ function LoadingSkeleton() {
       ))}
     </div>
   )
+}
+
+async function ensureSecurityGroup(
+  sgName: string,
+  rules: LaunchNetworkRules,
+): Promise<number> {
+  const name = sgName.trim() || `launch-${Date.now()}`
+  const sg = await api.createXEC2SecurityGroup({
+    name,
+    description: 'Created from launch wizard',
+  })
+  const cidr = rules.sshSource === 'anywhere' ? '0.0.0.0/0' : '10.66.0.0/16'
+  const tasks: Promise<unknown>[] = []
+  if (rules.ssh) {
+    tasks.push(
+      api.addXEC2SecurityRule(sg.id, {
+        direction: 'ingress',
+        protocol: 'tcp',
+        port_range: '22',
+        cidr,
+        action: 'SSH',
+      }),
+    )
+  }
+  if (rules.http) {
+    tasks.push(
+      api.addXEC2SecurityRule(sg.id, {
+        direction: 'ingress',
+        protocol: 'tcp',
+        port_range: '80',
+        cidr: '0.0.0.0/0',
+        action: 'HTTP',
+      }),
+    )
+  }
+  if (rules.https) {
+    tasks.push(
+      api.addXEC2SecurityRule(sg.id, {
+        direction: 'ingress',
+        protocol: 'tcp',
+        port_range: '443',
+        cidr: '0.0.0.0/0',
+        action: 'HTTPS',
+      }),
+    )
+  }
+  await Promise.all(tasks)
+  return sg.id
 }
 
 export function LaunchInstancePage() {
@@ -88,12 +147,19 @@ export function LaunchInstancePage() {
 
   const [openSections, setOpenSections] = useState(DEFAULT_OPEN)
   const [name, setName] = useState('')
+  const [extraTags, setExtraTags] = useState<LaunchTagRow[]>([])
   const [planName, setPlanName] = useState('')
   const [imageId, setImageId] = useState('')
   const [hostname, setHostname] = useState('')
   const [userData, setUserData] = useState('')
+  const [userDataBase64, setUserDataBase64] = useState(false)
   const [sshKeyId, setSshKeyId] = useState('')
+  const [sgMode, setSgMode] = useState<LaunchSgMode>('create')
   const [sgId, setSgId] = useState('')
+  const [newSgName, setNewSgName] = useState('')
+  const [networkRules, setNetworkRules] = useState<LaunchNetworkRules>(DEFAULT_RULES)
+  const [rootDiskGiB, setRootDiskGiB] = useState(40)
+  const [volumeType, setVolumeType] = useState<'gp2' | 'gp3'>('gp3')
   const [instanceCount] = useState(1)
   const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -106,6 +172,7 @@ export function LaunchInstancePage() {
   const selectedPlan = plans.find((p) => p.name === planName)
   const selectedKey = keys.find((k) => String(k.id) === sshKeyId)
   const selectedSg = securityGroups.find((sg) => String(sg.id) === sgId)
+  const sgWarning = sgShowsAnywhereWarning(networkRules)
 
   useEffect(() => {
     if (initialized || loading) return
@@ -120,11 +187,44 @@ export function LaunchInstancePage() {
   }, [initialized, loading, plans, images, searchParams])
 
   useEffect(() => {
+    if (!selectedPlan) return
+    setRootDiskGiB((cur) =>
+      clampRootDiskGiB(cur || selectedPlan.disk_gb, selectedPlan, selectedImage?.min_disk_gb),
+    )
+  }, [selectedPlan, selectedImage?.min_disk_gb])
+
+  useEffect(() => {
     if (!windows) return
     setPlanName((cur) => pickWindowsSafePlan(plans, cur))
   }, [windows, plans])
 
+  useEffect(() => {
+    if (name.trim() && !newSgName.trim()) {
+      setNewSgName(`${name.trim()}-sg`)
+    }
+  }, [name, newSgName])
+
   const placeholder = useMemo(() => userDataPlaceholder(osType), [osType])
+
+  const sgSummaryLabel = useMemo(() => {
+    if (sgMode === 'create') {
+      const bits = [
+        networkRules.ssh ? `SSH (${networkRules.sshSource === 'anywhere' ? '0.0.0.0/0' : 'VPN'})` : null,
+        networkRules.http ? 'HTTP' : null,
+        networkRules.https ? 'HTTPS' : null,
+      ].filter(Boolean)
+      return `New: ${newSgName.trim() || '(auto)'}${bits.length ? ` · ${bits.join(', ')}` : ''}`
+    }
+    return selectedSg ? selectedSg.name : 'Default platform group'
+  }, [sgMode, networkRules, newSgName, selectedSg])
+
+  const tagsSummary = useMemo(() => {
+    const tags = buildLaunchTags(name, extraTags)
+    if (!tags) return undefined
+    return Object.entries(tags)
+      .map(([k, v]) => `${k}=${v}`)
+      .join(', ')
+  }, [name, extraTags])
 
   const summaryLines = useMemo(
     () =>
@@ -136,12 +236,29 @@ export function LaunchInstancePage() {
           ? `${selectedPlan.name} (${selectedPlan.vcpu} vCPU, ${planMemoryMb(selectedPlan)} MB)`
           : planName || undefined,
         keyLabel: selectedKey ? selectedKey.name : undefined,
-        sgLabel: selectedSg ? selectedSg.name : securityGroups[0]?.name,
+        sgLabel: sgSummaryLabel,
         storageLabel: selectedPlan
-          ? `1 volume(s) — ${selectedPlan.disk_gb} GiB root (gp3-style, from plan)`
+          ? `1 volume(s) — ${rootDiskGiB} GiB root (${volumeType})`
+          : undefined,
+        tagsLabel: tagsSummary,
+        userDataLabel: userData.trim()
+          ? userDataBase64
+            ? 'base64 (as provided)'
+            : 'plain text → base64'
           : undefined,
       }),
-    [selectedImage, selectedPlan, selectedKey, selectedSg, securityGroups, planName],
+    [
+      selectedImage,
+      selectedPlan,
+      selectedKey,
+      sgSummaryLabel,
+      planName,
+      rootDiskGiB,
+      volumeType,
+      tagsSummary,
+      userData,
+      userDataBase64,
+    ],
   )
 
   function toggleSection(id: SectionId) {
@@ -150,6 +267,18 @@ export function LaunchInstancePage() {
 
   async function reloadAll() {
     await Promise.all([reloadPlans(), reloadImages(), reloadKeys(), reloadSgs()])
+  }
+
+  function addTagRow() {
+    setExtraTags((rows) => [...rows, { key: '', value: '' }])
+  }
+
+  function updateTagRow(index: number, patch: Partial<LaunchTagRow>) {
+    setExtraTags((rows) => rows.map((r, i) => (i === index ? { ...r, ...patch } : r)))
+  }
+
+  function removeTagRow(index: number) {
+    setExtraTags((rows) => rows.filter((_, i) => i !== index))
   }
 
   async function handleLaunch() {
@@ -164,18 +293,35 @@ export function LaunchInstancePage() {
       setOpenSections((p) => ({ ...p, type: true }))
       return
     }
-    const payload: LaunchInstancePayload = {
-      name: name.trim(),
-      plan_name: planName,
-      os_type: osType,
-      hostname: hostname.trim() || undefined,
-      image_id: imageId || undefined,
-      user_data: userData.trim() || undefined,
-      ssh_key_id: sshKeyId ? Number(sshKeyId) : undefined,
+    const disk = clampRootDiskGiB(rootDiskGiB, selectedPlan, selectedImage?.min_disk_gb)
+    if (selectedImage?.min_disk_gb && disk < selectedImage.min_disk_gb) {
+      setSubmitError(`Disco root mínimo para esta AMI: ${selectedImage.min_disk_gb} GiB`)
+      setOpenSections((p) => ({ ...p, storage: true }))
+      return
     }
+
     setSubmitting(true)
     try {
-      await api.createXEC2Instance(payload)
+      let securityGroupId: number | undefined
+      if (sgMode === 'select' && sgId) {
+        securityGroupId = Number(sgId)
+      } else if (sgMode === 'create') {
+        securityGroupId = await ensureSecurityGroup(newSgName || `${name.trim()}-sg`, networkRules)
+      }
+
+      await api.createXEC2Instance({
+        name: name.trim(),
+        plan_name: planName,
+        os_type: osType,
+        hostname: hostname.trim() || undefined,
+        image_id: imageId || undefined,
+        user_data: encodeLaunchUserData(userData, userDataBase64),
+        ssh_key_id: sshKeyId ? Number(sshKeyId) : undefined,
+        security_group_id: securityGroupId,
+        disk_gb: disk,
+        tags: buildLaunchTags(name, extraTags),
+      })
+      if (imageId) rememberRecentAmi(imageId)
       toast.success('Instância lançada')
       navigate('/xec2')
     } catch (err) {
@@ -221,7 +367,7 @@ export function LaunchInstancePage() {
               <LaunchWizardSection
                 id="launch-name"
                 title="Name and tags"
-                infoTitle="Nome da instância; tags adicionais chegam em P3 (#137)."
+                infoTitle="Nome da instância e tags Name/key-value."
                 open={openSections.name}
                 onToggle={() => toggleSection('name')}
               >
@@ -236,65 +382,64 @@ export function LaunchInstancePage() {
                     autoFocus
                   />
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  <button type="button" className="text-primary hover:underline" disabled>
-                    Add additional tags
-                  </button>{' '}
-                  — P3 (#137)
-                </p>
-              </LaunchWizardSection>
-
-              <LaunchWizardSection
-                id="launch-ami"
-                title="Application and OS Images (Amazon Machine Image)"
-                infoTitle="AMI / imagem base do SO."
-                open={openSections.ami}
-                onToggle={() => toggleSection('ami')}
-              >
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {images.length === 0 ? (
-                    <p className="text-sm text-muted-foreground sm:col-span-3">
-                      Nenhuma imagem disponível.
-                    </p>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label>Additional tags</Label>
+                    <Button type="button" variant="outline" size="sm" onClick={addTagRow}>
+                      Add tag
+                    </Button>
+                  </div>
+                  {extraTags.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">Opcional — além da tag Name.</p>
                   ) : (
-                    images.map((img) => {
-                      const active = imageId === img.image_id
-                      const win = isWindowsOs(img.os_type)
-                      return (
-                        <button
-                          key={img.image_id}
-                          type="button"
-                          onClick={() => setImageId(img.image_id)}
-                          className={cn(
-                            'rounded-lg border px-3 py-3 text-left transition-colors',
-                            active
-                              ? 'border-primary bg-primary/10'
-                              : 'border-white/10 hover:border-white/25 hover:bg-white/5',
-                          )}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="text-sm font-medium leading-tight">{img.name}</span>
-                            {win ? (
-                              <Badge variant="outline">Windows</Badge>
-                            ) : (
-                              <Badge variant="secondary">Linux</Badge>
-                            )}
-                          </div>
-                          <p className="mt-1 font-mono text-[11px] text-muted-foreground">
-                            {img.image_id}
-                            {img.version ? ` · ${img.version}` : ''}
-                          </p>
-                        </button>
-                      )
-                    })
+                    extraTags.map((row, i) => (
+                      <div key={i} className="flex flex-wrap gap-2">
+                        <Input
+                          aria-label={`Tag key ${i + 1}`}
+                          placeholder="Key"
+                          value={row.key}
+                          onChange={(e) => updateTagRow(i, { key: e.target.value })}
+                          className="min-w-[8rem] flex-1"
+                        />
+                        <Input
+                          aria-label={`Tag value ${i + 1}`}
+                          placeholder="Value"
+                          value={row.value}
+                          onChange={(e) => updateTagRow(i, { value: e.target.value })}
+                          className="min-w-[8rem] flex-[2]"
+                        />
+                        <Button type="button" variant="ghost" size="sm" onClick={() => removeTagRow(i)}>
+                          Remove
+                        </Button>
+                      </div>
+                    ))
                   )}
                 </div>
               </LaunchWizardSection>
 
               <LaunchWizardSection
+                id="launch-ami"
+                title="Application and OS Images (Amazon Machine Image)"
+                infoTitle="AMI — Quick Start, recents e dropdown."
+                open={openSections.ami}
+                onToggle={() => toggleSection('ami')}
+              >
+                {images.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Nenhuma imagem disponível.</p>
+                ) : (
+                  <LaunchAmiSelector
+                    images={images}
+                    imageId={imageId}
+                    planName={planName}
+                    onSelect={setImageId}
+                  />
+                )}
+              </LaunchWizardSection>
+
+              <LaunchWizardSection
                 id="launch-type"
                 title="Instance type"
-                infoTitle="SKU ec2.* — vCPU, RAM e disco root do plano."
+                infoTitle="SKU ec2.* — vCPU, RAM e disco máximo do plano."
                 open={openSections.type}
                 onToggle={() => toggleSection('type')}
               >
@@ -313,7 +458,7 @@ export function LaunchInstancePage() {
                       const blocked = windows && !planSupportsWindows(p)
                       return (
                         <option key={p.name} value={p.name} disabled={blocked}>
-                          {p.name} · {p.vcpu} vCPU · {planMemoryMb(p)} MB · {p.disk_gb} GB
+                          {p.name} · {p.vcpu} vCPU · {planMemoryMb(p)} MB · {p.disk_gb} GB max
                           {blocked ? ' (Requer ≥ 4 GB para Windows)' : ''}
                         </option>
                       )
@@ -321,7 +466,7 @@ export function LaunchInstancePage() {
                   </select>
                   {windows ? (
                     <p className="text-xs text-amber-400">
-                      Windows Server exige ≥ 4 GB RAM — plano mínimo sugerido:{' '}
+                      Windows Server exige ≥ 4 GB RAM — plano mínimo:{' '}
                       <span className="font-mono">ec2.small</span>.
                     </p>
                   ) : null}
@@ -331,7 +476,7 @@ export function LaunchInstancePage() {
               <LaunchWizardSection
                 id="launch-key"
                 title="Key pair (login)"
-                infoTitle="Chave SSH para Linux; RDP password separado no Windows."
+                infoTitle="Gere par novo (download único) ou importe .pub."
                 open={openSections.key}
                 onToggle={() => toggleSection('key')}
               >
@@ -353,7 +498,7 @@ export function LaunchInstancePage() {
                     </select>
                   </div>
                   <Button type="button" variant="outline" onClick={() => setCreateKeyOpen(true)}>
-                    Create new key pair
+                    Create key pair
                   </Button>
                 </div>
               </LaunchWizardSection>
@@ -361,63 +506,191 @@ export function LaunchInstancePage() {
               <LaunchWizardSection
                 id="launch-network"
                 title="Network settings"
-                infoTitle="VPC/subnet stub; SG aplicado pós-create até API aceitar no launch (#137)."
+                infoTitle="VPC stub, security group create/select, regras SSH/HTTP/HTTPS."
                 open={openSections.network}
                 onToggle={() => toggleSection('network')}
               >
-                <div className="space-y-3 text-sm">
+                <div className="space-y-4 text-sm">
                   <p className="text-muted-foreground">
                     VPC: <span className="font-mono text-foreground">default (overlay XEC2)</span> ·
-                    Subnet: auto · Public IP: via XDNS quando aplicável
+                    Subnet: auto · Public IP: via XDNS · Auto-assign public IP: Yes
                   </p>
-                  <div className="space-y-1">
-                    <Label htmlFor="launch-sg">Firewall (security group)</Label>
-                    <select
-                      id="launch-sg"
-                      className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-                      value={sgId}
-                      onChange={(e) => setSgId(e.target.value)}
-                    >
-                      <option value="">Default platform group</option>
-                      {securityGroups.map((sg) => (
-                        <option key={sg.id} value={String(sg.id)}>
-                          {sg.name}
-                          {sg.description ? ` — ${sg.description}` : ''}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="text-xs text-muted-foreground">
-                      Selecção visual no launch será ligada à API em P3 (#137). Regras SSH/HTTP/HTTPS
-                      na consola Security groups.
-                    </p>
-                  </div>
+
+                  <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium">Firewall (security group)</legend>
+                    <div className="flex flex-wrap gap-4">
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name="sg-mode"
+                          checked={sgMode === 'create'}
+                          onChange={() => setSgMode('create')}
+                        />
+                        Create security group
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name="sg-mode"
+                          checked={sgMode === 'select'}
+                          onChange={() => setSgMode('select')}
+                        />
+                        Select existing
+                      </label>
+                    </div>
+                  </fieldset>
+
+                  {sgMode === 'create' ? (
+                    <div className="space-y-3 rounded border border-border/60 bg-muted/10 p-3">
+                      <div className="space-y-1">
+                        <Label htmlFor="launch-sg-name">New security group name</Label>
+                        <Input
+                          id="launch-sg-name"
+                          value={newSgName}
+                          onChange={(e) => setNewSgName(e.target.value)}
+                          placeholder="my-instance-sg"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <p className="text-xs font-medium text-muted-foreground">Inbound rules</p>
+                        <label className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={networkRules.ssh}
+                            onChange={(e) =>
+                              setNetworkRules((r) => ({ ...r, ssh: e.target.checked }))
+                            }
+                          />
+                          SSH from
+                          <select
+                            className="h-8 rounded border border-input bg-transparent px-2 text-xs"
+                            value={networkRules.sshSource}
+                            disabled={!networkRules.ssh}
+                            onChange={(e) =>
+                              setNetworkRules((r) => ({
+                                ...r,
+                                sshSource: e.target.value as LaunchNetworkRules['sshSource'],
+                              }))
+                            }
+                          >
+                            <option value="anywhere">Anywhere (0.0.0.0/0)</option>
+                            <option value="vpn">My IP / VPN (10.66.0.0/16)</option>
+                          </select>
+                        </label>
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={networkRules.http}
+                            onChange={(e) =>
+                              setNetworkRules((r) => ({ ...r, http: e.target.checked }))
+                            }
+                          />
+                          HTTP (80) from Anywhere
+                        </label>
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={networkRules.https}
+                            onChange={(e) =>
+                              setNetworkRules((r) => ({ ...r, https: e.target.checked }))
+                            }
+                          />
+                          HTTPS (443) from Anywhere
+                        </label>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      <Label htmlFor="launch-sg">Security group</Label>
+                      <select
+                        id="launch-sg"
+                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                        value={sgId}
+                        onChange={(e) => setSgId(e.target.value)}
+                      >
+                        <option value="">Default platform group</option>
+                        {securityGroups.map((sg) => (
+                          <option key={sg.id} value={String(sg.id)}>
+                            {sg.name}
+                            {sg.description ? ` — ${sg.description}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {sgWarning ? (
+                    <div className="flex gap-2 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                      <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                      <p>
+                        Regra com origem <span className="font-mono">0.0.0.0/0</span> expõe portas
+                        à Internet pública. Prefira CIDR VPN ou restrinja SSH.
+                      </p>
+                    </div>
+                  ) : null}
                 </div>
               </LaunchWizardSection>
 
               <LaunchWizardSection
                 id="launch-storage"
                 title="Configure storage"
-                infoTitle="Disco root derivado do instance type."
+                infoTitle="Disco root editável dentro do máximo do instance type."
                 open={openSections.storage}
                 onToggle={() => toggleSection('storage')}
               >
-                <div className="rounded border border-border/60 bg-muted/10 px-3 py-2 text-sm">
-                  <p className="font-medium">Volume 1 (Root)</p>
-                  <p className="mt-1 text-muted-foreground">
-                    {selectedPlan
-                      ? `${selectedPlan.disk_gb} GiB · gp3 (from plan ${selectedPlan.name})`
-                      : 'Escolha um instance type'}
-                  </p>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Volumes adicionais e tipo editável — P3 (#137).
-                  </p>
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-end gap-3 rounded border border-border/60 bg-muted/10 px-3 py-3">
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium">Volume 1 (Root)</p>
+                      <p className="text-xs text-muted-foreground">
+                        Máx. {selectedPlan?.disk_gb ?? '—'} GiB (plano {selectedPlan?.name ?? planName})
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-end gap-2">
+                      <div className="space-y-1">
+                        <Label htmlFor="launch-disk">Size (GiB)</Label>
+                        <Input
+                          id="launch-disk"
+                          type="number"
+                          min={selectedImage?.min_disk_gb ?? 8}
+                          max={selectedPlan?.disk_gb ?? 320}
+                          value={rootDiskGiB}
+                          onChange={(e) =>
+                            setRootDiskGiB(
+                              clampRootDiskGiB(
+                                Number(e.target.value) || 8,
+                                selectedPlan,
+                                selectedImage?.min_disk_gb,
+                              ),
+                            )
+                          }
+                          className="h-9 w-24"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="launch-vol-type">Type</Label>
+                        <select
+                          id="launch-vol-type"
+                          className="flex h-9 rounded-md border border-input bg-transparent px-2 text-sm"
+                          value={volumeType}
+                          onChange={(e) => setVolumeType(e.target.value as 'gp2' | 'gp3')}
+                        >
+                          <option value="gp3">gp3</option>
+                          <option value="gp2">gp2</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                  <Button type="button" variant="outline" size="sm" disabled title="Volumes extra — P4">
+                    Add volume
+                  </Button>
                 </div>
               </LaunchWizardSection>
 
               <LaunchWizardSection
                 id="launch-advanced"
                 title="Advanced details"
-                infoTitle="Cloud-init / user-data para bootstrap."
+                infoTitle="Cloud-init / user-data; marque base64 se já codificado."
                 open={openSections.advanced}
                 onToggle={() => toggleSection('advanced')}
               >
@@ -442,6 +715,14 @@ export function LaunchInstancePage() {
                     placeholder={placeholder}
                     className="font-mono text-xs"
                   />
+                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={userDataBase64}
+                      onChange={(e) => setUserDataBase64(e.target.checked)}
+                    />
+                    Input is already base64-encoded
+                  </label>
                 </div>
               </LaunchWizardSection>
             </>
@@ -463,6 +744,7 @@ export function LaunchInstancePage() {
       <CreateKeyPairDialog
         open={createKeyOpen}
         onOpenChange={setCreateKeyOpen}
+        windowsTarget={windows}
         onCreated={(id) => {
           void reloadKeys()
           setSshKeyId(String(id))

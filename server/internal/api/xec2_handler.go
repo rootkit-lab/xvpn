@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -15,17 +16,81 @@ import (
 
 // createXEC2InstanceRequest is the body for POST /api/v1/xec2/instances.
 type createXEC2InstanceRequest struct {
-	Name     string `json:"name"`
-	PlanName string `json:"plan_name"`
-	OSType   string `json:"os_type"`
-	Hostname string `json:"hostname"`
-	ImageID  string `json:"image_id"`
-	UserData string `json:"user_data"`
-	SSHKeyID *uint  `json:"ssh_key_id"`
+	Name            string            `json:"name"`
+	PlanName        string            `json:"plan_name"`
+	OSType          string            `json:"os_type"`
+	Hostname        string            `json:"hostname"`
+	ImageID         string            `json:"image_id"`
+	UserData        string            `json:"user_data"`
+	SSHKeyID        *uint             `json:"ssh_key_id"`
+	SecurityGroupID *uint             `json:"security_group_id"`
+	DiskGB          *int              `json:"disk_gb"`
+	Tags            map[string]string `json:"tags"`
 }
 
-func xec2InstanceJSON(inst store.XEC2Instance) store.XEC2Instance {
-	return inst
+func xec2InstanceJSON(inst store.XEC2Instance) gin.H {
+	out := gin.H{
+		"id":                inst.ID,
+		"client_id":         inst.ClientID,
+		"name":              inst.Name,
+		"hostname":          inst.Hostname,
+		"plan_name":         inst.PlanName,
+		"vcpu":              inst.VCPU,
+		"memory_mb":         inst.MemoryMB,
+		"disk_gb":           inst.DiskGB,
+		"os_type":           inst.OSType,
+		"image_id":          inst.ImageID,
+		"status":            inst.Status,
+		"status_message":    inst.StatusMessage,
+		"private_ip":        inst.PrivateIP,
+		"public_domain":     inst.PublicDomain,
+		"vpn_domain":        inst.VPNDomain,
+		"ssh_key_id":        inst.SSHKeyID,
+		"security_group_id": inst.SecurityGroupID,
+		"user_data":         inst.UserData,
+		"created_at":        inst.CreatedAt,
+		"updated_at":        inst.UpdatedAt,
+		"terminated_at":     inst.TerminatedAt,
+	}
+	if tags := decodeXEC2TagsJSON(inst.TagsJSON); len(tags) > 0 {
+		out["tags"] = tags
+	}
+	return out
+}
+
+func decodeXEC2TagsJSON(raw string) map[string]string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	var tags map[string]string
+	if err := json.Unmarshal([]byte(raw), &tags); err != nil || len(tags) == 0 {
+		return nil
+	}
+	return tags
+}
+
+func encodeXEC2Tags(tags map[string]string) (string, error) {
+	if len(tags) == 0 {
+		return "", nil
+	}
+	clean := make(map[string]string, len(tags))
+	for k, v := range tags {
+		k = strings.TrimSpace(k)
+		v = strings.TrimSpace(v)
+		if k == "" {
+			continue
+		}
+		clean[k] = v
+	}
+	if len(clean) == 0 {
+		return "", nil
+	}
+	b, err := json.Marshal(clean)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
 }
 
 // ensureXEC2Networking backfills private_ip / vpn_domain for legacy rows.
@@ -96,6 +161,8 @@ func writeXEC2StoreError(c *gin.Context, err error) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "nome inválido (ex.: my-vm)", "code": "xec2_invalid_name"})
 	case errors.Is(err, store.ErrXEC2InvalidOS):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "SO não permitido para o plano", "code": "xec2_invalid_os"})
+	case errors.Is(err, store.ErrXEC2InvalidDisk):
+		c.JSON(http.StatusBadRequest, gin.H{"error": "disco root inválido para o plano/imagem", "code": "xec2_invalid_disk"})
 	case errors.Is(err, store.ErrXEC2InvalidTransition):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "transição de estado inválida", "code": "xec2_invalid_transition"})
 	case errors.Is(err, store.ErrXEC2InvalidSecurityRule):
@@ -155,7 +222,7 @@ func (a *App) handleListXEC2Instances(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
-	items := make([]store.XEC2Instance, 0, len(rows))
+	items := make([]gin.H, 0, len(rows))
 	for i := range rows {
 		a.ensureXEC2Networking(&rows[i])
 		items = append(items, xec2InstanceJSON(rows[i]))
@@ -175,16 +242,41 @@ func (a *App) handleCreateXEC2Instance(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "JSON inválido"})
 		return
 	}
+	if req.SecurityGroupID != nil && *req.SecurityGroupID > 0 {
+		sg, err := a.Store.GetXEC2SecurityGroup(*req.SecurityGroupID)
+		if err != nil {
+			writeXEC2StoreError(c, err)
+			return
+		}
+		if sg.ClientID != clientID {
+			var user store.User
+			_ = a.Store.DB.First(&user, callerUserID(c)).Error
+			if !consoleSeesAllResources(user) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "security group não encontrado"})
+				return
+			}
+		}
+	}
+	tagsJSON, err := encodeXEC2Tags(req.Tags)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "tags inválidas"})
+		return
+	}
 	inst := &store.XEC2Instance{
-		ClientID: clientID,
-		Name:     req.Name,
-		PlanName: req.PlanName,
-		OSType:   req.OSType,
-		Hostname: req.Hostname,
-		ImageID:  strings.TrimSpace(req.ImageID),
-		UserData: req.UserData,
-		SSHKeyID: req.SSHKeyID,
-		Status:   store.XEC2StatusPending,
+		ClientID:        clientID,
+		Name:            req.Name,
+		PlanName:        req.PlanName,
+		OSType:          req.OSType,
+		Hostname:        req.Hostname,
+		ImageID:         strings.TrimSpace(req.ImageID),
+		UserData:        req.UserData,
+		SSHKeyID:        req.SSHKeyID,
+		SecurityGroupID: req.SecurityGroupID,
+		TagsJSON:        tagsJSON,
+		Status:          store.XEC2StatusPending,
+	}
+	if req.DiskGB != nil && *req.DiskGB > 0 {
+		inst.DiskGB = *req.DiskGB
 	}
 	if err := a.Store.CreateXEC2Instance(inst); err != nil {
 		writeXEC2StoreError(c, err)
@@ -443,7 +535,9 @@ type addXEC2SecurityRuleRequest struct {
 
 type createXEC2KeyPairRequest struct {
 	Name      string `json:"name"`
-	PublicKey string `json:"public_key"`
+	PublicKey string `json:"public_key,omitempty"`
+	KeyType   string `json:"key_type,omitempty"`
+	Format    string `json:"format,omitempty"`
 }
 
 // handleListXEC2SecurityGroups lists SGs for the caller's client (default-deny empty rules).
@@ -543,7 +637,7 @@ func (a *App) handleListXEC2KeyPairs(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": rows})
 }
 
-// handleCreateXEC2KeyPair registers an OpenSSH public key (ed25519/rsa).
+// handleCreateXEC2KeyPair registers an OpenSSH public key (import) or generates a new pair.
 func (a *App) handleCreateXEC2KeyPair(c *gin.Context) {
 	clientID, ok := a.resolveXEC2ClientID(c)
 	if !ok {
@@ -554,16 +648,77 @@ func (a *App) handleCreateXEC2KeyPair(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "JSON inválido"})
 		return
 	}
+	pubKey := strings.TrimSpace(req.PublicKey)
+	var privateKey []byte
+	var privFormat, privExt string
+
+	if pubKey == "" {
+		gen, err := generateSSHKeyPair(req.KeyType, req.Name, req.Format)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		pubKey = gen.PublicKey
+		privateKey = gen.PrivateKey
+		privFormat = gen.PrivateKeyFormat
+		privExt = gen.PrivateKeyFileExt
+	}
+
 	kp := &store.XEC2KeyPair{
 		ClientID:  clientID,
 		Name:      req.Name,
-		PublicKey: req.PublicKey,
+		PublicKey: pubKey,
 	}
 	if err := a.Store.CreateXEC2KeyPair(kp); err != nil {
 		writeXEC2StoreError(c, err)
 		return
 	}
 	_ = a.logV1Audit(c, "xec2.keypair.create",
-		"id="+strconv.FormatUint(uint64(kp.ID), 10)+" fp="+kp.Fingerprint, &clientID)
-	c.JSON(http.StatusCreated, kp)
+		"id="+strconv.FormatUint(uint64(kp.ID), 10)+" fp="+kp.Fingerprint+" generated="+strconv.FormatBool(len(privateKey) > 0), &clientID)
+
+	resp := gin.H{
+		"id":          kp.ID,
+		"client_id":   kp.ClientID,
+		"name":        kp.Name,
+		"fingerprint": kp.Fingerprint,
+		"public_key":  kp.PublicKey,
+		"created_at":  kp.CreatedAt,
+	}
+	if len(privateKey) > 0 {
+		resp["private_key"] = string(privateKey)
+		resp["private_key_format"] = privFormat
+		resp["private_key_file_ext"] = privExt
+	}
+	c.JSON(http.StatusCreated, resp)
+}
+
+func (a *App) handleDeleteXEC2KeyPair(c *gin.Context) {
+	clientID, ok := a.resolveXEC2ClientID(c)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseUint(strings.TrimSpace(c.Param("id")), 10, 64)
+	if err != nil || id == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id inválido"})
+		return
+	}
+	kp, err := a.Store.GetXEC2KeyPair(uint(id))
+	if err != nil {
+		writeXEC2StoreError(c, err)
+		return
+	}
+	if kp.ClientID != clientID {
+		var user store.User
+		_ = a.Store.DB.First(&user, callerUserID(c)).Error
+		if !consoleSeesAllResources(user) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "key pair não encontrada"})
+			return
+		}
+	}
+	if err := a.Store.DeleteXEC2KeyPair(kp.ID); err != nil {
+		writeXEC2StoreError(c, err)
+		return
+	}
+	_ = a.logV1Audit(c, "xec2.keypair.delete", "id="+strconv.FormatUint(uint64(kp.ID), 10), &clientID)
+	c.JSON(http.StatusOK, gin.H{"ok": true})
 }

@@ -86,12 +86,15 @@ xg issue view 12 [--repo org/slug]
 xg issue create --title "bug: …" [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N] [--image PATH]…
 xg issue edit 12 [--title T] [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N] [--state open|closed] [--image PATH]…
 xg issue close 12
-xg issue comment 12 [--body "reproduzido"] [--image PATH]…
+xg issue comments 12 [--repo org/slug]   # thread (inclui agent_label)
+xg issue comment 12 [--body "reproduzido"] [--cursor] [--model NAME] [--image PATH]…
 ```
 
 Body da issue e comentários: até **65 536 runes** (API forge). Preferir `--body-file` para templates longos.
 
 `--image PATH` (repetível): faz upload multipart (`png`/`jpeg`/`webp`/`gif`, ≤8 MiB, máx. 10/issue) e injeta `![nome](/api/projects/…/attachments/id)` no body ou comentário.
+
+**Agente Cursor na issue:** `--cursor` → `agent_label` `Cursor (<modelo>)` (UI: via username). Antes de responder: `xg issue view` + `xg issue comments`. Skill: `xgit-issues`. Progresso de implementação na issue da branch → skill `tasks` (sem `--cursor` obrigatório).
 
 ## Discussions
 
@@ -188,8 +191,13 @@ xg pr close 12
 xg pr edit 12 --title "feat(x): …" --body "## Summary"
 xg pr edit 12 --body-file /tmp/body.md
 xg pr comment 12 --body "LGTM após o fix do CI"
+xg pr comment 12 --cursor --model composer-2.5 --body-file /tmp/review.md
+xg pr review 12 --state approve --body "LGTM"
+xg pr review 12 --state request_changes --body "Falta corrigir testes"
 xg pr reply 12 --to 34 --body "Corrigido no commit abc"
-xg pr reviews 12                 # conversation / reviews
+xg pr resolve 12 --review 34
+xg pr unresolve 12 --review 34
+xg pr reviews 12                 # conversation / reviews (inclui parent_id e resolved)
 
 # squash + apagar branch (workflow padrão)
 xg pr merge 12 --squash --delete-branch
@@ -197,6 +205,8 @@ xg pr merge 12 --squash --delete-branch
 # admin: força merge apesar de checks failed (maintainer/forge; auditado)
 xg pr merge 12 --squash --admin --delete-branch
 ```
+
+Reviews/comentários de PR: até **8000 runes**. Com `--cursor`, a UI mostra `Cursor (<modelo>)` via autor (igual discussions/issues). O job `cursor-review` publica findings com trecho + **Correção sugerida** (sem título markdown duplicado).
 
 ### JSON e shells (zsh `echo`)
 

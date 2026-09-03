@@ -270,15 +270,37 @@ func issueCommand(args []string) error {
 		return printJSON(out)
 	case "search":
 		return issueSearchCommand(c, org, slug, args[1:])
+	case "comments":
+		fs := flag.NewFlagSet("xg issue comments", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		repo := fs.String("repo", "", "org/slug")
+		if fs.Parse(reorderFlagArgs(args[1:], "repo")) != nil {
+			return errUsage
+		}
+		pos := fs.Args()
+		if len(pos) != 1 {
+			return errUsage
+		}
+		org, slug, err = resolveRepo(*repo, org, slug)
+		if err != nil {
+			return err
+		}
+		var out any
+		if err := c.request(http.MethodGet, "/projects/"+org+"/"+slug+"/issues/"+pos[0]+"/comments", nil, &out); err != nil {
+			return err
+		}
+		return printJSON(out)
 	case "comment":
 		fs := flag.NewFlagSet("xg issue comment", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
 		body := fs.String("body", "", "texto")
 		bodyFile := fs.String("body-file", "", "arquivo markdown")
 		repo := fs.String("repo", "", "org/slug")
+		asCursor := fs.Bool("cursor", false, "publicar como Cursor (<modelo>)")
+		model := fs.String("model", "", "slug do modelo (com --cursor)")
 		var images stringSlice
 		fs.Var(&images, "image", "caminho de imagem (repetível)")
-		if fs.Parse(reorderFlagArgs(args[1:], "body", "body-file", "repo", "image")) != nil {
+		if fs.Parse(reorderFlagArgs(args[1:], "body", "body-file", "repo", "image", "cursor", "model")) != nil {
 			return errUsage
 		}
 		pos := fs.Args()
@@ -307,10 +329,12 @@ func issueCommand(args []string) error {
 			}
 			text = appendMarkdownImages(text, md)
 		}
+		payload := map[string]string{"body": text}
+		if *asCursor {
+			payload["agent_label"] = cursorAgentLabel(*model)
+		}
 		var out any
-		if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/issues/"+pos[0]+"/comments", map[string]string{
-			"body": text,
-		}, &out); err != nil {
+		if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/issues/"+pos[0]+"/comments", payload, &out); err != nil {
 			return err
 		}
 		return printJSON(out)

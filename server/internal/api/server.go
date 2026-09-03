@@ -585,6 +585,10 @@ func NewRouter(app *App) *gin.Engine {
 			authed.GET("/projects/:org/:slug/merge-requests/:iid/diff", app.handleGetMRDiff)
 			authed.GET("/projects/:org/:slug/merge-requests/:iid/reviews", app.handleListMRReviews)
 			authed.POST("/projects/:org/:slug/merge-requests/:iid/reviews", app.handleCreateMRReview)
+			authed.POST("/projects/:org/:slug/merge-requests/:iid/reviews/:rid/resolve", app.handleResolveMRReview)
+			authed.POST("/projects/:org/:slug/merge-requests/:iid/reviews/:rid/unresolve", app.handleUnresolveMRReview)
+			authed.POST("/projects/:org/:slug/merge-requests/:iid/reviews/:rid/reactions", app.handleToggleMRReviewReaction)
+			authed.DELETE("/projects/:org/:slug/merge-requests/:iid/reviews/:rid/reactions", app.handleDeleteMRReviewReaction)
 			authed.PUT("/projects/:org/:slug/contents", app.handlePutContents)
 			authed.GET("/projects/:org/:slug/archive", app.handleGetArchive)
 

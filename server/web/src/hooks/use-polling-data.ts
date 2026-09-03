@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '@/lib/api'
 
 interface PollingState<T> {
@@ -16,14 +16,19 @@ export function usePollingData<T>(fetcher: () => Promise<T>, intervalMs = 10_000
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [reloadToken, setReloadToken] = useState(0)
+  const prevJsonRef = useRef<string>('')
 
-  const reload = useCallback(() => setReloadToken((t) => t + 1), [])
+  const reload = useCallback(() => {
+    prevJsonRef.current = ''
+    setReloadToken((t) => t + 1)
+  }, [])
 
   useEffect(() => {
     if (!enabled) {
       setLoading(false)
       setData(null)
       setError(null)
+      prevJsonRef.current = ''
       return
     }
     let cancelled = false
@@ -39,7 +44,11 @@ export function usePollingData<T>(fetcher: () => Promise<T>, intervalMs = 10_000
       try {
         const result = await fetcher()
         if (!cancelled) {
-          setData(result)
+          const json = JSON.stringify(result)
+          if (json !== prevJsonRef.current) {
+            prevJsonRef.current = json
+            setData(result)
+          }
           setError(null)
         }
       } catch (err) {

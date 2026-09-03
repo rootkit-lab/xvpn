@@ -846,14 +846,17 @@ func prCommand(args []string) error {
 			return err
 		}
 		return printJSON(out)
-	case "comment", "reply":
+	case "comment", "reply", "review":
 		fs := flag.NewFlagSet("xg pr "+action, flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
 		desc := fs.String("body", "", "texto do comentário")
 		bodyFile := fs.String("body-file", "", "arquivo markdown")
 		to := fs.Uint("to", 0, "id do review ao responder (só reply)")
+		state := fs.String("state", "comment", "estado do review: comment, approve, request_changes")
 		repo := fs.String("repo", "", "org/slug")
-		if fs.Parse(reorderFlagArgs(args[1:], "body", "body-file", "to", "repo")) != nil {
+		asCursor := fs.Bool("cursor", false, "publicar como Cursor (<modelo>)")
+		model := fs.String("model", "", "slug do modelo (com --cursor)")
+		if fs.Parse(reorderFlagArgs(args[1:], "body", "body-file", "to", "state", "repo", "cursor", "model")) != nil {
 			return errUsage
 		}
 		pos := fs.Args()
@@ -871,13 +874,47 @@ func prCommand(args []string) error {
 		if !bodySet || body == "" {
 			return errUsage
 		}
+		st := strings.ToLower(strings.TrimSpace(*state))
+		if st == "" {
+			st = "comment"
+		}
+		if action == "reply" {
+			st = "comment"
+			if *to == 0 {
+				return errUsage
+			}
+		}
+		payload := map[string]any{"state": st, "body": body}
 		if action == "reply" && *to > 0 {
-			body = fmt.Sprintf("Re #%d:\n\n%s", *to, body)
+			payload["parent_id"] = *to
+		}
+		if *asCursor {
+			payload["agent_label"] = cursorAgentLabel(*model)
 		}
 		var out any
-		if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/merge-requests/"+pos[0]+"/reviews", map[string]string{
-			"state": "comment", "body": body,
-		}, &out); err != nil {
+		if err := c.request(http.MethodPost, "/projects/"+org+"/"+slug+"/merge-requests/"+pos[0]+"/reviews", payload, &out); err != nil {
+			return err
+		}
+		return printJSON(out)
+	case "resolve", "unresolve":
+		fs := flag.NewFlagSet("xg pr "+action, flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		reviewID := fs.Uint("review", 0, "id do review de topo")
+		repo := fs.String("repo", "", "org/slug")
+		if fs.Parse(reorderFlagArgs(args[1:], "review", "repo")) != nil {
+			return errUsage
+		}
+		pos := fs.Args()
+		if len(pos) != 1 || *reviewID == 0 {
+			return errUsage
+		}
+		org, slug, err = resolveRepo(*repo, org, slug)
+		if err != nil {
+			return err
+		}
+		path := fmt.Sprintf("/projects/%s/%s/merge-requests/%s/reviews/%d/%s", org, slug, pos[0], *reviewID, action)
+		var out any
+		if err := c.request(http.MethodPost, path, nil, &out); err != nil {
 			return err
 		}
 		return printJSON(out)
@@ -1412,7 +1449,8 @@ issue:
   xg issue create --title T [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--parent N] [--milestone N] [--image PATH]… [--repo org/slug]
   xg issue edit <n> [--title T] [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N] [--state open|closed] [--image PATH]… [--repo org/slug]
   xg issue close <n> [--repo org/slug]
-  xg issue comment <n> [--body B|--body-file F] [--image PATH]… [--repo org/slug]
+  xg issue comments <n> [--repo org/slug]
+  xg issue comment <n> [--body B|--body-file F] [--cursor] [--model NAME] [--image PATH]… [--repo org/slug]
 
 discussion:
   xg discussion list [--state open|closed] [--category C] [--answered true|false] [--sort newest|oldest|top] [--repo org/slug]
@@ -1458,8 +1496,11 @@ pr:
   xg pr view <n> [--repo org/slug] [--jq EXPR]
   xg pr create --title T [--body B|--body-file F] [--head BRANCH] [--base BRANCH] [--repo org/slug]
   xg pr edit <n> [--title T] [--body B|--body-file F] [--repo org/slug]
-  xg pr comment <n> --body B|--body-file F [--repo org/slug]
-  xg pr reply <n> --body B|--body-file F [--to REVIEW_ID] [--repo org/slug]
+  xg pr comment <n> --body B|--body-file F [--state S] [--cursor] [--model NAME] [--repo org/slug]
+  xg pr reply <n> --body B|--body-file F [--to REVIEW_ID] [--cursor] [--model NAME] [--repo org/slug]
+  xg pr review <n> --body B|--body-file F [--state approve|request_changes|comment] [--cursor] [--model NAME] [--repo org/slug]
+  xg pr resolve <n> --review ID [--repo org/slug]
+  xg pr unresolve <n> --review ID [--repo org/slug]
   xg pr reviews <n> [--repo org/slug]
   xg pr merge <n> [--squash] [--delete-branch] [--admin] [--repo org/slug]
   xg pr close <n> [--repo org/slug]

@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Terminal,
+} from 'lucide-react'
 import { openChat } from '@chat/messenger/open-chat'
 import { api, ApiError, type CiJob, type GitCommit, type MergeRequestStatus, type MRReview, type MRReviewState, type ProjectMember } from '@/lib/api'
 import { formatRelativeTime } from '@/lib/format'
@@ -15,6 +24,7 @@ import { ForgeMarkdownComposer } from '@/components/forge-markdown-composer'
 import { cn } from '@/lib/utils'
 import { CiRunStatusIcon } from '@/pages/ci-job-page'
 import { MarkdownPreview } from '@/components/markdown-doc'
+import { ReviewReactionsBar } from '@/components/review-reactions-bar'
 import { autolinkForgeMarkdown } from '@/lib/forge-autolink'
 
 const STATUS_LABEL: Record<MergeRequestStatus, string> = {
@@ -32,6 +42,9 @@ export function MergeRequestPage() {
   const [tab, setTab] = useState<Tab>('conversation')
   const [busy, setBusy] = useState(false)
   const [reviewBody, setReviewBody] = useState('')
+  const [replyTo, setReplyTo] = useState<number | null>(null)
+  const [replyBody, setReplyBody] = useState('')
+  const [expandedResolved, setExpandedResolved] = useState<Set<number>>(() => new Set())
   const [selectedFile, setSelectedFile] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState('')
@@ -68,12 +81,49 @@ export function MergeRequestPage() {
   }, [data, metaDirty])
 
   const jobItems = jobs?.items ?? []
-  const checksSummary = summarizeChecks(jobItems)
+  const detailedChecks = useMemo(() => summarizeChecksDetailed(jobItems, org, slug), [jobItems, org, slug])
   const hasConflicts = data?.mergeable === 'conflict'
   const mergeBlocked = Boolean(data?.checks_block) || hasConflicts
   const diffStats = diff ? { additions: diff.additions, deletions: diff.deletions, files: diff.files?.length ?? 0 } : null
   const fileItems = diff?.files ?? []
   const activeFile = fileItems.find((f) => f.path === selectedFile) ?? fileItems[0]
+
+  const agentReviews = useMemo(() => {
+    const list: MRReview[] = []
+    const seen = new Set<string>()
+    for (const r of reviews?.items ?? []) {
+      if (r.parent_id) continue
+      if (r.agent_label && !seen.has(r.agent_label)) {
+        seen.add(r.agent_label)
+        list.push(r)
+      }
+    }
+    return list
+  }, [reviews?.items])
+
+  const repliesByParent = useMemo(() => {
+    const map = new Map<number, MRReview[]>()
+    for (const r of reviews?.items ?? []) {
+      if (!r.parent_id) continue
+      const list = map.get(r.parent_id) ?? []
+      list.push(r)
+      map.set(r.parent_id, list)
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+    }
+    return map
+  }, [reviews?.items])
+
+  const allParticipants = useMemo(() => {
+    const set = new Set<string>(data?.participants ?? [])
+    if (data?.author) set.add(data.author)
+    for (const r of reviews?.items ?? []) {
+      if (r.agent_label) set.add(r.agent_label)
+      else if (r.author) set.add(r.author)
+    }
+    return Array.from(set)
+  }, [data?.participants, data?.author, reviews?.items])
 
   useEffect(() => {
     if (fileItems.length === 0) {
@@ -91,7 +141,10 @@ export function MergeRequestPage() {
       | { kind: 'review'; at: string; review: MRReview }
     const items: Item[] = []
     for (const c of commits?.items ?? []) items.push({ kind: 'commit', at: c.date, commit: c })
-    for (const r of reviews?.items ?? []) items.push({ kind: 'review', at: r.created_at, review: r })
+    for (const r of reviews?.items ?? []) {
+      if (r.parent_id) continue
+      items.push({ kind: 'review', at: r.created_at, review: r })
+    }
     items.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())
     return items
   }, [commits?.items, reviews?.items])
@@ -202,6 +255,71 @@ export function MergeRequestPage() {
       toast.error(err instanceof ApiError ? err.message : 'Falha no review')
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function submitReply(parentId: number) {
+    const body = replyBody.trim()
+    if (!body) {
+      toast.error('Escreva uma resposta')
+      return
+    }
+    setBusy(true)
+    try {
+      await api.createMRReview(`${org}/${slug}`, number, {
+        state: 'comment',
+        body,
+        parent_id: parentId,
+      })
+      toast.success('Reply submitted')
+      setReplyBody('')
+      setReplyTo(null)
+      reloadReviews()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha na resposta')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggleResolve(review: MRReview) {
+    setBusy(true)
+    try {
+      if (review.resolved) {
+        await api.unresolveMRReview(`${org}/${slug}`, number, review.id)
+        toast.success('Conversation reopened')
+        setExpandedResolved((prev) => {
+          const next = new Set(prev)
+          next.delete(review.id)
+          return next
+        })
+      } else {
+        await api.resolveMRReview(`${org}/${slug}`, number, review.id)
+        toast.success('Conversation resolved')
+      }
+      reloadReviews()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao actualizar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function toggleExpandedResolved(id: number) {
+    setExpandedResolved((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  async function toggleReaction(reviewId: number, emoji: string) {
+    try {
+      await api.toggleMRReviewReaction(`${org}/${slug}`, number, reviewId, emoji)
+      reloadReviews()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha na reação')
     }
   }
 
@@ -324,25 +442,13 @@ export function MergeRequestPage() {
           </div>
         </div>
 
-        {checksSummary ? (
-          <div className="watch-complication flex flex-wrap items-center gap-3 rounded-[18px] px-4 py-3 text-sm">
-            <CiRunStatusIcon status={checksSummary.worst} />
-            <span>{checksSummary.label}</span>
-            {data.checks_block ? <span className="text-destructive">{data.checks_block}</span> : null}
+        {detailedChecks ? (
+          <div className="watch-complication flex flex-wrap items-center gap-3 rounded-[18px] px-4 py-2.5 text-xs text-muted-foreground">
+            <CiRunStatusIcon status={detailedChecks.worst} />
+            <span className="font-medium text-foreground">{detailedChecks.label}</span>
+            {detailedChecks.total > 0 ? <span>({detailedChecks.summaryText})</span> : null}
+            {data.checks_block ? <span className="font-medium text-destructive">{data.checks_block}</span> : null}
           </div>
-        ) : null}
-
-        {data.status === 'open' ? (
-          <MergeBox
-            mergeable={data.mergeable}
-            draft={Boolean(data.draft)}
-            checksBlock={data.checks_block}
-            checksSummary={checksSummary}
-            canMerge={Boolean(data.can_merge)}
-            mergeBlocked={mergeBlocked}
-            busy={busy}
-            onMerge={() => void act('merge')}
-          />
         ) : null}
 
         <nav className="flex flex-wrap gap-1 border-b border-border/60">
@@ -405,10 +511,60 @@ export function MergeRequestPage() {
                         </Link>
                       </div>
                     </li>
+                  ) : item.review.resolved && !expandedResolved.has(item.review.id) ? (
+                    <li key={`r-${item.review.id}`} className="watch-complication rounded-[18px] overflow-hidden text-sm">
+                      <button
+                        type="button"
+                        className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-muted/30 transition-colors"
+                        onClick={() => toggleExpandedResolved(item.review.id)}
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                          <span className="truncate font-mono text-xs text-muted-foreground">
+                            {reviewThreadLabel(item.review)}
+                          </span>
+                          <Badge variant="outline" className="text-[10px] shrink-0">
+                            Resolved
+                          </Badge>
+                          {(repliesByParent.get(item.review.id) ?? []).length > 0 ? (
+                            <span className="text-[11px] text-muted-foreground shrink-0">
+                              · {(repliesByParent.get(item.review.id) ?? []).length}{' '}
+                              {(repliesByParent.get(item.review.id) ?? []).length === 1 ? 'reply' : 'replies'}
+                            </span>
+                          ) : null}
+                        </div>
+                        <span className="text-xs text-primary shrink-0">Show resolved</span>
+                      </button>
+                    </li>
                   ) : (
                     <li key={`r-${item.review.id}`} className="watch-complication rounded-[18px] px-4 py-3 text-sm">
+                      {item.review.resolved ? (
+                        <button
+                          type="button"
+                          className="mb-3 flex w-full items-center justify-between gap-3 rounded-lg border border-border/40 bg-muted/20 px-3 py-2 text-left hover:bg-muted/30"
+                          onClick={() => toggleExpandedResolved(item.review.id)}
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                            <span className="truncate font-mono text-xs text-muted-foreground">
+                              {reviewThreadLabel(item.review)}
+                            </span>
+                            <Badge variant="outline" className="text-[10px] shrink-0">
+                              Resolved
+                            </Badge>
+                          </div>
+                          <span className="text-xs text-primary shrink-0">Hide resolved</span>
+                        </button>
+                      ) : null}
                       <p className="font-medium">
-                        {item.review.author}{' '}
+                        {item.review.agent_label ? (
+                          <>
+                            <span className="text-primary">{item.review.agent_label}</span>
+                            <span className="font-normal text-muted-foreground"> via {item.review.author}</span>
+                          </>
+                        ) : (
+                          item.review.author
+                        )}{' '}
                         <span className="font-normal text-muted-foreground">
                           {item.review.state === 'approve'
                             ? 'approved'
@@ -421,13 +577,136 @@ export function MergeRequestPage() {
                       </p>
                       {item.review.body ? (
                         <div className="mt-2">
-                          <MarkdownPreview text={item.review.body} />
+                          <MarkdownPreview
+                            text={item.review.body}
+                            resolve={{ projectSlug: `${org}/${slug}`, ref: data.source_branch || 'HEAD' }}
+                            applyRef={data.status === 'open' ? data.source_branch : undefined}
+                          />
+                        </div>
+                      ) : null}
+                      {(repliesByParent.get(item.review.id) ?? []).length > 0 ? (
+                        <ul className="mt-3 space-y-2 border-l-2 border-border/60 pl-3">
+                          {(repliesByParent.get(item.review.id) ?? []).map((reply) => (
+                            <li key={reply.id} className="rounded-lg bg-muted/20 px-3 py-2">
+                              <p className="text-xs font-medium">
+                                {reply.agent_label ? (
+                                  <>
+                                    <span className="text-primary">{reply.agent_label}</span>
+                                    <span className="font-normal text-muted-foreground"> via {reply.author}</span>
+                                  </>
+                                ) : (
+                                  reply.author
+                                )}{' '}
+                                <span className="font-normal text-muted-foreground">
+                                  replied · {formatRelativeTime(reply.created_at)}
+                                </span>
+                              </p>
+                              {reply.body ? (
+                                <div className="mt-1.5">
+                                  <MarkdownPreview
+                                    text={reply.body}
+                                    resolve={{ projectSlug: `${org}/${slug}`, ref: data.source_branch || 'HEAD' }}
+                                    applyRef={data.status === 'open' ? data.source_branch : undefined}
+                                  />
+                                </div>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {item.review.resolved && item.review.resolved_by ? (
+                        <p className="mt-3 text-xs text-muted-foreground">
+                          Conversation marked as resolved by{' '}
+                          <span className="font-medium text-foreground">{item.review.resolved_by}</span>
+                          {item.review.resolved_at
+                            ? ` · ${formatRelativeTime(item.review.resolved_at)}`
+                            : null}
+                        </p>
+                      ) : null}
+                      <div className="mt-3">
+                        <ReviewReactionsBar
+                          reactions={item.review.reactions}
+                          disabled={busy || data.status !== 'open'}
+                          onToggle={(emoji) => void toggleReaction(item.review.id, emoji)}
+                        />
+                      </div>
+                      {data.status === 'open' ? (
+                        <div className="mt-3 flex flex-wrap items-center gap-3">
+                          {replyTo === item.review.id ? (
+                            <div className="flex w-full flex-col gap-2 rounded-lg border border-border/50 bg-muted/10 p-3">
+                              <ForgeMarkdownComposer
+                                org={org}
+                                slug={slug}
+                                value={replyBody}
+                                onChange={setReplyBody}
+                                placeholder="Write a reply…"
+                                rows={2}
+                                minHeight="min-h-16"
+                                members={members}
+                              />
+                              <div className="flex flex-wrap gap-2">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  disabled={busy}
+                                  onClick={() => void submitReply(item.review.id)}
+                                >
+                                  Reply
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setReplyTo(null)
+                                    setReplyBody('')
+                                  }}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              className="text-xs text-primary hover:underline"
+                              onClick={() => {
+                                setReplyTo(item.review.id)
+                                setReplyBody('')
+                              }}
+                            >
+                              Reply
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+                            disabled={busy}
+                            onClick={() => void toggleResolve(item.review)}
+                          >
+                            {item.review.resolved ? 'Unresolve conversation' : 'Resolve conversation'}
+                          </button>
                         </div>
                       ) : null}
                     </li>
                   ),
                 )}
               </ul>
+            ) : null}
+            {data.status === 'open' ? (
+              <MergeBox
+                mergeable={data.mergeable}
+                draft={Boolean(data.draft)}
+                checksBlock={data.checks_block}
+                detailedChecks={detailedChecks}
+                sourceBranch={data.source_branch}
+                targetBranch={data.target_branch}
+                canMerge={Boolean(data.can_merge)}
+                mergeBlocked={mergeBlocked}
+                busy={busy}
+                onMerge={() => void act('merge')}
+              />
             ) : null}
             {data.status === 'open' ? (
               <div className="watch-complication flex flex-col gap-3 rounded-[18px] p-4">
@@ -654,12 +933,36 @@ export function MergeRequestPage() {
           )}
         </SidebarSection>
         <SidebarSection title="Reviewers">
+          {agentReviews.length > 0 ? (
+            <ul className="mb-2 space-y-1.5">
+              {agentReviews.map((ar) => (
+                <li key={ar.agent_label} className="flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-1.5 truncate">
+                    <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-medium text-primary shrink-0">
+                      bot
+                    </span>
+                    <span className="font-medium truncate">{ar.agent_label}</span>
+                  </div>
+                  <Badge
+                    variant={ar.state === 'approve' ? 'outline' : 'secondary'}
+                    className={cn(
+                      'text-[10px] shrink-0',
+                      ar.state === 'approve' && 'border-safe/50 text-safe',
+                      ar.state === 'request_changes' && 'border-destructive/50 text-destructive',
+                    )}
+                  >
+                    {ar.state === 'approve' ? 'approved' : ar.state === 'request_changes' ? 'changes' : 'reviewed'}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {canEditSidebar ? (
             <MemberChecklist
               members={members}
               selected={sideReviewers}
               onToggle={(name) => toggleName(sideReviewers, name, setSideReviewers)}
-              empty="No reviewers"
+              empty={agentReviews.length > 0 ? '' : 'No reviewers'}
             />
           ) : data.reviewers?.length ? (
             <ul className="space-y-1">
@@ -668,7 +971,7 @@ export function MergeRequestPage() {
               ))}
             </ul>
           ) : (
-            <p className="text-muted-foreground">No reviewers</p>
+            agentReviews.length === 0 ? <p className="text-muted-foreground">No reviewers</p> : null
           )}
         </SidebarSection>
         <SidebarSection title="Assignees">
@@ -800,11 +1103,21 @@ export function MergeRequestPage() {
           )}
         </SidebarSection>
         <SidebarSection title="Participants">
-          {data.participants?.length ? (
+          {allParticipants.length ? (
             <ul className="space-y-1">
-              {data.participants.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
+              {allParticipants.map((p) => {
+                const isAgent = p.startsWith('Cursor ') || p.includes(' (')
+                return (
+                  <li key={p} className="flex items-center gap-1.5">
+                    {isAgent ? (
+                      <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-medium text-primary shrink-0">
+                        bot
+                      </span>
+                    ) : null}
+                    <span>{p}</span>
+                  </li>
+                )
+              })}
             </ul>
           ) : (
             <p className="text-muted-foreground">{data.author}</p>
@@ -820,11 +1133,108 @@ export function MergeRequestPage() {
   )
 }
 
+type DetailedCheck = {
+  id: string
+  name: string
+  status: CiJob['status']
+  runNumber: number
+  logUrl: string
+}
+
+type DetailedChecksSummary = {
+  worst: CiJob['status']
+  label: string
+  summaryText: string
+  inProgress: DetailedCheck[]
+  queued: DetailedCheck[]
+  failed: DetailedCheck[]
+  skipped: DetailedCheck[]
+  successful: DetailedCheck[]
+  total: number
+}
+
+function summarizeChecksDetailed(jobs: CiJob[], org: string, slug: string): DetailedChecksSummary | null {
+  if (jobs.length === 0) return null
+
+  const inProgress: DetailedCheck[] = []
+  const queued: DetailedCheck[] = []
+  const failed: DetailedCheck[] = []
+  const skipped: DetailedCheck[] = []
+  const successful: DetailedCheck[] = []
+
+  for (const run of jobs) {
+    const ghaJobs = run.graph?.jobs?.length ? run.graph.jobs : run.jobs?.length ? run.jobs : []
+    const childJobs = ghaJobs.filter((j) => j.name !== run.workflow)
+    if (childJobs.length === 0) {
+      const item: DetailedCheck = {
+        id: `run-${run.number}`,
+        name: run.workflow || 'ci',
+        status: run.status,
+        runNumber: run.number,
+        logUrl: xgitPath(`${org}/${slug}/actions/${run.number}`),
+      }
+      if (run.status === 'failed') failed.push(item)
+      else if (run.status === 'running') inProgress.push(item)
+      else if (run.status === 'pending') queued.push(item)
+      else if (run.status === 'skipped') skipped.push(item)
+      else successful.push(item)
+    } else {
+      for (const j of childJobs) {
+        const item: DetailedCheck = {
+          id: `${run.number}-${j.id || j.name}`,
+          name: `${run.workflow || 'ci'} / ${j.name || j.id}`,
+          status: j.status as CiJob['status'],
+          runNumber: run.number,
+          logUrl: xgitPath(`${org}/${slug}/actions/${run.number}?job=${encodeURIComponent(j.id || j.name)}`),
+        }
+        if (j.status === 'failed') failed.push(item)
+        else if (j.status === 'running') inProgress.push(item)
+        else if (j.status === 'pending') queued.push(item)
+        else if (j.status === 'skipped') skipped.push(item)
+        else successful.push(item)
+      }
+    }
+  }
+
+  const total = inProgress.length + queued.length + failed.length + skipped.length + successful.length
+  const worst: CiJob['status'] =
+    failed.length > 0 ? 'failed' : inProgress.length > 0 ? 'running' : queued.length > 0 ? 'pending' : 'success'
+
+  let label = 'All checks have passed'
+  if (failed.length > 0) {
+    label = `${failed.length} check${failed.length > 1 ? 's' : ''} failed`
+  } else if (inProgress.length > 0 || queued.length > 0) {
+    label = "Some checks haven't completed yet"
+  }
+
+  const parts: string[] = []
+  if (inProgress.length > 0) parts.push(`${inProgress.length} in progress`)
+  if (queued.length > 0) parts.push(`${queued.length} queued`)
+  if (failed.length > 0) parts.push(`${failed.length} failed`)
+  if (skipped.length > 0) parts.push(`${skipped.length} skipped`)
+  if (successful.length > 0) parts.push(`${successful.length} successful`)
+  const summaryText = parts.length > 0 ? parts.join(', ') + ' checks' : 'No checks'
+
+  return {
+    worst,
+    label,
+    summaryText,
+    inProgress,
+    queued,
+    failed,
+    skipped,
+    successful,
+    total,
+  }
+}
+
 function MergeBox({
   mergeable,
   draft,
   checksBlock,
-  checksSummary,
+  detailedChecks,
+  sourceBranch,
+  targetBranch,
   canMerge,
   mergeBlocked,
   busy,
@@ -833,44 +1243,258 @@ function MergeBox({
   mergeable?: string
   draft?: boolean
   checksBlock?: string
-  checksSummary: { worst: CiJob['status']; label: string } | null
+  detailedChecks: DetailedChecksSummary | null
+  sourceBranch: string
+  targetBranch: string
   canMerge: boolean
   mergeBlocked: boolean
   busy: boolean
   onMerge: () => void
 }) {
+  const [showChecks, setShowChecks] = useState(false)
+  const [showCliInstructions, setShowCliInstructions] = useState(false)
+
   const conflict = mergeable === 'conflict'
   const clean = mergeable === 'clean'
-  const tone =
-    draft || conflict || checksBlock ? 'border-destructive/40 bg-destructive/5' : clean ? 'border-safe/40 bg-safe/5' : 'border-border/60'
 
   return (
-    <div className={cn('watch-complication flex flex-col gap-3 rounded-[18px] border px-4 py-4', tone)}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 text-sm">
-          {draft ? (
-            <p className="font-medium text-muted-foreground">This pull request is still a work in progress</p>
-          ) : conflict ? (
-            <p className="font-medium text-destructive">This branch has conflicts that must be resolved</p>
-          ) : checksBlock ? (
-            <p className="font-medium text-destructive">{checksBlock}</p>
-          ) : checksSummary ? (
-            <div className="flex items-center gap-2">
-              <CiRunStatusIcon status={checksSummary.worst} />
-              <span>{checksSummary.label}</span>
+    <div className="watch-complication my-4 flex flex-col overflow-hidden rounded-[18px] border border-border/70 bg-card/60">
+      {/* 1. Checks Accordion (if checks exist, matching img 7 & 8) */}
+      {detailedChecks && detailedChecks.total > 0 ? (
+        <div className="border-b border-border/60">
+          <button
+            type="button"
+            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-muted/30 transition-colors"
+            onClick={() => setShowChecks((v) => !v)}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <CiRunStatusIcon status={detailedChecks.worst} />
+              <div className="min-w-0">
+                <p className="font-medium text-sm leading-tight text-foreground">
+                  {detailedChecks.label}
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {detailedChecks.summaryText}
+                </p>
+              </div>
             </div>
-          ) : clean ? (
-            <p className="font-medium text-safe">Able to merge — squash merge only</p>
-          ) : (
-            <p className="text-muted-foreground">Checking merge status…</p>
-          )}
-          {!conflict && !checksBlock && clean ? (
-            <p className="mt-1 text-muted-foreground">Merging will squash all commits into one on the target branch.</p>
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground shrink-0">
+              <span>{showChecks ? 'Hide details' : 'Show details'}</span>
+              {showChecks ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+            </div>
+          </button>
+
+          {showChecks ? (
+            <div className="divide-y divide-border/40 border-t border-border/40 bg-muted/10 text-xs">
+              {detailedChecks.inProgress.length > 0 ? (
+                <div>
+                  <div className="bg-muted/30 px-4 py-1.5 font-medium text-muted-foreground text-[11px] uppercase tracking-wide">
+                    {detailedChecks.inProgress.length} in progress checks
+                  </div>
+                  <ul className="divide-y divide-border/30">
+                    {detailedChecks.inProgress.map((c) => (
+                      <li key={c.id} className="flex items-center justify-between gap-2 px-4 py-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <CiRunStatusIcon status={c.status} />
+                          <span className="font-medium text-foreground truncate">{c.name}</span>
+                          <span className="text-muted-foreground text-[11px]">Started now</span>
+                        </div>
+                        <Link to={c.logUrl} className="text-primary hover:underline shrink-0">
+                          Log
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              {detailedChecks.queued.length > 0 ? (
+                <div>
+                  <div className="bg-muted/30 px-4 py-1.5 font-medium text-muted-foreground text-[11px] uppercase tracking-wide">
+                    {detailedChecks.queued.length} queued checks
+                  </div>
+                  <ul className="divide-y divide-border/30">
+                    {detailedChecks.queued.map((c) => (
+                      <li key={c.id} className="flex items-center justify-between gap-2 px-4 py-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <CiRunStatusIcon status={c.status} />
+                          <span className="font-medium text-foreground truncate">{c.name}</span>
+                          <span className="text-muted-foreground text-[11px]">Waiting to run…</span>
+                        </div>
+                        <Link to={c.logUrl} className="text-primary hover:underline shrink-0">
+                          Details
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              {detailedChecks.failed.length > 0 ? (
+                <div>
+                  <div className="bg-destructive/10 px-4 py-1.5 font-medium text-destructive text-[11px] uppercase tracking-wide">
+                    {detailedChecks.failed.length} failed checks
+                  </div>
+                  <ul className="divide-y divide-border/30">
+                    {detailedChecks.failed.map((c) => (
+                      <li key={c.id} className="flex items-center justify-between gap-2 px-4 py-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <CiRunStatusIcon status={c.status} />
+                          <span className="font-medium text-foreground truncate">{c.name}</span>
+                          <span className="text-destructive text-[11px]">Failed</span>
+                        </div>
+                        <Link to={c.logUrl} className="text-primary hover:underline shrink-0">
+                          Log
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              {detailedChecks.successful.length > 0 ? (
+                <div>
+                  <div className="bg-muted/30 px-4 py-1.5 font-medium text-muted-foreground text-[11px] uppercase tracking-wide">
+                    {detailedChecks.successful.length} successful checks
+                  </div>
+                  <ul className="divide-y divide-border/30">
+                    {detailedChecks.successful.map((c) => (
+                      <li key={c.id} className="flex items-center justify-between gap-2 px-4 py-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <CiRunStatusIcon status={c.status} />
+                          <span className="font-medium text-foreground truncate">{c.name}</span>
+                          <span className="text-safe text-[11px]">Passed</span>
+                        </div>
+                        <Link to={c.logUrl} className="text-primary hover:underline shrink-0">
+                          Details
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              {detailedChecks.skipped.length > 0 ? (
+                <div>
+                  <div className="bg-muted/30 px-4 py-1.5 font-medium text-muted-foreground text-[11px] uppercase tracking-wide">
+                    {detailedChecks.skipped.length} skipped checks
+                  </div>
+                  <ul className="divide-y divide-border/30">
+                    {detailedChecks.skipped.map((c) => (
+                      <li key={c.id} className="flex items-center justify-between gap-2 px-4 py-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <CiRunStatusIcon status={c.status} />
+                          <span className="font-medium text-muted-foreground truncate">{c.name}</span>
+                          <span className="text-muted-foreground text-[11px]">Skipped</span>
+                        </div>
+                        <Link to={c.logUrl} className="text-primary hover:underline shrink-0">
+                          Log
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
           ) : null}
         </div>
-        <Button type="button" disabled={busy || mergeBlocked || !canMerge || draft} onClick={onMerge}>
-          {draft ? 'Draft' : mergeBlocked ? 'Merge blocked' : busy ? '…' : 'Squash and merge'}
-        </Button>
+      ) : null}
+
+      {/* 2. Branch status & Mergeable state (matching img 6) */}
+      <div className="flex flex-col gap-3 p-4">
+        <div className="flex items-start gap-3">
+          {draft ? (
+            <div className="mt-0.5 text-muted-foreground">
+              <AlertCircle className="size-5" />
+            </div>
+          ) : conflict ? (
+            <div className="mt-0.5 text-destructive">
+              <AlertTriangle className="size-5" />
+            </div>
+          ) : checksBlock ? (
+            <div className="mt-0.5 text-destructive">
+              <AlertCircle className="size-5" />
+            </div>
+          ) : clean ? (
+            <div className="mt-0.5 text-safe">
+              <CheckCircle2 className="size-5" />
+            </div>
+          ) : (
+            <div className="mt-0.5 text-muted-foreground">
+              <AlertCircle className="size-5" />
+            </div>
+          )}
+
+          <div className="min-w-0 flex-1 text-sm">
+            {draft ? (
+              <>
+                <p className="font-semibold text-foreground">This pull request is still a work in progress</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Draft pull requests cannot be merged until marked as ready for review.
+                </p>
+              </>
+            ) : conflict ? (
+              <>
+                <p className="font-semibold text-destructive">This branch has conflicts that must be resolved</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Conflicting files must be resolved before this pull request can be merged.
+                </p>
+              </>
+            ) : checksBlock ? (
+              <>
+                <p className="font-semibold text-destructive">Merge is blocked</p>
+                <p className="text-xs text-destructive/90 mt-0.5">{checksBlock}</p>
+              </>
+            ) : clean ? (
+              <>
+                <p className="font-semibold text-foreground">No conflicts with base branch</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Merging can be performed automatically · squash merge will combine all commits into one.
+                </p>
+              </>
+            ) : (
+              <p className="text-muted-foreground">Checking merge status…</p>
+            )}
+          </div>
+        </div>
+
+        {/* 3. Action Button and CLI instructions */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border/40">
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              disabled={busy || mergeBlocked || !canMerge || draft}
+              onClick={onMerge}
+              className={cn(clean && !mergeBlocked && !draft && 'bg-safe hover:bg-safe/90 text-white')}
+            >
+              {draft ? 'Draft' : mergeBlocked ? 'Merge blocked' : busy ? '…' : 'Squash and merge'}
+            </Button>
+          </div>
+
+          <button
+            type="button"
+            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+            onClick={() => setShowCliInstructions((v) => !v)}
+          >
+            <Terminal className="size-3.5" />
+            <span>{showCliInstructions ? 'Hide command line instructions' : 'View command line instructions'}</span>
+          </button>
+        </div>
+
+        {showCliInstructions ? (
+          <div className="mt-2 rounded-lg bg-black/40 p-3 font-mono text-xs text-muted-foreground border border-border/30">
+            <p className="mb-1.5 text-[11px] font-sans font-medium text-foreground">
+              To merge this pull request from the command line:
+            </p>
+            <pre className="overflow-x-auto text-[11px] leading-relaxed text-foreground/90">
+              {`git fetch origin ${sourceBranch}
+git checkout ${targetBranch}
+git merge --squash origin/${sourceBranch}
+git commit -m "Merge pull request #${sourceBranch} into ${targetBranch}"
+git push origin ${targetBranch}`}
+            </pre>
+          </div>
+        ) : null}
       </div>
     </div>
   )
@@ -927,18 +1551,22 @@ function SidebarSection({ title, children }: { title: string; children: ReactNod
   )
 }
 
-function summarizeChecks(jobs: CiJob[]): { worst: CiJob['status']; label: string } | null {
-  if (jobs.length === 0) return null
-  const latest = jobs[0]
-  const failed = jobs.some((j) => j.status === 'failed')
-  const running = jobs.some((j) => j.status === 'running' || j.status === 'pending')
-  if (failed) return { worst: 'failed', label: 'Some checks were not successful' }
-  if (running) return { worst: 'running', label: 'Checks in progress' }
-  if (latest.status === 'success') return { worst: 'success', label: 'All checks have passed' }
-  return { worst: latest.status, label: `Checks: ${latest.status}` }
-}
-
 export function StatusBadge({ status }: { status: MergeRequestStatus }) {
   const variant = status === 'merged' ? 'secondary' : status === 'closed' ? 'outline' : 'default'
   return <Badge variant={variant}>{STATUS_LABEL[status]}</Badge>
+}
+
+/** Label curta para a barra colapsada de conversa resolvida. */
+function reviewThreadLabel(review: MRReview): string {
+  const body = (review.body || '').trim()
+  const fence = /```[\w./:-]*\n?/.exec(body)
+  if (fence) {
+    const info = fence[0].replace(/```/, '').trim()
+    if (info.includes('/') || info.includes('.')) return info.split(/\s/)[0]
+  }
+  const heading = /^###\s+(.+)$/m.exec(body)
+  if (heading) return heading[1].trim().slice(0, 80)
+  const first = body.split('\n').find((l) => l.trim()) || ''
+  if (first) return first.replace(/^#+\s*/, '').slice(0, 80)
+  return review.agent_label || `${review.author} conversation`
 }

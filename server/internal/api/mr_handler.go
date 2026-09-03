@@ -18,9 +18,40 @@ import (
 )
 
 const (
-	maxMRTitleRunes = 120
-	maxMRDescRunes  = 4000
+	maxMRTitleRunes  = 120
+	maxMRDescRunes   = 4000
+	maxMRReviewRunes = 8000 // snippets + correção (Cursor review)
 )
+
+// Emojis permitidos em reações de review (paridade GitHub).
+var mrReviewReactionAllow = map[string]struct{}{
+	"👍": {}, "👎": {}, "😄": {}, "🎉": {}, "😕": {}, "❤️": {}, "🚀": {}, "👀": {},
+}
+
+func normalizeMRReviewEmoji(raw string) (string, bool) {
+	e := strings.TrimSpace(raw)
+	// Aceita também content-names estilo GitHub.
+	switch e {
+	case "+1", "thumbsup":
+		e = "👍"
+	case "-1", "thumbsdown":
+		e = "👎"
+	case "laugh", "smile":
+		e = "😄"
+	case "hooray", "tada":
+		e = "🎉"
+	case "confused":
+		e = "😕"
+	case "heart":
+		e = "❤️"
+	case "rocket":
+		e = "🚀"
+	case "eyes":
+		e = "👀"
+	}
+	_, ok := mrReviewReactionAllow[e]
+	return e, ok
+}
 
 type createMRRequest struct {
 	Title        string   `json:"title"`
@@ -196,11 +227,31 @@ func (a *App) enrichMRJSON(proj store.Project, user store.User, mr store.MergeRe
 	for _, m := range members {
 		participants[m.UserID] = struct{}{}
 	}
+	var mrReviews []store.MergeRequestReview
+	_ = a.Store.DB.Where("merge_request_id = ?", mr.ID).Find(&mrReviews).Error
+	for _, r := range mrReviews {
+		if r.AuthorID > 0 {
+			participants[r.AuthorID] = struct{}{}
+		}
+	}
 	ids := make([]uint, 0, len(participants))
 	for id := range participants {
 		ids = append(ids, id)
 	}
 	out.Participants = a.usernamesByIDs(ids)
+
+	agentSeen := map[string]struct{}{}
+	for _, p := range out.Participants {
+		agentSeen[p] = struct{}{}
+	}
+	for _, r := range mrReviews {
+		if label := strings.TrimSpace(r.AgentLabel); label != "" {
+			if _, seen := agentSeen[label]; !seen {
+				agentSeen[label] = struct{}{}
+				out.Participants = append(out.Participants, label)
+			}
+		}
+	}
 
 	var items []store.WorkItem
 	_ = a.Store.DB.Table("work_items").
@@ -1038,12 +1089,17 @@ func (a *App) mrCommits(proj store.Project, mr store.MergeRequest) ([]forge.Comm
 }
 
 func (a *App) handleListMRReviews(c *gin.Context) {
-	_, _, mr, ok := a.loadMR(c)
+	_, user, mr, ok := a.loadMR(c)
 	if !ok {
 		return
 	}
 	var rows []store.MergeRequestReview
-	_ = a.Store.DB.Where("merge_request_id = ?", mr.ID).Order("id desc").Limit(50).Find(&rows).Error
+	_ = a.Store.DB.Where("merge_request_id = ?", mr.ID).Order("id asc").Limit(200).Find(&rows).Error
+	ids := make([]uint, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.ID)
+	}
+	reactionMap := a.mrReviewReactionsByReview(ids, user.ID)
 	items := make([]gin.H, 0, len(rows))
 	for _, r := range rows {
 		name := ""
@@ -1051,9 +1107,29 @@ func (a *App) handleListMRReviews(c *gin.Context) {
 		if a.Store.DB.First(&u, r.AuthorID).Error == nil {
 			name = u.Username
 		}
-		items = append(items, gin.H{
+		item := gin.H{
 			"id": r.ID, "author": name, "state": r.State, "body": r.Body, "created_at": r.CreatedAt,
-		})
+			"resolved": r.Resolved,
+		}
+		if r.ParentID != nil {
+			item["parent_id"] = *r.ParentID
+		}
+		if label := strings.TrimSpace(r.AgentLabel); label != "" {
+			item["agent_label"] = label
+		}
+		if r.Resolved && r.ResolvedByID != nil {
+			var resolver store.User
+			if a.Store.DB.First(&resolver, *r.ResolvedByID).Error == nil {
+				item["resolved_by"] = resolver.Username
+			}
+			if r.ResolvedAt != nil {
+				item["resolved_at"] = *r.ResolvedAt
+			}
+		}
+		if rx := reactionMap[r.ID]; len(rx) > 0 {
+			item["reactions"] = rx
+		}
+		items = append(items, item)
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
@@ -1072,8 +1148,10 @@ func (a *App) handleCreateMRReview(c *gin.Context) {
 		return
 	}
 	var req struct {
-		State string `json:"state"`
-		Body  string `json:"body"`
+		State      string `json:"state"`
+		Body       string `json:"body"`
+		AgentLabel string `json:"agent_label"`
+		ParentID   *uint  `json:"parent_id"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "corpo inválido"})
@@ -1084,6 +1162,23 @@ func (a *App) handleCreateMRReview(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "state inválido"})
 		return
 	}
+	var parentID *uint
+	if req.ParentID != nil && *req.ParentID > 0 {
+		var parent store.MergeRequestReview
+		if err := a.Store.DB.Where("id = ? AND merge_request_id = ?", *req.ParentID, mr.ID).First(&parent).Error; err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "parent_id inválido"})
+			return
+		}
+		// Uma camada: resposta sempre sob o review de topo (se --to apontar
+		// a outra reply, sobe até a raiz).
+		rootID := parent.ID
+		if parent.ParentID != nil {
+			rootID = *parent.ParentID
+		}
+		parentID = &rootID
+		// Respostas são sempre "comment" — approve/request_changes ficam no topo.
+		st = store.MRReviewComment
+	}
 	if (st == store.MRReviewApprove || st == store.MRReviewRequestChanges) && !a.canMaintainerWrite(user, proj) && user.ID == mr.AuthorID {
 		c.JSON(http.StatusForbidden, gin.H{"error": "autor não aprova o próprio PR"})
 		return
@@ -1093,24 +1188,276 @@ func (a *App) handleCreateMRReview(c *gin.Context) {
 		return
 	}
 	body := strings.TrimSpace(req.Body)
-	if utf8.RuneCountInString(body) > 2000 {
+	if utf8.RuneCountInString(body) > maxMRReviewRunes {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "comentário longo demais"})
 		return
 	}
-	row := store.MergeRequestReview{MergeRequestID: mr.ID, AuthorID: user.ID, State: st, Body: body}
+	agentLabel, err := NormalizeCursorAgentLabel(req.AgentLabel)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	row := store.MergeRequestReview{
+		MergeRequestID: mr.ID, AuthorID: user.ID, ParentID: parentID, State: st, Body: body, AgentLabel: agentLabel,
+	}
 	if err := a.Store.DB.Create(&row).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
-	a.applyCodeReview(proj, mr, st)
+	if parentID == nil {
+		a.applyCodeReview(proj, mr, st)
+	}
 	if body != "" || st != store.MRReviewComment {
 		note := store.Message{
 			ThreadKind: store.ThreadKindDM, ThreadID: mr.ThreadID, AuthorID: user.ID, Kind: "text",
-			Body: reviewNote(st, body),
+			Body: reviewNote(st, body), AgentLabel: agentLabel,
 		}
 		_ = a.Store.DB.Create(&note).Error
 	}
-	c.JSON(http.StatusCreated, gin.H{"id": row.ID, "author": user.Username, "state": row.State, "body": row.Body, "created_at": row.CreatedAt})
+	out := gin.H{"id": row.ID, "author": user.Username, "state": row.State, "body": row.Body, "created_at": row.CreatedAt}
+	if parentID != nil {
+		out["parent_id"] = *parentID
+	}
+	if agentLabel != "" {
+		out["agent_label"] = agentLabel
+	}
+	c.JSON(http.StatusCreated, out)
+}
+
+func (a *App) loadMRReview(c *gin.Context, mr store.MergeRequest) (store.MergeRequestReview, bool) {
+	rid, err := strconv.ParseUint(c.Param("rid"), 10, 64)
+	if err != nil || rid == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "review id inválido"})
+		return store.MergeRequestReview{}, false
+	}
+	var row store.MergeRequestReview
+	if err := a.Store.DB.Where("id = ? AND merge_request_id = ?", rid, mr.ID).First(&row).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "review não encontrado"})
+		return store.MergeRequestReview{}, false
+	}
+	return row, true
+}
+
+func (a *App) handleResolveMRReview(c *gin.Context) {
+	proj, user, mr, ok := a.loadMR(c)
+	if !ok {
+		return
+	}
+	if !a.canGitPush(user, proj) && !a.canReporterWrite(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return
+	}
+	row, ok := a.loadMRReview(c, mr)
+	if !ok {
+		return
+	}
+	if row.ParentID != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "só reviews de topo podem ser resolvidos"})
+		return
+	}
+	if row.Resolved {
+		c.JSON(http.StatusOK, a.mrReviewJSON(row, user.Username))
+		return
+	}
+	now := time.Now().UTC()
+	uid := user.ID
+	row.Resolved = true
+	row.ResolvedByID = &uid
+	row.ResolvedAt = &now
+	if err := a.Store.DB.Model(&row).Updates(map[string]any{
+		"resolved": true, "resolved_by_id": uid, "resolved_at": now,
+	}).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	c.JSON(http.StatusOK, a.mrReviewJSON(row, user.Username))
+}
+
+func (a *App) handleUnresolveMRReview(c *gin.Context) {
+	proj, user, mr, ok := a.loadMR(c)
+	if !ok {
+		return
+	}
+	if !a.canGitPush(user, proj) && !a.canReporterWrite(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return
+	}
+	row, ok := a.loadMRReview(c, mr)
+	if !ok {
+		return
+	}
+	if row.ParentID != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "só reviews de topo podem ser reabertos"})
+		return
+	}
+	if !row.Resolved {
+		c.JSON(http.StatusOK, a.mrReviewJSON(row, ""))
+		return
+	}
+	row.Resolved = false
+	row.ResolvedByID = nil
+	row.ResolvedAt = nil
+	if err := a.Store.DB.Model(&row).Select("resolved", "resolved_by_id", "resolved_at").Updates(map[string]any{
+		"resolved": false, "resolved_by_id": nil, "resolved_at": nil,
+	}).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	c.JSON(http.StatusOK, a.mrReviewJSON(row, ""))
+}
+
+func (a *App) mrReviewReactionsByReview(reviewIDs []uint, viewerID uint) map[uint][]gin.H {
+	out := map[uint][]gin.H{}
+	if len(reviewIDs) == 0 {
+		return out
+	}
+	var rows []store.MergeRequestReviewReaction
+	_ = a.Store.DB.Where("review_id IN ?", reviewIDs).Find(&rows).Error
+	type agg struct {
+		count int
+		me    bool
+	}
+	byReview := map[uint]map[string]*agg{}
+	for _, r := range rows {
+		m := byReview[r.ReviewID]
+		if m == nil {
+			m = map[string]*agg{}
+			byReview[r.ReviewID] = m
+		}
+		a := m[r.Emoji]
+		if a == nil {
+			a = &agg{}
+			m[r.Emoji] = a
+		}
+		a.count++
+		if r.UserID == viewerID {
+			a.me = true
+		}
+	}
+	order := []string{"👍", "👎", "😄", "🎉", "😕", "❤️", "🚀", "👀"}
+	for rid, m := range byReview {
+		list := make([]gin.H, 0, len(m))
+		seen := map[string]struct{}{}
+		for _, e := range order {
+			if a, ok := m[e]; ok {
+				list = append(list, gin.H{"emoji": e, "count": a.count, "me": a.me})
+				seen[e] = struct{}{}
+			}
+		}
+		for e, a := range m {
+			if _, ok := seen[e]; ok {
+				continue
+			}
+			list = append(list, gin.H{"emoji": e, "count": a.count, "me": a.me})
+		}
+		out[rid] = list
+	}
+	return out
+}
+
+func (a *App) handleToggleMRReviewReaction(c *gin.Context) {
+	proj, user, mr, ok := a.loadMR(c)
+	if !ok {
+		return
+	}
+	if !a.canGitPush(user, proj) && !a.canReporterWrite(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return
+	}
+	row, ok := a.loadMRReview(c, mr)
+	if !ok {
+		return
+	}
+	var req struct {
+		Emoji string `json:"emoji"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "corpo inválido"})
+		return
+	}
+	emoji, okEmoji := normalizeMRReviewEmoji(req.Emoji)
+	if !okEmoji {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "emoji inválido"})
+		return
+	}
+	var existing store.MergeRequestReviewReaction
+	err := a.Store.DB.Where("review_id = ? AND user_id = ? AND emoji = ?", row.ID, user.ID, emoji).First(&existing).Error
+	if err == nil {
+		_ = a.Store.DB.Delete(&existing).Error
+		c.JSON(http.StatusOK, gin.H{"emoji": emoji, "removed": true, "reactions": a.mrReviewReactionsByReview([]uint{row.ID}, user.ID)[row.ID]})
+		return
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	rec := store.MergeRequestReviewReaction{ReviewID: row.ID, UserID: user.ID, Emoji: emoji}
+	if err := a.Store.DB.Create(&rec).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"emoji": emoji, "removed": false, "reactions": a.mrReviewReactionsByReview([]uint{row.ID}, user.ID)[row.ID]})
+}
+
+func (a *App) handleDeleteMRReviewReaction(c *gin.Context) {
+	proj, user, mr, ok := a.loadMR(c)
+	if !ok {
+		return
+	}
+	if !a.canGitPush(user, proj) && !a.canReporterWrite(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão"})
+		return
+	}
+	row, ok := a.loadMRReview(c, mr)
+	if !ok {
+		return
+	}
+	emoji, okEmoji := normalizeMRReviewEmoji(c.Query("emoji"))
+	if !okEmoji {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "emoji inválido"})
+		return
+	}
+	res := a.Store.DB.Where("review_id = ? AND user_id = ? AND emoji = ?", row.ID, user.ID, emoji).
+		Delete(&store.MergeRequestReviewReaction{})
+	if res.Error != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"emoji": emoji, "removed": true, "reactions": a.mrReviewReactionsByReview([]uint{row.ID}, user.ID)[row.ID]})
+}
+
+func (a *App) mrReviewJSON(r store.MergeRequestReview, resolvedByFallback string) gin.H {
+	name := ""
+	var u store.User
+	if a.Store.DB.First(&u, r.AuthorID).Error == nil {
+		name = u.Username
+	}
+	out := gin.H{
+		"id": r.ID, "author": name, "state": r.State, "body": r.Body, "created_at": r.CreatedAt,
+		"resolved": r.Resolved,
+	}
+	if r.ParentID != nil {
+		out["parent_id"] = *r.ParentID
+	}
+	if label := strings.TrimSpace(r.AgentLabel); label != "" {
+		out["agent_label"] = label
+	}
+	if r.Resolved {
+		if r.ResolvedByID != nil {
+			var resolver store.User
+			if a.Store.DB.First(&resolver, *r.ResolvedByID).Error == nil {
+				out["resolved_by"] = resolver.Username
+			} else if resolvedByFallback != "" {
+				out["resolved_by"] = resolvedByFallback
+			}
+		} else if resolvedByFallback != "" {
+			out["resolved_by"] = resolvedByFallback
+		}
+		if r.ResolvedAt != nil {
+			out["resolved_at"] = *r.ResolvedAt
+		}
+	}
+	return out
 }
 
 func reviewNote(st store.MRReviewState, body string) string {

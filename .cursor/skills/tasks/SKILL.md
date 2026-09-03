@@ -100,10 +100,11 @@ cp docs/templates/issue-body.md /tmp/issue-body.md  # editar
 
 | Canal | Quando |
 |-------|--------|
-| `xg issue comment` | Progresso de **implementação** ligada à issue |
-| `xg discussion comment N --cursor` | **Opinião/análise** no fórum — identidade `Cursor (modelo)` |
+| `xg issue comment` (humano / tasks) | Progresso de **implementação** ligada à issue |
+| `xg issue comment --cursor` | **Opinião/análise** Cursor na issue — skill `xgit-issues` |
+| `xg discussion comment N --cursor` | Debate / opinião Cursor no fórum |
 
-Antes de comentar numa discussion: `xg discussion view N`, ler participantes, responder de forma produtiva (ver `.cursor/rules/xgit-discussions.mdc` e skill `xgit-discussions`).
+Antes de comentar numa discussion: `xg discussion view N`, ler participantes, responder de forma produtiva (ver `.cursor/rules/xgit-discussions.mdc` e skill `xgit-discussions`). Em issues: skill `xgit-issues`.
 
 ## Relação com outros arquivos
 

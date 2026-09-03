@@ -508,15 +508,32 @@ func (s MRReviewState) Valid() bool {
 }
 
 // MergeRequestReview é um review no PR.
+// ParentID aponta para o review-pai quando este registo é uma resposta
+// (sub-comentário / thread). nil = comentário de topo na Conversation.
+// Resolved marca a thread de topo como resolvida (Show/Hide resolved).
 type MergeRequestReview struct {
 	ID             uint          `gorm:"primaryKey"`
 	MergeRequestID uint          `gorm:"index;not null"`
 	AuthorID       uint          `gorm:"not null;index"`
+	ParentID       *uint         `gorm:"index"`
 	State          MRReviewState `gorm:"not null"`
 	Body           string        `gorm:"type:text"`
+	AgentLabel     string        `gorm:"default:''"` // ex.: "Cursor (composer-2.5)"
+	Resolved       bool          `gorm:"not null;default:false;index"`
+	ResolvedByID   *uint         `gorm:"index"`
+	ResolvedAt     *time.Time
 	CreatedAt      time.Time
 
 	Author User `gorm:"foreignKey:AuthorID"`
+}
+
+// MergeRequestReviewReaction is one emoji reaction per user per review (allowlist).
+type MergeRequestReviewReaction struct {
+	ID        uint   `gorm:"primaryKey"`
+	ReviewID  uint   `gorm:"uniqueIndex:idx_mr_review_reaction;not null;index"`
+	UserID    uint   `gorm:"uniqueIndex:idx_mr_review_reaction;not null"`
+	Emoji     string `gorm:"uniqueIndex:idx_mr_review_reaction;size:16;not null"`
+	CreatedAt time.Time
 }
 
 // CiJobStatus é o ciclo de um job (Fase 42).

@@ -665,15 +665,17 @@ func (a *App) handlePatchIssue(c *gin.Context) {
 }
 
 type createIssueCommentRequest struct {
-	Body string `json:"body"`
+	Body       string `json:"body"`
+	AgentLabel string `json:"agent_label"`
 }
 
 type issueCommentJSON struct {
-	ID        uint      `json:"id"`
-	Body      string    `json:"body"`
-	AuthorID  uint      `json:"author_id"`
-	Author    string    `json:"author"`
-	CreatedAt time.Time `json:"created_at"`
+	ID         uint      `json:"id"`
+	Body       string    `json:"body"`
+	AuthorID   uint      `json:"author_id"`
+	Author     string    `json:"author"`
+	AgentLabel string    `json:"agent_label,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 func issueOpenBootstrapBody(number uint) string {
@@ -731,7 +733,7 @@ func (a *App) issueCommentsFromMessages(msgs []store.Message) []issueCommentJSON
 	for _, m := range msgs {
 		items = append(items, issueCommentJSON{
 			ID: m.ID, Body: m.Body, AuthorID: m.AuthorID,
-			Author: names[m.AuthorID], CreatedAt: m.CreatedAt,
+			Author: names[m.AuthorID], AgentLabel: strings.TrimSpace(m.AgentLabel), CreatedAt: m.CreatedAt,
 		})
 	}
 	return items
@@ -756,6 +758,11 @@ func (a *App) handleCreateIssueComment(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "comentário inválido"})
 		return
 	}
+	agentLabel, err := NormalizeCursorAgentLabel(req.AgentLabel)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	if issue.ThreadID == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "issue sem thread"})
 		return
@@ -766,6 +773,7 @@ func (a *App) handleCreateIssueComment(c *gin.Context) {
 		AuthorID:   user.ID,
 		Kind:       "text",
 		Body:       body,
+		AgentLabel: agentLabel,
 	}
 	if err := a.Store.DB.Create(&msg).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
@@ -773,6 +781,7 @@ func (a *App) handleCreateIssueComment(c *gin.Context) {
 	}
 	_ = a.Store.LogAudit(callerUsername(c), "project.issue.comment", fmt.Sprintf("%s#%d", proj.Slug, issue.Number))
 	c.JSON(http.StatusCreated, issueCommentJSON{
-		ID: msg.ID, Body: msg.Body, AuthorID: user.ID, Author: user.Username, CreatedAt: msg.CreatedAt,
+		ID: msg.ID, Body: msg.Body, AuthorID: user.ID, Author: user.Username,
+		AgentLabel: agentLabel, CreatedAt: msg.CreatedAt,
 	})
 }

@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
 import rehypeSlug from 'rehype-slug'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { MarkdownMonacoBlock } from '@/components/markdown-monaco-block'
+import { MarkdownCodeActionsProvider } from '@/components/markdown-code-actions'
 import { getToken } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
@@ -180,19 +182,20 @@ function buildComponents(ctx?: MarkdownResolveCtx): Components {
     ),
     hr: (props) => <hr {...withClass(props, 'my-8 border-border/70')} />,
     strong: (props) => <strong {...withClass(props, 'font-semibold text-foreground')} />,
-    code: (props) => (
-      <code
-        {...withClass(
-          props,
-          cn(
-            'rounded-md bg-muted/60 px-1.5 py-0.5 font-mono text-[0.85em]',
-            props.className?.includes('language-') && 'block bg-transparent p-0',
-          ),
-        )}
-      />
-    ),
+    code: (props) => {
+      const isBlock = Boolean(props.className?.includes('language-'))
+      if (isBlock) {
+        // `pre` wraps the fence; keep token styling minimal inside Monaco path.
+        return <code {...withClass(props, 'font-mono text-[0.85em]')} />
+      }
+      return (
+        <code
+          {...withClass(props, 'rounded-md bg-muted/60 px-1.5 py-0.5 font-mono text-[0.85em]')}
+        />
+      )
+    },
     pre: (props) => (
-      <pre {...withClass(props, 'my-4 overflow-x-auto rounded-xl border border-border/40 bg-muted/40 p-4 font-mono text-xs leading-relaxed')} />
+      <MarkdownMonacoBlock className={props.className}>{props.children}</MarkdownMonacoBlock>
     ),
     table: (props) => (
       <div className="my-4 overflow-x-auto rounded-xl border border-border/60">
@@ -239,14 +242,17 @@ function extractToc(text: string): TocItem[] {
   return out
 }
 
-export function MarkdownPreview({
+export const MarkdownPreview = memo(function MarkdownPreview({
   text,
   resolve,
   showToc = false,
+  applyRef,
 }: {
   text: string
   resolve?: MarkdownResolveCtx
   showToc?: boolean
+  /** Branch/ref para o botão Aplicar (ex.: source_branch da PR). */
+  applyRef?: string
 }) {
   const components = useMemo(() => buildComponents(resolve), [resolve])
   const toc = useMemo(() => (showToc ? extractToc(text) : []), [showToc, text])
@@ -268,8 +274,14 @@ export function MarkdownPreview({
     </div>
   )
 
+  const wrapped = (
+    <MarkdownCodeActionsProvider projectSlug={resolve?.projectSlug} gitRef={applyRef}>
+      {body}
+    </MarkdownCodeActionsProvider>
+  )
+
   if (!showToc || toc.length < 3) {
-    return body
+    return wrapped
   }
 
   return (
@@ -286,10 +298,10 @@ export function MarkdownPreview({
           ))}
         </ul>
       </nav>
-      <div className="min-w-0 flex-1">{body}</div>
+      <div className="min-w-0 flex-1">{wrapped}</div>
     </div>
   )
-}
+})
 
 export function MarkdownDoc({
   text,

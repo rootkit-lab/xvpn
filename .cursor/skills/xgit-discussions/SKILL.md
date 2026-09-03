@@ -36,6 +36,10 @@ EOF
    `xg discussion answer N --message-id ID`
 5. **Decisão → trabalho:** `xg issue create …` ou ligar `--related-issue` na discussion
 
+## Issues (não misturar)
+
+Opinião/análise numa **issue** → skill **`xgit-issues`** (`xg issue comment --cursor`). Progresso de implementação → skill `tasks` (comment na issue da branch).
+
 ## Script auxiliar
 
 ```bash

@@ -98,17 +98,7 @@ type createDiscussionCommentRequest struct {
 }
 
 func normalizeDiscussionAgentLabel(label string) (string, error) {
-	label = strings.TrimSpace(label)
-	if label == "" {
-		return "", nil
-	}
-	if !strings.HasPrefix(label, "Cursor (") || !strings.HasSuffix(label, ")") {
-		return "", fmt.Errorf("agent_label deve ser Cursor (<modelo>)")
-	}
-	if utf8.RuneCountInString(label) > 80 {
-		return "", fmt.Errorf("agent_label longo demais")
-	}
-	return label, nil
+	return NormalizeCursorAgentLabel(label)
 }
 
 type discussionCommentJSON struct {

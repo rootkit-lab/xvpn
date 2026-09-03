@@ -12,6 +12,7 @@ MODE="${XVPN_DEPLOY_MODE:-remote}"
 ONLY="auto"
 FORCE=0
 BASE_REF="origin/main"
+DEPLOY_REF="${XVPN_DEPLOY_REF:-main}"
 
 usage() {
   cat <<'EOF'
@@ -22,10 +23,12 @@ Uso: deploy.sh [opções]
                         auto = git diff vs --base (fallback: server)
   --force               ignora comparação de hash (modo local)
   --base REF            base do git diff em --only auto (default: origin/main)
+  --ref REF             branch/commit para checkout no VPS (default: main)
   -h, --help            esta ajuda
 
 Exemplos:
   deploy.sh --mode remote --only server
+  deploy.sh --mode remote --only server --ref feat/cursor-pr-review
   deploy.sh --mode local --only runner --force
   deploy.sh --only auto
 EOF
@@ -47,6 +50,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --base)
       BASE_REF="$2"
+      shift 2
+      ;;
+    --ref)
+      DEPLOY_REF="$2"
       shift 2
       ;;
     -h | --help)
@@ -276,8 +283,8 @@ if test ! -d "\$DEPLOY_SRC/.git"; then
 fi
 cd "\$DEPLOY_SRC"
 git fetch origin
-git checkout main
-git pull --ff-only origin main
+git checkout "$DEPLOY_REF"
+git pull --ff-only origin "$DEPLOY_REF" 2>/dev/null || git reset --hard "origin/$DEPLOY_REF"
 build_server=0
 IFS=',' read -r -a COMP_ARR <<< "\$COMPS"
 for c in "\${COMP_ARR[@]}"; do

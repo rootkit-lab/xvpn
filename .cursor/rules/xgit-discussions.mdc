@@ -5,7 +5,9 @@ alwaysApply: true
 
 # Discussions XGIT — agente Cursor
 
-Quando o utilizador pede **análise, opinião, parecer, brainstorm ou resposta** numa **discussion** do forge (não no chat privado do Cursor), publica como **`Cursor (<modelo>)`**, não como comentário de issue nem como se fosses só o username humano.
+Quando o utilizador pede **análise, opinião, parecer, brainstorm ou resposta** numa **discussion** do forge (não no chat privado do Cursor), publica como **`Cursor (<modelo>)`**, não como se fosses só o username humano.
+
+Opinião/análise numa **issue** → skill **`xgit-issues`** (`xg issue comment --cursor`). Não uses discussion quando o canal pedido é issue.
 
 ## Gatilhos — és tu (Cursor)
 

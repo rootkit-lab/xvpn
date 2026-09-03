@@ -67,11 +67,12 @@ Valores tipicos:
 GITHUB_API_URL=https://xgit.corp.ihuull.com/api/v3
 GITHUB_GRAPHQL_URL=https://xgit.corp.ihuull.com/api/graphql
 XGIT_TOKEN=<JWE com forge>
+CURSOR_API_KEY=<user ou service-account no Cursor Dashboard → Integrations>
 XVPN_PUBLISH_TOKEN=<mesmo valor de /opt/xvpn/xvpn-server.env no hub>
 XVPN_SYNC_URL=https://xvpn.ihuull.com
 ```
 
-`XVPN_SYNC_URL` é **var** (`secret:false`); nos workflows usa `${{ env.XVPN_SYNC_URL }}`. `XVPN_PUBLISH_TOKEN` é secret; o runner também injeta como `--env` para o `act` expor no shell.
+`XVPN_SYNC_URL` é **var** (`secret:false`); nos workflows usa `${{ env.XVPN_SYNC_URL }}`. `XVPN_PUBLISH_TOKEN` é secret; o runner também injeta como `--env` para o `act` expor no shell. `CURSOR_API_KEY` é secret do [Cursor Dashboard → Integrations](https://cursor.com/dashboard/integrations); o workflow `cursor-review.yml` faz skip verde se estiver vazio.
 
 O workflow `release-please.yml` usa `secrets.XGIT_TOKEN` (não `GITHUB_TOKEN`): o `act` clona actions públicas de github.com; um JWE em `GITHUB_TOKEN` quebra o clone. O runner também remapeia JWE em `GITHUB_TOKEN` → env + `XGIT_TOKEN`.
 
@@ -182,6 +183,7 @@ docker info
 | Push SSH sem job CI | `xvpn-git-shell` antigo ou `xvpn.db` sem escrita para grupo `xvpn` |
 | Cert errado no clone HTTPS | `/etc/hosts` apontando xgit para IP publico |
 | `GET /api/v3/repos/https:` / `não encontrado` no release-please | runner sem `GITHUB_REPOSITORY=org/slug` (act + remote HTTPS) |
+| `CURSOR_API_KEY` ausente / job `cursor-review` skip | ProjectEnv sem a key — esperado; o job fica verde e não comenta |
 | `paths-filter` exige `base` ou `default_branch` | no XGIT use o job `changes` com `git diff` contra `origin/main` (act não monta `pull_request.base.sha`); monorepo filtra `server`/`web`/`chat`/`client`/`marketplace` — ver `.github/workflows/ci.yml` |
 | `externally-managed-environment` no pip | imagem `act`/Debian bloqueia `pip install` system-wide — usar `apt install python3-yaml` nos jobs |
 | `bind: address already in use` (porta 34567) | runner antigo ou `WORKERS>1` sem loopback — actualizar `xvpn-runner` e cancelar job órfão |

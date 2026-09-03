@@ -271,7 +271,14 @@ function IssueCommentSection({ org, slug, issueNumber }: { org: string; slug: st
           {items.map((item) => (
             <li key={item.id} className="watch-complication rounded-[18px] px-4 py-3 text-sm">
               <p className="font-medium">
-                {item.author}{' '}
+                {item.agent_label ? (
+                  <>
+                    <span className="text-primary">{item.agent_label}</span>
+                    <span className="font-normal text-muted-foreground"> via {item.author}</span>
+                  </>
+                ) : (
+                  item.author
+                )}{' '}
                 <span className="font-normal text-muted-foreground">· {formatRelativeTime(item.created_at)}</span>
               </p>
               <div className="mt-2">

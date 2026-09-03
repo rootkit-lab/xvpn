@@ -1565,6 +1565,7 @@ export interface IssueComment {
   body: string
   author_id: number
   author: string
+  agent_label?: string
   created_at: string
 }
 
@@ -1839,6 +1840,12 @@ export interface MRReview {
   author: string
   state: MRReviewState
   body: string
+  agent_label?: string
+  parent_id?: number
+  resolved?: boolean
+  resolved_by?: string
+  resolved_at?: string
+  reactions?: { emoji: string; count: number; me?: boolean }[]
   created_at: string
 }
 
@@ -2583,11 +2590,31 @@ export const api = {
     request<MRDiffResult>(projectAPI(slug, `/merge-requests/${iid}/diff`)),
   listMRReviews: (slug: string, iid: number) =>
     request<{ items: MRReview[] }>(projectAPI(slug, `/merge-requests/${iid}/reviews`)),
-  createMRReview: (slug: string, iid: number, body: { state: MRReviewState; body?: string }) =>
+  createMRReview: (
+    slug: string,
+    iid: number,
+    body: { state: MRReviewState; body?: string; parent_id?: number },
+  ) =>
     request<MRReview>(projectAPI(slug, `/merge-requests/${iid}/reviews`), {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  resolveMRReview: (slug: string, iid: number, reviewId: number) =>
+    request<MRReview>(projectAPI(slug, `/merge-requests/${iid}/reviews/${reviewId}/resolve`), {
+      method: 'POST',
+    }),
+  unresolveMRReview: (slug: string, iid: number, reviewId: number) =>
+    request<MRReview>(projectAPI(slug, `/merge-requests/${iid}/reviews/${reviewId}/unresolve`), {
+      method: 'POST',
+    }),
+  toggleMRReviewReaction: (slug: string, iid: number, reviewId: number, emoji: string) =>
+    request<{ emoji: string; removed: boolean; reactions?: MRReview['reactions'] }>(
+      projectAPI(slug, `/merge-requests/${iid}/reviews/${reviewId}/reactions`),
+      {
+        method: 'POST',
+        body: JSON.stringify({ emoji }),
+      },
+    ),
   listIssues: (
     slug: string,
     opts?: {

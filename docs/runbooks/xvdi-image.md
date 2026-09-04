@@ -93,6 +93,62 @@ loginctl                          # sessão gráfica com autologin
 sudo wg show wg0 | grep -A3 <public-key-da-estação>
 ```
 
+## Armadilhas já apanhadas em produção
+
+Ambas fizeram o enroll de primeiro boot falhar **em silêncio** — o guest
+arrancava no desktop e nada indicava que não estava na malha.
+
+### 1. Nomes das entradas no ISO cidata
+
+O NoCloud só aceita entradas chamadas exactamente `user-data` e `meta-data` na
+raiz do ISO. Os ficheiros em disco são scoped à instância
+(`ws-01-user-data`), logo o `genisoimage` **precisa** de `-graft-points`; passar
+os caminhos crus publica-os pelo basename e o cloud-init rejeita o volume:
+
+```
+DataSourceNoCloud.py[WARNING]: device /dev/sr0 with label=cidata not a valid seed.
+...
+Cloud-init ... finished ... Datasource DataSourceNone.  Up 257.92 seconds
+```
+
+Confirmar num seed já gerado:
+
+```bash
+sudo mount -o loop,ro /var/lib/libvirt/images/xec2/<nome>-seed.iso /mnt
+ls -1 /mnt   # tem de ser exactamente: meta-data  user-data
+sudo umount /mnt
+```
+
+### 2. Ciclo de ordenação do `xvdi-enroll.service`
+
+Com `WantedBy=multi-user.target`, um `After=cloud-final.service` cria ciclo; o
+systemd apaga um job para o quebrar e o unit **nunca corre**:
+
+```
+multi-user.target: Found ordering cycle on cloud-final.service/stop
+multi-user.target: Found dependency on xvdi-enroll.service/stop
+Job cloud-final.service/stop deleted to break ordering cycle ...
+# e no cloud-init-output.log: "Job for xvdi-enroll.service canceled."
+```
+
+O unit ordena-se só por `network-online.target` + `xvpn-client-helper.service`;
+quem o dispara é o `runcmd` do cloud-init, e o `ConditionPathExists` cobre o
+boot em que o convite ainda não foi escrito.
+
+### Aplicar o unit corrigido a uma imagem já baked
+
+Um bake novo (`--xvdi`) já sai correcto. Para corrigir a imagem existente sem
+refazer o bake — **com todas as estações desligadas**, senão o overlay em uso
+mantém um lock de leitura sobre o backing file e o `virt-customize` falha com
+`Failed to get "write" lock`:
+
+```bash
+virsh list --all   # nenhuma estação a correr sobre a golden
+export LIBGUESTFS_BACKEND=direct   # o backend libvirt falha neste host
+virt-customize -a /var/lib/libvirt/images/xvdi-ubuntu-24.04.qcow2 \
+  --copy-in /tmp/xvdi-enroll.service:/etc/systemd/system/
+```
+
 ## Notas de capacidade
 
 O host é single-node com **12 vCPU**. Estações são `ec2.small`; confirme

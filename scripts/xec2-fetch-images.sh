@@ -433,8 +433,13 @@ EOS
   cat > "$unit" <<'EOS'
 [Unit]
 Description=XVDI first-boot XVPN enroll
-After=network-online.target cloud-final.service xvpn-client-helper.service
-Wants=network-online.target
+# Não ordenar por cloud-final.service: com WantedBy=multi-user.target isso faz
+# um ciclo de ordenação, o systemd apaga um job para o quebrar e o enroll nunca
+# corre ("Job for xvdi-enroll.service canceled"). O cloud-init arranca este
+# unit explicitamente no runcmd; o ConditionPathExists cobre o boot em que o
+# convite ainda não foi escrito.
+After=network-online.target xvpn-client-helper.service
+Wants=network-online.target xvpn-client-helper.service
 ConditionPathExists=/etc/xvpn-enroll/invite
 
 [Service]

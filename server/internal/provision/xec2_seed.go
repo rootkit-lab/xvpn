@@ -44,8 +44,16 @@ func (d *XEC2Driver) BuildNoCloudSeedISO(instanceName, metaData, userData string
 	isoPath := filepath.Join(dir, instanceName+"-seed.iso")
 	// cidata volume label is required by the NoCloud datasource. genisoimage is
 	// available on the host; cloud-image-utils' cloud-localds wraps the same.
+	//
+	// -graft-points is what makes the seed valid: the files on disk are
+	// instance-scoped (`ws-01-user-data`), but NoCloud only accepts entries
+	// named exactly `user-data`/`meta-data` at the ISO root. Passing the paths
+	// directly would publish them under their basenames and cloud-init would
+	// reject the volume ("with label=cidata not a valid seed") and silently
+	// fall back to DataSourceNone — no first-boot enroll.
 	out, err := d.Runner.HostCmd("genisoimage",
-		"-output", isoPath, "-volid", "cidata", "-joliet", "-rock", userPath, metaPath)
+		"-output", isoPath, "-volid", "cidata", "-joliet", "-rock", "-graft-points",
+		"user-data="+userPath, "meta-data="+metaPath)
 	if err != nil {
 		return "", fmt.Errorf("genisoimage cidata: %w (%s)", err, strings.TrimSpace(out))
 	}

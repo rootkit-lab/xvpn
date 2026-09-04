@@ -97,6 +97,24 @@ func TestBuildNoCloudSeedISO(t *testing.T) {
 			if !contains(c, "cidata") {
 				t.Fatalf("genisoimage must label cidata: %v", c)
 			}
+			// NoCloud só aceita entradas chamadas exactamente user-data e
+			// meta-data na raiz do ISO. Os ficheiros em disco são scoped à
+			// instância, logo o graft-point é obrigatório — sem ele o
+			// cloud-init rejeita o volume e cai em DataSourceNone (sem enroll).
+			if !contains(c, "-graft-points") {
+				t.Fatalf("genisoimage must graft the seed names: %v", c)
+			}
+			if !contains(c, "user-data=/var/lib/libvirt/images/xec2/ws-01-user-data") {
+				t.Fatalf("user-data graft-point missing: %v", c)
+			}
+			if !contains(c, "meta-data=/var/lib/libvirt/images/xec2/ws-01-meta-data") {
+				t.Fatalf("meta-data graft-point missing: %v", c)
+			}
+			// Publicar os caminhos crus poria as entradas com o basename
+			// errado (ws-01-user-data) dentro do ISO.
+			if contains(c, "/var/lib/libvirt/images/xec2/ws-01-user-data") {
+				t.Fatalf("raw path must not be published as an ISO entry: %v", c)
+			}
 		}
 	}
 	if !genisoimage {

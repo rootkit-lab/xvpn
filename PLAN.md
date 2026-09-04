@@ -844,7 +844,7 @@ Sidebar (escopos entre parênteses) — padrão **Dashboard · recursos · Confi
 - XHUB (`hub`) — **Redes** (`/admin/networks`: CIDRs, membership, `NetworkRule`). Escopo IAM `hub` (Fase 76.1).
 - DNS (`dns`) — Dashboard · Intranet · Zonas · Configurações.
 - XGIT (`forge`) — Dashboard · Repositórios (`/admin/xgit/repos`) · Configurações. App de sistema em `xgit.corp`.
-- Compute (`compute`) — Dashboard · Servidores · Configurações.
+- Compute (`compute`) — Dashboard · Servidores · Configurações. Inclui **XEC2** (VMs KVM) e **XVDI** (estações `/admin/xvdi/workspaces` · Images — golden `ami-xvdi-*`; API `/api/v1/xvdi`).
 - XMONGODB / XREDIS / XMQ / XLB (`managed`) — cada um com Dashboard · Instâncias · Configurações. Detalhe runtime em `/admin/services/:slug`.
 - XCONTAINERS (`containers`) — Dashboard · Instâncias · Configurações (quotas/allowlist/service token LLM). Env por instância ≠ settings do produto.
 - Marketplace (`marketplace`) — Catálogo · **ACL da loja** (ACL ≠ IAM).

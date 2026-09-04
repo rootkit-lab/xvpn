@@ -197,6 +197,9 @@ const XPostgresDashboard = lazy(() =>
 const XEC2AdminPage = lazy(() =>
   import('@/pages/xec2-admin-page').then((m) => ({ default: m.XEC2AdminPage })),
 )
+const XVDIAdminPage = lazy(() =>
+  import('@/pages/xvdi-admin-page').then((m) => ({ default: m.XVDIAdminPage })),
+)
 const DNSDashboard = lazy(() =>
   import('@/pages/admin-section-dashboards').then((m) => ({ default: m.DNSDashboard })),
 )
@@ -259,6 +262,9 @@ const XPortalXContainersLaunchPage = lazy(() =>
 )
 const XPortalXEC2Page = lazy(() =>
   import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalXEC2Page })),
+)
+const XPortalXVDIPage = lazy(() =>
+  import('@/pages/xvdi-portal-page').then((m) => ({ default: m.XPortalXVDIPage })),
 )
 const XPortalXEC2LaunchPage = lazy(() =>
   import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalXEC2LaunchPage })),
@@ -596,6 +602,9 @@ function XAdminCorpApp() {
             <Route path="xec2/instances" element={<XEC2AdminPage section="instances" />} />
             <Route path="xec2/plans" element={<XEC2AdminPage section="plans" />} />
             <Route path="xec2/security-groups" element={<XEC2AdminPage section="security-groups" />} />
+            <Route path="xvdi" element={<Navigate to="/admin/xvdi/workspaces" replace />} />
+            <Route path="xvdi/workspaces" element={<XVDIAdminPage section="workspaces" />} />
+            <Route path="xvdi/images" element={<XVDIAdminPage section="images" />} />
             <Route path="services" element={<Navigate to="/admin/xmongodb/instances" replace />} />
             <Route path="services/:slug" element={<ServiceDetailPage />} />
             <Route path="xmongodb" element={<XMongoDashboard />} />
@@ -746,6 +755,7 @@ function XPortalApp() {
             path="xec2/security-groups"
             element={<XPortalServicePlaceholder title="XEC2 — Security groups" />}
           />
+          <Route path="xvdi" element={<XPortalXVDIPage />} />
           <Route path="account" element={<XPortalAccountPage />} />
           <Route path="billing" element={<XPortalBillingStub />} />
         </Route>

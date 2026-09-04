@@ -21,6 +21,7 @@ describe('xportal-service-catalog', () => {
     const xvpn = SERVICE_CATALOG.find((s) => s.id === 'xvpn')
     expect(serviceDisplayLabel(xvpn!)).toBe('XVPN Devices')
     expect(filterServiceCatalog('xec2').some((s) => s.id === 'xec2')).toBe(true)
+    expect(filterServiceCatalog('vdi').some((s) => s.id === 'xvdi')).toBe(true)
     expect(filterServiceCatalog('wireguard').some((s) => s.id === 'xvpn')).toBe(true)
     expect(filterServiceCatalog('zzznomatch')).toEqual([])
   })

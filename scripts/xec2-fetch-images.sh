@@ -507,19 +507,24 @@ main() {
     esac
   done
 
-  if ((${#ids[@]} == 0)); then
-    ids=(ami-ubuntu-2404 ami-ubuntu-2204 ami-kali-rolling ami-routeros)
-    if ((extras)); then
-      ids+=(ami-debian-12 ami-alpine ami-fedora)
-    fi
-    if ((desktop)); then
-      ids+=(ami-kali-xfce ami-ubuntu-2404-desktop ami-pop-os-desktop ami-parrot-desktop)
-    fi
     if ((xvdi)); then
-      ids+=(ami-xvdi-ubuntu-2404)
+      # --xvdi alone: only the golden workstation (do not pull the full AMI set).
+      if ((${#ids[@]} == 0)) && ((!extras)) && ((!desktop)); then
+        ids=(ami-xvdi-ubuntu-2404)
+      else
+        ids+=(ami-xvdi-ubuntu-2404)
+      fi
     fi
-    ids+=(ami-win-2022)
-  fi
+    if ((${#ids[@]} == 0)); then
+      ids=(ami-ubuntu-2404 ami-ubuntu-2204 ami-kali-rolling ami-routeros)
+      if ((extras)); then
+        ids+=(ami-debian-12 ami-alpine ami-fedora)
+      fi
+      if ((desktop)); then
+        ids+=(ami-kali-xfce ami-ubuntu-2404-desktop ami-pop-os-desktop ami-parrot-desktop)
+      fi
+      ids+=(ami-win-2022)
+    fi
 
   local id
   for id in "${ids[@]}"; do

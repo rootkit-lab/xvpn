@@ -49,7 +49,7 @@ function usePortalEntitlements() {
       if (loading) return false
       const row = data?.usage.find((u) => u.product === product)
       if (row === undefined) {
-        if (product === 'xcontainers') return false
+        if (product === 'xcontainers' || product === 'xvdi') return false
         if (product === 'xec2' || product === 'xvpn') return true
         return false
       }

@@ -25,6 +25,15 @@ export const SERVICE_CATALOG: ServiceItem[] = [
     keywords: ['ec2', 'vm', 'kvm', 'instance'],
   },
   {
+    id: 'xvdi',
+    label: 'XVDI',
+    href: '/xvdi',
+    product: 'xvdi',
+    category: 'Compute',
+    description: 'Estações de trabalho (VDI)',
+    keywords: ['vdi', 'desktop', 'workspace', 'estação', 'vscode', 'cursor'],
+  },
+  {
     id: 'xcontainers',
     label: 'XContainers',
     href: '/xcontainers',

@@ -20,6 +20,7 @@ import {
   CreditCard,
   ClipboardList,
   Cpu,
+  Monitor,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/lib/auth-context'
@@ -138,6 +139,27 @@ const ADMIN_NAV: AdminNavSection[] = [
             to: '/admin/xec2/security-groups',
             label: 'Security Groups',
             icon: Shield,
+            roles: VIEWER_UP_ROLES,
+            product: 'compute',
+          },
+        ],
+      },
+      {
+        id: 'xvdi',
+        label: 'XVDI',
+        product: 'compute',
+        items: [
+          {
+            to: '/admin/xvdi/workspaces',
+            label: 'Workspaces',
+            icon: Monitor,
+            roles: VIEWER_UP_ROLES,
+            product: 'compute',
+          },
+          {
+            to: '/admin/xvdi/images',
+            label: 'Images',
+            icon: HardDrive,
             roles: VIEWER_UP_ROLES,
             product: 'compute',
           },

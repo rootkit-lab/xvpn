@@ -1000,6 +1000,40 @@ export interface XEC2Instance {
   terminated_at?: string
 }
 
+
+export type XVDIWorkspaceStatus = XEC2InstanceStatus
+
+export interface XVDIWorkspace {
+  id: number
+  client_id: number
+  owner_user_id: number
+  name: string
+  instance_id: number
+  image_id: string
+  plan_name: string
+  status?: XVDIWorkspaceStatus
+  status_message?: string
+  private_ip?: string
+  vpn_domain?: string
+  os_type?: string
+  created_at: string
+  updated_at: string
+  terminated_at?: string | null
+}
+
+export interface XVDIConnectInfo {
+  workspace_id: number
+  instance_id: number
+  name: string
+  status: string
+  method: 'vnc' | 'rdp' | string
+  available: boolean
+  vnc_ws_path?: string
+  rdp_host?: string
+  rdp_port?: number
+  note: string
+}
+
 export interface XEC2SecurityRule {
   id: number
   security_group_id?: number
@@ -3571,6 +3605,32 @@ export const api = {
     request<{ ok: boolean }>(`/social/stories/${id}/view`, { method: 'POST', body: JSON.stringify({}) }),
   uploadSocialAttachment: (file: File) => uploadSocialAttachment(file),
   fetchSocialAttachment: (id: number) => fetchSocialAttachment(id),
+
+  listXVDIWorkspaces: (opts?: { scope?: 'all' }) =>
+    request<{ items: XVDIWorkspace[] }>(
+      opts?.scope === 'all' ? '/v1/xvdi/workspaces?scope=all' : '/v1/xvdi/workspaces',
+    ),
+  getXVDIWorkspace: (id: number) => request<XVDIWorkspace>('/v1/xvdi/workspaces/' + id),
+  createXVDIWorkspace: (body: {
+    name: string
+    image_id?: string
+    plan_name?: string
+    owner_user_id?: number
+  }) =>
+    request<XVDIWorkspace>('/v1/xvdi/workspaces', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  startXVDIWorkspace: (id: number) =>
+    request<XVDIWorkspace>('/v1/xvdi/workspaces/' + id + '/start', { method: 'POST' }),
+  stopXVDIWorkspace: (id: number) =>
+    request<XVDIWorkspace>('/v1/xvdi/workspaces/' + id + '/stop', { method: 'POST' }),
+  rebootXVDIWorkspace: (id: number) =>
+    request<XVDIWorkspace>('/v1/xvdi/workspaces/' + id + '/reboot', { method: 'POST' }),
+  terminateXVDIWorkspace: (id: number) =>
+    request<XVDIWorkspace>('/v1/xvdi/workspaces/' + id, { method: 'DELETE' }),
+  connectXVDIWorkspace: (id: number) =>
+    request<XVDIConnectInfo>('/v1/xvdi/workspaces/' + id + '/connect'),
 
   listXEC2Plans: () => request<XEC2PlansResponse>('/v1/xec2/plans'),
   listXEC2Images: () => request<{ items: XEC2Image[] }>('/v1/xec2/images'),

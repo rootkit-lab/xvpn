@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { fetchWsToken } from '@/lib/api'
 import { serialConsoleWsBase } from '@/lib/product-host'
 import { ConsoleChrome } from './console-chrome'
+import { Terminal } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
+import '@xterm/xterm/css/xterm.css'
 
 /** Browser serial console over authenticated WebSocket → virsh console. */
 export function SerialConsolePanel({
@@ -20,28 +23,81 @@ export function SerialConsolePanel({
   /** When true, chrome shows Serial|VNC toggle (page layout). */
   vncAvailable?: boolean
 }) {
-  const [log, setLog] = useState('')
   const [status, setStatus] = useState<'idle' | 'connecting' | 'ready' | 'error'>('idle')
   const [error, setError] = useState('')
-  const preRef = useRef<HTMLPreElement>(null)
+  const terminalRef = useRef<HTMLDivElement>(null)
   const wsRef = useRef<WebSocket | null>(null)
-  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const termInstanceRef = useRef<Terminal | null>(null)
+  const fitAddonRef = useRef<FitAddon | null>(null)
   const page = layout === 'page'
+
+  useEffect(() => {
+    if (!open || !terminalRef.current) return
+
+    const term = new Terminal({
+      cursorBlink: true,
+      theme: {
+        background: '#000000',
+        foreground: '#34d399', // emerald-400 equivalent for that retro look
+        cursor: '#34d399',
+      },
+      fontFamily: 'monospace',
+      fontSize: page ? 13 : 12,
+      lineHeight: 1.2,
+      scrollback: 5000,
+    })
+    
+    const fitAddon = new FitAddon()
+    term.loadAddon(fitAddon)
+    
+    term.open(terminalRef.current)
+    
+    // Fit needs to run after rendering, using a small timeout or resize observer
+    requestAnimationFrame(() => {
+      try {
+        fitAddon.fit()
+      } catch {
+        // ignore if terminal is hidden
+      }
+    })
+
+    termInstanceRef.current = term
+    fitAddonRef.current = fitAddon
+
+    const resizeObserver = new ResizeObserver(() => {
+      requestAnimationFrame(() => {
+        try {
+          fitAddon.fit()
+        } catch {
+          // ignore resize errors when hidden
+        }
+      })
+    })
+    resizeObserver.observe(terminalRef.current)
+
+    return () => {
+      resizeObserver.disconnect()
+      term.dispose()
+      termInstanceRef.current = null
+      fitAddonRef.current = null
+    }
+  }, [open, page])
 
   useEffect(() => {
     if (!open) {
       wsRef.current?.close()
       wsRef.current = null
       setStatus('idle')
-      setLog('')
       setError('')
+      termInstanceRef.current?.clear()
       return
     }
 
     let cancelled = false
     setStatus('connecting')
-    setLog('')
     setError('')
+    termInstanceRef.current?.clear()
+    termInstanceRef.current?.write('Connecting…\r\n')
 
     void (async () => {
       const token = await fetchWsToken()
@@ -65,12 +121,14 @@ export function SerialConsolePanel({
         ws.send(JSON.stringify({ type: 'auth', token }))
       }
       ws.onmessage = (ev) => {
+        const term = termInstanceRef.current
         if (typeof ev.data === 'string') {
           try {
             const msg = JSON.parse(ev.data) as { type?: string; payload?: string }
             if (msg.type === 'ready') {
               setStatus('ready')
-              setLog((prev) => prev + `\r\n[serial console connected: ${msg.payload || instanceName}]\r\n`)
+              term?.clear()
+              term?.writeln(`\r\n[serial console connected: ${msg.payload || instanceName}]\r\n`)
               return
             }
             if (msg.type === 'error') {
@@ -79,12 +137,15 @@ export function SerialConsolePanel({
               return
             }
           } catch {
-            setLog((prev) => prev + ev.data)
+            term?.write(ev.data)
           }
           return
         }
-        const text = new TextDecoder().decode(ev.data as ArrayBuffer)
-        setLog((prev) => prev + text)
+        
+        // binary data is the PTY stream
+        if (ev.data instanceof ArrayBuffer) {
+          term?.write(new Uint8Array(ev.data))
+        }
       }
       ws.onerror = () => {
         if (cancelled) return
@@ -94,6 +155,7 @@ export function SerialConsolePanel({
       ws.onclose = () => {
         if (cancelled) return
         setStatus((s) => (s === 'ready' ? 'idle' : s))
+        termInstanceRef.current?.writeln('\r\n[serial console disconnected]')
       }
     })()
 
@@ -104,15 +166,19 @@ export function SerialConsolePanel({
     }
   }, [open, instanceId, instanceName])
 
+  // Hook terminal input -> WebSocket
   useEffect(() => {
-    preRef.current?.scrollTo({ top: preRef.current.scrollHeight })
-  }, [log])
-
-  function sendInput(raw: string) {
-    const ws = wsRef.current
-    if (!ws || ws.readyState !== WebSocket.OPEN || status !== 'ready') return
-    ws.send(raw)
-  }
+    const term = termInstanceRef.current
+    if (!term) return
+    const disposable = term.onData((data) => {
+      const ws = wsRef.current
+      if (ws && ws.readyState === WebSocket.OPEN && status === 'ready') {
+        // Send raw input to WebSocket
+        ws.send(data)
+      }
+    })
+    return () => disposable.dispose()
+  }, [status])
 
   if (!open) return null
 
@@ -134,34 +200,16 @@ export function SerialConsolePanel({
       />
       <div className={page ? 'flex min-h-0 flex-1 flex-col gap-3 p-4' : 'space-y-3 p-3'}>
         {error ? <p className="shrink-0 text-sm text-destructive">{error}</p> : null}
-        <pre
-          ref={preRef}
+        
+        <div 
+          ref={terminalRef} 
           className={
             page
-              ? 'min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-all rounded-md border border-white/8 bg-black px-3 py-3 font-mono text-[13px] leading-6 text-emerald-400/90'
-              : 'max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md border border-white/8 bg-black px-3 py-2 font-mono text-[12px] leading-5 text-emerald-400/90'
+              ? 'min-h-0 flex-1 overflow-hidden rounded-md border border-white/8 bg-black p-2'
+              : 'h-[300px] overflow-hidden rounded-md border border-white/8 bg-black p-2'
           }
-        >
-          {log || (status === 'connecting' ? 'Connecting…' : '')}
-        </pre>
-        <textarea
-          ref={inputRef}
-          className="field-glass min-h-[72px] w-full shrink-0 rounded-[12px] px-3 py-2 font-mono text-xs outline-none placeholder:text-muted-foreground disabled:opacity-50"
-          placeholder={
-            status === 'ready'
-              ? 'Type and press Enter to send (Ctrl+Enter = newline)'
-              : 'Aguardando ligação…'
-          }
-          disabled={status !== 'ready'}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.ctrlKey && !e.shiftKey) {
-              e.preventDefault()
-              const v = e.currentTarget.value
-              sendInput(v + '\n')
-              e.currentTarget.value = ''
-            }
-          }}
         />
+
         {!page ? (
           <p className="text-[11px] text-muted-foreground">
             Só via VPN/portal corp. Credenciais do guest (login getty) dependem da imagem — Alpine cloud

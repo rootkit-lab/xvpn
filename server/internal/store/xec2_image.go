@@ -128,7 +128,7 @@ var xec2BuiltinImages = []XEC2Image{
 		ImageID:   XEC2ImageXVDIUbuntu2404,
 		Name:      "XVDI Workstation (Ubuntu 24.04 + XVPN + VSCode/Cursor)",
 		OSType:    XEC2OSLinux,
-		Version:   "24.04-xvdi",
+		Version:   "24.04-xvdi-20260904",
 		MinDiskGB: 50, // desktop + IDEs (VSCode/Cursor) + code-server
 		MinRAMMB:  4096,
 		Path:      "/var/lib/libvirt/images/xvdi-ubuntu-24.04.qcow2",

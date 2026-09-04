@@ -216,6 +216,20 @@ func (a *App) handleCreateXVDIWorkspace(c *gin.Context) {
 		planName = store.XVDIDefaultPlan
 	}
 
+	lim, entitled := store.PlanLimitForClient(a.Store.DB, user.Role, clientID, store.EntitlementXVDI)
+	used, qErr := store.CountActiveXVDIWorkspaces(a.Store.DB, clientID)
+	if qErr != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	if err := store.AssertQuota(lim, entitled, used); err != nil {
+		payload := store.QuotaExceededJSON(store.EntitlementXVDI)
+		payload["used"] = used
+		payload["limit"] = lim
+		c.JSON(http.StatusConflict, payload)
+		return
+	}
+
 	// Single-use enroll token for the owner — consumed by xvdi-enroll.service.
 	invite, err := a.createXVDIEnrollInvite(ownerID)
 	if err != nil {
@@ -489,7 +503,11 @@ func (a *App) handleXVDIWorkspaceConnect(c *gin.Context) {
 			"No xportal.ihuull.com público o WebSocket responde 403. O guest escuta só em 127.0.0.1 no host."
 	}
 	if !info.Available {
-		info.Note = "Estação não está running — inicie antes de conectar."
+		if inst.Status == store.XEC2StatusPending {
+			info.Note = "Booting — abra a consola VNC; o desktop liga quando a estação estiver running."
+		} else {
+			info.Note = "Estação não está running — inicie antes de conectar."
+		}
 	}
 	c.JSON(http.StatusOK, info)
 }

@@ -124,6 +124,16 @@ func (s *Store) GetXVDIWorkspaceByInstance(instanceID uint) (*XVDIWorkspace, err
 	return &ws, nil
 }
 
+// CountActiveXVDIWorkspaces counts non-terminated stations for a client (quota).
+func CountActiveXVDIWorkspaces(db *gorm.DB, clientID uint) (int64, error) {
+	if db == nil {
+		return 0, gorm.ErrInvalidDB
+	}
+	var n int64
+	err := db.Model(&XVDIWorkspace{}).Where("client_id = ? AND terminated_at IS NULL", clientID).Count(&n).Error
+	return n, err
+}
+
 // ListXVDIWorkspaces returns the client's workspaces (newest first).
 func (s *Store) ListXVDIWorkspaces(clientID uint) ([]XVDIWorkspace, error) {
 	if s == nil || s.DB == nil {

@@ -1,0 +1,49 @@
+{
+  "image_id": "ami-xvdi-ubuntu-2404",
+  "ami_version": "24.04-xvdi-20260904",
+  "groups": [
+    {
+      "title": "VPN & IDE",
+      "items": ["XVPN client (autostart)", "VS Code", "Cursor (best-effort)", "Sublime Text"]
+    },
+    {
+      "title": "Browsers & chat",
+      "items": [
+        "Firefox",
+        "Google Chrome",
+        "Mullvad Browser",
+        "Tor Browser",
+        "Pidgin",
+        "Telegram",
+        "Discord"
+      ]
+    },
+    {
+      "title": "Office & notes",
+      "items": ["LibreOffice", "Obsidian", "GIMP", "VLC", "Flameshot"]
+    },
+    {
+      "title": "Dev runtimes",
+      "items": ["Python 3 + pip/venv/pipx", "Go (toolchain)", "Node.js + npm/yarn/pnpm", "OpenJDK 21"]
+    },
+    {
+      "title": "Red-team",
+      "items": [
+        "Metasploit (msfconsole)",
+        "Ghidra",
+        "jadx / jadx-gui",
+        "Wireshark / tshark",
+        "nmap, masscan, gobuster, ffuf, feroxbuster, nikto, sqlmap",
+        "nuclei, httpx, katana, chisel",
+        "OWASP ZAP",
+        "impacket, NetExec (nxc), bloodhound-python, responder",
+        "hydra, john, hashcat",
+        "SecLists (/opt/SecLists)"
+      ]
+    },
+    {
+      "title": "Ops",
+      "items": ["KeePassXC", "Remmina", "FileZilla", "Meld", "htop"]
+    }
+  ]
+}

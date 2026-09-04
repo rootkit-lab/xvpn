@@ -484,6 +484,20 @@ EOS
   else
     echo "WARN: $wall missing — skip rootkitOs wallpaper" >&2
   fi
+  # Stack manifest (portal + guest) — versioned with AMI bake.
+  local stack_json="$SCRIPT_DIR/xvdi/stack.json"
+  if [[ ! -f "$stack_json" ]]; then
+    stack_json="$(cd "$SCRIPT_DIR/.." && pwd)/server/web/src/data/xvdi-stack.json"
+  fi
+  if [[ -f "$stack_json" ]]; then
+    virt-customize -a "$dest" \
+      --mkdir /usr/share/xvdi \
+      --copy-in "$stack_json:/usr/share/xvdi/" \
+      --run-command 'test -f /usr/share/xvdi/stack.json || mv /usr/share/xvdi/xvdi-stack.json /usr/share/xvdi/stack.json 2>/dev/null || true' \
+      --run-command 'chmod 0644 /usr/share/xvdi/stack.json 2>/dev/null || true'
+  else
+    echo "WARN: stack.json missing — skip AMI stack snapshot" >&2
+  fi
   chown libvirt-qemu:kvm "$dest" 2>/dev/null || true
   qemu-img info "$dest" | head -5
 }

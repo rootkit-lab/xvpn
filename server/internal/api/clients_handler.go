@@ -216,6 +216,9 @@ func (a *App) handleMePortal(c *gin.Context) {
 			cid := client.ID
 			_ = a.Store.DB.Model(&store.ServiceAccount{}).Where("client_id = ? AND disabled = ?", cid, false).Count(&used).Error
 			href = "/admin" // IAM surface TBD
+		case store.EntitlementXVDI:
+			used, _ = store.CountActiveXVDIWorkspaces(a.Store.DB, client.ID)
+			href = "/xvdi"
 		}
 		if !entitled {
 			lim = 0

@@ -316,17 +316,20 @@ function XVDIImagesAdmin() {
   )
 }
 
-/** Open VNC console (portal/admin) or show RDP host — never public bind. */
+/** Open VNC console (portal/admin) or show RDP host — never public bind.
+ *  pending stations deep-link with ?wait=1 so the console shows Booting… */
 export function openXVDIConnect(info: XVDIConnectInfo) {
-  if (!info.available) {
+  const booting = info.status === 'pending'
+  if (!info.available && !booting) {
     toast.error(info.note || 'Estação não está running')
     return
   }
   if (info.method === 'vnc' && info.instance_id) {
     const onAdmin = window.location.pathname.startsWith('/admin')
-    const path = onAdmin
+    const base = onAdmin
       ? `/admin/xec2/instances/${info.instance_id}/vnc`
       : `/xec2/instances/${info.instance_id}/vnc`
+    const path = booting ? `${base}?wait=1` : base
     window.open(path, '_blank', 'noopener,noreferrer')
     return
   }

@@ -22,68 +22,68 @@ import {
 import { XEC2StatusBadge } from '@/components/xec2/status-badge'
 import { openXVDIConnect } from '@/pages/xvdi-admin-page'
 
-/** Software included on ami-xvdi-ubuntu-2404 (rootkitOs workstation). */
-export const XVDI_STACK_GROUPS: { title: string; items: string[] }[] = [
-  {
-    title: 'VPN & IDE',
-    items: ['XVPN client (autostart)', 'VS Code', 'Cursor (best-effort)', 'Sublime Text'],
-  },
-  {
-    title: 'Browsers & chat',
-    items: ['Firefox', 'Google Chrome', 'Mullvad Browser', 'Tor Browser', 'Pidgin', 'Telegram', 'Discord'],
-  },
-  {
-    title: 'Office & notes',
-    items: ['LibreOffice', 'Obsidian', 'GIMP', 'VLC', 'Flameshot'],
-  },
-  {
-    title: 'Dev runtimes',
-    items: ['Python 3 + pip/venv/pipx', 'Go (toolchain)', 'Node.js + npm/yarn/pnpm', 'OpenJDK 21'],
-  },
-  {
-    title: 'Red-team',
-    items: [
-      'Metasploit (msfconsole)',
-      'Ghidra',
-      'jadx / jadx-gui',
-      'Wireshark / tshark',
-      'nmap, masscan, gobuster, ffuf, feroxbuster, nikto, sqlmap',
-      'nuclei, httpx, katana, chisel',
-      'OWASP ZAP',
-      'impacket, NetExec (nxc), bloodhound-python, responder',
-      'hydra, john, hashcat',
-      'SecLists (/opt/SecLists)',
-    ],
-  },
-  {
-    title: 'Ops',
-    items: ['KeePassXC', 'Remmina', 'FileZilla', 'Meld', 'htop'],
-  },
-]
+import xvdiStackManifest from '@/data/xvdi-stack.json'
+
+/** Software included on ami-xvdi-ubuntu-2404 (rootkitOs workstation) — AMI snapshot. */
+export const XVDI_STACK_AMI_VERSION = xvdiStackManifest.ami_version
+export const XVDI_STACK_IMAGE_ID = xvdiStackManifest.image_id
+export const XVDI_STACK_GROUPS: { title: string; items: string[] }[] = xvdiStackManifest.groups
 
 function useXVDIEntitled() {
   const { user } = useAuth()
   const fetchPortal = useCallback(() => api.getMyPortal(), [])
   const { data: portal, loading: portalLoading } = usePollingData(fetchPortal, 60_000)
-  const planEntitled = portal?.usage.find((u) => u.product === 'xvdi')?.entitled === true
+  const usage = portal?.usage.find((u) => u.product === 'xvdi')
+  const planEntitled = usage?.entitled === true
   const entitled = planEntitled || isAdminRole(user?.role)
-  return { entitled, portalLoading, portal }
+  return { entitled, portalLoading, portal, usage }
+}
+
+function formatXVDIQuota(
+  usage: { used: number; limit: number; entitled: boolean } | undefined,
+  operatorBypass: boolean,
+) {
+  if (operatorBypass) {
+    const used = usage?.used ?? 0
+    return `${used} / ∞`
+  }
+  if (!usage?.entitled) return null
+  if (usage.limit <= 0) return `${usage.used} / ∞`
+  return `${usage.used} / ${usage.limit}`
+}
+
+function xvdiQuotaFull(
+  usage: { used: number; limit: number; entitled: boolean } | undefined,
+  operatorBypass: boolean,
+) {
+  if (operatorBypass) return false
+  if (!usage?.entitled) return true
+  if (usage.limit <= 0) return false
+  return usage.used >= usage.limit
 }
 
 function CreateStationDialog({
   open,
   onOpenChange,
   onCreated,
+  quotaLabel,
+  quotaFull,
 }: {
   open: boolean
   onOpenChange: (v: boolean) => void
-  onCreated: () => Promise<void>
+  onCreated: () => void | Promise<void>
+  quotaLabel: string | null
+  quotaFull: boolean
 }) {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
+    if (quotaFull) {
+      toast.error('Quota do plano atingida')
+      return
+    }
     const slug = (name.trim() || `ws-${Date.now().toString(36)}`).toLowerCase()
     setBusy(true)
     try {
@@ -105,8 +105,15 @@ function CreateStationDialog({
         <DialogHeader>
           <DialogTitle>Criar estação XVDI</DialogTitle>
           <DialogDescription>
-            Golden image <span className="font-mono">ami-xvdi-ubuntu-2404</span> · plano{' '}
-            <span className="font-mono">ec2.small</span>. Login da sessão = conta XAUTH.
+            Golden image <span className="font-mono">{XVDI_STACK_IMAGE_ID}</span> · plano{' '}
+            <span className="font-mono">ec2.small</span>
+            {quotaLabel ? (
+              <>
+                {' '}
+                · quota <span className="font-mono">{quotaLabel}</span>
+              </>
+            ) : null}
+            . Login da sessão = conta XAUTH.
           </DialogDescription>
         </DialogHeader>
         <form className="flex flex-col gap-4" onSubmit={(e) => void onSubmit(e)}>
@@ -126,8 +133,8 @@ function CreateStationDialog({
             <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={busy}>
-              {busy ? 'A lançar…' : 'Lançar'}
+            <Button type="submit" disabled={busy || quotaFull}>
+              {busy ? 'A lançar…' : quotaFull ? 'Quota cheia' : 'Lançar'}
             </Button>
           </DialogFooter>
         </form>
@@ -143,7 +150,8 @@ function StackDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
         <DialogHeader>
           <DialogTitle>Stack da estação (rootkitOs)</DialogTitle>
           <DialogDescription>
-            Software pré-instalado na AMI XVDI. Connect só via VPN (XVPN).
+            AMI <span className="font-mono">{XVDI_STACK_IMAGE_ID}</span> @{' '}
+            <span className="font-mono">{XVDI_STACK_AMI_VERSION}</span>. Connect só via VPN (XVPN).
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4 text-sm">
@@ -199,11 +207,11 @@ function StationCard({
       <CardContent className="flex flex-wrap gap-2">
         <Button
           size="sm"
-          disabled={ws.status !== 'running' || busy}
+          disabled={(ws.status !== 'running' && ws.status !== 'pending') || busy}
           onClick={() => onConnect(ws)}
         >
           <MonitorPlay className="mr-1.5 size-3.5" />
-          Conectar
+          {ws.status === 'pending' ? 'A iniciar…' : 'Conectar'}
         </Button>
         {ws.status === 'running' ? (
           <Button size="sm" variant="outline" disabled={busy} onClick={() => onStop(ws)}>
@@ -234,7 +242,11 @@ function StationCard({
 
 /** Self-service XVDI stations — XEC2-style multi-card + create/stack dialogs (#179). */
 export function XPortalXVDIPage() {
-  const { entitled, portalLoading } = useXVDIEntitled()
+  const { user } = useAuth()
+  const { entitled, portalLoading, usage } = useXVDIEntitled()
+  const operatorBypass = isAdminRole(user?.role)
+  const quotaLabel = formatXVDIQuota(usage, operatorBypass)
+  const quotaFull = xvdiQuotaFull(usage, operatorBypass)
   const fetchList = useCallback(() => api.listXVDIWorkspaces(), [])
   const { data, loading, error, reload } = usePollingData(fetchList, 12_000)
   const [busy, setBusy] = useState(false)
@@ -387,7 +399,13 @@ export function XPortalXVDIPage() {
         </div>
       )}
 
-      <CreateStationDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={reload} />
+      <CreateStationDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onCreated={reload}
+        quotaLabel={quotaLabel}
+        quotaFull={quotaFull}
+      />
       <StackDialog open={stackOpen} onOpenChange={setStackOpen} />
     </div>
   )
@@ -395,7 +413,11 @@ export function XPortalXVDIPage() {
 
 /** Full-page launch (sidebar “Lançar”) — same create flow as dialog. */
 export function XPortalXVDILaunchPage() {
-  const { entitled, portalLoading } = useXVDIEntitled()
+  const { user } = useAuth()
+  const { entitled, portalLoading, usage } = useXVDIEntitled()
+  const operatorBypass = isAdminRole(user?.role)
+  const quotaLabel = formatXVDIQuota(usage, operatorBypass)
+  const quotaFull = xvdiQuotaFull(usage, operatorBypass)
   const navigate = useNavigate()
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -418,6 +440,10 @@ export function XPortalXVDILaunchPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
+    if (quotaFull) {
+      toast.error('Quota do plano atingida')
+      return
+    }
     const slug = (name.trim() || `ws-${Date.now().toString(36)}`).toLowerCase()
     setBusy(true)
     try {
@@ -436,8 +462,14 @@ export function XPortalXVDILaunchPage() {
       <div>
         <h1 className="font-display text-2xl font-semibold tracking-tight">Lançar estação XVDI</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Imagem <span className="font-mono">ami-xvdi-ubuntu-2404</span> · plano{' '}
+          Imagem <span className="font-mono">{XVDI_STACK_IMAGE_ID}</span> · plano{' '}
           <span className="font-mono">ec2.small</span>
+          {quotaLabel ? (
+            <>
+              {' '}
+              · quota <span className="font-mono">{quotaLabel}</span>
+            </>
+          ) : null}
         </p>
       </div>
       <Card className="border-white/5">
@@ -455,8 +487,8 @@ export function XPortalXVDILaunchPage() {
               />
             </div>
             <div className="flex gap-2">
-              <Button type="submit" disabled={busy}>
-                Lançar
+              <Button type="submit" disabled={busy || quotaFull}>
+                {quotaFull ? 'Quota cheia' : 'Lançar'}
               </Button>
               <Button type="button" variant="outline" asChild>
                 <Link to="/xvdi">Cancelar</Link>
@@ -476,7 +508,8 @@ export function XPortalXVDIStackPage() {
       <div>
         <h1 className="font-display text-2xl font-semibold tracking-tight">Stack XVDI</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Software da golden rootkitOs. Sessão desktop autentica com a mesma conta XAUTH do portal.
+          Golden <span className="font-mono">{XVDI_STACK_IMAGE_ID}</span> @{' '}
+          <span className="font-mono">{XVDI_STACK_AMI_VERSION}</span>. Sessão = XAUTH.
         </p>
       </div>
       <div className="grid gap-4 md:grid-cols-2">

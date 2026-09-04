@@ -117,6 +117,47 @@ func TestCreateListGetXVDIWorkspace(t *testing.T) {
 	}
 }
 
+func TestCountActiveXVDIWorkspaces(t *testing.T) {
+	s := openXVDITestStore(t)
+	var client Client
+	if err := s.DB.Where("slug = ?", "acme").First(&client).Error; err != nil {
+		t.Fatal(err)
+	}
+	owner := User{Username: "owner-xvdi-quota", PasswordHash: "x", Role: RoleMember}
+	if err := s.DB.Create(&owner).Error; err != nil {
+		t.Fatal(err)
+	}
+	n, err := CountActiveXVDIWorkspaces(s.DB, client.ID)
+	if err != nil || n != 0 {
+		t.Fatalf("empty: %v %d", err, n)
+	}
+	inst := &XEC2Instance{
+		ClientID: client.ID, Name: "ws-quota", PlanName: "ec2.small",
+		OSType: XEC2OSLinux, ImageID: XEC2ImageXVDIUbuntu2404, Status: XEC2StatusPending,
+	}
+	if err := s.CreateXEC2Instance(inst); err != nil {
+		t.Fatal(err)
+	}
+	ws := &XVDIWorkspace{
+		ClientID: client.ID, OwnerUserID: owner.ID, Name: "ws-quota",
+		InstanceID: inst.ID, ImageID: XEC2ImageXVDIUbuntu2404, PlanName: "ec2.small",
+	}
+	if err := s.CreateXVDIWorkspace(ws); err != nil {
+		t.Fatal(err)
+	}
+	n, err = CountActiveXVDIWorkspaces(s.DB, client.ID)
+	if err != nil || n != 1 {
+		t.Fatalf("active: %v %d", err, n)
+	}
+	if err := s.MarkXVDIWorkspaceTerminated(ws.ID); err != nil {
+		t.Fatal(err)
+	}
+	n, err = CountActiveXVDIWorkspaces(s.DB, client.ID)
+	if err != nil || n != 0 {
+		t.Fatalf("after terminate: %v %d", err, n)
+	}
+}
+
 func TestCreateXVDIWorkspaceValidation(t *testing.T) {
 	s := openXVDITestStore(t)
 	var client Client

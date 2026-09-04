@@ -8,10 +8,22 @@ import (
 func TestXEC2ImagesCatalog(t *testing.T) {
 	t.Parallel()
 	imgs := ListXEC2Images()
-	if len(imgs) < 8 {
-		t.Fatalf("want ≥8 images, got %d", len(imgs))
+	if len(imgs) < 12 {
+		t.Fatalf("want ≥12 images, got %d", len(imgs))
 	}
 	if _, err := GetXEC2Image(XEC2ImageKaliRolling); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GetXEC2Image(XEC2ImageKaliXFCE); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GetXEC2Image(XEC2ImageUbuntu2404Desktop); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GetXEC2Image(XEC2ImagePopOSDesktop); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GetXEC2Image(XEC2ImageParrotDesktop); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := GetXEC2Image(XEC2ImageRouterOS); err != nil {
@@ -23,6 +35,13 @@ func TestXEC2ImagesCatalog(t *testing.T) {
 	}
 	if u24.OSType != XEC2OSLinux || u24.MinRAMMB != 1024 || u24.MinDiskGB != 20 {
 		t.Fatalf("ubuntu2404: %+v", u24)
+	}
+	desk, err := GetXEC2Image(XEC2ImageUbuntu2404Desktop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if desk.MinRAMMB != 4096 || desk.MinDiskGB != 40 {
+		t.Fatalf("ubuntu desktop: %+v", desk)
 	}
 	win, err := GetXEC2Image(XEC2ImageWin2022)
 	if err != nil {
@@ -59,6 +78,21 @@ func TestXEC2ValidateImageForPlan(t *testing.T) {
 	}
 	if _, err := ValidateXEC2ImageForPlan(XEC2ImageKaliRolling, *micro); err != nil {
 		t.Fatalf("kali on micro: %v", err)
+	}
+	if _, err := ValidateXEC2ImageForPlan(XEC2ImageKaliXFCE, *micro); !errors.Is(err, ErrXEC2ImagePlanTooSmall) {
+		t.Fatalf("kali xfce on micro: want plan too small, got %v", err)
+	}
+	if _, err := ValidateXEC2ImageForPlan(XEC2ImageKaliXFCE, *small); err != nil {
+		t.Fatalf("kali xfce on small: %v", err)
+	}
+	if _, err := ValidateXEC2ImageForPlan(XEC2ImageUbuntu2404Desktop, *small); err != nil {
+		t.Fatalf("ubuntu desktop on small: %v", err)
+	}
+	if _, err := ValidateXEC2ImageForPlan(XEC2ImagePopOSDesktop, *nano); !errors.Is(err, ErrXEC2ImagePlanTooSmall) {
+		t.Fatalf("pop on nano: want plan too small, got %v", err)
+	}
+	if _, err := ValidateXEC2ImageForPlan(XEC2ImageParrotDesktop, *small); err != nil {
+		t.Fatalf("parrot on small: %v", err)
 	}
 	if _, err := ValidateXEC2ImageForPlan(XEC2ImageRouterOS, *nano); err != nil {
 		t.Fatalf("routeros on nano: %v", err)

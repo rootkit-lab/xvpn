@@ -30,14 +30,18 @@ const (
 	XEC2OSLinux   = "linux"
 	XEC2OSWindows = "windows"
 
-	XEC2ImageUbuntu2404  = "ami-ubuntu-2404"
-	XEC2ImageUbuntu2204  = "ami-ubuntu-2204"
-	XEC2ImageKaliRolling = "ami-kali-rolling"
-	XEC2ImageWin2022     = "ami-win-2022"
-	XEC2ImageRouterOS    = "ami-routeros"
-	XEC2ImageDebian12    = "ami-debian-12"
-	XEC2ImageAlpine      = "ami-alpine"
-	XEC2ImageFedora      = "ami-fedora"
+	XEC2ImageUbuntu2404        = "ami-ubuntu-2404"
+	XEC2ImageUbuntu2204        = "ami-ubuntu-2204"
+	XEC2ImageUbuntu2404Desktop = "ami-ubuntu-2404-desktop"
+	XEC2ImageKaliRolling       = "ami-kali-rolling"
+	XEC2ImageKaliXFCE          = "ami-kali-xfce"
+	XEC2ImagePopOSDesktop      = "ami-pop-os-desktop"
+	XEC2ImageParrotDesktop     = "ami-parrot-desktop"
+	XEC2ImageWin2022           = "ami-win-2022"
+	XEC2ImageRouterOS          = "ami-routeros"
+	XEC2ImageDebian12          = "ami-debian-12"
+	XEC2ImageAlpine            = "ami-alpine"
+	XEC2ImageFedora            = "ami-fedora"
 
 	XEC2NetworkDefault = "xec2"
 	XEC2NetworkLegacy  = "default"
@@ -289,7 +293,9 @@ func NormalizeXEC2OS(osType string) (string, error) {
 	s := strings.ToLower(strings.TrimSpace(osType))
 	switch s {
 	case "", XEC2OSLinux,
-		XEC2ImageUbuntu2404, XEC2ImageUbuntu2204, XEC2ImageKaliRolling,
+		XEC2ImageUbuntu2404, XEC2ImageUbuntu2204, XEC2ImageUbuntu2404Desktop,
+		XEC2ImageKaliRolling, XEC2ImageKaliXFCE,
+		XEC2ImagePopOSDesktop, XEC2ImageParrotDesktop,
 		XEC2ImageRouterOS, XEC2ImageDebian12, XEC2ImageAlpine, XEC2ImageFedora:
 		return XEC2OSLinux, nil
 	case XEC2OSWindows, XEC2ImageWin2022:

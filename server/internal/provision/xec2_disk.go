@@ -216,6 +216,8 @@ func LinuxSSHUser(osType, imageID string) string {
 		return "fedora"
 	case strings.Contains(hay, "kali"):
 		return "kali"
+	case strings.Contains(hay, "parrot"):
+		return "user"
 	default:
 		return "ubuntu"
 	}

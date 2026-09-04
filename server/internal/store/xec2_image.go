@@ -32,16 +32,20 @@ type XEC2Image struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// Built-in image IDs (issue #122 / #146).
+// Built-in image IDs (issue #122 / #146 / #172).
 const (
-	XEC2ImageUbuntu2404  = "ami-ubuntu-2404"
-	XEC2ImageUbuntu2204  = "ami-ubuntu-2204"
-	XEC2ImageKaliRolling = "ami-kali-rolling"
-	XEC2ImageWin2022     = "ami-win-2022"
-	XEC2ImageRouterOS    = "ami-routeros"
-	XEC2ImageDebian12    = "ami-debian-12"
-	XEC2ImageAlpine      = "ami-alpine"
-	XEC2ImageFedora      = "ami-fedora"
+	XEC2ImageUbuntu2404        = "ami-ubuntu-2404"
+	XEC2ImageUbuntu2204        = "ami-ubuntu-2204"
+	XEC2ImageUbuntu2404Desktop = "ami-ubuntu-2404-desktop"
+	XEC2ImageKaliRolling       = "ami-kali-rolling"
+	XEC2ImageKaliXFCE          = "ami-kali-xfce"
+	XEC2ImagePopOSDesktop      = "ami-pop-os-desktop"
+	XEC2ImageParrotDesktop     = "ami-parrot-desktop"
+	XEC2ImageWin2022           = "ami-win-2022"
+	XEC2ImageRouterOS          = "ami-routeros"
+	XEC2ImageDebian12          = "ami-debian-12"
+	XEC2ImageAlpine            = "ami-alpine"
+	XEC2ImageFedora            = "ami-fedora"
 )
 
 // xec2BuiltinImages is the default public catalog on nc-ph-3726.
@@ -75,6 +79,46 @@ var xec2BuiltinImages = []XEC2Image{
 		MinDiskGB: 20,
 		MinRAMMB:  2048, // cloud image is heavier than Ubuntu
 		Path:      "/var/lib/libvirt/images/kali-rolling.qcow2",
+		IsPublic:  true,
+	},
+	{
+		ImageID:   XEC2ImageKaliXFCE,
+		Name:      "Kali Linux XFCE Desktop",
+		OSType:    XEC2OSLinux,
+		Version:   "xfce",
+		MinDiskGB: 40,
+		MinRAMMB:  4096, // desktop + VNC — ≥ ec2.small
+		Path:      "/var/lib/libvirt/images/kali-xfce.qcow2",
+		IsPublic:  true,
+	},
+	{
+		ImageID:   XEC2ImageUbuntu2404Desktop,
+		Name:      "Ubuntu 24.04 Desktop",
+		OSType:    XEC2OSLinux,
+		Version:   "24.04-desktop",
+		MinDiskGB: 40,
+		MinRAMMB:  4096,
+		Path:      "/var/lib/libvirt/images/ubuntu-24.04-desktop.qcow2",
+		IsPublic:  true,
+	},
+	{
+		ImageID:   XEC2ImagePopOSDesktop,
+		Name:      "Pop!_OS Desktop",
+		OSType:    XEC2OSLinux,
+		Version:   "24.04",
+		MinDiskGB: 40,
+		MinRAMMB:  4096,
+		Path:      "/var/lib/libvirt/images/pop-os-desktop.qcow2",
+		IsPublic:  true,
+	},
+	{
+		ImageID:   XEC2ImageParrotDesktop,
+		Name:      "Parrot Security OS Desktop",
+		OSType:    XEC2OSLinux,
+		Version:   "home",
+		MinDiskGB: 40,
+		MinRAMMB:  4096,
+		Path:      "/var/lib/libvirt/images/parrot-desktop.qcow2",
 		IsPublic:  true,
 	},
 	{

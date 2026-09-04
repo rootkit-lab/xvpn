@@ -5,17 +5,21 @@
 # Usage:
 #   sudo ./scripts/xec2-fetch-images.sh              # core set
 #   sudo ./scripts/xec2-fetch-images.sh --extras     # + debian/alpine/fedora
+#   sudo ./scripts/xec2-fetch-images.sh --desktop    # + Kali XFCE / Ubuntu Desktop / Pop / Parrot
 #   sudo ./scripts/xec2-fetch-images.sh --windows-iso # try MS Evaluation ISO only
-#   sudo ./scripts/xec2-fetch-images.sh ami-ubuntu-2404 ami-kali-rolling
+#   sudo ./scripts/xec2-fetch-images.sh ami-ubuntu-2404 ami-kali-xfce
 #
 # Legal:
 #   - Windows: Microsoft Evaluation / BYOL only — no cracks/torrents.
 #   - RouterOS CHR: official MikroTik image (trial/free tier).
+#   - Parrot: official Home qcow2 from parrotsec mirrors.
+#   - Pop!_OS: System76 APT packages on Ubuntu 24.04 cloud (no official Pop cloud qcow2).
 set -euo pipefail
 
 IMG_DIR="${XEC2_IMG_DIR:-/var/lib/libvirt/images}"
 TMP_DIR="${XEC2_TMP_DIR:-/var/lib/libvirt/images/.fetch-tmp}"
 MIN_FREE_GB="${XEC2_MIN_FREE_GB:-40}"
+DESKTOP_DISK_GB="${XEC2_DESKTOP_DISK_GB:-40}"
 
 # Pin versions (bump consciously).
 UBUNTU_2404_URL="https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img"
@@ -32,6 +36,12 @@ FEDORA_URL="https://download.fedoraproject.org/pub/fedora/linux/releases/40/Clou
 # Override with XEC2_WIN_EVAL_ISO_URL if Microsoft rotates the CDN path.
 # Never use cracks/torrents — Evaluation / BYOL only.
 WIN_EVAL_ISO_URL="${XEC2_WIN_EVAL_ISO_URL:-https://software-static.download.prss.microsoft.com/sg/download/888969d5-f34g-4e03-ac9d-1f9786c66749/SERVER_EVAL_x64FRE_en-us.iso}"
+# Parrot Home desktop qcow2 (official mirrors — Security edition is ~10 G; Home is enough for DE+VNC).
+PARROT_VER="${XEC2_PARROT_VER:-7.3}"
+PARROT_URL="${XEC2_PARROT_URL:-https://ftp2.osuosl.org/pub/parrotos/iso/${PARROT_VER}/Parrot-home-${PARROT_VER}_amd64.qcow2.zip}"
+# Pop!_OS keyring + release repo (noble) — layered on Ubuntu 24.04 cloud.
+POP_KEYRING_DEB="${XEC2_POP_KEYRING_DEB:-https://apt.pop-os.org/release/pool/noble/keyring/356a75e405d00a23889998d2e8f2508a9e67b535/pop-keyring_1.0.0~1641313934~24.04~356a75e_all.deb}"
+POP_RELEASE_LIST='deb [arch=amd64] http://apt.pop-os.org/release noble main'
 
 need_cmd() {
   command -v "$1" >/dev/null 2>&1 || {
@@ -184,11 +194,144 @@ fetch_windows_iso() {
   echo "  $IMG_DIR/windows-server-2022.qcow2 (Evaluation / BYOL only)."
 }
 
+# --- Desktop AMIs (#172): grow cloud base + install DE + enable DM on :0 ---
+
+clone_resize_base() {
+  local src="$1" dest="$2" size_gb="${3:-$DESKTOP_DISK_GB}"
+  if [[ ! -f "$src" ]]; then
+    echo "missing base image: $src (fetch cloud AMI first)" >&2
+    return 1
+  fi
+  echo "clone $src → $dest (${size_gb}G)"
+  cp -f "$src" "$dest"
+  qemu-img resize "$dest" "${size_gb}G"
+  # Expand root FS inside guest (cloud images usually single ext4 partition).
+  virt-customize -a "$dest" --network \
+    --run-command 'growpart /dev/sda 1 2>/dev/null || growpart /dev/vda 1 2>/dev/null || true; resize2fs /dev/sda1 2>/dev/null || resize2fs /dev/vda1 2>/dev/null || true' \
+    || echo "WARN: growpart/resize2fs best-effort failed (continuing)"
+}
+
+enable_graphical_dm() {
+  # $1=disk $2=dm unit (lightdm|gdm3|sddm) $3=optional autologin user
+  local disk="$1" dm="$2" user="${3:-}"
+  local cmds=(
+    --run-command "systemctl set-default graphical.target"
+    --run-command "systemctl enable ${dm}.service || systemctl enable ${dm} || true"
+  )
+  if [[ -n "$user" ]]; then
+    case "$dm" in
+      lightdm)
+        cmds+=(
+          --run-command "mkdir -p /etc/lightdm/lightdm.conf.d"
+          --run-command "printf '[Seat:*]\\nautologin-user=${user}\\nautologin-user-timeout=0\\n' > /etc/lightdm/lightdm.conf.d/50-xec2-autologin.conf"
+        )
+        ;;
+      gdm3)
+        cmds+=(
+          --run-command "mkdir -p /etc/gdm3"
+          --run-command "if grep -q '^\\[daemon\\]' /etc/gdm3/custom.conf 2>/dev/null; then sed -i 's/^#\\?AutomaticLoginEnable=.*/AutomaticLoginEnable=true/; s/^#\\?AutomaticLogin=.*/AutomaticLogin=${user}/' /etc/gdm3/custom.conf; else printf '[daemon]\\nAutomaticLoginEnable=true\\nAutomaticLogin=${user}\\n' > /etc/gdm3/custom.conf; fi"
+        )
+        ;;
+    esac
+  fi
+  virt-customize -a "$disk" --network "${cmds[@]}"
+}
+
+fetch_kali_xfce() {
+  local dest="$IMG_DIR/kali-xfce.qcow2"
+  [[ -f "$dest" ]] && { echo "skip $dest (exists)"; return 0; }
+  need_cmd virt-customize
+  fetch_kali
+  clone_resize_base "$IMG_DIR/kali-rolling.qcow2" "$dest" "$DESKTOP_DISK_GB"
+  echo "installing kali-desktop-xfce (long)…"
+  virt-customize -a "$dest" --network \
+    --install kali-desktop-xfce,xorg,lightdm,dbus-x11 \
+    --run-command 'DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install kali-desktop-xfce xorg lightdm dbus-x11 || true'
+  enable_graphical_dm "$dest" lightdm kali
+  chown libvirt-qemu:kvm "$dest" 2>/dev/null || true
+  qemu-img info "$dest" | head -5
+}
+
+fetch_ubuntu_2404_desktop() {
+  local dest="$IMG_DIR/ubuntu-24.04-desktop.qcow2"
+  [[ -f "$dest" ]] && { echo "skip $dest (exists)"; return 0; }
+  need_cmd virt-customize
+  fetch_ubuntu_2404
+  clone_resize_base "$IMG_DIR/ubuntu-24.04.qcow2" "$dest" "$DESKTOP_DISK_GB"
+  echo "installing ubuntu-desktop-minimal (long)…"
+  virt-customize -a "$dest" --network \
+    --update \
+    --install ubuntu-desktop-minimal,xorg,gdm3,dbus-x11
+  enable_graphical_dm "$dest" gdm3 ubuntu
+  chown libvirt-qemu:kvm "$dest" 2>/dev/null || true
+  qemu-img info "$dest" | head -5
+}
+
+fetch_pop_os_desktop() {
+  local dest="$IMG_DIR/pop-os-desktop.qcow2"
+  [[ -f "$dest" ]] && { echo "skip $dest (exists)"; return 0; }
+  need_cmd virt-customize
+  # Prefer Ubuntu Desktop base (already has GDM/:0); else server cloud + desktop packages.
+  local base="$IMG_DIR/ubuntu-24.04-desktop.qcow2"
+  if [[ -f "$base" ]]; then
+    echo "using $base as Pop seed base"
+    cp -f "$base" "$dest"
+  else
+    fetch_ubuntu_2404
+    clone_resize_base "$IMG_DIR/ubuntu-24.04.qcow2" "$dest" "$DESKTOP_DISK_GB"
+    virt-customize -a "$dest" --network --update --install ubuntu-desktop-minimal,xorg,gdm3,dbus-x11
+  fi
+  local keydeb="$TMP_DIR/pop-keyring.deb"
+  download "$POP_KEYRING_DEB" "$keydeb"
+  echo "layering Pop!_OS Cosmic session (skip pop-desktop/pop-default-settings — conflicts on Ubuntu cloud)…"
+  virt-customize -a "$dest" --network \
+    --copy-in "$keydeb:/tmp/" \
+    --run-command 'dpkg -i /tmp/pop-keyring.deb || apt-get -y -f install' \
+    --run-command "printf '%s\\n' '$POP_RELEASE_LIST' > /etc/apt/sources.list.d/pop-os-release.list" \
+    --run-command 'apt-get update' \
+    --run-command 'DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install cosmic-session cosmic-comp gdm3 xorg dbus-x11 || true'
+  enable_graphical_dm "$dest" gdm3 ubuntu
+  chown libvirt-qemu:kvm "$dest" 2>/dev/null || true
+  qemu-img info "$dest" | head -5
+}
+
+fetch_parrot_desktop() {
+  local dest="$IMG_DIR/parrot-desktop.qcow2"
+  [[ -f "$dest" ]] && { echo "skip $dest (exists)"; return 0; }
+  local zip="$TMP_DIR/parrot-home.qcow2.zip"
+  download "$PARROT_URL" "$zip"
+  mkdir -p "$TMP_DIR/parrot-extract"
+  unzip -o -d "$TMP_DIR/parrot-extract" "$zip"
+  local qcow
+  qcow=$(find "$TMP_DIR/parrot-extract" -type f -name '*.qcow2' | head -1)
+  if [[ -z "$qcow" ]]; then
+    echo "parrot zip: no qcow2 found" >&2
+    ls -la "$TMP_DIR/parrot-extract" >&2 || true
+    exit 1
+  fi
+  cp -f "$qcow" "$dest"
+  qemu-img resize "$dest" "${DESKTOP_DISK_GB}G" || true
+  # Official Home image already ships a desktop; ensure graphical target + DM.
+  if command -v virt-customize >/dev/null 2>&1; then
+    virt-customize -a "$dest" --network \
+      --run-command 'systemctl set-default graphical.target || true' \
+      --run-command 'systemctl enable lightdm.service 2>/dev/null || systemctl enable gdm3.service 2>/dev/null || systemctl enable sddm.service 2>/dev/null || true' \
+      || echo "WARN: parrot DM enable best-effort failed"
+  fi
+  rm -rf "$TMP_DIR/parrot-extract" "$zip"
+  chown libvirt-qemu:kvm "$dest" 2>/dev/null || true
+  qemu-img info "$dest" | head -5
+}
+
 fetch_one() {
   case "$1" in
     ami-ubuntu-2404) fetch_ubuntu_2404 ;;
     ami-ubuntu-2204) fetch_ubuntu_2204 ;;
+    ami-ubuntu-2404-desktop) fetch_ubuntu_2404_desktop ;;
     ami-kali-rolling) fetch_kali ;;
+    ami-kali-xfce) fetch_kali_xfce ;;
+    ami-pop-os-desktop) fetch_pop_os_desktop ;;
+    ami-parrot-desktop) fetch_parrot_desktop ;;
     ami-routeros) fetch_routeros ;;
     ami-debian-12) fetch_debian ;;
     ami-alpine) fetch_alpine ;;
@@ -213,10 +356,12 @@ main() {
   df -h "$IMG_DIR" || df -h /
 
   local extras=0
+  local desktop=0
   local -a ids=()
   for arg in "$@"; do
     case "$arg" in
       --extras) extras=1 ;;
+      --desktop) desktop=1 ;;
       --windows-iso) ids+=("ami-win-2022") ;;
       ami-*) ids+=("$arg") ;;
       -h|--help)
@@ -234,6 +379,9 @@ main() {
     ids=(ami-ubuntu-2404 ami-ubuntu-2204 ami-kali-rolling ami-routeros)
     if ((extras)); then
       ids+=(ami-debian-12 ami-alpine ami-fedora)
+    fi
+    if ((desktop)); then
+      ids+=(ami-kali-xfce ami-ubuntu-2404-desktop ami-pop-os-desktop ami-parrot-desktop)
     fi
     ids+=(ami-win-2022)
   fi

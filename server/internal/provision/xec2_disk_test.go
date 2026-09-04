@@ -32,6 +32,15 @@ func TestLinuxSSHUser(t *testing.T) {
 	if got := LinuxSSHUser("linux", "ami-ubuntu-2404"); got != "ubuntu" {
 		t.Fatalf("ubuntu: %s", got)
 	}
+	if got := LinuxSSHUser("linux", "ami-kali-xfce"); got != "kali" {
+		t.Fatalf("kali: %s", got)
+	}
+	if got := LinuxSSHUser("linux", "ami-parrot-desktop"); got != "user" {
+		t.Fatalf("parrot: %s", got)
+	}
+	if got := LinuxSSHUser("linux", "ami-pop-os-desktop"); got != "ubuntu" {
+		t.Fatalf("pop: %s", got)
+	}
 }
 
 func TestVNCLoopbackTCPAddr(t *testing.T) {

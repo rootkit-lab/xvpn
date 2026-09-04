@@ -19,6 +19,8 @@ function tileLabel(img: XEC2Image): string {
   if (n.includes('fedora')) return 'Fedora'
   if (n.includes('alpine')) return 'Alpine'
   if (n.includes('kali')) return 'Kali'
+  if (n.includes('parrot')) return 'Parrot'
+  if (n.includes('pop')) return 'Pop!_OS'
   if (n.includes('router')) return 'RouterOS'
   return img.name.split(' ')[0] || img.image_id
 }

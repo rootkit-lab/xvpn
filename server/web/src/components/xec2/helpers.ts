@@ -131,6 +131,8 @@ export function sshUserForInstance(inst: XEC2Instance, images: XEC2Image[] = [])
   if (name.includes('alpine')) return 'alpine'
   if (name.includes('fedora')) return 'fedora'
   if (name.includes('kali')) return 'kali'
+  if (name.includes('parrot')) return 'user'
+  if (name.includes('pop')) return 'ubuntu'
   if (name.includes('centos') || name.includes('rocky') || name.includes('alma')) return 'centos'
   return 'ubuntu'
 }
@@ -291,9 +293,11 @@ export function encodeLaunchUserData(raw: string, alreadyBase64: boolean): strin
 
 const QUICK_START_IDS = [
   'ami-ubuntu-2404',
+  'ami-ubuntu-2404-desktop',
+  'ami-kali-xfce',
+  'ami-pop-os-desktop',
+  'ami-parrot-desktop',
   'ami-win-2022',
-  'ami-debian-12',
-  'ami-fedora',
 ] as const
 
 export type AmiTab = 'recents' | 'quick'

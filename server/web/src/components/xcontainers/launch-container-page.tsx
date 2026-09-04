@@ -122,7 +122,7 @@ export function LaunchContainerPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-6xl h-full overflow-y-auto">
       <div className="mb-4 flex items-start gap-2">
         <h1 className="text-xl font-semibold">Launch a container</h1>
         <span className="mt-1 text-muted-foreground" title="Wizard estilo AWS — Docker no host ihuull.">

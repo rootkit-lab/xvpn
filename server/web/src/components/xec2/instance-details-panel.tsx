@@ -214,7 +214,7 @@ export function InstanceDetailsPanel({
   }
 
   return (
-    <div className="flex flex-col border-t border-border/80 bg-muted/20">
+    <div className="flex h-full min-h-0 flex-col bg-muted/20">
       <div className="flex items-center justify-between gap-3 border-b border-border/60 px-4 py-2">
         <h2 className="truncate font-mono text-sm">
           Instance: <span className="text-primary">{iid}</span>

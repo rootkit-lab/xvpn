@@ -39,7 +39,7 @@ export function ContainerDetailsPanel({
   }, [container.id, initialTab])
 
   return (
-    <div className="border-t border-white/10 bg-card/40">
+    <div className="flex h-full min-h-0 flex-col bg-card/40">
       <div className="flex items-center justify-between gap-2 border-b border-white/5 px-4 py-2">
         <div className="min-w-0">
           <p className="truncate font-medium">{container.name}</p>

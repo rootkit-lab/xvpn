@@ -332,7 +332,7 @@ export function LaunchInstancePage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto h-full max-w-6xl overflow-y-auto">
       <div className="mb-4 flex items-start gap-2">
         <h1 className="text-xl font-semibold">Launch an instance</h1>
         <span

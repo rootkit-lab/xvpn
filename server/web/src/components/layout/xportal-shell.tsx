@@ -397,10 +397,11 @@ export function XPortalServiceShell({ service }: { service: ServiceDef }) {
           </aside>
         )}
         <div className="relative z-10 flex min-w-0 flex-1 flex-col bg-background text-foreground">
-          <main className="min-h-0 min-w-0 flex-1 overflow-y-auto p-6 md:p-8">
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-4 md:p-6">
             <AnimatePresence mode="wait">
               <motion.div
                 key={location.pathname}
+                className="flex min-h-0 flex-1 flex-col overflow-y-auto"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}

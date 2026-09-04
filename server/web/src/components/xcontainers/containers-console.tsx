@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { ConsoleSplitPane } from '@/components/console-split-pane'
 import { cn } from '@/lib/utils'
 import { ContainerDetailsPanel } from './container-details-panel'
 import { XContainerStatusBadge } from './status-badge'
@@ -47,7 +48,6 @@ export function XContainersConsole({
   const [query, setQuery] = useState('')
   const [stateFilter, setStateFilter] = useState('all')
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [detailsOpen, setDetailsOpen] = useState(false)
   const [detailsTab, setDetailsTab] = useState('details')
   const [busy, setBusy] = useState('')
 
@@ -64,7 +64,6 @@ export function XContainersConsole({
   function selectContainer(row: XContainer, tab = 'details') {
     setSelectedId(row.id)
     setDetailsTab(tab)
-    setDetailsOpen(true)
   }
 
   async function runAction(label: string, fn: () => Promise<unknown>) {
@@ -85,10 +84,10 @@ export function XContainersConsole({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+    <div className="flex h-full min-h-[calc(100svh-11rem)] flex-col gap-3">
+      {error ? <p className="shrink-0 text-sm text-destructive">{error}</p> : null}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
         <Button
           type="button"
           variant="outline"
@@ -142,17 +141,13 @@ export function XContainersConsole({
         </DropdownMenu>
 
         {allowLaunch && canManage ? (
-          <Button
-            asChild
-            size="sm"
-            variant="flat" className="h-8"
-          >
+          <Button asChild size="sm" variant="flat" className="h-8">
             <Link to="/xcontainers/launch">Launch container</Link>
           </Button>
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -190,104 +185,109 @@ export function XContainersConsole({
         )}
       </div>
 
-      <div className="overflow-hidden rounded border border-border/80 bg-background">
-        {loading && !data ? (
-          <p className="p-4 text-sm text-muted-foreground">A carregar…</p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className={cn(DENSE_HEAD, 'w-8')} />
-                <TableHead className={DENSE_HEAD}>Name</TableHead>
-                <TableHead className={DENSE_HEAD}>Container ID</TableHead>
-                <TableHead className={DENSE_HEAD}>State</TableHead>
-                <TableHead className={DENSE_HEAD}>Image</TableHead>
-                <TableHead className={DENSE_HEAD}>Ports</TableHead>
-                <TableHead className={DENSE_HEAD}>Network</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.map((row) => {
-                const selectedRow = selectedId === row.id && detailsOpen
-                const cid = formatContainerId(row.id)
-                return (
-                  <TableRow
-                    key={row.id}
-                    data-state={selectedRow ? 'selected' : undefined}
-                    className="cursor-pointer"
-                    onClick={() => selectContainer(row)}
-                  >
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <Checkbox
-                        checked={selectedRow}
-                        onCheckedChange={(v) => {
-                          if (v) selectContainer(row)
-                          else {
-                            setDetailsOpen(false)
-                            setSelectedId(null)
-                          }
-                        }}
-                        aria-label={`Select ${row.name}`}
-                      />
-                    </TableCell>
-                    <TableCell className="text-sm font-medium">{row.name}</TableCell>
-                    <TableCell>
-                      <button
-                        type="button"
-                        className="font-mono text-xs text-primary hover:underline"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          selectContainer(row)
-                        }}
-                      >
-                        {cid}
-                      </button>
-                    </TableCell>
-                    <TableCell>
-                      <XContainerStatusBadge status={row.status} className="text-xs" />
-                    </TableCell>
-                    <TableCell className="max-w-[10rem] truncate font-mono text-xs">{row.image}</TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground">
-                      {formatExtraPorts(row)}
-                    </TableCell>
-                    <TableCell className="text-xs capitalize">{row.network || '—'}</TableCell>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-border/80 bg-background">
+        <ConsoleSplitPane
+          storageKey="xportal.xcontainers.containers.splitPct"
+          list={
+            loading && !data ? (
+              <p className="p-4 text-sm text-muted-foreground">A carregar…</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className={cn(DENSE_HEAD, 'w-8')} />
+                    <TableHead className={DENSE_HEAD}>Name</TableHead>
+                    <TableHead className={DENSE_HEAD}>Container ID</TableHead>
+                    <TableHead className={DENSE_HEAD}>State</TableHead>
+                    <TableHead className={DENSE_HEAD}>Image</TableHead>
+                    <TableHead className={DENSE_HEAD}>Ports</TableHead>
+                    <TableHead className={DENSE_HEAD}>Network</TableHead>
                   </TableRow>
-                )
-              })}
-              {filtered.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="h-24 text-center">
-                    {allItems.length === 0 ? (
-                      <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                        <p className="text-sm">Nenhum container ainda.</p>
-                        {allowLaunch && canManage ? (
-                          <Button
-                            asChild
-                            size="sm"
-                            variant="flat"
+                </TableHeader>
+                <TableBody>
+                  {filtered.map((row) => {
+                    const selectedRow = selectedId === row.id
+                    const cid = formatContainerId(row.id)
+                    return (
+                      <TableRow
+                        key={row.id}
+                        data-state={selectedRow ? 'selected' : undefined}
+                        className="cursor-pointer hover:bg-muted/40"
+                        onClick={() => selectContainer(row)}
+                      >
+                        <TableCell onClick={(e) => e.stopPropagation()}>
+                          <Checkbox
+                            checked={selectedRow}
+                            onCheckedChange={(v) => {
+                              if (v) selectContainer(row)
+                              else setSelectedId(null)
+                            }}
+                            aria-label={`Select ${row.name}`}
+                          />
+                        </TableCell>
+                        <TableCell className="text-sm font-medium">{row.name}</TableCell>
+                        <TableCell>
+                          <button
+                            type="button"
+                            className="font-mono text-xs text-primary hover:underline"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              selectContainer(row)
+                            }}
                           >
-                            <Link to="/xcontainers/launch">Launch container</Link>
-                          </Button>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <span className="text-muted-foreground">Nenhum resultado para o filtro.</span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ) : null}
-            </TableBody>
-          </Table>
-        )}
-
-        {detailsOpen && selected ? (
-          <ContainerDetailsPanel
-            key={selected.id}
-            container={selected}
-            initialTab={detailsTab}
-            onClose={() => setDetailsOpen(false)}
-          />
-        ) : null}
+                            {cid}
+                          </button>
+                        </TableCell>
+                        <TableCell>
+                          <XContainerStatusBadge status={row.status} className="text-xs" />
+                        </TableCell>
+                        <TableCell className="max-w-[10rem] truncate font-mono text-xs">
+                          {row.image}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {formatExtraPorts(row)}
+                        </TableCell>
+                        <TableCell className="text-xs capitalize">{row.network || '—'}</TableCell>
+                      </TableRow>
+                    )
+                  })}
+                  {filtered.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="h-24 text-center">
+                        {allItems.length === 0 ? (
+                          <div className="flex flex-col items-center gap-2 text-muted-foreground">
+                            <p className="text-sm">Nenhum container ainda.</p>
+                            {allowLaunch && canManage ? (
+                              <Button asChild size="sm" variant="flat">
+                                <Link to="/xcontainers/launch">Launch container</Link>
+                              </Button>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground">Nenhum resultado para o filtro.</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ) : null}
+                </TableBody>
+              </Table>
+            )
+          }
+          details={
+            selected ? (
+              <ContainerDetailsPanel
+                key={selected.id}
+                container={selected}
+                initialTab={detailsTab}
+                onClose={() => setSelectedId(null)}
+              />
+            ) : (
+              <div className="flex h-full min-h-[8rem] items-center justify-center px-4 py-10 text-center text-sm text-muted-foreground">
+                Select a container
+              </div>
+            )
+          }
+        />
       </div>
     </div>
   )

@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { ConsoleSplitPane } from '@/components/console-split-pane'
 import { cn } from '@/lib/utils'
 import { ConnectInstanceDialog } from './connect-instance-dialog'
 import { CopyInline } from './copy-inline'
@@ -151,9 +152,9 @@ export function XEC2InstancesConsole({
   const colCount = showClientColumn ? 12 : 11
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex h-full min-h-[calc(100svh-11rem)] flex-col gap-2">
       {error ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <span>{error}</span>
           <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>
             Retry
@@ -161,7 +162,7 @@ export function XEC2InstancesConsole({
         </div>
       ) : null}
 
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <h2 className="text-base font-semibold">
           Instances <span className="font-normal text-muted-foreground">({filtered.length})</span>
         </h2>
@@ -173,7 +174,7 @@ export function XEC2InstancesConsole({
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/60 pb-2">
         <Button
           type="button"
           variant="outline"
@@ -303,7 +304,7 @@ export function XEC2InstancesConsole({
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -341,8 +342,11 @@ export function XEC2InstancesConsole({
         )}
       </div>
 
-      <div className="overflow-hidden rounded border border-border/80 bg-background">
-        <Table>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-border/80 bg-background">
+        <ConsoleSplitPane
+          storageKey="xportal.xec2.instances.splitPct"
+          list={
+            <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className={cn(DENSE_HEAD, 'w-8')} />
@@ -458,26 +462,29 @@ export function XEC2InstancesConsole({
             )}
           </TableBody>
         </Table>
-
-        {selected ? (
-          <InstanceDetailsPanel
-            key={selected.id}
-            instance={selected}
-            images={images}
-            keys={keys}
-            securityGroups={securityGroups}
-            canManage={canManage}
-            busy={busy}
-            setBusy={setBusy}
-            initialTab={detailsTab}
-            onClose={() => setSelectedId(null)}
-            onReload={reload}
-          />
-        ) : (
-          <div className="border-t border-border/80 px-4 py-10 text-center text-sm text-muted-foreground">
-            Select an instance
-          </div>
-        )}
+          }
+          details={
+            selected ? (
+              <InstanceDetailsPanel
+                key={selected.id}
+                instance={selected}
+                images={images}
+                keys={keys}
+                securityGroups={securityGroups}
+                canManage={canManage}
+                busy={busy}
+                setBusy={setBusy}
+                initialTab={detailsTab}
+                onClose={() => setSelectedId(null)}
+                onReload={reload}
+              />
+            ) : (
+              <div className="flex h-full min-h-[8rem] items-center justify-center px-4 py-10 text-center text-sm text-muted-foreground">
+                Select an instance
+              </div>
+            )
+          }
+        />
       </div>
 
       <ConnectInstanceDialog

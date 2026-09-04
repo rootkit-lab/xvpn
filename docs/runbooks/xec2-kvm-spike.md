@@ -116,6 +116,29 @@ Rollback de emergência (só lab / com confirmação):
 nft delete table inet xvpn-xec2-sg
 ```
 
+
+
+## Egress NAT (internet dos guests)
+
+Rede libvirt `xec2` usa `forward mode='route'` (IP no overlay para RDP/SSH via `wg0`). Sem MASQUERADE, guests ficam sem internet (Windows: "No Internet" / `ERR_TIMED_OUT`).
+
+| Peça | Path / comando |
+|---|---|
+| nft | `/etc/xvpn/xec2-egress.nft` → table `ip xvpn-xec2-nat` |
+| Apply | `xvpn-user-provision xec2-egress-apply` (boot do `xvpn-server`) |
+| Regra | `ip saddr 10.66.96.0/24 oifname "wan0" masquerade` |
+| **Não** | DNAT / port-forward / ufw ALLOW de portas guest na WAN |
+
+Diagnóstico:
+
+```bash
+nft list table ip xvpn-xec2-nat
+# No guest (Windows CMD / PowerShell):
+ping 1.1.1.1
+conntrack -L | grep 10.66.96 | head
+```
+
+
 ## Relacionado
 
 - Área compute: [`../areas/compute.md`](../areas/compute.md)

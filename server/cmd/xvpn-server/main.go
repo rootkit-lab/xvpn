@@ -162,6 +162,12 @@ func run() error {
 	} else {
 		slog.Info("xec2 security groups firewall applied")
 	}
+	if err := app.ApplyXEC2EgressNAT(context.Background()); err != nil {
+		slog.Error("xec2 egress NAT apply falhou (servidor continua subindo; ver log)",
+			"err", err.Error())
+	} else {
+		slog.Info("xec2 egress NAT applied")
+	}
 	if err := app.ReconcileUnixAccounts(context.Background()); err != nil {
 		slog.Error("reconcile de contas Unix falhou (servidor continua subindo; ver log)",
 			"err", err.Error())

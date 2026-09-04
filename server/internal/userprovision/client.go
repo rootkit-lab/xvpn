@@ -288,6 +288,30 @@ func (c *Client) ApplyXEC2SG(ctx context.Context, payload string) error {
 	return nil
 }
 
+// ApplyXEC2Egress applies MASQUERADE for XEC2 guests → wan0 (issue #160).
+func (c *Client) ApplyXEC2Egress(ctx context.Context) error {
+	if c.binaryPath == "" {
+		return ErrBinaryMissing
+	}
+	args := []string{"-n", c.binaryPath, "xec2-egress-apply"}
+	out, err := c.executor(ctx, "sudo", args, "")
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			msg := strings.TrimSpace(string(out))
+			if msg == "" {
+				msg = fmt.Sprintf("xvpn-user-provision xec2-egress-apply falhou (exit %d)", exitErr.ExitCode())
+			}
+			return fmt.Errorf("%s: %w", msg, err)
+		}
+		if strings.Contains(err.Error(), "no such file") || strings.Contains(strings.ToLower(err.Error()), "not found") {
+			return ErrBinaryMissing
+		}
+		return fmt.Errorf("executando sudo: %w", err)
+	}
+	return nil
+}
+
 func (c *Client) ApplySvc(ctx context.Context, payload string) error {
 	_, err := c.ApplySvcOut(ctx, payload)
 	return err

@@ -102,6 +102,10 @@ func (f *fakeUserProvisioner) ApplyOverlay(_ context.Context, payload string) er
 func (f *fakeUserProvisioner) ApplyXEC2SG(_ context.Context, payload string) error {
 	return f.record("ApplyXEC2SG(" + payload + ")")
 }
+
+func (f *fakeUserProvisioner) ApplyXEC2Egress(_ context.Context) error {
+	return f.record("ApplyXEC2Egress()")
+}
 func (f *fakeUserProvisioner) ApplyGitSSHKeys(_ context.Context, content string) error {
 	return f.record("ApplyGitSSHKeys(" + content + ")")
 }

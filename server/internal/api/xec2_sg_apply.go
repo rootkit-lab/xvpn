@@ -70,4 +70,7 @@ func (a *App) applyXEC2SecurityGroupsBestEffort(ctx context.Context, reason stri
 	if err := a.ApplyXEC2SecurityGroups(ctx); err != nil {
 		slog.Warn("xec2-sg: apply failed", "reason", reason, "err", err.Error())
 	}
+	if err := a.ApplyXEC2EgressNAT(ctx); err != nil {
+		slog.Warn("xec2-egress: apply failed", "reason", reason, "err", err.Error())
+	}
 }

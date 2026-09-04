@@ -17,6 +17,7 @@
 //	xvpn-user-provision xc-apply                   # JSON no stdin (XCONTAINERS Docker)
 //	xvpn-user-provision overlay-apply              # JSON no stdin (FORWARD overlay)
 //	xvpn-user-provision xec2-sg-apply              # JSON no stdin (XEC2 security groups nft)
+//	xvpn-user-provision xec2-egress-apply          # MASQUERADE 10.66.96.0/24 → wan0 (#160)
 //
 // O username é validado via regex (ver provision.ValidUsername) ANTES de
 // qualquer chamada de sistema — defesa em profundidade contra injeção
@@ -101,6 +102,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			return errUsage
 		}
 		return provision.ApplyXEC2SG(runnerFn(), stdin)
+	}
+	if args[0] == "xec2-egress-apply" {
+		if len(args) != 1 {
+			return errUsage
+		}
+		return provision.ApplyXEC2Egress(runnerFn(), "", "")
 	}
 	if args[0] == "git-ssh-apply" {
 		if len(args) != 1 {

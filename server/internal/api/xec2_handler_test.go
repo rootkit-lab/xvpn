@@ -684,7 +684,6 @@ func TestXEC2LaunchP3InvalidDisk(t *testing.T) {
 	}
 }
 
-
 func TestXEC2AttachSecurityGroupAppliesNft(t *testing.T) {
 	fp := &fakeUserProvisioner{}
 	app, _ := withProvisioner(t, fp)

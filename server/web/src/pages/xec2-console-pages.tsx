@@ -8,6 +8,7 @@ function useConsoleInstance() {
   const { id } = useParams()
   const instanceId = Number(id)
   const [name, setName] = useState(Number.isFinite(instanceId) ? `i-${instanceId}` : 'instance')
+  const [vncAvailable, setVncAvailable] = useState(false)
 
   useEffect(() => {
     if (!Number.isFinite(instanceId) || instanceId <= 0) return
@@ -19,13 +20,19 @@ function useConsoleInstance() {
       } catch {
         /* keep fallback name */
       }
+      try {
+        const info = await api.getXEC2Console(instanceId)
+        if (!cancelled) setVncAvailable(!!info.vnc?.available)
+      } catch {
+        if (!cancelled) setVncAvailable(false)
+      }
     })()
     return () => {
       cancelled = true
     }
   }, [instanceId])
 
-  return { instanceId, name, valid: Number.isFinite(instanceId) && instanceId > 0 }
+  return { instanceId, name, vncAvailable, valid: Number.isFinite(instanceId) && instanceId > 0 }
 }
 
 function closeOrBack() {
@@ -38,7 +45,7 @@ function closeOrBack() {
 
 /** Full-viewport serial console popout (no portal chrome). */
 export function XEC2SerialConsolePage() {
-  const { instanceId, name, valid } = useConsoleInstance()
+  const { instanceId, name, vncAvailable, valid } = useConsoleInstance()
   useEffect(() => {
     document.title = `Serial · ${name}`
   }, [name])
@@ -46,12 +53,13 @@ export function XEC2SerialConsolePage() {
     return <p className="p-4 text-sm text-destructive">Instância inválida</p>
   }
   return (
-    <div className="h-screen w-screen overflow-hidden bg-black text-foreground">
+    <div className="h-screen w-screen overflow-hidden bg-zinc-950 text-foreground">
       <SerialConsolePanel
         instanceId={instanceId}
         instanceName={name}
         open
         layout="page"
+        vncAvailable={vncAvailable}
         onClose={closeOrBack}
       />
     </div>
@@ -68,12 +76,13 @@ export function XEC2VncConsolePage() {
     return <p className="p-4 text-sm text-destructive">Instância inválida</p>
   }
   return (
-    <div className="h-screen w-screen overflow-hidden bg-black text-foreground">
+    <div className="h-screen w-screen overflow-hidden bg-zinc-950 text-foreground">
       <VncConsolePanel
         instanceId={instanceId}
         instanceName={name}
         open
         layout="page"
+        vncAvailable
         onClose={closeOrBack}
       />
     </div>

@@ -83,6 +83,8 @@ export function InstanceDetailsPanel({
   const [connectMethod, setConnectMethod] = useState<'serial' | 'ssh' | 'replace'>('serial')
   const [replaceKeyId, setReplaceKeyId] = useState('')
   const [consoleHint, setConsoleHint] = useState('')
+  const [vncAvailable, setVncAvailable] = useState(false)
+  const [vncNote, setVncNote] = useState('')
   const [monitorRange, setMonitorRange] = useState('3h')
 
   const iid = formatInstanceId(instance.id)
@@ -108,6 +110,8 @@ export function InstanceDetailsPanel({
     setConnectMethod(routeros ? 'serial' : hasKey || windows ? 'ssh' : 'serial')
     setReplaceKeyId(keys[0] ? String(keys[0].id) : '')
     setConsoleHint('')
+    setVncAvailable(false)
+    setVncNote('')
   }, [instance.id, hasKey, windows, routeros, keys])
 
   useEffect(() => {
@@ -116,9 +120,17 @@ export function InstanceDetailsPanel({
     void (async () => {
       try {
         const info = await api.getXEC2Console(instance.id)
-        if (!cancelled) setConsoleHint(info.hint || info.vnc?.note || '')
+        if (!cancelled) {
+          setConsoleHint(info.hint || '')
+          setVncAvailable(!!info.vnc?.available)
+          setVncNote(info.vnc?.note || '')
+        }
       } catch {
-        if (!cancelled) setConsoleHint('')
+        if (!cancelled) {
+          setConsoleHint('')
+          setVncAvailable(false)
+          setVncNote('')
+        }
       }
     })()
     return () => {
@@ -425,19 +437,49 @@ export function InstanceDetailsPanel({
             ) : null}
 
             {!routeros && !windows && connectMethod === 'serial' ? (
-              <div className="space-y-3">
-                <p className="text-sm text-muted-foreground">
-                  Serial console via WebSocket no portal (virsh console no host). Requer XVPN ligada e acesso ao
-                  portal *.corp — VNC/serial nunca em eth0.
-                </p>
-                <Button
-                  type="button"
-                  variant="flat"
-                  disabled={instance.status !== 'running' || !canManage}
-                  onClick={() => openXEC2ConsoleWindow('console', instance.id)}
-                >
-                  Open serial console
-                </Button>
+              <div className="space-y-4">
+                <div className="space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    Serial console via WebSocket no portal (virsh console no host). Ideal para headless.
+                    Requer XVPN + *.corp — VNC/serial nunca em eth0.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="flat"
+                    disabled={instance.status !== 'running' || !canManage}
+                    onClick={() => openXEC2ConsoleWindow('console', instance.id)}
+                  >
+                    Open serial console
+                  </Button>
+                </div>
+                <div className="space-y-2 rounded-lg border border-white/10 p-3">
+                  <h4 className="text-sm font-semibold">VNC console</h4>
+                  {vncAvailable ? (
+                    <>
+                      <p className="text-xs text-muted-foreground">
+                        Desktop / graphics (AMI com GUI). Mesmo popout noVNC que Windows — só loopback no host.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="flat"
+                        disabled={instance.status !== 'running' || !canManage}
+                        onClick={() => openXEC2ConsoleWindow('vnc', instance.id)}
+                      >
+                        Open VNC console
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-xs text-muted-foreground">
+                        {vncNote ||
+                          'VNC indisponível — domínio sem graphics. Novas instâncias Linux ligam VNC no create; Stop/Start pode adicionar graphics a guests antigos.'}
+                      </p>
+                      <Button type="button" variant="outline" disabled>
+                        Open VNC console
+                      </Button>
+                    </>
+                  )}
+                </div>
               </div>
             ) : null}
 

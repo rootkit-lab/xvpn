@@ -336,10 +336,8 @@ func (a *App) handleXEC2VNCWS(c *gin.Context) {
 	if err != nil {
 		return
 	}
-	if !provision.IsWindowsOSType(inst.OSType) {
-		_ = conn.WriteJSON(gin.H{"type": "error", "payload": "VNC WS só para Windows"})
-		return
-	}
+	// Linux desktop + Windows: VNC when libvirt graphics listen on 127.0.0.1.
+	// Headless guests without graphics get a clear error below (not OS gate).
 	if inst.Status != store.XEC2StatusRunning {
 		_ = conn.WriteJSON(gin.H{"type": "error", "payload": "instância não está running"})
 		return

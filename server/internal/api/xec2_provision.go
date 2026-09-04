@@ -105,7 +105,8 @@ func (a *App) applyXEC2Provision(inst *store.XEC2Instance) error {
 		return err
 	}
 	if drv.DomainDefined(inst.Name) {
-		if provision.IsWindowsOSType(inst.OSType) && !drv.DomainHasVNCLoopback(inst.Name) {
+		// Linux desktop + Windows: ensure loopback VNC before start (requires shut off).
+		if !drv.DomainHasVNCLoopback(inst.Name) {
 			if _, err := drv.EnsureVNCLoopback(spec); err != nil {
 				return err
 			}

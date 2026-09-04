@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import RFB from '@novnc/novnc'
 import { fetchWsToken } from '@/lib/api'
 import { serialConsoleWsBase } from '@/lib/product-host'
 import { Button } from '@/components/ui/button'
+import { ConsoleChrome } from './console-chrome'
 
 export type VncPreset = 'quality' | 'balanced' | 'fast'
 
@@ -43,12 +44,15 @@ export function VncConsolePanel({
   open,
   onClose,
   layout = 'inline',
+  vncAvailable = true,
 }: {
   instanceId: number
   instanceName: string
   open: boolean
   onClose: () => void
   layout?: 'inline' | 'page'
+  /** Serial|VNC toggle — true when graphics present (page layout). */
+  vncAvailable?: boolean
 }) {
   const [status, setStatus] = useState<'idle' | 'connecting' | 'ready' | 'error'>('idle')
   const [error, setError] = useState('')
@@ -127,55 +131,62 @@ export function VncConsolePanel({
   }, [open, instanceId])
 
   if (!open) return null
+
+  const presets: ReactNode = (
+    <div className="flex flex-wrap items-center gap-1">
+      {(Object.keys(PRESET_LABELS) as VncPreset[]).map((key) => (
+        <Button
+          key={key}
+          type="button"
+          size="sm"
+          variant={preset === key ? 'flat' : 'outline'}
+          onClick={() => setPreset(key)}
+        >
+          {PRESET_LABELS[key]}
+        </Button>
+      ))}
+    </div>
+  )
+
   return (
     <div
       className={
         page
-          ? 'flex h-full min-h-0 flex-col gap-2 bg-black p-3'
-          : 'space-y-2 rounded-lg border border-white/10 bg-black/60 p-3'
+          ? 'flex h-full min-h-0 flex-col bg-zinc-950 text-foreground'
+          : 'space-y-0 overflow-hidden rounded-lg border border-white/10 bg-zinc-950/80'
       }
     >
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <p className="font-mono text-xs text-muted-foreground">
-          VNC · {instanceName} · {status}
-        </p>
-        <div className="flex flex-wrap items-center gap-1">
-          {(Object.keys(PRESET_LABELS) as VncPreset[]).map((key) => (
-            <Button
-              key={key}
-              type="button"
-              size="sm"
-              variant={preset === key ? "flat" : "outline"}
-              onClick={() => setPreset(key)}
-            >
-              {PRESET_LABELS[key]}
-            </Button>
-          ))}
-          <Button type="button" size="sm" variant="outline" onClick={onClose}>
-            Close
-          </Button>
-        </div>
-      </div>
-      {preset === 'fast' ? (
-        <p className="shrink-0 text-xs text-muted-foreground">
-          VPN: Fast reduz qualidade JPEG. Para uso diário, preferir RDP após definir a password
-          Administrator.
-        </p>
-      ) : null}
-      {error ? <p className="shrink-0 text-sm text-destructive">{error}</p> : null}
-      <div
-        ref={screenRef}
-        className={
-          page
-            ? 'relative min-h-0 flex-1 overflow-hidden rounded border border-white/10 bg-black'
-            : 'relative flex h-64 w-full items-center justify-center rounded border border-white/10 bg-black'
-        }
-      >
-        {status === 'connecting' ? (
-          <span className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">
-            Connecting…
-          </span>
+      <ConsoleChrome
+        kind="vnc"
+        instanceId={instanceId}
+        instanceName={instanceName}
+        status={status}
+        vncAvailable={page ? vncAvailable : false}
+        onClose={onClose}
+        trailing={presets}
+      />
+      <div className={page ? 'flex min-h-0 flex-1 flex-col gap-3 p-4' : 'space-y-3 p-3'}>
+        {preset === 'fast' ? (
+          <p className="shrink-0 text-xs text-muted-foreground">
+            VPN: Fast reduz qualidade JPEG. Para uso diário em Windows, preferir RDP após definir a
+            password Administrator.
+          </p>
         ) : null}
+        {error ? <p className="shrink-0 text-sm text-destructive">{error}</p> : null}
+        <div
+          ref={screenRef}
+          className={
+            page
+              ? 'relative min-h-0 flex-1 overflow-hidden rounded-md border border-white/8 bg-black'
+              : 'relative flex h-64 w-full items-center justify-center rounded-md border border-white/8 bg-black'
+          }
+        >
+          {status === 'connecting' ? (
+            <span className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">
+              Connecting…
+            </span>
+          ) : null}
+        </div>
       </div>
     </div>
   )

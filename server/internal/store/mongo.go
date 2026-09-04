@@ -51,6 +51,7 @@ func allModels() []any {
 		&XEC2Instance{},
 		&XEC2Image{},
 		&XEC2SecurityGroup{}, &XEC2SecurityRule{}, &XEC2KeyPair{},
+		&XVDIWorkspace{},
 		&OverlayNetwork{}, &NetworkMember{}, &NetworkRule{},
 		&BackupSettings{}, &BackupDestination{}, &BackupJob{},
 		&MonitorCheck{}, &MonitorNodeMetric{},

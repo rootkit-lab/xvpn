@@ -17,6 +17,7 @@ const (
 	EntitlementXGIT            EntitlementProduct = "xgit"
 	EntitlementXContainers     EntitlementProduct = "xcontainers"
 	EntitlementXEC2            EntitlementProduct = "xec2"
+	EntitlementXVDI            EntitlementProduct = "xvdi"
 	EntitlementXMongoDB        EntitlementProduct = "xmongodb"
 	EntitlementXRedis          EntitlementProduct = "xredis"
 	EntitlementXPostgres       EntitlementProduct = "xpostgres"
@@ -28,6 +29,7 @@ const (
 // AllEntitlementProducts is the canonical commercial catalog.
 var AllEntitlementProducts = []EntitlementProduct{
 	EntitlementXVPN, EntitlementXGIT, EntitlementXContainers, EntitlementXEC2,
+	EntitlementXVDI,
 	EntitlementXMongoDB, EntitlementXRedis, EntitlementXPostgres,
 	EntitlementXMQ, EntitlementXLB,
 	EntitlementServiceAccounts,
@@ -37,6 +39,7 @@ var AllEntitlementProducts = []EntitlementProduct{
 func (p EntitlementProduct) Valid() bool {
 	switch p {
 	case EntitlementXVPN, EntitlementXGIT, EntitlementXContainers, EntitlementXEC2,
+		EntitlementXVDI,
 		EntitlementXMongoDB, EntitlementXRedis, EntitlementXPostgres,
 		EntitlementXMQ, EntitlementXLB,
 		EntitlementServiceAccounts:

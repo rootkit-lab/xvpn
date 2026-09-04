@@ -13,3 +13,11 @@ func SupportsSSHKeyInject(osType, imageID string) bool {
 	}
 	return !IsRouterOSImage(osType, imageID)
 }
+
+// IsXVDIImage reports whether the image is an XVDI golden workstation
+// (Ubuntu desktop + xvpn-client + VSCode/Cursor pré-instalados, issue #174).
+// XVDI guests bootstrap the VPN via a NoCloud cloud-init seed at first boot.
+func IsXVDIImage(osType, imageID string) bool {
+	hay := strings.ToLower(strings.TrimSpace(osType) + " " + strings.TrimSpace(imageID))
+	return strings.Contains(hay, "xvdi")
+}

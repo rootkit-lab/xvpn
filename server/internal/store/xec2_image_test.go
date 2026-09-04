@@ -26,6 +26,13 @@ func TestXEC2ImagesCatalog(t *testing.T) {
 	if _, err := GetXEC2Image(XEC2ImageParrotDesktop); err != nil {
 		t.Fatal(err)
 	}
+	xvdi, err := GetXEC2Image(XEC2ImageXVDIUbuntu2404)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if xvdi.OSType != XEC2OSLinux || xvdi.MinRAMMB != 4096 || xvdi.MinDiskGB != 50 {
+		t.Fatalf("xvdi workstation: %+v", xvdi)
+	}
 	if _, err := GetXEC2Image(XEC2ImageRouterOS); err != nil {
 		t.Fatal(err)
 	}
@@ -93,6 +100,12 @@ func TestXEC2ValidateImageForPlan(t *testing.T) {
 	}
 	if _, err := ValidateXEC2ImageForPlan(XEC2ImageParrotDesktop, *small); err != nil {
 		t.Fatalf("parrot on small: %v", err)
+	}
+	if _, err := ValidateXEC2ImageForPlan(XEC2ImageXVDIUbuntu2404, *micro); !errors.Is(err, ErrXEC2ImagePlanTooSmall) {
+		t.Fatalf("xvdi on micro: want plan too small, got %v", err)
+	}
+	if _, err := ValidateXEC2ImageForPlan(XEC2ImageXVDIUbuntu2404, *small); err != nil {
+		t.Fatalf("xvdi on small: %v", err)
 	}
 	if _, err := ValidateXEC2ImageForPlan(XEC2ImageRouterOS, *nano); err != nil {
 		t.Fatalf("routeros on nano: %v", err)

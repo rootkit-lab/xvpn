@@ -17,6 +17,7 @@ var xec2NameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}[a-z0-9]$`)
 
 var (
 	xec2DiskPathRe = regexp.MustCompile(`^/[A-Za-z0-9._/-]+\.qcow2$`)
+	xec2SeedPathRe = regexp.MustCompile(`^/[A-Za-z0-9._/-]+\.iso$`)
 	xec2MacRe      = regexp.MustCompile(`^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$`)
 )
 
@@ -37,6 +38,7 @@ const (
 	XEC2ImageKaliXFCE          = "ami-kali-xfce"
 	XEC2ImagePopOSDesktop      = "ami-pop-os-desktop"
 	XEC2ImageParrotDesktop     = "ami-parrot-desktop"
+	XEC2ImageXVDIUbuntu2404    = "ami-xvdi-ubuntu-2404"
 	XEC2ImageWin2022           = "ami-win-2022"
 	XEC2ImageRouterOS          = "ami-routeros"
 	XEC2ImageDebian12          = "ami-debian-12"
@@ -69,6 +71,14 @@ type XEC2Spec struct {
 	Network string `json:"network,omitempty"`
 	// Bridge is required when Network == bridge (e.g. virbr0).
 	Bridge string `json:"bridge,omitempty"`
+	// CloudInitSeed opts into a NoCloud cidata seed (meta-data/user-data) built
+	// and attached as a read-only cdrom before start (issue #174). When false the
+	// legacy metadata-only behaviour is preserved for existing callers.
+	CloudInitSeed bool `json:"cloud_init_seed,omitempty"`
+	// SeedISOPath is the NoCloud cidata ISO attached as cdrom. Set internally by
+	// DefineAndStart when CloudInitSeed is true; validated as an instance-scoped
+	// .iso so guests never boot an attacker-controlled path.
+	SeedISOPath string `json:"seed_iso_path,omitempty"`
 }
 
 // XEC2Runner isolates virsh/file ops so the driver is unit-testable without
@@ -227,6 +237,18 @@ func (f *FakeRunner) HostCmd(name string, args ...string) (string, error) {
 		}
 		f.ExistPaths[dest] = true
 	}
+	// genisoimage -output <iso> … → mark seed ISO as present.
+	if name == "genisoimage" {
+		for i := 0; i+1 < len(args); i++ {
+			if args[i] == "-output" {
+				if f.ExistPaths == nil {
+					f.ExistPaths = map[string]bool{}
+				}
+				f.ExistPaths[args[i+1]] = true
+				break
+			}
+		}
+	}
 	return "", nil
 }
 
@@ -295,7 +317,7 @@ func NormalizeXEC2OS(osType string) (string, error) {
 	case "", XEC2OSLinux,
 		XEC2ImageUbuntu2404, XEC2ImageUbuntu2204, XEC2ImageUbuntu2404Desktop,
 		XEC2ImageKaliRolling, XEC2ImageKaliXFCE,
-		XEC2ImagePopOSDesktop, XEC2ImageParrotDesktop,
+		XEC2ImagePopOSDesktop, XEC2ImageParrotDesktop, XEC2ImageXVDIUbuntu2404,
 		XEC2ImageRouterOS, XEC2ImageDebian12, XEC2ImageAlpine, XEC2ImageFedora:
 		return XEC2OSLinux, nil
 	case XEC2OSWindows, XEC2ImageWin2022:
@@ -360,6 +382,15 @@ func RenderDomainXML(spec XEC2Spec) (string, error) {
 	fmt.Fprintf(&b, "      <source file='%s'/>\n", xmlEscape(spec.DiskPath))
 	b.WriteString("      <target dev='vda' bus='virtio'/>\n")
 	b.WriteString("    </disk>\n")
+	if spec.SeedISOPath != "" {
+		// NoCloud cidata seed (cloud-init) — read-only cdrom, issue #174.
+		b.WriteString("    <disk type='file' device='cdrom'>\n")
+		b.WriteString("      <driver name='qemu' type='raw'/>\n")
+		fmt.Fprintf(&b, "      <source file='%s'/>\n", xmlEscape(spec.SeedISOPath))
+		b.WriteString("      <target dev='sda' bus='sata'/>\n")
+		b.WriteString("      <readonly/>\n")
+		b.WriteString("    </disk>\n")
+	}
 	writeInterfaceXML(&b, spec)
 	b.WriteString("    <serial type='pty'>\n")
 	b.WriteString("      <target type='isa-serial' port='0'/>\n")
@@ -483,6 +514,13 @@ func (d *XEC2Driver) DefineAndStart(spec XEC2Spec) error {
 		if err := d.InjectSSHAuthorizedKey(spec.DiskPath, user, spec.KeyPairPublic); err != nil {
 			return err
 		}
+	}
+	if spec.CloudInitSeed && IsInstanceDiskPath(spec.DiskPath) {
+		isoPath, err := d.buildCloudInitSeed(spec)
+		if err != nil {
+			return err
+		}
+		spec.SeedISOPath = isoPath
 	}
 	xmlBody, err := RenderDomainXML(spec)
 	if err != nil {
@@ -663,6 +701,11 @@ func validateXEC2CreateSpec(spec XEC2Spec) error {
 	}
 	if !xec2DiskPathRe.MatchString(spec.DiskPath) || strings.Contains(spec.DiskPath, "..") {
 		return fmt.Errorf("xec2: invalid disk_path")
+	}
+	if spec.SeedISOPath != "" {
+		if !xec2SeedPathRe.MatchString(spec.SeedISOPath) || strings.Contains(spec.SeedISOPath, "..") {
+			return fmt.Errorf("xec2: invalid seed_iso_path")
+		}
 	}
 	if _, err := NormalizeXEC2OS(spec.OSType); err != nil {
 		return err

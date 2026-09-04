@@ -341,9 +341,20 @@ func (a *App) handleGetXEC2Metadata(c *gin.Context) {
 }
 
 // handleGetXEC2UserData returns the stored user-data string (raw) for an instance.
+// XVDI stations are redacted: their user-data carries the single-use enroll
+// token of one specific owner, and this route is visible to the whole client
+// (co-members, viewers). The seed is machine-only (#175).
 func (a *App) handleGetXEC2UserData(c *gin.Context) {
 	inst, _, ok := a.loadXEC2Instance(c)
 	if !ok {
+		return
+	}
+	if store.IsXVDIImageID(inst.ImageID) {
+		c.JSON(http.StatusOK, gin.H{
+			"user_data": "",
+			"encoding":  "redacted",
+			"note":      "user-data de estação XVDI contém token de enroll de uso único — não é exposto",
+		})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{

@@ -71,6 +71,9 @@ func (a *App) buildXEC2Spec(inst store.XEC2Instance, action string) (provision.X
 		UserData:      inst.UserData,
 		Network:       provision.XEC2NetworkDefault,
 		VNCEnabled:    true, // loopback only — never 0.0.0.0 (RenderDomainXML)
+		// XVDI depends on cloud-init reaching the guest (first-boot enroll);
+		// other images keep the legacy metadata-only behaviour (#174/#175).
+		CloudInitSeed: provision.IsXVDIImage(osType, imageID),
 	}, nil
 }
 

@@ -41,11 +41,14 @@ const (
 	XEC2ImageKaliXFCE          = "ami-kali-xfce"
 	XEC2ImagePopOSDesktop      = "ami-pop-os-desktop"
 	XEC2ImageParrotDesktop     = "ami-parrot-desktop"
-	XEC2ImageWin2022           = "ami-win-2022"
-	XEC2ImageRouterOS          = "ami-routeros"
-	XEC2ImageDebian12          = "ami-debian-12"
-	XEC2ImageAlpine            = "ami-alpine"
-	XEC2ImageFedora            = "ami-fedora"
+	// XEC2ImageXVDIUbuntu2404 is the XVDI golden workstation (issue #174):
+	// Ubuntu 24.04 Desktop + xvpn-client pré-instalado + VSCode + Cursor.
+	XEC2ImageXVDIUbuntu2404 = "ami-xvdi-ubuntu-2404"
+	XEC2ImageWin2022        = "ami-win-2022"
+	XEC2ImageRouterOS       = "ami-routeros"
+	XEC2ImageDebian12       = "ami-debian-12"
+	XEC2ImageAlpine         = "ami-alpine"
+	XEC2ImageFedora         = "ami-fedora"
 )
 
 // xec2BuiltinImages is the default public catalog on nc-ph-3726.
@@ -119,6 +122,16 @@ var xec2BuiltinImages = []XEC2Image{
 		MinDiskGB: 40,
 		MinRAMMB:  4096,
 		Path:      "/var/lib/libvirt/images/parrot-desktop.qcow2",
+		IsPublic:  true,
+	},
+	{
+		ImageID:   XEC2ImageXVDIUbuntu2404,
+		Name:      "XVDI Workstation (Ubuntu 24.04 + XVPN + VSCode/Cursor)",
+		OSType:    XEC2OSLinux,
+		Version:   "24.04-xvdi",
+		MinDiskGB: 50, // desktop + IDEs (VSCode/Cursor) + code-server
+		MinRAMMB:  4096,
+		Path:      "/var/lib/libvirt/images/xvdi-ubuntu-24.04.qcow2",
 		IsPublic:  true,
 	},
 	{

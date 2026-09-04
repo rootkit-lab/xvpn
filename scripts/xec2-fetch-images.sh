@@ -6,6 +6,7 @@
 #   sudo ./scripts/xec2-fetch-images.sh              # core set
 #   sudo ./scripts/xec2-fetch-images.sh --extras     # + debian/alpine/fedora
 #   sudo ./scripts/xec2-fetch-images.sh --desktop    # + Kali XFCE / Ubuntu Desktop / Pop / Parrot
+#   sudo XVDI_XVPN_DEB=/path/xvpn-client.deb ./scripts/xec2-fetch-images.sh --xvdi  # XVDI golden workstation
 #   sudo ./scripts/xec2-fetch-images.sh --windows-iso # try MS Evaluation ISO only
 #   sudo ./scripts/xec2-fetch-images.sh ami-ubuntu-2404 ami-kali-xfce
 #
@@ -42,6 +43,19 @@ PARROT_URL="${XEC2_PARROT_URL:-https://ftp2.osuosl.org/pub/parrotos/iso/${PARROT
 # Pop!_OS keyring + release repo (noble) — layered on Ubuntu 24.04 cloud.
 POP_KEYRING_DEB="${XEC2_POP_KEYRING_DEB:-https://apt.pop-os.org/release/pool/noble/keyring/356a75e405d00a23889998d2e8f2508a9e67b535/pop-keyring_1.0.0~1641313934~24.04~356a75e_all.deb}"
 POP_RELEASE_LIST='deb [arch=amd64] http://apt.pop-os.org/release noble main'
+
+# XVDI golden workstation (#174): Ubuntu Desktop + xvpn-client + VSCode + Cursor.
+# xvpn-client .deb: pass the release artifact (path or URL). When unset the bake
+# skips the VPN install and only the IDEs/DE are baked (enroll wired later by #175).
+XVDI_XVPN_DEB="${XVDI_XVPN_DEB:-}"
+# VSCode official .deb (Microsoft CDN "stable" redirect → code_*_amd64.deb).
+VSCODE_DEB_URL="${VSCODE_DEB_URL:-https://update.code.visualstudio.com/latest/linux-deb-x64/stable}"
+# Cursor Linux AppImage — best-effort ("se possível"). Override if the CDN path rotates.
+CURSOR_APPIMAGE_URL="${CURSOR_APPIMAGE_URL:-https://downloader.cursor.sh/linux/appImage/x64}"
+# code-server (browser IDE) is optional: set XVDI_CODE_SERVER=1 to bake it in.
+XVDI_CODE_SERVER="${XVDI_CODE_SERVER:-0}"
+XVDI_AUTOLOGIN_USER="${XVDI_AUTOLOGIN_USER:-ubuntu}"
+XVDI_DISK_GB="${XVDI_DISK_GB:-50}"
 
 need_cmd() {
   command -v "$1" >/dev/null 2>&1 || {
@@ -323,6 +337,121 @@ fetch_parrot_desktop() {
   qemu-img info "$dest" | head -5
 }
 
+# --- XVDI golden workstation (#174) ---
+# Layers on the Ubuntu Desktop base: xvpn-client (VPN pré-instalado), VSCode,
+# Cursor (best-effort), optional code-server, autologin and a first-boot enroll
+# unit. The WG private key is generated in-guest at enroll time — never baked.
+fetch_xvdi_ubuntu() {
+  local dest="$IMG_DIR/xvdi-ubuntu-24.04.qcow2"
+  [[ -f "$dest" ]] && { echo "skip $dest (exists)"; return 0; }
+  need_cmd virt-customize
+
+  # Base: reuse Ubuntu Desktop AMI (has GDM/:0); build it if missing.
+  local base="$IMG_DIR/ubuntu-24.04-desktop.qcow2"
+  [[ -f "$base" ]] || fetch_ubuntu_2404_desktop
+  clone_resize_base "$base" "$dest" "$XVDI_DISK_GB"
+
+  # 1) xvpn-client (VPN pré-instalado). Optional: bake IDEs even without it.
+  if [[ -n "$XVDI_XVPN_DEB" ]]; then
+    local vpndeb="$TMP_DIR/xvpn-client.deb"
+    if [[ -f "$XVDI_XVPN_DEB" ]]; then
+      cp -f "$XVDI_XVPN_DEB" "$vpndeb"
+    else
+      download "$XVDI_XVPN_DEB" "$vpndeb"
+    fi
+    virt-customize -a "$dest" --network \
+      --copy-in "$vpndeb:/tmp/" \
+      --run-command 'DEBIAN_FRONTEND=noninteractive apt-get -y install /tmp/xvpn-client.deb || (dpkg -i /tmp/xvpn-client.deb; apt-get -y -f install)' \
+      --run-command 'rm -f /tmp/xvpn-client.deb'
+  else
+    echo "WARN: XVDI_XVPN_DEB unset — baking IDEs only (VPN enroll wired by #175)." >&2
+  fi
+
+  # 2) VSCode (.deb oficial Microsoft).
+  local codedeb="$TMP_DIR/vscode.deb"
+  if download "$VSCODE_DEB_URL" "$codedeb"; then
+    virt-customize -a "$dest" --network \
+      --copy-in "$codedeb:/tmp/" \
+      --run-command 'DEBIAN_FRONTEND=noninteractive apt-get -y install /tmp/vscode.deb || (dpkg -i /tmp/vscode.deb; apt-get -y -f install)' \
+      --run-command 'rm -f /tmp/vscode.deb'
+  else
+    echo "WARN: VSCode .deb download failed — skipping VSCode." >&2
+  fi
+
+  # 3) Cursor AppImage — best-effort ("se possível"); degrade to VSCode-only.
+  local cursorimg="$TMP_DIR/cursor.AppImage"
+  if download "$CURSOR_APPIMAGE_URL" "$cursorimg" && file "$cursorimg" | grep -qiE 'ELF|executable'; then
+    virt-customize -a "$dest" --network \
+      --run-command 'mkdir -p /opt/cursor' \
+      --copy-in "$cursorimg:/opt/cursor/" \
+      --run-command 'chmod +x /opt/cursor/cursor.AppImage' \
+      --run-command 'printf "[Desktop Entry]\nName=Cursor\nExec=/opt/cursor/cursor.AppImage --no-sandbox\nIcon=cursor\nType=Application\nCategories=Development;\n" > /usr/share/applications/cursor.desktop'
+    rm -f "$cursorimg"
+  else
+    echo "WARN: Cursor AppImage unavailable/invalid — VSCode only (se possível)." >&2
+    rm -f "$cursorimg" "$cursorimg.partial" 2>/dev/null || true
+  fi
+
+  # 4) code-server (optional browser IDE).
+  if [[ "$XVDI_CODE_SERVER" == "1" ]]; then
+    virt-customize -a "$dest" --network \
+      --run-command 'curl -fsSL https://code-server.dev/install.sh | sh || echo "WARN: code-server install failed"'
+  fi
+
+  # 5) First-boot XVPN enroll helper + unit (token comes from cloud-init user-data).
+  local helper="$TMP_DIR/xvdi-enroll.sh" unit="$TMP_DIR/xvdi-enroll.service"
+  cat > "$helper" <<'EOS'
+#!/bin/bash
+# XVDI first-boot XVPN enroll. The invite token/URL are dropped by the XVDI
+# control plane via cloud-init user-data. The WireGuard private key is generated
+# in this guest by the xvpn-client enroll — it is NEVER received from the server.
+set -euo pipefail
+INVITE_FILE=/etc/xvpn-enroll/invite
+URL_FILE=/etc/xvpn-enroll/url
+[ -f "$INVITE_FILE" ] || { echo "xvdi-enroll: no invite token; skip"; exit 0; }
+INVITE="$(cat "$INVITE_FILE")"
+URL="$(cat "$URL_FILE" 2>/dev/null || echo https://xvpn.ihuull.com)"
+DEVICE="xvdi-$(hostname)"
+# The xvpn-client package provides the headless enroll entrypoint.
+if command -v xvpn-client >/dev/null 2>&1; then
+  xvpn-client enroll "$URL" "$INVITE" "$DEVICE"
+elif command -v xvpn-devtool >/dev/null 2>&1; then
+  xvpn-devtool enroll "$URL" "$INVITE" "$DEVICE"
+else
+  echo "xvdi-enroll: no xvpn enroll binary installed; leaving invite for retry" >&2
+  exit 0
+fi
+rm -f "$INVITE_FILE"
+EOS
+  cat > "$unit" <<'EOS'
+[Unit]
+Description=XVDI first-boot XVPN enroll
+After=network-online.target cloud-final.service
+Wants=network-online.target
+ConditionPathExists=/etc/xvpn-enroll/invite
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/xvdi-enroll.sh
+RemainAfterExit=true
+
+[Install]
+WantedBy=multi-user.target
+EOS
+  virt-customize -a "$dest" --network \
+    --copy-in "$helper:/usr/local/sbin/" \
+    --run-command 'chmod 0755 /usr/local/sbin/xvdi-enroll.sh' \
+    --copy-in "$unit:/etc/systemd/system/" \
+    --run-command 'systemctl enable xvdi-enroll.service || true' \
+    --run-command 'mkdir -p /etc/xvpn-enroll'
+  rm -f "$helper" "$unit"
+
+  # 6) Autologin + graphical target.
+  enable_graphical_dm "$dest" gdm3 "$XVDI_AUTOLOGIN_USER"
+  chown libvirt-qemu:kvm "$dest" 2>/dev/null || true
+  qemu-img info "$dest" | head -5
+}
+
 fetch_one() {
   case "$1" in
     ami-ubuntu-2404) fetch_ubuntu_2404 ;;
@@ -332,6 +461,7 @@ fetch_one() {
     ami-kali-xfce) fetch_kali_xfce ;;
     ami-pop-os-desktop) fetch_pop_os_desktop ;;
     ami-parrot-desktop) fetch_parrot_desktop ;;
+    ami-xvdi-ubuntu-2404) fetch_xvdi_ubuntu ;;
     ami-routeros) fetch_routeros ;;
     ami-debian-12) fetch_debian ;;
     ami-alpine) fetch_alpine ;;
@@ -357,11 +487,13 @@ main() {
 
   local extras=0
   local desktop=0
+  local xvdi=0
   local -a ids=()
   for arg in "$@"; do
     case "$arg" in
       --extras) extras=1 ;;
       --desktop) desktop=1 ;;
+      --xvdi) xvdi=1 ;;
       --windows-iso) ids+=("ami-win-2022") ;;
       ami-*) ids+=("$arg") ;;
       -h|--help)
@@ -382,6 +514,9 @@ main() {
     fi
     if ((desktop)); then
       ids+=(ami-kali-xfce ami-ubuntu-2404-desktop ami-pop-os-desktop ami-parrot-desktop)
+    fi
+    if ((xvdi)); then
+      ids+=(ami-xvdi-ubuntu-2404)
     fi
     ids+=(ami-win-2022)
   fi

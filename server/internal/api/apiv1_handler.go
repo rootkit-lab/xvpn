@@ -57,6 +57,21 @@ func (a *App) mountAPIv1(r *gin.Engine) {
 				xec2.POST("/key-pairs", a.handleCreateXEC2KeyPair)
 			}
 
+			// XVDI — estações de trabalho geridas (issue #175 · épico #173).
+			// Gate por papel/entitlement dentro dos handlers (xvdiCaller):
+			// super_admin/admin sempre; restantes precisam do entitlement xvdi.
+			xvdi := authed.Group("/xvdi")
+			{
+				xvdi.GET("/workspaces", a.handleListXVDIWorkspaces)
+				xvdi.POST("/workspaces", a.handleCreateXVDIWorkspace)
+				xvdi.GET("/workspaces/:id", a.handleGetXVDIWorkspace)
+				xvdi.GET("/workspaces/:id/connect", a.handleXVDIWorkspaceConnect)
+				xvdi.POST("/workspaces/:id/start", a.handleStartXVDIWorkspace)
+				xvdi.POST("/workspaces/:id/stop", a.handleStopXVDIWorkspace)
+				xvdi.POST("/workspaces/:id/reboot", a.handleRebootXVDIWorkspace)
+				xvdi.DELETE("/workspaces/:id", a.handleTerminateXVDIWorkspace)
+			}
+
 			netsRead := authed.Group("")
 			netsRead.Use(requireV1NetworksRead())
 			{

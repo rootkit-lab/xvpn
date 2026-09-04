@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { ArrowRight, CheckCircle2, Clock, FileText, PlayCircle } from 'lucide-react'
 import {
   api,
   type PortalDashboard,
@@ -72,28 +73,6 @@ function productHref(u: PortalUsage): string | undefined {
   }
 }
 
-function productCta(u: PortalUsage): string {
-  if (!u.entitled) return 'Ver upgrade'
-  switch (u.product) {
-    case 'xvpn':
-      return 'Gerir VPN'
-    case 'xec2':
-      return 'Abrir XEC2'
-    case 'xcontainers':
-      return 'Lançar container'
-    case 'xmongodb':
-    case 'xredis':
-    case 'xpostgres':
-    case 'xmq':
-    case 'xlb':
-      return 'Gerir serviço'
-    case 'xgit':
-      return 'Abrir XGIT'
-    default:
-      return 'Abrir'
-  }
-}
-
 export function XPortalDashboardPage() {
   const { user } = useAuth()
   const fetchPortal = useCallback(() => api.getMyPortal(), [])
@@ -116,70 +95,12 @@ export function XPortalDashboardPage() {
   return <PortalDashboardView data={data} username={user?.username} />
 }
 
-function usageLimitLabel(u: PortalUsage): string {
-  if (!u.entitled) return '—'
-  return u.limit < 0 ? '∞' : String(u.limit)
-}
-
-function PortalProductCard({ u }: { u: PortalUsage }) {
-  const label = PRODUCT_LABEL[u.product] ?? u.product.toUpperCase()
-  const href = productHref(u)
-  const cta = productCta(u)
-  const limitLabel = usageLimitLabel(u)
-  const upgradeHref = '/billing'
-
-  const body = (
-    <Card className="border-white/5 bg-card/60 h-full transition-colors hover:border-primary/30">
-      <CardHeader className="pb-2">
-        <CardDescription className="hud-label flex items-center justify-between gap-2">
-          {label}
-          {!u.entitled && <Badge variant="outline">fora do plano</Badge>}
-        </CardDescription>
-        <CardTitle className="font-mono text-2xl">
-          {u.entitled ? u.used : '—'}
-          <span className="text-base text-muted-foreground">/{limitLabel}</span>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <p className="text-xs text-muted-foreground">
-          {u.entitled ? 'uso vs limite do plano' : 'Upgrade necessário'}
-        </p>
-        <Button size="sm" variant={u.entitled ? 'outline' : 'default'} className="w-fit" asChild>
-          <span>{cta}</span>
-        </Button>
-      </CardContent>
-    </Card>
-  )
-
-  const target = u.entitled ? href : upgradeHref
-  if (!target) return body
-  if (target.startsWith('http')) {
-    return (
-      <a href={target} className="block" target="_blank" rel="noreferrer">
-        {body}
-      </a>
-    )
-  }
-  return (
-    <Link to={target} className="block">
-      {body}
-    </Link>
-  )
-}
-
 function PortalDashboardView({ data, username }: { data: PortalDashboard; username?: string }) {
-  const compute = data.usage.filter((u) =>
-    ['xvpn', 'xec2', 'xcontainers', 'xgit', 'service_accounts'].includes(u.product),
-  )
-  const managed = data.usage.filter((u) =>
-    ['xmongodb', 'xredis', 'xpostgres', 'xmq', 'xlb'].includes(u.product),
-  )
-  const other = data.usage.filter(
-    (u) => !compute.some((c) => c.product === u.product) && !managed.some((m) => m.product === u.product),
-  )
+  // Static list or locally persisted list. Using top entitled services for MVP:
+  const recent = data.usage.filter(u => u.entitled).slice(0, 4)
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <span>
           {username ? (
@@ -197,63 +118,95 @@ function PortalDashboardView({ data, username }: { data: PortalDashboard; userna
         <Badge variant="secondary">{data.client.status}</Badge>
       </div>
 
-      <section className="flex flex-col gap-3">
-        <div>
-          <h2 className="font-display text-lg font-semibold">Produtos</h2>
-          <p className="text-xs text-muted-foreground">VPN, compute, forge e conta — atalho primário em cada card.</p>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {compute.map((u) => (
-            <PortalProductCard key={u.product} u={u} />
-          ))}
-        </div>
-      </section>
+      <div className="grid gap-6 md:grid-cols-2">
+        {/* Widget 1: Bem-vindo ao XPORTAL */}
+        <Card className="border-white/5 bg-card/60">
+          <CardHeader>
+            <CardTitle className="font-display text-lg">Bem-vindo ao XPORTAL</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            <Link to="/xec2" className="flex items-center gap-2 text-sm text-primary hover:underline">
+              <PlayCircle className="size-4" />
+              Get started with XEC2
+            </Link>
+            <Link to="/xcontainers" className="flex items-center gap-2 text-sm text-primary hover:underline">
+              <PlayCircle className="size-4" />
+              Training and tutorials (Containers)
+            </Link>
+            <a href="#" className="flex items-center gap-2 text-sm text-primary hover:underline">
+              <FileText className="size-4" />
+              View architecture docs
+            </a>
+          </CardContent>
+        </Card>
 
-      {managed.length > 0 ? (
-        <section className="flex flex-col gap-3">
-          <div>
-            <h2 className="font-display text-lg font-semibold">Serviços geridos</h2>
-            <p className="text-xs text-muted-foreground">XMongoDB, XRedis, XPostgres, XMQ, XLB.</p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {managed.map((u) => (
-              <PortalProductCard key={u.product} u={u} />
-            ))}
-          </div>
-        </section>
-      ) : null}
+        {/* Widget 2: Custo e Faturamento */}
+        <Card className="border-white/5 bg-card/60">
+          <CardHeader>
+            <CardTitle className="font-display text-lg">Custo e Faturamento</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <div>
+              <p className="text-xs text-muted-foreground">Mês atual</p>
+              <p className="font-mono text-2xl">R$ --</p>
+            </div>
+            <Button size="sm" variant="outline" className="w-fit" asChild>
+              <Link to="/billing">Ver faturamento</Link>
+            </Button>
+          </CardContent>
+        </Card>
 
-      {other.length > 0 ? (
-        <section className="flex flex-col gap-3">
-          <h2 className="font-display text-lg font-semibold">Outros</h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {other.map((u) => (
-              <PortalProductCard key={u.product} u={u} />
-            ))}
-          </div>
-        </section>
-      ) : null}
+        {/* Widget 3: Visitados Recentemente */}
+        <Card className="border-white/5 bg-card/60">
+          <CardHeader>
+            <CardTitle className="font-display text-lg flex items-center gap-2">
+              <Clock className="size-5" /> Visitados Recentemente
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <div className="flex flex-wrap gap-2">
+              {recent.map((u) => {
+                const label = PRODUCT_LABEL[u.product] ?? u.product.toUpperCase()
+                const href = productHref(u)
+                if (!href) return null
+                const isExt = href.startsWith('http')
+                const Content = () => (
+                  <Badge variant="secondary" className="px-3 py-1 text-sm cursor-pointer hover:bg-secondary/80">
+                    {label}
+                  </Badge>
+                )
+                return isExt ? (
+                  <a key={u.product} href={href} target="_blank" rel="noreferrer">
+                    <Content />
+                  </a>
+                ) : (
+                  <Link key={u.product} to={href}>
+                    <Content />
+                  </Link>
+                )
+              })}
+            </div>
+            <Link to="/services" className="mt-2 flex items-center gap-1 text-sm text-primary hover:underline">
+              Ver todos os serviços <ArrowRight className="size-3" />
+            </Link>
+          </CardContent>
+        </Card>
 
-      <section className="flex flex-wrap gap-2">
-        <Button asChild variant="outline" size="sm">
-          <Link to="/devices">Gerir VPN</Link>
-        </Button>
-        <Button asChild variant="outline" size="sm">
-          <Link to="/xec2">Abrir XEC2</Link>
-        </Button>
-        <Button asChild variant="outline" size="sm">
-          <Link to="/xcontainers">Abrir XContainers</Link>
-        </Button>
-        <Button asChild variant="outline" size="sm">
-          <Link to="/services">Gerir serviços</Link>
-        </Button>
-        <Button asChild variant="outline" size="sm">
-          <Link to="/account">Conta</Link>
-        </Button>
-        <Button asChild variant="outline" size="sm">
-          <Link to="/billing">Faturas</Link>
-        </Button>
-      </section>
+        {/* Widget 4: Saúde do Serviço */}
+        <Card className="border-white/5 bg-card/60">
+          <CardHeader>
+            <CardTitle className="font-display text-lg">Saúde do Serviço</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="size-5 text-green-500 shrink-0 mt-0.5" />
+              <p className="text-sm text-muted-foreground">
+                Todos os serviços estão operando normalmente.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   )
 }

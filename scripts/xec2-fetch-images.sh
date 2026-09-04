@@ -404,29 +404,36 @@ fetch_xvdi_ubuntu() {
 #!/bin/bash
 # XVDI first-boot XVPN enroll. The invite token/URL are dropped by the XVDI
 # control plane via cloud-init user-data. The WireGuard private key is generated
-# in this guest by the xvpn-client enroll — it is NEVER received from the server.
+# INSIDE this guest by the xvpn-client helper — the server only ever receives the
+# public key and never mints a private one.
 set -euo pipefail
 INVITE_FILE=/etc/xvpn-enroll/invite
 URL_FILE=/etc/xvpn-enroll/url
 [ -f "$INVITE_FILE" ] || { echo "xvdi-enroll: no invite token; skip"; exit 0; }
-INVITE="$(cat "$INVITE_FILE")"
-URL="$(cat "$URL_FILE" 2>/dev/null || echo https://xvpn.ihuull.com)"
+INVITE="$(tr -d '[:space:]' < "$INVITE_FILE")"
+URL="$(tr -d '[:space:]' < "$URL_FILE" 2>/dev/null || true)"
+[ -n "$URL" ] || URL=https://xvpn.ihuull.com
 DEVICE="xvdi-$(hostname)"
-# The xvpn-client package provides the headless enroll entrypoint.
-if command -v xvpn-client >/dev/null 2>&1; then
-  xvpn-client enroll "$URL" "$INVITE" "$DEVICE"
-elif command -v xvpn-devtool >/dev/null 2>&1; then
-  xvpn-devtool enroll "$URL" "$INVITE" "$DEVICE"
-else
-  echo "xvdi-enroll: no xvpn enroll binary installed; leaving invite for retry" >&2
-  exit 0
-fi
-rm -f "$INVITE_FILE"
+
+XVPN_BIN=/usr/local/bin/xvpn-client
+[ -x "$XVPN_BIN" ] || { echo "xvdi-enroll: xvpn-client not installed; leaving invite for retry" >&2; exit 0; }
+
+# The privileged helper owns the tunnel and the keypair; wait for its IPC socket.
+systemctl start xvpn-client-helper.service >/dev/null 2>&1 || true
+for _ in $(seq 1 30); do
+  [ -S /run/xvpn-client/helper.sock ] && break
+  sleep 2
+done
+
+"$XVPN_BIN" enroll "$URL" "$INVITE" "$DEVICE"
+"$XVPN_BIN" connect || echo "xvdi-enroll: enrolled but connect failed (retry next boot)" >&2
+# Single-use invite: drop it so a reboot can never replay the token.
+shred -u "$INVITE_FILE" 2>/dev/null || rm -f "$INVITE_FILE"
 EOS
   cat > "$unit" <<'EOS'
 [Unit]
 Description=XVDI first-boot XVPN enroll
-After=network-online.target cloud-final.service
+After=network-online.target cloud-final.service xvpn-client-helper.service
 Wants=network-online.target
 ConditionPathExists=/etc/xvpn-enroll/invite
 
@@ -446,7 +453,15 @@ EOS
     --run-command 'mkdir -p /etc/xvpn-enroll'
   rm -f "$helper" "$unit"
 
-  # 6) Autologin + graphical target.
+  # 6) cloud-init: pin the NoCloud datasource (the control plane delivers the
+  # seed as a cidata cdrom) and reset state so first boot really re-runs and
+  # picks the seed up — the desktop bake above already booted nothing, but the
+  # base cloud image may carry cloud-init state from its own build.
+  virt-customize -a "$dest" --network \
+    --run-command 'printf "datasource_list: [ NoCloud, None ]\n" > /etc/cloud/cloud.cfg.d/90-xvdi-nocloud.cfg' \
+    --run-command 'cloud-init clean --logs || rm -rf /var/lib/cloud/instances /var/lib/cloud/instance || true'
+
+  # 7) Autologin + graphical target.
   enable_graphical_dm "$dest" gdm3 "$XVDI_AUTOLOGIN_USER"
   chown libvirt-qemu:kvm "$dest" 2>/dev/null || true
   qemu-img info "$dest" | head -5

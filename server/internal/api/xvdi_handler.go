@@ -116,6 +116,27 @@ func (a *App) loadXVDIWorkspace(c *gin.Context) (store.XVDIWorkspace, store.User
 	return *ws, user, true
 }
 
+// xvdiConsoleAllowed restringe a consola de uma estação XVDI ao seu dono (ou a
+// um operador). As consolas do XEC2 são escopadas ao cliente, mas uma estação é
+// pessoal — sem isto, um co-membro do mesmo cliente podia abrir o VNC do
+// desktop de outro utilizador enumerando ids de instância (#175).
+//
+// Instância de imagem XVDI sem workspace associado (criada directamente pela
+// API do XEC2) mantém o escopo de cliente do XEC2 — não há dono a proteger.
+func (a *App) xvdiConsoleAllowed(user store.User, inst *store.XEC2Instance) bool {
+	if inst == nil || !store.IsXVDIImageID(inst.ImageID) {
+		return true
+	}
+	if consoleSeesAllResources(user) {
+		return true
+	}
+	ws, err := a.Store.GetXVDIWorkspaceByInstance(inst.ID)
+	if err != nil || ws == nil {
+		return true
+	}
+	return ws.OwnerUserID == user.ID
+}
+
 func (a *App) xvdiInstance(ws store.XVDIWorkspace) *store.XEC2Instance {
 	inst, err := a.Store.GetXEC2Instance(ws.InstanceID)
 	if err != nil {
@@ -462,7 +483,10 @@ func (a *App) handleXVDIWorkspaceConnect(c *gin.Context) {
 	} else {
 		info.Method = "vnc"
 		info.VNCWSPath = fmt.Sprintf("/api/v1/xec2/instances/%d/vnc/ws", inst.ID)
-		info.Note = "VNC via WebSocket autenticado (*.corp pela VPN); o guest escuta só em 127.0.0.1 no host."
+		// A consola só responde em host *.corp (isSerialConsoleHost): abrir a
+		// partir do xportal.ihuull.com público devolve 403. Ver PLAN.md §5.
+		info.Note = "Abra a consola por um host *.corp pela VPN — xportal.corp.ihuull.com ou xadmin.corp.ihuull.com. " +
+			"No xportal.ihuull.com público o WebSocket responde 403. O guest escuta só em 127.0.0.1 no host."
 	}
 	if !info.Available {
 		info.Note = "Estação não está running — inicie antes de conectar."

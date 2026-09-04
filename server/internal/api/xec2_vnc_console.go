@@ -234,6 +234,10 @@ func (a *App) authenticateXEC2ConsoleWS(conn *websocket.Conn, c *gin.Context, in
 		_ = conn.WriteJSON(gin.H{"type": "error", "payload": "instância não encontrada"})
 		return nil, fmt.Errorf("forbidden")
 	}
+	if !a.xvdiConsoleAllowed(user, inst) {
+		_ = conn.WriteJSON(gin.H{"type": "error", "payload": "instância não encontrada"})
+		return nil, fmt.Errorf("forbidden")
+	}
 	return inst, nil
 }
 

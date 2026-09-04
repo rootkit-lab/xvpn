@@ -229,3 +229,43 @@ func TestXVDIOwnerIsolation(t *testing.T) {
 	}
 	_ = other
 }
+
+// A consola de uma estação XVDI pertence ao dono. As consolas do XEC2 são
+// escopadas ao cliente, o que deixaria um co-membro abrir o VNC do desktop de
+// outro utilizador enumerando ids de instância — a estação é pessoal (#175).
+func TestXVDIConsoleAllowedOwnerOnly(t *testing.T) {
+	app, _ := newTestApp(t)
+	admin := createTestUser(t, app, "admin", "senha-admin-ok")
+	owner := createTestUserWithRole(t, app, "owner2", "senha-owner-ok", store.RoleMember)
+	other := createTestUserWithRole(t, app, "other2", "senha-other-ok", store.RoleMember)
+	router := NewRouter(app)
+	adminTok := loginAndGetToken(t, app, router, "admin", "senha-admin-ok")
+
+	rec := doJSON(t, router, http.MethodPost, "/api/v1/xvdi/workspaces",
+		createXVDIWorkspaceRequest{Name: "ws-console", OwnerUserID: owner.ID}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create %d: %s", rec.Code, rec.Body.String())
+	}
+	var created map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	inst, err := app.Store.GetXEC2Instance(uint(created["instance_id"].(float64)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !app.xvdiConsoleAllowed(owner, inst) {
+		t.Fatal("dono deve abrir a consola da própria estação")
+	}
+	if app.xvdiConsoleAllowed(other, inst) {
+		t.Fatal("co-membro não deve abrir a consola da estação de outro")
+	}
+	if !app.xvdiConsoleAllowed(admin, inst) {
+		t.Fatal("operador deve abrir a consola de qualquer estação")
+	}
+
+	// Instância comum do XEC2 mantém o escopo de cliente (sem regressão).
+	plain := &store.XEC2Instance{ImageID: store.XEC2ImageUbuntu2404Desktop}
+	if !app.xvdiConsoleAllowed(other, plain) {
+		t.Fatal("instância não-XVDI deve manter o escopo de cliente do XEC2")
+	}
+}

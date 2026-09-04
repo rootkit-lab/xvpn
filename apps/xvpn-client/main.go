@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"fmt"
 	"log/slog"
 	"os"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/rootkit-lab/xvpn/client/internal/applog"
 	"github.com/rootkit-lab/xvpn/client/internal/helper"
+	"github.com/rootkit-lab/xvpn/client/internal/ipc"
 	"github.com/rootkit-lab/xvpn/client/internal/trayicons"
 )
 
@@ -60,6 +62,20 @@ func main() {
 	// sistema — ver deploy/systemd/xvpn-client-helper.service); sem essa
 	// flag, é a GUI Wails sem privilégio, que só conversa com o helper via
 	// IPC.
+	// Subcomandos headless (sem GUI), falando com o helper por IPC: a golden
+	// image do XVDI faz o enrollment no primeiro boot, onde não há sessão
+	// gráfica para a tela de enrollment da GUI (issue #174).
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "enroll":
+			runEnrollCLI(os.Args[2:])
+			return
+		case "connect":
+			runConnectCLI()
+			return
+		}
+	}
+
 	flags := parseFlags()
 	if flags.helper {
 		runHelper()
@@ -79,6 +95,57 @@ func runDisconnectQuit() {
 		slog.Warn("disconnect on quit", "err", err)
 	}
 	os.Exit(0)
+}
+
+// runEnrollCLI faz o enrollment headless pelo helper privilegiado. O par de
+// chaves WireGuard é gerado dentro deste dispositivo (helper → apiclient) e só
+// a chave pública vai para o servidor — o servidor nunca emite a privada.
+func runEnrollCLI(args []string) {
+	applog.Setup("xvpn-client-enroll")
+	if len(args) < 3 {
+		fmt.Fprintln(os.Stderr, "uso: xvpn-client enroll <url-do-servidor> <convite> <nome-do-dispositivo> [mtu]")
+		os.Exit(2)
+	}
+	req := helper.EnrollRequest{ServerBaseURL: args[0], InviteToken: args[1], DeviceName: args[2]}
+	if len(args) > 3 {
+		mtu, err := strconv.Atoi(args[3])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "mtu inválido:", args[3])
+			os.Exit(2)
+		}
+		req.MTU = mtu
+	}
+
+	client, err := ipc.Dial()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "não foi possível falar com o helper (xvpn-client-helper.service ativo?):", err)
+		os.Exit(1)
+	}
+	defer client.Close()
+
+	var resp helper.EnrollResponse
+	if err := client.Call(ipc.MethodEnroll, req, &resp); err != nil {
+		fmt.Fprintln(os.Stderr, "enrollment falhou:", err)
+		os.Exit(1)
+	}
+	fmt.Println("dispositivo enrolado, IP atribuído:", resp.AssignedIP)
+}
+
+// runConnectCLI sobe o túnel de um dispositivo já enrolado (headless).
+func runConnectCLI() {
+	applog.Setup("xvpn-client-connect")
+	client, err := ipc.Dial()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "não foi possível falar com o helper (xvpn-client-helper.service ativo?):", err)
+		os.Exit(1)
+	}
+	defer client.Close()
+
+	if err := client.Call(ipc.MethodConnect, nil, nil); err != nil {
+		fmt.Fprintln(os.Stderr, "conexão falhou:", err)
+		os.Exit(1)
+	}
+	fmt.Println("conectado")
 }
 
 func runHelper() {

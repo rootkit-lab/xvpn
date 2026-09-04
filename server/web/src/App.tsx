@@ -266,6 +266,12 @@ const XPortalXEC2Page = lazy(() =>
 const XPortalXVDIPage = lazy(() =>
   import('@/pages/xvdi-portal-page').then((m) => ({ default: m.XPortalXVDIPage })),
 )
+const XPortalXVDILaunchPage = lazy(() =>
+  import('@/pages/xvdi-portal-page').then((m) => ({ default: m.XPortalXVDILaunchPage })),
+)
+const XPortalXVDIStackPage = lazy(() =>
+  import('@/pages/xvdi-portal-page').then((m) => ({ default: m.XPortalXVDIStackPage })),
+)
 const XPortalXEC2LaunchPage = lazy(() =>
   import('@/pages/xportal-pages').then((m) => ({ default: m.XPortalXEC2LaunchPage })),
 )
@@ -756,6 +762,8 @@ function XPortalApp() {
             element={<XPortalServicePlaceholder title="XEC2 — Security groups" />}
           />
           <Route path="xvdi" element={<XPortalXVDIPage />} />
+          <Route path="xvdi/launch" element={<XPortalXVDILaunchPage />} />
+          <Route path="xvdi/stack" element={<XPortalXVDIStackPage />} />
           <Route path="account" element={<XPortalAccountPage />} />
           <Route path="billing" element={<XPortalBillingStub />} />
         </Route>

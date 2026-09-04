@@ -182,6 +182,14 @@ func watchUIVisibility(app *application.App, window application.Window) {
 }
 
 func runGUI(managedByRootsec bool) {
+	// Ubuntu 24.04 AppArmor blocks bwrap userns; WebKitGTK then dies with
+	// "Failed to fully launch dbus-proxy" / SIGTRAP (common on XVDI/VMs).
+	if os.Getenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS") == "" {
+		_ = os.Setenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS", "1")
+	}
+	if os.Getenv("WEBKIT_DISABLE_DMABUF_RENDERER") == "" {
+		_ = os.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+	}
 	applog.Setup("xvpn-client-gui")
 	var mainWindow application.Window
 

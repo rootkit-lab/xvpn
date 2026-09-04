@@ -17,6 +17,7 @@
 #   - Pop!_OS: System76 APT packages on Ubuntu 24.04 cloud (no official Pop cloud qcow2).
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IMG_DIR="${XEC2_IMG_DIR:-/var/lib/libvirt/images}"
 TMP_DIR="${XEC2_TMP_DIR:-/var/lib/libvirt/images/.fetch-tmp}"
 MIN_FREE_GB="${XEC2_MIN_FREE_GB:-40}"
@@ -362,7 +363,8 @@ fetch_xvdi_ubuntu() {
     virt-customize -a "$dest" --network \
       --copy-in "$vpndeb:/tmp/" \
       --run-command 'DEBIAN_FRONTEND=noninteractive apt-get -y install /tmp/xvpn-client.deb || (dpkg -i /tmp/xvpn-client.deb; apt-get -y -f install)' \
-      --run-command 'rm -f /tmp/xvpn-client.deb'
+      --run-command 'rm -f /tmp/xvpn-client.deb' \
+      --run-command 'mkdir -p /usr/local/lib/xvpn /etc/sysctl.d; if [ -x /usr/local/bin/xvpn-client ] && [ ! -f /usr/local/lib/xvpn/xvpn-client.bin ]; then mv /usr/local/bin/xvpn-client /usr/local/lib/xvpn/xvpn-client.bin; printf "%s\n" "#!/bin/bash" "export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1" "export WEBKIT_DISABLE_DMABUF_RENDERER=1" "exec /usr/local/lib/xvpn/xvpn-client.bin \"\$@\"" > /usr/local/bin/xvpn-client; chmod 755 /usr/local/bin/xvpn-client; fi; printf "%s\n" "kernel.apparmor_restrict_unprivileged_userns = 0" > /etc/sysctl.d/99-xvdi-webkit.conf'
   else
     echo "WARN: XVDI_XVPN_DEB unset — baking IDEs only (VPN enroll wired by #175)." >&2
   fi
@@ -468,6 +470,20 @@ EOS
 
   # 7) Autologin + graphical target.
   enable_graphical_dm "$dest" gdm3 "$XVDI_AUTOLOGIN_USER"
+  # GUI talks to helper via /run/xvpn-client/helper.sock (group xvpn). Autologin
+  # user must be in that group or the app shows "serviço indisponível".
+  virt-customize -a "$dest" --run-command "usermod -aG xvpn ${XVDI_AUTOLOGIN_USER} 2>/dev/null || true"
+  # rootkitOs wallpaper (scripts/xvdi/rootkitos-wallpaper.jpg)
+  local wall="$SCRIPT_DIR/xvdi/rootkitos-wallpaper.jpg"
+  if [[ -f "$wall" ]]; then
+    virt-customize -a "$dest" \
+      --mkdir /usr/share/backgrounds/xvdi \
+      --copy-in "$wall:/usr/share/backgrounds/xvdi/" \
+      --run-command 'mv /usr/share/backgrounds/xvdi/rootkitos-wallpaper.jpg /usr/share/backgrounds/xvdi/rootkitos.jpg 2>/dev/null || true' \
+      --run-command "mkdir -p /etc/dconf/db/local.d /etc/dconf/profile; printf '%s\n' '[org/gnome/desktop/background]' \"picture-uri='file:///usr/share/backgrounds/xvdi/rootkitos.jpg'\" \"picture-uri-dark='file:///usr/share/backgrounds/xvdi/rootkitos.jpg'\" \"picture-options='zoom'\" '' '[org/gnome/desktop/screensaver]' \"picture-uri='file:///usr/share/backgrounds/xvdi/rootkitos.jpg'\" > /etc/dconf/db/local.d/01-xvdi-wallpaper; grep -q system-db:local /etc/dconf/profile/user 2>/dev/null || printf '%s\n' 'user-db:user' 'system-db:local' > /etc/dconf/profile/user; dconf update || true"
+  else
+    echo "WARN: $wall missing — skip rootkitOs wallpaper" >&2
+  fi
   chown libvirt-qemu:kvm "$dest" 2>/dev/null || true
   qemu-img info "$dest" | head -5
 }

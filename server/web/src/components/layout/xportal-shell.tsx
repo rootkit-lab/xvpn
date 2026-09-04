@@ -271,6 +271,16 @@ const SERVICES: ServiceDef[] = [
     ],
   },
   {
+    id: 'xvdi',
+    label: 'XVDI',
+    basePath: '/xvdi',
+    nav: [
+      { to: '/xvdi', label: 'Estações', end: true },
+      { to: '/xvdi/launch', label: 'Lançar' },
+      { to: '/xvdi/stack', label: 'Stack' },
+    ],
+  },
+  {
     id: 'xcontainers',
     label: 'XContainers',
     basePath: '/xcontainers',
@@ -293,6 +303,19 @@ function breadcrumbs(pathname: string, service: ServiceDef): { label: string; to
       { label: service.label, to: service.basePath },
       { label: 'Instances', to: '/xec2' },
       { label: 'Launch an instance' },
+    ]
+  }
+  if (service.id === 'xvdi' && pathname === '/xvdi/launch') {
+    return [
+      { label: service.label, to: service.basePath },
+      { label: 'Estações', to: '/xvdi' },
+      { label: 'Lançar estação' },
+    ]
+  }
+  if (service.id === 'xvdi' && pathname === '/xvdi/stack') {
+    return [
+      { label: service.label, to: service.basePath },
+      { label: 'Stack' },
     ]
   }
   if (service.id === 'xcontainers' && pathname === '/xcontainers/launch') {
@@ -420,7 +443,7 @@ export function XPortalServiceShell({ service }: { service: ServiceDef }) {
 
 /**
  * XPORTAL shell — console chrome (Services + Alt+S) + portal sidebar
- * or service shell for /xec2 and /xcontainers.
+ * or service shell for /xec2, /xvdi and /xcontainers.
  */
 export function XPortalShell() {
   const location = useLocation()

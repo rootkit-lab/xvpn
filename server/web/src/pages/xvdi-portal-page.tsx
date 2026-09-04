@@ -1,6 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
+import { Plus, Layers, MonitorPlay, Power, PowerOff, Trash2 } from 'lucide-react'
 import { api, ApiError, type XVDIWorkspace } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { useAuth } from '@/lib/auth-context'
@@ -10,24 +11,237 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { XEC2StatusBadge } from '@/components/xec2/status-badge'
 import { openXVDIConnect } from '@/pages/xvdi-admin-page'
 
-/** Self-service XVDI station for XPORTAL Services (#177). */
-export function XPortalXVDIPage() {
+/** Software included on ami-xvdi-ubuntu-2404 (rootkitOs workstation). */
+export const XVDI_STACK_GROUPS: { title: string; items: string[] }[] = [
+  {
+    title: 'VPN & IDE',
+    items: ['XVPN client (autostart)', 'VS Code', 'Cursor (best-effort)', 'Sublime Text'],
+  },
+  {
+    title: 'Browsers & chat',
+    items: ['Firefox', 'Google Chrome', 'Mullvad Browser', 'Tor Browser', 'Pidgin', 'Telegram', 'Discord'],
+  },
+  {
+    title: 'Office & notes',
+    items: ['LibreOffice', 'Obsidian', 'GIMP', 'VLC', 'Flameshot'],
+  },
+  {
+    title: 'Dev runtimes',
+    items: ['Python 3 + pip/venv/pipx', 'Go (toolchain)', 'Node.js + npm/yarn/pnpm', 'OpenJDK 21'],
+  },
+  {
+    title: 'Red-team',
+    items: [
+      'Metasploit (msfconsole)',
+      'Ghidra',
+      'jadx / jadx-gui',
+      'Wireshark / tshark',
+      'nmap, masscan, gobuster, ffuf, feroxbuster, nikto, sqlmap',
+      'nuclei, httpx, katana, chisel',
+      'OWASP ZAP',
+      'impacket, NetExec (nxc), bloodhound-python, responder',
+      'hydra, john, hashcat',
+      'SecLists (/opt/SecLists)',
+    ],
+  },
+  {
+    title: 'Ops',
+    items: ['KeePassXC', 'Remmina', 'FileZilla', 'Meld', 'htop'],
+  },
+]
+
+function useXVDIEntitled() {
   const { user } = useAuth()
   const fetchPortal = useCallback(() => api.getMyPortal(), [])
   const { data: portal, loading: portalLoading } = usePollingData(fetchPortal, 60_000)
   const planEntitled = portal?.usage.find((u) => u.product === 'xvdi')?.entitled === true
   const entitled = planEntitled || isAdminRole(user?.role)
+  return { entitled, portalLoading, portal }
+}
 
-  const fetchList = useCallback(() => api.listXVDIWorkspaces(), [])
-  const { data, loading, error, reload } = usePollingData(fetchList, 12_000)
-
+function CreateStationDialog({
+  open,
+  onOpenChange,
+  onCreated,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  onCreated: () => Promise<void>
+}) {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
 
-  if (portalLoading && !portal) {
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    const slug = (name.trim() || `ws-${Date.now().toString(36)}`).toLowerCase()
+    setBusy(true)
+    try {
+      await api.createXVDIWorkspace({ name: slug, plan_name: 'ec2.small' })
+      toast.success('Estação a provisionar')
+      setName('')
+      onOpenChange(false)
+      await onCreated()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao lançar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md" data-testid="xvdi-create-dialog">
+        <DialogHeader>
+          <DialogTitle>Criar estação XVDI</DialogTitle>
+          <DialogDescription>
+            Golden image <span className="font-mono">ami-xvdi-ubuntu-2404</span> · plano{' '}
+            <span className="font-mono">ec2.small</span>. Login da sessão = conta XAUTH.
+          </DialogDescription>
+        </DialogHeader>
+        <form className="flex flex-col gap-4" onSubmit={(e) => void onSubmit(e)}>
+          <div className="space-y-1.5">
+            <Label htmlFor="xvdi-create-name">Nome (opcional)</Label>
+            <Input
+              id="xvdi-create-name"
+              className="font-mono"
+              placeholder="ws-lab"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              disabled={busy}
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {busy ? 'A lançar…' : 'Lançar'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function StackDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg" data-testid="xvdi-stack-dialog">
+        <DialogHeader>
+          <DialogTitle>Stack da estação (rootkitOs)</DialogTitle>
+          <DialogDescription>
+            Software pré-instalado na AMI XVDI. Connect só via VPN (XVPN).
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-4 text-sm">
+          {XVDI_STACK_GROUPS.map((g) => (
+            <div key={g.title}>
+              <p className="hud-label mb-1 text-muted-foreground/80">{g.title}</p>
+              <ul className="list-inside list-disc space-y-0.5 text-muted-foreground">
+                {g.items.map((item) => (
+                  <li key={item} className="text-foreground/90">
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <DialogFooter>
+          <Button type="button" onClick={() => onOpenChange(false)}>
+            Fechar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function StationCard({
+  ws,
+  busy,
+  onConnect,
+  onStart,
+  onStop,
+  onTerminate,
+}: {
+  ws: XVDIWorkspace
+  busy: boolean
+  onConnect: (ws: XVDIWorkspace) => void
+  onStart: (ws: XVDIWorkspace) => void
+  onStop: (ws: XVDIWorkspace) => void
+  onTerminate: (ws: XVDIWorkspace) => void
+}) {
+  return (
+    <Card className="border-white/5" data-testid={`xvdi-station-${ws.id}`}>
+      <CardHeader className="pb-3">
+        <CardTitle className="font-mono text-base">{ws.name}</CardTitle>
+        <CardDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>
+            {ws.image_id} · {ws.plan_name}
+          </span>
+          {ws.status ? <XEC2StatusBadge status={ws.status} /> : null}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          disabled={ws.status !== 'running' || busy}
+          onClick={() => onConnect(ws)}
+        >
+          <MonitorPlay className="mr-1.5 size-3.5" />
+          Conectar
+        </Button>
+        {ws.status === 'running' ? (
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => onStop(ws)}>
+            <PowerOff className="mr-1.5 size-3.5" />
+            Parar
+          </Button>
+        ) : null}
+        {ws.status === 'stopped' || ws.status === 'error' ? (
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => onStart(ws)}>
+            <Power className="mr-1.5 size-3.5" />
+            Iniciar
+          </Button>
+        ) : null}
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-destructive hover:text-destructive"
+          disabled={busy}
+          onClick={() => onTerminate(ws)}
+        >
+          <Trash2 className="mr-1.5 size-3.5" />
+          Terminar
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Self-service XVDI stations — XEC2-style multi-card + create/stack dialogs (#179). */
+export function XPortalXVDIPage() {
+  const { entitled, portalLoading } = useXVDIEntitled()
+  const fetchList = useCallback(() => api.listXVDIWorkspaces(), [])
+  const { data, loading, error, reload } = usePollingData(fetchList, 12_000)
+  const [busy, setBusy] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [stackOpen, setStackOpen] = useState(false)
+
+  if (portalLoading) {
     return <Skeleton className="h-40 w-full" />
   }
 
@@ -62,23 +276,6 @@ export function XPortalXVDIPage() {
   }
 
   const stations = (data?.items ?? []).filter((w) => !w.terminated_at)
-  const primary = stations[0]
-
-  async function onLaunch(e: FormEvent) {
-    e.preventDefault()
-    const slug = (name.trim() || `ws-${Date.now().toString(36)}`).toLowerCase()
-    setBusy(true)
-    try {
-      await api.createXVDIWorkspace({ name: slug, plan_name: 'ec2.small' })
-      toast.success('Estação a provisionar')
-      setName('')
-      await reload()
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Falha ao lançar')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   async function onConnect(ws: XVDIWorkspace) {
     try {
@@ -115,81 +312,194 @@ export function XPortalXVDIPage() {
     }
   }
 
+  async function onTerminate(ws: XVDIWorkspace) {
+    if (!window.confirm(`Terminar a estação “${ws.name}”? Isto não se desfaz.`)) return
+    setBusy(true)
+    try {
+      await api.terminateXVDIWorkspace(ws.id)
+      toast.success('Terminada')
+      await reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6" data-testid="xvdi-portal-page">
-      <div>
-        <p className="hud-label text-muted-foreground/70">Compute</p>
-        <h1 className="font-display mt-1 text-2xl font-semibold tracking-tight">XVDI — Estações</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Desktop na nuvem com XVPN, VSCode e Cursor. Connect só pela VPN.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <p className="hud-label text-muted-foreground/70">Compute</p>
+          <h1 className="font-display mt-1 text-2xl font-semibold tracking-tight">XVDI — Estações</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Desktop na nuvem (rootkitOs). Sessão = XAUTH · connect só pela VPN.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => setStackOpen(true)}>
+            <Layers className="mr-1.5 size-3.5" />
+            Stack
+          </Button>
+          <Button size="sm" asChild>
+            <Link to="/xvdi/launch">
+              <Plus className="mr-1.5 size-3.5" />
+              Criar estação
+            </Link>
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => setCreateOpen(true)}>
+            Criar rápido
+          </Button>
+        </div>
       </div>
 
-      {!primary ? (
+      {stations.length === 0 ? (
         <Card className="border-white/5" data-testid="xvdi-portal-empty">
           <CardHeader>
             <CardTitle className="text-base">Ainda não tens estação</CardTitle>
-            <CardDescription>Lança uma golden image ami-xvdi-ubuntu-2404.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={(e) => void onLaunch(e)}>
-              <div className="space-y-1.5 sm:flex-1">
-                <Label htmlFor="xvdi-launch-name">Nome (opcional)</Label>
-                <Input
-                  id="xvdi-launch-name"
-                  className="font-mono"
-                  placeholder="ws-dev"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  disabled={busy}
-                />
-              </div>
-              <Button type="submit" disabled={busy}>
-                Lançar estação
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card className="border-white/5" data-testid="xvdi-portal-station">
-          <CardHeader>
-            <CardTitle className="font-mono text-base">{primary.name}</CardTitle>
             <CardDescription>
-              {primary.image_id} · {primary.plan_name}
-              {primary.status ? (
-                <>
-                  {' · '}
-                  <XEC2StatusBadge status={primary.status} />
-                </>
-              ) : null}
+              Lança uma golden <span className="font-mono">ami-xvdi-ubuntu-2404</span>. Podes ter várias.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            <Button
-              disabled={primary.status !== 'running' || busy}
-              onClick={() => void onConnect(primary)}
-            >
-              Conectar
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="mr-1.5 size-3.5" />
+              Criar estação
             </Button>
-            {primary.status === 'running' ? (
-              <Button variant="outline" disabled={busy} onClick={() => void onStop(primary)}>
-                Parar
-              </Button>
-            ) : null}
-            {primary.status === 'stopped' || primary.status === 'error' ? (
-              <Button variant="outline" disabled={busy} onClick={() => void onStart(primary)}>
-                Iniciar
-              </Button>
-            ) : null}
+            <Button variant="outline" onClick={() => setStackOpen(true)}>
+              Ver stack
+            </Button>
           </CardContent>
         </Card>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2" data-testid="xvdi-portal-station-list">
+          {stations.map((ws) => (
+            <StationCard
+              key={ws.id}
+              ws={ws}
+              busy={busy}
+              onConnect={(w) => void onConnect(w)}
+              onStart={(w) => void onStart(w)}
+              onStop={(w) => void onStop(w)}
+              onTerminate={(w) => void onTerminate(w)}
+            />
+          ))}
+        </div>
       )}
 
-      {stations.length > 1 ? (
-        <p className="text-xs text-muted-foreground">
-          Tens {stations.length} estações; a UI mostra a mais recente. Gestão completa no XADMIN.
+      <CreateStationDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={reload} />
+      <StackDialog open={stackOpen} onOpenChange={setStackOpen} />
+    </div>
+  )
+}
+
+/** Full-page launch (sidebar “Lançar”) — same create flow as dialog. */
+export function XPortalXVDILaunchPage() {
+  const { entitled, portalLoading } = useXVDIEntitled()
+  const navigate = useNavigate()
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  if (portalLoading) return <Skeleton className="h-40 w-full" />
+  if (!entitled) {
+    return (
+      <Card className="border-white/5">
+        <CardHeader>
+          <CardTitle className="text-base">Fora do plano</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Button asChild>
+            <Link to="/billing">Ver upgrade</Link>
+          </Button>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    const slug = (name.trim() || `ws-${Date.now().toString(36)}`).toLowerCase()
+    setBusy(true)
+    try {
+      await api.createXVDIWorkspace({ name: slug, plan_name: 'ec2.small' })
+      toast.success('Estação a provisionar')
+      navigate('/xvdi')
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao lançar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto flex max-w-lg flex-col gap-6" data-testid="xvdi-launch-page">
+      <div>
+        <h1 className="font-display text-2xl font-semibold tracking-tight">Lançar estação XVDI</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Imagem <span className="font-mono">ami-xvdi-ubuntu-2404</span> · plano{' '}
+          <span className="font-mono">ec2.small</span>
         </p>
-      ) : null}
+      </div>
+      <Card className="border-white/5">
+        <CardContent className="pt-6">
+          <form className="flex flex-col gap-4" onSubmit={(e) => void onSubmit(e)}>
+            <div className="space-y-1.5">
+              <Label htmlFor="xvdi-launch-name">Nome (opcional)</Label>
+              <Input
+                id="xvdi-launch-name"
+                className="font-mono"
+                placeholder="ws-dev"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                disabled={busy}
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button type="submit" disabled={busy}>
+                Lançar
+              </Button>
+              <Button type="button" variant="outline" asChild>
+                <Link to="/xvdi">Cancelar</Link>
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+/** Full-page stack catalog (sidebar “Stack”). */
+export function XPortalXVDIStackPage() {
+  return (
+    <div className="flex flex-col gap-6" data-testid="xvdi-stack-page">
+      <div>
+        <h1 className="font-display text-2xl font-semibold tracking-tight">Stack XVDI</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Software da golden rootkitOs. Sessão desktop autentica com a mesma conta XAUTH do portal.
+        </p>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        {XVDI_STACK_GROUPS.map((g) => (
+          <Card key={g.title} className="border-white/5">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">{g.title}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ul className="list-inside list-disc space-y-1 text-sm text-muted-foreground">
+                {g.items.map((item) => (
+                  <li key={item} className="text-foreground/90">
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <Button variant="outline" className="w-fit" asChild>
+        <Link to="/xvdi">Voltar às estações</Link>
+      </Button>
     </div>
   )
 }

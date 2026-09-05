@@ -36,6 +36,19 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - uses: actions/setup-go@v5
+        if: steps.gate.outputs.skip != 'true'
+        with:
+          go-version-file: server/go.mod
+
+      - name: Self-update xg (rootkit-lab/x-cli via SA)
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}
+          XGIT_URL: https://xgit.corp.ihuull.com
+          XCLI_GIT_USER: ci-xvpn
+        run: bash .github/scripts/ci-self-update-xg.sh
+
       - name: Cursor CLI review → xg pr comment
         if: steps.gate.outputs.skip != 'true'
         env:

@@ -905,8 +905,9 @@ func NewRouter(app *App) *gin.Engine {
 	}
 
 	// Alias GitHub-compat sem prefixo /api/v3 (act / clientes que falam /repos/...).
+	// RequireForgeAuth: JWE humano ou ApiKey forge (SA ci-xvpn / release-please) — #187.
 	ghRoot := r.Group("")
-	ghRoot.Use(auth.RequireAuth(app.Tokens), app.refreshCallerFromDB(), auth.RejectPackagesScopedToken())
+	ghRoot.Use(auth.RequireForgeAuth(app.Tokens, app.Store.DB), app.refreshCallerFromDB(), auth.RejectPackagesScopedToken())
 	app.mountGitHubCompat(ghRoot)
 	app.mountGitHubGraphQL(ghRoot)
 

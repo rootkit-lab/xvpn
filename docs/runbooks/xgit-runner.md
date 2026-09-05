@@ -57,7 +57,7 @@ curl -X PUT -H "Authorization: Bearer $JWE" -H "Content-Type: application/json" 
   -d '{"items":[
     {"name":"GITHUB_API_URL","value":"https://xgit.corp.ihuull.com/api/v3","secret":false},
     {"name":"GITHUB_GRAPHQL_URL","value":"https://xgit.corp.ihuull.com/api/graphql","secret":false},
-    {"name":"XGIT_TOKEN","value":"<JWE forge>","secret":true}
+    {"name":"XGIT_TOKEN","value":"<ApiKey SA ci-xvpn xvpn_…>","secret":true}
   ]}'
 ```
 
@@ -66,12 +66,13 @@ Valores tipicos:
 ```text
 GITHUB_API_URL=https://xgit.corp.ihuull.com/api/v3
 GITHUB_GRAPHQL_URL=https://xgit.corp.ihuull.com/api/graphql
-XGIT_TOKEN=<JWE com forge>
+XGIT_TOKEN=<ApiKey SA forge — ex. ci-xvpn; ver forge-service-account.md / #187>
 CURSOR_API_KEY=<user ou service-account no Cursor Dashboard → Integrations>
 XVPN_PUBLISH_TOKEN=<mesmo valor de /opt/xvpn/xvpn-server.env no hub>
 XVPN_SYNC_URL=https://xvpn.ihuull.com
 ```
 
+`XGIT_TOKEN` preferencialmente é a **ApiKey** da SA `ci-xvpn` (`scopes: forge,git`), não um JWE humano — permite `xg`, git clone de `rootkit-lab/x-cli` e GraphQL/REST compat. Self-update do binário: `.github/scripts/ci-self-update-xg.sh` (workflows `release-client` / `cursor-review`).
 `XVPN_SYNC_URL` é **var** (`secret:false`); nos workflows usa `${{ env.XVPN_SYNC_URL }}`. `XVPN_PUBLISH_TOKEN` é secret; o runner também injeta como `--env` para o `act` expor no shell. `CURSOR_API_KEY` é secret do [Cursor Dashboard → Integrations](https://cursor.com/dashboard/integrations); o workflow `cursor-review.yml` faz skip verde se estiver vazio.
 
 O workflow `release-please.yml` usa `secrets.XGIT_TOKEN` (não `GITHUB_TOKEN`): o `act` clona actions públicas de github.com; um JWE em `GITHUB_TOKEN` quebra o clone. O runner também remapeia JWE em `GITHUB_TOKEN` → env + `XGIT_TOKEN`.

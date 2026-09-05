@@ -170,12 +170,13 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
-      - name: Confirma xg (assado na imagem de CI)
-        # xg vem da imagem registry.corp/xcorp/xvpn:ci-* (origem rootkit-lab/x-cli).
-        # Permanente: self-update via service account (issue #184).
-        run: |
-          command -v xg >/dev/null 2>&1 || { echo "xg ausente no PATH (esperado na imagem ci-*; ver #184)"; exit 1; }
-          xg --help >/dev/null 2>&1 || true
+      - name: Self-update xg (rootkit-lab/x-cli via SA)
+        # Preferir xg fresco do x-cli; fallback ao binário assado na imagem ci-* (#184/#187).
+        env:
+          XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}
+          XGIT_URL: https://xgit.corp.ihuull.com
+          XCLI_GIT_USER: ci-xvpn
+        run: bash .github/scripts/ci-self-update-xg.sh
       - name: Publica na release do XGIT (forge)
         env:
           XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}

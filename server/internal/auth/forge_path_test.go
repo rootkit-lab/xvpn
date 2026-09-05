@@ -12,6 +12,11 @@ func TestForgeAPIPath(t *testing.T) {
 		"/api/auth/me",
 		"/api/status",
 		"projects/x/y",
+		"/api/graphql",
+		"/graphql",
+		"/api/v3/user",
+		"/repos/xcorp/xvpn",
+		"/user",
 	}
 	for _, p := range ok {
 		if !ForgeAPIPath(p) {

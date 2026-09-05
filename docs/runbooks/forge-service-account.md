@@ -37,7 +37,19 @@ export XGIT_TOKEN='xvpn_…'
 xg auth status          # "api key · sa-…"
 xg repo view --repo xcorp/xvpn
 git ls-remote "https://ci-xvpn:${XGIT_TOKEN}@xgit.corp.ihuull.com/xcorp/xvpn.git"
+
+# GraphQL / release-please (#187)
+curl -sS -X POST "$XGIT_URL/api/graphql" \
+  -H "Authorization: Bearer $XGIT_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"query":"query { repository(owner:\"xcorp\", name:\"xvpn\") { name } }"}'
+
+# Self-update local (mesmo script da CI)
+bash .github/scripts/ci-self-update-xg.sh
 ```
+
+## CI
+
+Workflows `release-client` e `cursor-review` correm `ci-self-update-xg.sh` após `setup-go`: clone shallow de `rootkit-lab/x-cli` + build → `~/.local/bin/xg`. Sem `XGIT_TOKEN`, mantém o `xg` assado na imagem `ci-*`.
 
 ## Notas
 

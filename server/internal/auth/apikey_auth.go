@@ -27,6 +27,11 @@ func ForgeAPIPath(path string) bool {
 		return true
 	case path == "search", strings.HasPrefix(path, "search/"):
 		return true
+	// GitHub-compat (release-please / Octokit) — #187
+	case path == "graphql", path == "v3", strings.HasPrefix(path, "v3/"):
+		return true
+	case path == "user", path == "repos", strings.HasPrefix(path, "repos/"):
+		return true
 	default:
 		return false
 	}

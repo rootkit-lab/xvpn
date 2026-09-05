@@ -125,4 +125,16 @@ func TestForgeAuth_ServiceAccountAPIKey(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("git user divergente deveria 401, got %d", rec.Code)
 	}
+
+	// GraphQL / GitHub-compat com ApiKey (#187).
+	rec = doJSON(t, router, http.MethodPost, "/api/graphql", map[string]any{
+		"query": `query { repository(owner: "xcorp", name: "sa-lab") { name } }`,
+	}, key.Secret)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("graphql ApiKey: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, router, http.MethodGet, "/api/v3/user", nil, key.Secret)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("v3/user ApiKey: %d %s", rec.Code, rec.Body.String())
+	}
 }

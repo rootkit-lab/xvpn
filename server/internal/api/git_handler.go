@@ -58,6 +58,29 @@ func (a *App) authenticateGit(c *gin.Context) (store.User, bool) {
 	if token == "" {
 		return a.gitUnauthorized(c)
 	}
+	// ApiKey de ServiceAccount com forge user (#186): Basic user:xvpn_… ou Bearer.
+	if strings.HasPrefix(strings.TrimSpace(token), store.APIKeySecretPrefix) {
+		key, sa, err := store.LookupAPIKeyBySecret(a.Store.DB, token)
+		if err != nil {
+			return a.gitUnauthorized(c)
+		}
+		if !store.APIKeyHasAnyScope(key.Scopes, store.ScopeGit, store.ScopeForge) {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "api key sem escopo git/forge"})
+			return store.User{}, false
+		}
+		if sa.UserID == nil || *sa.UserID == 0 {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "service account sem utilizador forge"})
+			return store.User{}, false
+		}
+		var user store.User
+		if err := a.Store.DB.First(&user, *sa.UserID).Error; err != nil {
+			return a.gitUnauthorized(c)
+		}
+		if basicUser != "" && !strings.EqualFold(basicUser, user.Username) {
+			return a.gitUnauthorized(c)
+		}
+		return user, true
+	}
 	if claims, err := a.Tokens.Parse(token); err == nil {
 		if auth.IsPackagesScoped(claims) {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "token só vale no registry de packages"})

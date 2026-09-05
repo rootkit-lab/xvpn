@@ -12,8 +12,11 @@ Objetivo: que o mesmo núcleo `xg` (+ MCP `x-cli`) que humanos usam também alim
 
 ## Autenticação de bot/Action
 
-- `xg` já aceita `XGIT_TOKEN` (override de automação) além do JWE local. Um **service account** por bot (ex.: `rootkit-bot`) com token dedicado.
-- Nas Actions, o token entra como secret (`secrets.XGIT_TOKEN`, já usado em `release-client.yml`). Precondição: endpoint de token de service account no forge (follow-up).
+- `xg` já aceita `XGIT_TOKEN` (override de automação) além do JWE local.
+- **Service account forge (#186):** `POST /api/v1/service-accounts` com `forge_username` cria um `User` `RoleBot` ligado; `POST …/keys` com `scopes: ["forge","git"]` devolve `xvpn_…` (uma vez). Usar como `XGIT_TOKEN` / `xg auth login --token`.
+- O bot precisa de **ProjectMember** nos repos (least-privilege). Git: `https://<forge_username>:<secret>@xgit.corp.ihuull.com/<org>/<slug>.git`.
+- Nas Actions, o token entra como secret (`secrets.XGIT_TOKEN` / ProjectEnv). Sem `forge_username` a key continua só para `/api/v1` (plataforma).
+- Runbook curto: [`docs/runbooks/forge-service-account.md`](../runbooks/forge-service-account.md).
 
 ## Superfícies de participação
 
@@ -40,7 +43,8 @@ Reaproveitar: `xgit-agents-page.tsx` (feed), job `cursor-review` (padrão de inv
 
 ## Próximos passos (iterativo)
 
-- [ ] Endpoint de token de **service account** no forge (pré-req de bots em Actions **e** do self-update permanente do `xg` — #184).
+- [x] Endpoint de token de **service account** no forge (pré-req de bots em Actions **e** do self-update permanente do `xg` — #184 / #186).
 - [ ] Bot mínimo: comentar em issue nova com checklist de dedup/wireframe.
 - [ ] Action `issue-draft` chamando Cursor SDK → `xg tarefa nova`.
 - [x] Espelho `server/cmd/xg` removido (#184): `cursor-pr-review.py`/`release-client.yml` usam o `xg` assado na imagem de CI (`registry.corp/xcorp/xvpn:ci-*`).
+- [ ] Ops: criar SA `ci-xvpn` + secret no ProjectEnv e self-update do binário na imagem CI.

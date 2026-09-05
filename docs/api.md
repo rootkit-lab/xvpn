@@ -26,9 +26,9 @@ Auth no browser: cookie `ihuull_session` (`Domain=.ihuull.com`, Secure, HttpOnly
 |---|---|---|---|
 | GET | `/api/v1/status` | público | `api_version`, `api_surface: v1`, maintenance |
 | GET | `/api/v1/me` | JWE ou API key | Identidade humana ou `service_account_id` (`sa-…`) + scopes |
-| GET/POST | `/api/v1/service-accounts` | JWE admin+ | Lista paginada (`page`/`per_page`/`q`/`disabled`) / cria SA (`id` opaco `sa-…`). Create aplica quota `service_accounts` do plano do `client_id` (ou teto host se platform-scoped); `403` + `code: quota_exceeded` |
+| GET/POST | `/api/v1/service-accounts` | JWE admin+ | Lista paginada (`page`/`per_page`/`q`/`disabled`) / cria SA (`id` opaco `sa-…`). Body create: `{name, client_id?, forge_username?}`. Com `forge_username` cria `User` `RoleBot` ligado (`forge_user_id` / `forge_username` na resposta) — ApiKey com scope `forge` passa a autenticar o `xg` e o git Smart HTTP (#186). Create aplica quota `service_accounts` do plano do `client_id` (ou teto host se platform-scoped); `403` + `code: quota_exceeded` |
 | DELETE | `/api/v1/service-accounts/:id` | JWE admin+ | Desactiva SA + keys |
-| POST | `/api/v1/service-accounts/:id/keys` | JWE admin+ | Cria key; `secret` (`xvpn_…`) **só na resposta** |
+| POST | `/api/v1/service-accounts/:id/keys` | JWE admin+ | Cria key; `secret` (`xvpn_…`) **só na resposta**. Escopos forge: `forge` (API `/api/projects|orgs|xgit|…`), `git` (Smart HTTP); plataforma: `status`, `networks`, `objects`, `*` |
 | DELETE | `/api/v1/service-accounts/:id/keys/:keyId` | JWE admin+ | Revoga key |
 | GET | `/api/v1/networks` | JWE viewer+ ou ApiKey `networks`/`hub`/`*` | Lista paginada (`page`/`per_page`/`q`); `id` opaco `net-…` |
 | POST | `/api/v1/networks` | JWE admin+ ou ApiKey `networks`/`hub`/`*` | Cria overlay custom; body `{slug,name,cidr?,exit?,corp_access?,client_id?}` |

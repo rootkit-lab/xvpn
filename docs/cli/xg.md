@@ -8,7 +8,7 @@ Binário: origem canônica e **única** em **`rootkit-lab/x-cli`** (`cmd/xg`, é
 
 ```bash
 xg auth login                              # XAUTH no browser → JWE em ~/.config/xg/token (0600)
-xg auth login --token 'xvpn_…'             # ApiKey de ServiceAccount (plataforma /api/v1)
+xg auth login --token 'xvpn_…'             # ApiKey (plataforma e/ou forge se SA tiver forge_username)
 xg auth login --token-file -               # lê token do stdin (JWE ou xvpn_…)
 xg auth logout
 xg auth status                             # não imprime token; ApiKey valida via GET /api/v1/me
@@ -21,7 +21,7 @@ xg auth status                             # não imprime token; ApiKey valida v
 
 Override de automação: `XGIT_TOKEN` (nunca commitado) — aceita JWE **ou** ApiKey `xvpn_…`. Base URL: `XGIT_URL` (default `https://xgit.corp.ihuull.com`).
 
-**Nota (Fase 77):** ApiKey autentica a superfície de plataforma (`/api/v1/…`). Comandos forge (`issue`, `pr`, `repo`, …) ainda exigem JWE humano até ACL de SA no forge (follow-up).
+**Service account no forge (#186):** SA criada com `forge_username` + key `scopes: ["forge","git"]` autentica comandos forge do `xg` e git Smart HTTP. Sem `forge_username` a key continua só em `/api/v1`. Runbook: [`docs/runbooks/forge-service-account.md`](../runbooks/forge-service-account.md).
 
 ## Remote Git único (política)
 

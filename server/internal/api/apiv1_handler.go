@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/rootkit-lab/xvpn/server/internal/auth"
 	"github.com/rootkit-lab/xvpn/server/internal/ops"
+	"github.com/rootkit-lab/xvpn/server/internal/provision"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 	"gorm.io/gorm"
 )
@@ -175,25 +176,48 @@ func (a *App) handleV1Me(c *gin.Context) {
 }
 
 type createSARequest struct {
-	Name     string `json:"name" binding:"required"`
-	ClientID *uint  `json:"client_id"`
+	Name          string `json:"name" binding:"required"`
+	ClientID      *uint  `json:"client_id"`
+	ForgeUsername string `json:"forge_username"` // optional: cria User RoleBot e liga ao SA (#186)
 }
 
 type saResponse struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	ClientID  *uint     `json:"client_id,omitempty"`
-	Disabled  bool      `json:"disabled"`
-	CreatedAt time.Time `json:"created_at"`
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	ClientID      *uint     `json:"client_id,omitempty"`
+	ForgeUsername string    `json:"forge_username,omitempty"`
+	ForgeUserID   *uint     `json:"forge_user_id,omitempty"`
+	Disabled      bool      `json:"disabled"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+func (a *App) saToResp(sa store.ServiceAccount) saResponse {
+	out := saResponse{
+		ID:          sa.PublicID,
+		Name:        sa.Name,
+		ClientID:    sa.ClientID,
+		ForgeUserID: sa.UserID,
+		Disabled:    sa.Disabled,
+		CreatedAt:   sa.CreatedAt,
+	}
+	if sa.UserID != nil && *sa.UserID != 0 {
+		var u store.User
+		if err := a.Store.DB.Select("username").First(&u, *sa.UserID).Error; err == nil {
+			out.ForgeUsername = u.Username
+		}
+	}
+	return out
 }
 
 func saToResp(sa store.ServiceAccount) saResponse {
+	// Compat tests that call saToResp without App — sem lookup de username.
 	return saResponse{
-		ID:        sa.PublicID,
-		Name:      sa.Name,
-		ClientID:  sa.ClientID,
-		Disabled:  sa.Disabled,
-		CreatedAt: sa.CreatedAt,
+		ID:          sa.PublicID,
+		Name:        sa.Name,
+		ClientID:    sa.ClientID,
+		ForgeUserID: sa.UserID,
+		Disabled:    sa.Disabled,
+		CreatedAt:   sa.CreatedAt,
 	}
 }
 
@@ -221,7 +245,7 @@ func (a *App) handleListServiceAccounts(c *gin.Context) {
 	}
 	out := make([]saResponse, 0, len(list))
 	for _, sa := range list {
-		out = append(out, saToResp(sa))
+		out = append(out, a.saToResp(sa))
 	}
 	writePage(c, out, total, p)
 }
@@ -240,13 +264,61 @@ func (a *App) handleCreateServiceAccount(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro verificando quota"})
 		return
 	}
+	forgeUser := strings.TrimSpace(strings.ToLower(req.ForgeUsername))
+	if forgeUser != "" {
+		if !provision.ValidUsername(forgeUser) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "forge_username inválido (3-32 chars, minúsculas/dígitos/_/-)"})
+			return
+		}
+		if forgeUser == "xbot" || forgeUser == "root" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "forge_username reservado"})
+			return
+		}
+		var exists int64
+		if err := a.Store.DB.Model(&store.User{}).Where("username = ?", forgeUser).Count(&exists).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "erro verificando username"})
+			return
+		}
+		if exists > 0 {
+			c.JSON(http.StatusConflict, gin.H{"error": "forge_username já existe"})
+			return
+		}
+	}
 	sa, err := store.CreateServiceAccount(a.Store.DB, req.Name, callerUserID(c), req.ClientID)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	if forgeUser != "" {
+		randSecret, rerr := store.GenerateAPIKeySecret()
+		if rerr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "erro gerando credencial do bot"})
+			return
+		}
+		hash, herr := auth.HashPassword(randSecret)
+		if herr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "erro hasheando credencial do bot"})
+			return
+		}
+		bot := store.User{
+			Username:     forgeUser,
+			PasswordHash: hash,
+			Role:         store.RoleBot,
+		}
+		if err := a.Store.DB.Create(&bot).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "erro criando utilizador forge"})
+			return
+		}
+		uid := bot.ID
+		if err := a.Store.DB.Model(sa).Update("user_id", uid).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "erro ligando service account ao bot"})
+			return
+		}
+		sa.UserID = &uid
+		_ = a.logV1Audit(c, "service_account.forge_user", "id="+sa.PublicID+" user="+forgeUser, sa.ClientID)
+	}
 	_ = a.logV1Audit(c, "service_account.create", "id="+sa.PublicID+" name="+sa.Name, sa.ClientID)
-	c.JSON(http.StatusCreated, saToResp(*sa))
+	c.JSON(http.StatusCreated, a.saToResp(*sa))
 }
 
 func (a *App) handleDeleteServiceAccount(c *gin.Context) {

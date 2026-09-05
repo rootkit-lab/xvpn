@@ -19,13 +19,22 @@ const APIKeySecretPrefix = "xvpn_"
 
 const apiKeySecretBytes = 24
 
+// ScopeForge / ScopeGit — ApiKey scopes for forge API and git Smart HTTP (#186).
+const (
+	ScopeForge = "forge"
+	ScopeGit   = "git"
+)
+
 // ServiceAccount is a non-human identity for /api/v1 (PLAN.md §6.0).
+// Optional UserID links a RoleBot forge user so the same ApiKey can call
+// /api/projects/… and git Smart HTTP (docs/areas/xgit-agents.md, #186).
 type ServiceAccount struct {
 	ID        uint   `gorm:"primaryKey"`
 	PublicID  string `gorm:"uniqueIndex;size:64;not null"`
 	ClientID  *uint  `gorm:"index"` // nil = platform-scoped
 	Name      string `gorm:"size:128;not null"`
 	CreatedBy uint   `gorm:"not null"`
+	UserID    *uint  `gorm:"index"` // linked forge bot user (RoleBot); nil = platform-only
 	Disabled  bool   `gorm:"not null;default:false"`
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -129,6 +138,23 @@ func CreateAPIKeyForSA(db *gorm.DB, saID uint, scopes []string, expiresAt *time.
 		return nil, "", err
 	}
 	return k, secret, nil
+}
+
+// APIKeyHasAnyScope reports whether scopes include any wanted value or "*".
+func APIKeyHasAnyScope(scopes []string, wanted ...string) bool {
+	want := make(map[string]struct{}, len(wanted))
+	for _, s := range wanted {
+		want[s] = struct{}{}
+	}
+	for _, s := range scopes {
+		if s == "*" {
+			return true
+		}
+		if _, ok := want[s]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // LookupAPIKeyBySecret finds an active key matching the secret.

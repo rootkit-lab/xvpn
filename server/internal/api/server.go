@@ -342,7 +342,7 @@ func NewRouter(app *App) *gin.Engine {
 		// tabela de papéis: "member: sem telas de admin, portal
 		// mínimo").
 		authed := apiGroup.Group("")
-		authed.Use(auth.RequireAuth(app.Tokens), app.refreshCallerFromDB(), auth.RejectPackagesScopedToken())
+		authed.Use(auth.RequireForgeAuth(app.Tokens, app.Store.DB), app.refreshCallerFromDB(), auth.RejectPackagesScopedToken())
 		{
 			authed.GET("/auth/me", app.handleMe)
 			authed.GET("/auth/ws-token", app.handleGetWSToken)

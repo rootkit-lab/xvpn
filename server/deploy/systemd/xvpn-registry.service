@@ -9,7 +9,10 @@ Restart=always
 RestartSec=3
 ExecStartPre=/usr/bin/mkdir -p /opt/xvpn/data/registry
 ExecStartPre=-/usr/bin/docker rm -f xvpn-registry
+# REGISTRY_HTTP_RELATIVEURLS: Location relativo (/v2/...) para o cliente
+# permanecer em https://registry.corp (sem seguir http:// sem credenciais) — #185.
 ExecStart=/usr/bin/docker run --name xvpn-registry --rm \
+  -e REGISTRY_HTTP_RELATIVEURLS=true \
   -p 127.0.0.1:5000:5000 \
   -v /opt/xvpn/data/registry:/var/lib/registry \
   registry:2

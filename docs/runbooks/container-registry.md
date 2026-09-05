@@ -14,13 +14,15 @@ Imagens Docker no estilo GHCR. **Não** é Harbor. Hostname de protocolo — sem
 Ver [`data-node-cutover.md`](./data-node-cutover.md). Resumo:
 
 ```sh
-# data
+# data / single-node
 docker run -d --name xvpn-registry --restart unless-stopped \
+  -e REGISTRY_HTTP_RELATIVEURLS=true \
   -p 10.66.66.2:5000:5000 \
   -v /opt/xvpn/data/registry:/var/lib/registry registry:2
 
 # control — corp.conf bloco registry.corp
 # proxy_pass http://10.66.66.2:5000;
+# + X-Forwarded-Proto $scheme no location /v2/
 nginx -t && systemctl reload nginx
 ```
 
@@ -38,6 +40,8 @@ Leitura interna: `GET http://127.0.0.1:5000/v2/_catalog` e `/v2/<org>/<slug>/tag
 Exemplo pull: `docker pull registry.corp.ihuull.com/wiz/xkingchess-io:latest`
 
 O Nginx valida via `auth_request` (`/api/registry/auth`) e **não** repassa `Authorization` ao `registry:2` local — o backend não entende JWE; repassar o header causa `401` no push/pull.
+
+**Location / scheme (#185):** o bloco `/v2/` deve enviar `X-Forwarded-Proto $scheme` (e o `registry:2` com `REGISTRY_HTTP_RELATIVEURLS=true`). Sem isso o `Location` do upload sai em `http://…`; o cliente segue sem credenciais e o push falha com `unauthorized` mesmo com token válido.
 
 ## Imagem CI (Fase 71.1)
 

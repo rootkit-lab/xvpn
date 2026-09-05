@@ -563,6 +563,7 @@ export function IAMDashboard() {
         ]}
         links={[
           { to: '/admin/users', label: 'Usuários', description: 'Contas e convites.' },
+          { to: '/admin/iam/service-accounts', label: 'Service accounts', description: 'ApiKeys e bots CI.' },
           { to: '/admin/rbac', label: 'Papéis', description: 'Matriz de capacidades.' },
           { to: '/admin/audit', label: 'Auditoria', description: 'Eventos recentes.' },
           { to: '/admin/iam/settings', label: 'Configurações', description: 'Política de sessão/convite.' },

@@ -340,6 +340,23 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
+    prefix: '/admin/iam/service-accounts/',
+    meta: {
+      kicker: 'IAM',
+      title: 'Service account',
+      description: 'ApiKeys: criar, rodar e revogar (secret uma vez).',
+    },
+  },
+  {
+    prefix: '/admin/iam/service-accounts',
+    exact: true,
+    meta: {
+      kicker: 'IAM',
+      title: 'Service accounts',
+      description: 'Contas de máquina e ApiKeys para CI/bots.',
+    },
+  },
+  {
     prefix: '/admin/iam/settings',
     meta: {
       kicker: 'IAM',

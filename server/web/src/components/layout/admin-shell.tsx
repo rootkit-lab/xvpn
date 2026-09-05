@@ -24,7 +24,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/lib/auth-context'
-import { hasAdminProduct, VIEWER_UP_ROLES, type Product, type Role } from '@/lib/roles'
+import { hasAdminProduct, VIEWER_UP_ROLES, ADMIN_ROLES, type Product, type Role } from '@/lib/roles'
 import { SystemChrome } from '@/components/layout/system-chrome'
 
 type AdminNavItem = {
@@ -459,6 +459,7 @@ const ADMIN_NAV: AdminNavSection[] = [
         items: [
           { to: '/admin/iam', label: 'Dashboard', icon: LayoutDashboard, roles: VIEWER_UP_ROLES, end: true },
           { to: '/admin/users', label: 'Usuários', icon: Users, roles: VIEWER_UP_ROLES },
+          { to: '/admin/iam/service-accounts', label: 'Service accounts', icon: Cpu, roles: ADMIN_ROLES },
           { to: '/admin/rbac', label: 'Papéis', icon: Shield, roles: VIEWER_UP_ROLES },
           { to: '/admin/audit', label: 'Auditoria', icon: ScrollText, roles: VIEWER_UP_ROLES },
           { to: '/admin/iam/settings', label: 'Configurações', icon: Settings, roles: VIEWER_UP_ROLES },

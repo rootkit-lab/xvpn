@@ -71,7 +71,7 @@ Em runners com disco efémero, pode-se ainda empacotar `~/.cache/x-cli` com `act
 
 ## Rotação de ApiKey
 
-Sem UI: listar → rotate → actualizar `XGIT_TOKEN` no ProjectEnv / runner.
+UI: xadmin → IAM → **Service accounts** (`/admin/iam/service-accounts`) — listar, create/rotate (secret uma vez), revoke. Ou via API:
 
 ```bash
 # Listar (sem secret)

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { AuthProvider, useAuth } from '@/lib/auth-context'
-import { VIEWER_UP_ROLES } from '@/lib/roles'
+import { VIEWER_UP_ROLES, ADMIN_ROLES } from '@/lib/roles'
 import {
   MARKETPLACE_ORIGIN,
   PANEL_ORIGIN,
@@ -235,6 +235,12 @@ const BillingInvoicesStub = lazy(() =>
 )
 const IAMDashboard = lazy(() =>
   import('@/pages/business-admin-pages').then((m) => ({ default: m.IAMDashboard })),
+)
+const ServiceAccountsPage = lazy(() =>
+  import('@/pages/service-accounts-page').then((m) => ({ default: m.ServiceAccountsPage })),
+)
+const ServiceAccountDetailPage = lazy(() =>
+  import('@/pages/service-account-detail-page').then((m) => ({ default: m.ServiceAccountDetailPage })),
 )
 const XPortalShell = lazy(() =>
   import('@/components/layout/xportal-shell').then((m) => ({ default: m.XPortalShell })),
@@ -575,6 +581,10 @@ function XAdminCorpApp() {
               }
             />
             <Route path="iam" element={<IAMDashboard />} />
+            <Route element={<ProtectedRoute allowedRoles={ADMIN_ROLES} />}>
+              <Route path="iam/service-accounts" element={<ServiceAccountsPage />} />
+              <Route path="iam/service-accounts/:id" element={<ServiceAccountDetailPage />} />
+            </Route>
             <Route
               path="iam/settings"
               element={

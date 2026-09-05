@@ -776,6 +776,38 @@ export interface PageParams {
   status?: string
   sftp?: string
   samba?: string
+  disabled?: string
+}
+
+/** Service Account (API v1 admin) — secret never in list responses. */
+export interface ServiceAccount {
+  id: string
+  name: string
+  client_id?: number
+  forge_username?: string
+  forge_user_id?: number
+  disabled: boolean
+  created_at: string
+}
+
+export interface ServiceAccountAPIKey {
+  id: string
+  prefix: string
+  scopes: string[]
+  disabled: boolean
+  expires_at?: string
+  last_used_at?: string
+  created_at: string
+}
+
+/** Secret returned once on create/rotate — never persist or re-fetch. */
+export interface ServiceAccountAPIKeySecret {
+  id: string
+  prefix: string
+  scopes: string[]
+  secret: string
+  expires_at?: string
+  revoked_key_id?: string
 }
 
 export type PresenceStatus = 'online' | 'away' | 'dnd' | 'invisible' | 'offline'
@@ -2102,6 +2134,7 @@ function withQuery(path: string, params?: PageParams): string {
   if (params.status) sp.set('status', params.status)
   if (params.sftp) sp.set('sftp', params.sftp)
   if (params.samba) sp.set('samba', params.samba)
+  if (params.disabled) sp.set('disabled', params.disabled)
   const qs = sp.toString()
   return qs ? `${path}?${qs}` : path
 }
@@ -3749,6 +3782,38 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+
+  listServiceAccounts: (params?: PageParams) =>
+    request<PageEnvelope<ServiceAccount>>(withQuery('/v1/service-accounts', params)),
+  createServiceAccount: (body: { name: string; forge_username?: string; client_id?: number }) =>
+    request<ServiceAccount>('/v1/service-accounts', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  disableServiceAccount: (id: string) =>
+    request<{ ok: boolean }>(`/v1/service-accounts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  listServiceAccountKeys: (saId: string) =>
+    request<{ items: ServiceAccountAPIKey[] }>(
+      `/v1/service-accounts/${encodeURIComponent(saId)}/keys`,
+    ),
+  createServiceAccountKey: (saId: string, body: { scopes?: string[]; expires_at?: string }) =>
+    request<ServiceAccountAPIKeySecret>(`/v1/service-accounts/${encodeURIComponent(saId)}/keys`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  rotateServiceAccountKey: (saId: string, keyId: string, body?: { expires_at?: string }) =>
+    request<ServiceAccountAPIKeySecret>(
+      `/v1/service-accounts/${encodeURIComponent(saId)}/keys/${encodeURIComponent(keyId)}/rotate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(body ?? {}),
+      },
+    ),
+  revokeServiceAccountKey: (saId: string, keyId: string) =>
+    request<{ ok: boolean }>(
+      `/v1/service-accounts/${encodeURIComponent(saId)}/keys/${encodeURIComponent(keyId)}`,
+      { method: 'DELETE' },
+    ),
 
   listDriver: (root: DriverRoot, path = '') => {
     const sp = new URLSearchParams({ root })

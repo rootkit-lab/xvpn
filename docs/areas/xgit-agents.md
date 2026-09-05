@@ -1,6 +1,6 @@
 # XGIT — Bots, Actions e criação de issue via Cursor (design)
 
-Status: **design** (Fase 9 do épico [#183](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/183)). Construir iterativo.
+Status: **iterativo** (Fase 9 do épico [#183](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/183); Action `issue-draft` em [#192](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/192)).
 
 Objetivo: que o mesmo núcleo `xg` (+ MCP `x-cli`) que humanos usam também alimente **bots** e **Actions** do XGIT participando de issues, discussions, PRs e wikis — com identidade clara de agente.
 
@@ -26,26 +26,25 @@ Objetivo: que o mesmo núcleo `xg` (+ MCP `x-cli`) que humanos usam também alim
 | Issues | `xg issue comment --cursor --model …` | sim |
 | Discussions | `xg discussion comment --cursor` | sim |
 | PRs (review) | job `cursor-review` → `.github/scripts/cursor-pr-review.py` compila `xg` e comenta | sim |
+| Issue draft | job `issue-draft` → `.github/scripts/cursor-issue-draft.py` → `xg tarefa nova` | sim |
 | Wikis | `xg wiki` (edição) | parcial |
 | Board | `xg project item add/move` (Todo/In Progress/Done) | sim |
 
 Feed de atividade de agentes: [`server/web/src/pages/xgit-agents-page.tsx`](../../server/web/src/pages/xgit-agents-page.tsx).
 
-## Criação inteligente de issue (Cursor SDK)
+## Criação inteligente de issue (Cursor + Action)
 
-Fluxo desenhado:
+1. Gatilho: chat local, **`workflow_dispatch` / `repository_dispatch` (`issue_draft`)** em `issue-draft.yml`, ou hook futuro.
+2. Agente Cursor (CLI `agent` no runner — mesmo padrão do `cursor-review`; skill SDK para integrações fora do forge) redige o **body** em `docs/templates/issue-body.md`.
+3. Dedup: `xg tarefa buscar` antes de criar (abort se houver abertas semelhantes, salvo `--force`).
+4. Cria via `xg tarefa nova --body-file` (`.github/scripts/cursor-issue-draft.py`) → board Todo.
 
-1. Gatilho (chat, Action, ou hook) com o pedido em linguagem natural.
-2. Agente Cursor (skill [`~/.cursor/skills-cursor/sdk`]) redige o **body** seguindo `docs/templates/issue-body.md` (Objetivo/Contexto/Wireframe/Escopo/Riscos/Aceite/Como melhorar).
-3. Dedup obrigatório: `xg tarefa buscar` (abertas+fechadas) antes de criar.
-4. Cria via `xg tarefa nova --body-file` (ou `xg issue create`), adiciona ao board Todo.
-
-Reaproveitar: `xgit-agents-page.tsx` (feed), job `cursor-review` (padrão de invocar `agent` + `xg` no runner), `agent_label` para atribuição.
+Reaproveitar: `xgit-agents-page.tsx` (feed), jobs `cursor-review` / `issue-draft`, `agent_label`.
 
 ## Próximos passos (iterativo)
 
 - [x] Endpoint de token de **service account** no forge (pré-req de bots em Actions **e** do self-update permanente do `xg` — #184 / #186).
 - [x] Bot mínimo: comentar em issue nova com checklist de dedup/wireframe (`xbot` via `applyIssueOpened`, #188).
-- [ ] Action `issue-draft` chamando Cursor SDK → `xg tarefa nova`.
+- [x] Action `issue-draft` (Cursor CLI `agent` no runner → `xg tarefa nova`; #192). Cloud Agents não clonam o XGIT — mesmo padrão do `cursor-review`.
 - [x] Espelho `server/cmd/xg` removido (#184): `cursor-pr-review.py`/`release-client.yml` usam o `xg` assado na imagem de CI (`registry.corp/xcorp/xvpn:ci-*`).
 - [x] Ops: SA `ci-xvpn` + `XGIT_TOKEN` ApiKey + self-update (`.github/scripts/ci-self-update-xg.sh`, #187).

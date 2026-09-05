@@ -1,5 +1,8 @@
 # Criar task (issue XGIT)
 
+> **Preferir `/tarefa`** (despacha faixa + dedup + issue + branch). Este stub descreve o passo a passo manual.
+
+
 Planeia trabalho **antes** de codificar. **Nunca em `main`.**
 
 Template completo: [`docs/templates/issue-body.md`](../../docs/templates/issue-body.md)

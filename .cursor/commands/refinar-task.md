@@ -1,5 +1,8 @@
 # Refinar task
 
+> **Preferir `/replanear`** (reescrever body após mudança do usuário).
+
+
 Reescreve a issue quando o **plano mudou** (escopo, wireframe, riscos).
 
 ## Quando usar

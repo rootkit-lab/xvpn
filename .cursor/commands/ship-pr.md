@@ -1,5 +1,8 @@
 # Abrir PR (ship-pr)
 
+> **Preferir `/entregar`** (push+PR+CI+merge+close+sync). Este stub abre só o PR, sem merge.
+
+
 Push da branch actual e criar PR no XGIT.
 
 ## Pré-requisitos

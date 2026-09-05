@@ -1,5 +1,8 @@
 # Encerrar task
 
+> **Preferir `/entregar`** (fecha a issue + move board ao mergear). Este stub fecha a issue manualmente.
+
+
 Após merge do PR em `main`:
 
 1. Confirmar PR merged (`xg pr list --state merged`)

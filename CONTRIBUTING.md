@@ -51,6 +51,11 @@ Passo a passo:
 8. Faça o merge do PR via **squash merge** (`xg pr merge --squash --delete-branch`, skill `land-pr`).
 9. Feche a issue (`xg issue close N`) e sincronize a `main` local (`git checkout main && git pull --ff-only`).
 
+> **Atalho ágil (preferido):** os passos 1–9 colapsam em dois comandos, sem furar a proteção da `main`:
+> `/tarefa <o que fazer>` (faixa + dedup abertas/fechadas + issue + branch, via `xg tarefa`) e, ao terminar,
+> `/entregar "<tipo>: título" "Closes #N …"` (push + PR + espera CI + squash-merge + fecha issue + sync, via `xg entregar`).
+> A `main` continua protegida: `/entregar` cria o PR e mergeia por squash — não commita direto. Skills `tarefa` / `entregar`.
+
 ### Por que PR mesmo trabalhando sozinho?
 
 Não é burocracia por burocracia: o PR é o checkpoint onde você olha o diff inteiro de uma vez (não arquivo por arquivo enquanto edita), o que pega erros como uma porta exposta por engano, um `console.log` esquecido, ou um arquivo que não deveria estar ali. A branch protection do GitHub está configurada para exigir PR mas com **0 aprovações obrigatórias** — ou seja, você mesmo pode mergear seu próprio PR, sem depender de outra pessoa.

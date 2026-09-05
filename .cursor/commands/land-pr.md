@@ -1,5 +1,8 @@
 # Land PR (merge)
 
+> **Preferir `/entregar`** (colapsa ship+land num comando). Este stub continua válido para PR já aberto e revisado.
+
+
 Squash-merge da PR na `main`.
 
 ## Passos

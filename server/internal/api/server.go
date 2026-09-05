@@ -546,6 +546,7 @@ func NewRouter(app *App) *gin.Engine {
 			authed.POST("/projects/:org/:slug/issues", app.handleCreateIssue)
 			authed.GET("/projects/:org/:slug/issues/:n", app.handleGetIssue)
 			authed.PATCH("/projects/:org/:slug/issues/:n", app.handlePatchIssue)
+			authed.DELETE("/projects/:org/:slug/issues/:n", app.handleDeleteIssue)
 			authed.GET("/projects/:org/:slug/issues/:n/comments", app.handleListIssueComments)
 			authed.POST("/projects/:org/:slug/issues/:n/comments", app.handleCreateIssueComment)
 			authed.GET("/projects/:org/:slug/issues/:n/attachments", app.handleListIssueAttachments)

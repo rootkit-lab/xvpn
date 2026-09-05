@@ -12,18 +12,30 @@ xg auth status
 git remote -v   # origin → git@xgit.corp.ihuull.com:xcorp/xvpn.git
 ```
 
-## Ciclo por issue
+## Ciclo por issue — porcelain (preferido)
+
+Núcleo em Go (`xg tarefa` / `xg entregar`, origem `rootkit-lab/x-cli`). Comandos pt-BR são casca de julgamento.
+
+```bash
+/tarefa <o que fazer>   # decide faixa + dedup (abertas+fechadas) + issue + branch
+                        #   xg tarefa buscar | xg tarefa nova | xg tarefa branch [| init .tarefa/]
+# implementar + commits na branch
+/anotar                 # progresso na issue (obrigatório por sessão)
+/replanear              # mudou escopo → reescrever body ANTES de codificar
+/entregar "<tipo>: título" "Closes #N …"
+                        # push + PR + espera CI + squash-merge + fecha issue + sync main + board Done
+# deploy-xvpn-server se server/ alterado
+```
+
+## Ciclo por issue — manual (stubs)
 
 ```bash
 /criar-task          # xg issue create (template rico) + branch
-# implementar + commits na branch
 /actualizar-task     # progresso rápido (comment)
 /refinar-task        # mudança de escopo → reescrever body
 /ship-pr             # git push + xg pr create (body: Closes #N)
-# review + CI verde
 /land-pr             # xg pr merge --squash --delete-branch
 /encerrar-task       # xg issue close N
-# deploy-xvpn-server se server/ alterado
 ```
 
 ## Template de issues

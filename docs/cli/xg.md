@@ -2,7 +2,7 @@
 
 Cliente oficial do forge **XGIT** (`xgit.corp.ihuull.com`). Substitui `gh` para autenticação, repositório, pull requests, merge e Actions. Não usa GraphQL do GitHub.com.
 
-Binário: `server/cmd/xg` · instalar: `server/deploy/install-xg.sh` → `~/.local/bin/xg`.
+Binário: origem canônica **`rootkit-lab/x-cli`** (`cmd/xg`, épico [#183](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/183)). O xvpn mantém um espelho em `server/cmd/xg` só para a CI. Instalar: `server/deploy/install-xg.sh` (prefere o clone do `x-cli`) → `~/.local/bin/xg`, ou `make -C labs/x-cli install`.
 
 ## Autenticação
 
@@ -86,6 +86,7 @@ xg issue view 12 [--repo org/slug]
 xg issue create --title "bug: …" [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N] [--image PATH]…
 xg issue edit 12 [--title T] [--body B|--body-file F] [--labels a,b] [--assignee u,v] [--milestone N] [--state open|closed] [--image PATH]…
 xg issue close 12
+xg issue delete 12 --yes [--repo org/slug]   # hard-delete (maintainer/forge; irreversível)
 xg issue comments 12 [--repo org/slug]   # thread (inclui agent_label)
 xg issue comment 12 [--body "reproduzido"] [--cursor] [--model NAME] [--image PATH]…
 ```

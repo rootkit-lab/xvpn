@@ -1,5 +1,8 @@
 # Actualizar task
 
+> **Preferir `/anotar`** (progresso) ou `/replanear` (mudança de escopo).
+
+
 Sincroniza a issue XGIT **sem parar o teu fluxo**. A issue é a **fonte segura** do que foi feito — o agente **deve** comentar.
 
 ## Qual modo usar?

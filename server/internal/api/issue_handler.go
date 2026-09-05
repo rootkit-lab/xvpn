@@ -664,6 +664,25 @@ func (a *App) handlePatchIssue(c *gin.Context) {
 	c.JSON(http.StatusOK, a.enrichIssueJSON(proj, user, issue, a.issueJSON(proj, user, issue)))
 }
 
+// handleDeleteIssue apaga a issue de forma permanente (hard-delete).
+// Só maintainer/forge; audita como project.issue.delete.
+func (a *App) handleDeleteIssue(c *gin.Context) {
+	proj, user, issue, ok := a.loadIssue(c)
+	if !ok {
+		return
+	}
+	if !a.canMaintainerWrite(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão para apagar a issue"})
+		return
+	}
+	if err := store.DeleteIssue(a.Store.DB, proj.ID, &issue); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	_ = a.Store.LogAudit(callerUsername(c), "project.issue.delete", fmt.Sprintf("%s#%d", proj.Slug, issue.Number))
+	c.Status(http.StatusNoContent)
+}
+
 type createIssueCommentRequest struct {
 	Body       string `json:"body"`
 	AgentLabel string `json:"agent_label"`

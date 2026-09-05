@@ -1,0 +1,33 @@
+# Composite: instala xg fresco a partir de rootkit-lab/x-cli (cache local).
+# Requer setup-go prévio se o cache de binário não existir.
+# Secrets: passar XGIT_TOKEN no env do step (nunca no Git).
+name: setup-xg
+description: Self-update xg from rootkit-lab/x-cli with disk cache (XDG_CACHE_HOME/x-cli)
+inputs:
+  token:
+    description: ApiKey SA forge+git (XGIT_TOKEN). Vazio → usa xg pré-assado no PATH.
+    required: false
+    default: ""
+  xgit_url:
+    description: Base URL do forge
+    required: false
+    default: https://xgit.corp.ihuull.com
+  git_user:
+    description: Username Basic do bot forge (git Smart HTTP)
+    required: false
+    default: ci-xvpn
+  cache_dir:
+    description: Override do cache (default XDG_CACHE_HOME/x-cli)
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Self-update xg
+      shell: bash
+      env:
+        XGIT_TOKEN: ${{ inputs.token }}
+        XGIT_URL: ${{ inputs.xgit_url }}
+        XCLI_GIT_USER: ${{ inputs.git_user }}
+        XCLI_CACHE_DIR: ${{ inputs.cache_dir }}
+      run: bash "${{ github.workspace }}/.github/scripts/ci-self-update-xg.sh"

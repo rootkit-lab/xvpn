@@ -49,7 +49,25 @@ bash .github/scripts/ci-self-update-xg.sh
 
 ## CI
 
-Workflows `release-client` e `cursor-review` correm `ci-self-update-xg.sh` após `setup-go`: clone shallow de `rootkit-lab/x-cli` + build → `~/.local/bin/xg`. Sem `XGIT_TOKEN`, mantém o `xg` assado na imagem `ci-*`.
+Workflows `release-client` e `cursor-review` usam a composite [`.github/actions/setup-xg`](../../.github/actions/setup-xg/action.yml) (script [`.github/scripts/ci-self-update-xg.sh`](../../.github/scripts/ci-self-update-xg.sh)):
+
+1. `git ls-remote` → SHA de HEAD de `rootkit-lab/x-cli`
+2. Cache hit em `$XCLI_CACHE_DIR` / `$XDG_CACHE_HOME/x-cli/bin/xg-<sha12>` → só instala
+3. Senão: reutiliza `src/` (fetch/reset) ou shallow clone, build, grava bin no cache
+4. Sem `XGIT_TOKEN`, mantém o `xg` assado na imagem `ci-*`
+
+O remote URL do cache **não** fica com a ApiKey (scrub após fetch). Manter últimos `XCLI_CACHE_KEEP` (default 5) bins.
+
+```yaml
+- uses: actions/setup-go@v5
+  with:
+    go-version-file: server/go.mod
+- uses: ./.github/actions/setup-xg
+  with:
+    token: ${{ secrets.XGIT_TOKEN }}
+```
+
+Em runners com disco efémero, pode-se ainda empacotar `~/.cache/x-cli` com `actions/cache` (chave `x-cli-${{ runner.os }}`) — opcional; o script já beneficia de runners persistentes.
 
 ## Notas
 

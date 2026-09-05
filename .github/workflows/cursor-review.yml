@@ -41,13 +41,13 @@ jobs:
         with:
           go-version-file: server/go.mod
 
-      - name: Self-update xg (rootkit-lab/x-cli via SA)
+      - name: Setup xg
         if: steps.gate.outputs.skip != 'true'
-        env:
-          XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}
-          XGIT_URL: https://xgit.corp.ihuull.com
-          XCLI_GIT_USER: ci-xvpn
-        run: bash .github/scripts/ci-self-update-xg.sh
+        uses: ./.github/actions/setup-xg
+        with:
+          token: ${{ secrets.XGIT_TOKEN }}
+          xgit_url: https://xgit.corp.ihuull.com
+          git_user: ci-xvpn
 
       - name: Cursor CLI review → xg pr comment
         if: steps.gate.outputs.skip != 'true'

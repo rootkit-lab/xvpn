@@ -170,13 +170,13 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
-      - name: Self-update xg (rootkit-lab/x-cli via SA)
-        # Preferir xg fresco do x-cli; fallback ao binário assado na imagem ci-* (#184/#187).
-        env:
-          XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}
-          XGIT_URL: https://xgit.corp.ihuull.com
-          XCLI_GIT_USER: ci-xvpn
-        run: bash .github/scripts/ci-self-update-xg.sh
+      - name: Setup xg
+        # Preferir xg fresco do x-cli (cache em XDG_CACHE_HOME/x-cli); fallback ao binário assado (#184/#187/#189).
+        uses: ./.github/actions/setup-xg
+        with:
+          token: ${{ secrets.XGIT_TOKEN }}
+          xgit_url: https://xgit.corp.ihuull.com
+          git_user: ci-xvpn
       - name: Publica na release do XGIT (forge)
         env:
           XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}

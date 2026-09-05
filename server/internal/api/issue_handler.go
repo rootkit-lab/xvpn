@@ -561,6 +561,7 @@ func (a *App) handleCreateIssue(c *gin.Context) {
 	}
 	_ = a.Store.LogAudit(callerUsername(c), "project.issue.open", fmt.Sprintf("%s#%d", proj.Slug, issue.Number))
 	a.applyIssueOpened(proj, user, issue)
+	a.maybePostIssueHygieneBot(proj, user, issue)
 	c.JSON(http.StatusCreated, a.enrichIssueJSON(proj, user, issue, a.issueJSON(proj, user, issue)))
 }
 

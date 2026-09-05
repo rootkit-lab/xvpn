@@ -343,8 +343,10 @@ func TestIssueCommentsListAndCreate(t *testing.T) {
 		t.Fatalf("guest list comments: %d %s", rec.Code, rec.Body.String())
 	}
 	env := decodePage[issueCommentJSON](t, rec.Body.Bytes())
-	if env.Total != 0 || len(pageItems[issueCommentJSON](t, env)) != 0 {
-		t.Fatalf("bootstrap only: total=%d items=%d", env.Total, len(pageItems[issueCommentJSON](t, env)))
+	items := pageItems[issueCommentJSON](t, env)
+	// F9: xbot posta checklist de higiene no create (#188).
+	if env.Total != 1 || len(items) != 1 || items[0].Author != "xbot" || !strings.Contains(items[0].Body, issueHygieneMarker) {
+		t.Fatalf("esperava só hygiene bot: total=%d %+v", env.Total, items)
 	}
 
 	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/ic/issues/1/comments", createIssueCommentRequest{Body: "primeiro comment"}, repTok)
@@ -364,9 +366,13 @@ func TestIssueCommentsListAndCreate(t *testing.T) {
 		t.Fatalf("list after comment: %d %s", rec.Code, rec.Body.String())
 	}
 	env = decodePage[issueCommentJSON](t, rec.Body.Bytes())
-	items := pageItems[issueCommentJSON](t, env)
-	if env.Total != 1 || len(items) != 1 || items[0].Body != "primeiro comment" {
+	items = pageItems[issueCommentJSON](t, env)
+	if env.Total != 2 || len(items) != 2 {
 		t.Fatalf("listed: total=%d %+v", env.Total, items)
+	}
+	human := items[1]
+	if human.Body != "primeiro comment" || human.Author != "icrep" {
+		t.Fatalf("human comment: %+v", human)
 	}
 
 	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/ic/issues/1/comments", createIssueCommentRequest{Body: "guest tenta"}, gstTok)

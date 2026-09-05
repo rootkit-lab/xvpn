@@ -44,7 +44,7 @@ Reaproveitar: `xgit-agents-page.tsx` (feed), job `cursor-review` (padrão de inv
 ## Próximos passos (iterativo)
 
 - [x] Endpoint de token de **service account** no forge (pré-req de bots em Actions **e** do self-update permanente do `xg` — #184 / #186).
-- [ ] Bot mínimo: comentar em issue nova com checklist de dedup/wireframe.
+- [x] Bot mínimo: comentar em issue nova com checklist de dedup/wireframe (`xbot` via `applyIssueOpened`, #188).
 - [ ] Action `issue-draft` chamando Cursor SDK → `xg tarefa nova`.
 - [x] Espelho `server/cmd/xg` removido (#184): `cursor-pr-review.py`/`release-client.yml` usam o `xg` assado na imagem de CI (`registry.corp/xcorp/xvpn:ci-*`).
 - [x] Ops: SA `ci-xvpn` + `XGIT_TOKEN` ApiKey + self-update (`.github/scripts/ci-self-update-xg.sh`, #187).

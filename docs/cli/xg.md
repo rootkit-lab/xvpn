@@ -2,7 +2,7 @@
 
 Cliente oficial do forge **XGIT** (`xgit.corp.ihuull.com`). Substitui `gh` para autenticação, repositório, pull requests, merge e Actions. Não usa GraphQL do GitHub.com.
 
-Binário: origem canônica **`rootkit-lab/x-cli`** (`cmd/xg`, épico [#183](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/183)). O xvpn mantém um espelho em `server/cmd/xg` só para a CI. Instalar: `server/deploy/install-xg.sh` (prefere o clone do `x-cli`) → `~/.local/bin/xg`, ou `make -C labs/x-cli install`.
+Binário: origem canônica e **única** em **`rootkit-lab/x-cli`** (`cmd/xg`, épico [#183](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/183)). O espelho `server/cmd/xg` foi removido ([#184](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/184)); a CI usa o `xg` assado na imagem `registry.corp.ihuull.com/xcorp/xvpn:ci-*`. Instalar localmente: `server/deploy/install-xg.sh` (compila do clone do `x-cli`) → `~/.local/bin/xg`, ou `make -C labs/x-cli install`.
 
 ## Autenticação
 

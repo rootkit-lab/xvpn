@@ -330,19 +330,13 @@ def ensure_xg(explicit: str) -> str:
         if not path.is_file():
             raise FileNotFoundError(f"xg não encontrado: {explicit}")
         return str(path)
-    # Sempre compilar do checkout da PR — o xg do PATH no runner pode estar desactualizado
-    # (sem --cursor / agent_label).
-    dest = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / "xg"
-    log(f"a compilar xg → {dest}")
-    proc = run(
-        ["go", "build", "-o", str(dest), "./cmd/xg"],
-        cwd=SERVER_DIR,
-        timeout=180,
-    )
-    if proc.returncode != 0:
-        raise RuntimeError((proc.stderr or proc.stdout or "go build xg falhou").strip())
-    dest.chmod(0o755)
-    return str(dest)
+    # xg vem assado na imagem de CI (registry.corp/xcorp/xvpn:ci-*, origem rootkit-lab/x-cli),
+    # já com --cursor / agent_label. Mantido fresco no rebuild da imagem; permanente =
+    # self-update via service account (#184).
+    found = shutil.which("xg")
+    if found:
+        return found
+    raise RuntimeError("xg não encontrado no PATH (esperado na imagem de CI ci-*; ver #184)")
 
 
 def ensure_agent() -> str:

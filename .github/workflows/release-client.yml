@@ -170,10 +170,12 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
-      - name: Instala xg CLI
+      - name: Confirma xg (assado na imagem de CI)
+        # xg vem da imagem registry.corp/xcorp/xvpn:ci-* (origem rootkit-lab/x-cli).
+        # Permanente: self-update via service account (issue #184).
         run: |
-          cd server && go install ./cmd/xg
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          command -v xg >/dev/null 2>&1 || { echo "xg ausente no PATH (esperado na imagem ci-*; ver #184)"; exit 1; }
+          xg --help >/dev/null 2>&1 || true
       - name: Publica na release do XGIT (forge)
         env:
           XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}

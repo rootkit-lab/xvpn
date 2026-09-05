@@ -93,3 +93,7 @@ Desktop.ini
 # ===== Cursor (estado local, não configuração versionada) =====
 .cursor/*.log
 .cursor/agent/
+
+# Python bytecode
+__pycache__/
+*.pyc

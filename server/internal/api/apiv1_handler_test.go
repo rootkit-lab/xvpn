@@ -114,6 +114,68 @@ func TestAPIv1_MeUnauthorized(t *testing.T) {
 	}
 }
 
+func TestAPIv1_APIKeyListAndRotate(t *testing.T) {
+	app, _ := newTestApp(t)
+	createTestUser(t, app, "admin", "senha-forte-123")
+	router := NewRouter(app)
+
+	login := doJSON(t, router, http.MethodPost, "/api/auth/login", loginRequest{Username: "admin", Password: "senha-forte-123"}, "")
+	var lr loginResponse
+	_ = json.Unmarshal(login.Body.Bytes(), &lr)
+
+	rec := doJSON(t, router, http.MethodPost, "/api/v1/service-accounts", createSARequest{Name: "rot"}, lr.Token)
+	var sa saResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &sa)
+
+	rec = doJSON(t, router, http.MethodPost, "/api/v1/service-accounts/"+sa.ID+"/keys",
+		createKeyRequest{Scopes: []string{"forge", "git"}}, lr.Token)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create key %d: %s", rec.Code, rec.Body.String())
+	}
+	var created keyCreatedResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+
+	rec = doJSON(t, router, http.MethodGet, "/api/v1/service-accounts/"+sa.ID+"/keys", nil, lr.Token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list %d: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), `"secret"`) || strings.Contains(rec.Body.String(), created.Secret) {
+		t.Fatalf("list não deve expor secret: %s", rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/v1/service-accounts/"+sa.ID+"/keys/"+created.ID+"/rotate",
+		rotateKeyRequest{}, lr.Token)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("rotate %d: %s", rec.Code, rec.Body.String())
+	}
+	var rotated rotateKeyResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &rotated)
+	if rotated.Secret == "" || rotated.Secret == created.Secret {
+		t.Fatalf("rotate deve devolver secret novo")
+	}
+	if rotated.RevokedKeyID != created.ID {
+		t.Fatalf("revoked_key_id=%q want %q", rotated.RevokedKeyID, created.ID)
+	}
+	if len(rotated.Scopes) != 2 {
+		t.Fatalf("scopes copiados: %v", rotated.Scopes)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/v1/me", nil, created.Secret)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("key antiga deveria 401, got %d", rec.Code)
+	}
+	rec = doJSON(t, router, http.MethodGet, "/api/v1/me", nil, rotated.Secret)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("key nova deveria 200, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/v1/service-accounts/"+sa.ID+"/keys/"+created.ID+"/rotate",
+		rotateKeyRequest{}, lr.Token)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("re-rotate key revogada esperado 409, got %d", rec.Code)
+	}
+}
+
 func TestAPIv1_APIKeyRateLimit(t *testing.T) {
 	app, _ := newTestApp(t)
 	app.apiKeyLimiter = newIPRateLimiter(3, time.Minute)

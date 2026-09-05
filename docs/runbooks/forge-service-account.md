@@ -69,6 +69,27 @@ O remote URL do cache **não** fica com a ApiKey (scrub após fetch). Manter úl
 
 Em runners com disco efémero, pode-se ainda empacotar `~/.cache/x-cli` com `actions/cache` (chave `x-cli-${{ runner.os }}`) — opcional; o script já beneficia de runners persistentes.
 
+## Rotação de ApiKey
+
+Sem UI: listar → rotate → actualizar `XGIT_TOKEN` no ProjectEnv / runner.
+
+```bash
+# Listar (sem secret)
+curl -sS "https://xgit.corp.ihuull.com/api/v1/service-accounts/sa-…/keys" \
+  -H "Authorization: Bearer $JWE"
+
+# Rodar a key activa (scopes iguais; secret novo só nesta resposta)
+curl -sS -X POST "https://xgit.corp.ihuull.com/api/v1/service-accounts/sa-…/keys/ak-…/rotate" \
+  -H "Authorization: Bearer $JWE" -H 'Content-Type: application/json' \
+  -d '{}'
+# → {"id":"ak-…","secret":"xvpn_…","revoked_key_id":"ak-…",…}
+
+# Actualizar ProjectEnv (nunca commit)
+# XGIT_TOKEN=<novo secret>
+```
+
+Opcional: `"expires_at":"2027-01-01T00:00:00Z"` no body do rotate. Key já revogada → `409`.
+
 ## Notas
 
 - Sem `forge_username` a key só serve `/api/v1` (plataforma).

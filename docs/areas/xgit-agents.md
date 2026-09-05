@@ -16,6 +16,7 @@ Objetivo: que o mesmo núcleo `xg` (+ MCP `x-cli`) que humanos usam também alim
 - **Service account forge (#186):** `POST /api/v1/service-accounts` com `forge_username` cria um `User` `RoleBot` ligado; `POST …/keys` com `scopes: ["forge","git"]` devolve `xvpn_…` (uma vez). Usar como `XGIT_TOKEN` / `xg auth login --token`.
 - O bot precisa de **ProjectMember** nos repos (least-privilege). Git: `https://<forge_username>:<secret>@xgit.corp.ihuull.com/<org>/<slug>.git`.
 - Nas Actions, o token entra como secret (`secrets.XGIT_TOKEN` / ProjectEnv). Sem `forge_username` a key continua só para `/api/v1` (plataforma).
+- **Rotação (#190):** `GET /api/v1/service-accounts/:id/keys` + `POST …/keys/:keyId/rotate` (secret novo uma vez; antiga `disabled`). Runbook: `docs/runbooks/forge-service-account.md`.
 - Runbook curto: [`docs/runbooks/forge-service-account.md`](../runbooks/forge-service-account.md).
 
 ## Superfícies de participação

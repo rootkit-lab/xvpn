@@ -108,7 +108,9 @@ func (a *App) mountAPIv1(r *gin.Engine) {
 				admin.GET("/service-accounts", a.handleListServiceAccounts)
 				admin.POST("/service-accounts", a.handleCreateServiceAccount)
 				admin.DELETE("/service-accounts/:id", a.handleDeleteServiceAccount)
+				admin.GET("/service-accounts/:id/keys", a.handleListAPIKeys)
 				admin.POST("/service-accounts/:id/keys", a.handleCreateAPIKey)
+				admin.POST("/service-accounts/:id/keys/:keyId/rotate", a.handleRotateAPIKey)
 				admin.DELETE("/service-accounts/:id/keys/:keyId", a.handleRevokeAPIKey)
 				admin.PUT("/resources/:type/:id/tags", a.handleUpsertResourceTags)
 				admin.DELETE("/resources/:type/:id/tags/:key", a.handleDeleteResourceTag)
@@ -344,12 +346,61 @@ type createKeyRequest struct {
 	ExpiresAt *time.Time `json:"expires_at"`
 }
 
+type rotateKeyRequest struct {
+	ExpiresAt *time.Time `json:"expires_at"`
+}
+
 type keyCreatedResponse struct {
 	ID        string     `json:"id"`
 	Prefix    string     `json:"prefix"`
 	Scopes    []string   `json:"scopes"`
 	Secret    string     `json:"secret"` // once
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+}
+
+type keyListItem struct {
+	ID         string     `json:"id"`
+	Prefix     string     `json:"prefix"`
+	Scopes     []string   `json:"scopes"`
+	Disabled   bool       `json:"disabled"`
+	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+}
+
+type rotateKeyResponse struct {
+	ID           string     `json:"id"`
+	Prefix       string     `json:"prefix"`
+	Scopes       []string   `json:"scopes"`
+	Secret       string     `json:"secret"` // once
+	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
+	RevokedKeyID string     `json:"revoked_key_id"`
+}
+
+func (a *App) handleListAPIKeys(c *gin.Context) {
+	sa, err := a.findSA(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "service account não encontrada"})
+		return
+	}
+	var keys []store.ApiKey
+	if err := a.Store.DB.Where("service_account_id = ?", sa.ID).Order("created_at desc").Find(&keys).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro listando api keys"})
+		return
+	}
+	out := make([]keyListItem, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, keyListItem{
+			ID:         k.PublicID,
+			Prefix:     k.Prefix,
+			Scopes:     k.Scopes,
+			Disabled:   k.Disabled,
+			ExpiresAt:  k.ExpiresAt,
+			LastUsedAt: k.LastUsedAt,
+			CreatedAt:  k.CreatedAt,
+		})
+	}
+	c.JSON(http.StatusOK, gin.H{"items": out})
 }
 
 func (a *App) handleCreateAPIKey(c *gin.Context) {
@@ -372,6 +423,51 @@ func (a *App) handleCreateAPIKey(c *gin.Context) {
 		Scopes:    key.Scopes,
 		Secret:    secret,
 		ExpiresAt: key.ExpiresAt,
+	})
+}
+
+func (a *App) handleRotateAPIKey(c *gin.Context) {
+	sa, err := a.findSA(c.Param("id"))
+	if err != nil || sa.Disabled {
+		c.JSON(http.StatusNotFound, gin.H{"error": "service account não encontrada"})
+		return
+	}
+	keyID := strings.TrimSpace(c.Param("keyId"))
+	var old store.ApiKey
+	if err := a.Store.DB.Where("public_id = ? AND service_account_id = ?", keyID, sa.ID).First(&old).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "api key não encontrada"})
+		return
+	}
+	if old.Disabled {
+		c.JSON(http.StatusConflict, gin.H{"error": "api key já revogada"})
+		return
+	}
+	var req rotateKeyRequest
+	_ = c.ShouldBindJSON(&req)
+	expires := req.ExpiresAt
+	if expires == nil {
+		expires = old.ExpiresAt
+	}
+	newKey, secret, err := store.CreateAPIKeyForSA(a.Store.DB, sa.ID, old.Scopes, expires)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro criando api key"})
+		return
+	}
+	if err := a.Store.DB.Model(&old).Update("disabled", true).Error; err != nil {
+		// Best-effort: new key exists; still mark rotate incomplete for ops.
+		_ = a.Store.DB.Model(newKey).Update("disabled", true).Error
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro revogando api key antiga"})
+		return
+	}
+	_ = a.logV1Audit(c, "api_key.rotate",
+		"id="+newKey.PublicID+" revoked="+old.PublicID+" sa="+sa.PublicID+" prefix="+newKey.Prefix, sa.ClientID)
+	c.JSON(http.StatusCreated, rotateKeyResponse{
+		ID:           newKey.PublicID,
+		Prefix:       newKey.Prefix,
+		Scopes:       newKey.Scopes,
+		Secret:       secret,
+		ExpiresAt:    newKey.ExpiresAt,
+		RevokedKeyID: old.PublicID,
 	})
 }
 

@@ -370,6 +370,31 @@ git checkout "$(xg repo view | jq -r .default_branch)" && git pull --ff-only
 git branch -D feat/exemplo   # se ainda existir localmente
 ```
 
+## Instalação e self-update
+
+Origem do binário: clone **`rootkit-lab/x-cli`** (`cmd/xg`).
+
+```bash
+# preferido após mudar porcelain / CLI
+xg self-update              # git pull --ff-only no clone + rebuild → ~/.local/bin
+xg self-update --check      # só avisa se o binário está atrás do HEAD
+make -C labs/x-cli install  # equivalente local
+# ou: server/deploy/install-xg.sh (a partir do monorepo xvpn)
+```
+
+Env: `XCLI_DIR` (path do clone), `XG_INSTALL_DIR` (default `~/.local/bin`).
+CI com `XGIT_TOKEN` continua em `ci-self-update-xg.sh` (repo xvpn) — separado deste comando.
+
+## MCP `x-cli` (gateway)
+
+Forge + workspace num único connector stdio (`python3 -m xc_mcp` no repo `rootkit-lab/x-cli`).
+
+- Cursor: entry `x-cli` (ou legado `xc`) em `~/.cursor/mcp.json` com `PYTHONPATH` = clone do x-cli e `XC_BIN` = `~/.local/bin/xc` (alias `x-cli`).
+- Tools forge passam por `x-cli xg` → binário `xg` (nunca um MCP `xg` separado).
+- Porcelain MCP: `tarefa_buscar` / `tarefa_nova` / `tarefa_branch` / `entregar` (cwd: arg → `XC_CWD` → `XC_WORKSPACE` → process cwd).
+- Pré-requisito: VPN + `xg auth`.
+- Docs: `rootkit-lab/x-cli` `README.md` · `AGENTS.md`.
+
 ## Porcelain (fluxo ágil — discussion-first, gated)
 
 Casca de julgamento pt-BR sobre o `xg`. Para feature/mudança relevante, valida em discussion antes da issue; trivial (`docs`/`chore`/`fix` 1 ficheiro) pula direto. Skills: `tarefa` / `xgit-discussions` / `entregar`.

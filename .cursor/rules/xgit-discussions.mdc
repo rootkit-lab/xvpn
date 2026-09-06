@@ -17,6 +17,18 @@ Opinião/análise numa **issue** → skill **`xgit-issues`** (`xg issue comment 
 | Brainstorm / Q&A / poll no fórum XGIT | `--cursor` em comentários de opinião ou síntese |
 | Implementação executável (board, PR, milestone) | **issue** + branch — **não** discussion |
 
+## Estágio de validação do `/tarefa` (discussion-first, gated)
+
+Para feature/mudança relevante, a discussion é o **gate** antes da issue. O porcelain envolve create + parecer Cursor + poll:
+
+```bash
+xg tarefa discutir nova --title "<tema>" --parecer-file /tmp/parecer.md --poll "Aprovar|Ajustar|Rejeitar" --model "<modelo>"
+xg tarefa discutir parecer N --parecer-file /tmp/parecer.md --model "<modelo>"   # discussion já existe
+xg tarefa nova "<tipo>: resumo" --from-discussion N --parecer-file /tmp/parecer.md   # validado → issue ligada
+```
+
+Trivial (`docs`/`chore`/`fix` 1 ficheiro) pula a discussion. Ver skill `tarefa` · `.cursor/commands/discutir.md`.
+
 ## Identidade no forge
 
 ```bash

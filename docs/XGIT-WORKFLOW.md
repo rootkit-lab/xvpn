@@ -12,19 +12,41 @@ xg auth status
 git remote -v   # origin → git@xgit.corp.ihuull.com:xcorp/xvpn.git
 ```
 
-## Ciclo por issue — porcelain (preferido)
+## Ciclo por issue — porcelain (preferido, discussion-first gated)
 
-Núcleo em Go (`xg tarefa` / `xg entregar`, origem `rootkit-lab/x-cli`). Comandos pt-BR são casca de julgamento.
+Núcleo em Go (`xg tarefa` / `xg entregar`, origem `rootkit-lab/x-cli`). Comandos pt-BR são casca de julgamento. Para feature/mudança relevante, valida em **discussion** antes da issue; trivial (`docs`/`chore`/`fix` 1 ficheiro) pula direto.
 
 ```bash
-/tarefa <o que fazer>   # decide faixa + dedup (abertas+fechadas) + issue + branch
-                        #   xg tarefa buscar | xg tarefa nova | xg tarefa branch [| init .tarefa/]
-# implementar + commits na branch
+/tarefa <o que fazer>   # decide faixa + dedup (issues abertas+fechadas E discussions)
+                        #   xg tarefa buscar → { issues, discussions }
+/discutir <tema>        # (normal/cuidadosa) valida em discussion: parecer Cursor + poll
+                        #   xg tarefa discutir nova|parecer
+                        # validado → xg tarefa nova --from-discussion N --parecer-file … (parecer inline + label)
+                        #          → xg tarefa branch <tipo>/<slug>
+# implementar: commits pequenos (1 por item do checklist); travou → sub-issue/sub-branch
 /anotar                 # progresso na issue (obrigatório por sessão)
 /replanear              # mudou escopo → reescrever body ANTES de codificar
-/entregar "<tipo>: título" "Closes #N …"
-                        # push + PR + espera CI + squash-merge + fecha issue + sync main + board Done
+/entregar "<tipo>: título" "Closes #N …" --resultado-file /tmp/resultado.md
+                        # push + PR + espera CI + squash-merge + resultado na issue + fecha + sync main + board Done
+# wiki: xg wiki edit … se a mudança afectar docs
 # deploy-xvpn-server se server/ alterado
+```
+
+```mermaid
+flowchart TD
+  start["/tarefa"] --> faixa{Faixa}
+  faixa -->|trivial| fast["issue leve + branch + /entregar"]
+  faixa -->|"feature/relevante"| busca["xg tarefa buscar (issues + discussions)"]
+  busca -->|issue aberta| reusar["Reusar issue"]
+  busca -->|"discussion"| parecer["parecer Cursor"]
+  busca -->|"nada"| novaDisc["discutir nova + parecer + poll"]
+  parecer --> valida["Validacao (poll)"]
+  novaDisc --> valida
+  valida --> issue["xg tarefa nova --from-discussion + parecer inline + label"]
+  issue --> branch["branch + PR: commits pequenos"]
+  branch --> entregar["/entregar --resultado (resultado na issue + close)"]
+  entregar --> wiki["wiki se necessario"]
+  wiki --> release["milestone fechado -> release-please corta a tag/release"]
 ```
 
 ## Ciclo por issue — manual (stubs)
@@ -80,6 +102,10 @@ Milestone activo: **2026-Q3** (número 1).
 - Milestone trimestral por repo (`2026-Q3`, …)
 - Board **Backlog** (kanban): Todo · In Progress · Done
 - Issues ligadas ao board via `xg project item add 1 --issue N --column "…"`
+
+### Milestone ↔ tag/release
+
+O milestone **agrupa** o trabalho de um ciclo; fechá-lo **não** corta a tag/release automaticamente. A release é cortada pelo `release-please` a partir dos Conventional Commits mergeados (uma PR de release por componente — server/client/chat). Fluxo: skill `release-status` (o que está pendente), `/publicar` (mergear a PR de release → tag → assets via `xg release`), `xg tag`/`xg release` para operações manuais.
 
 ## Planeamento longo prazo
 

@@ -44,9 +44,12 @@ Permite ao utilizador continuar trabalhando sem replanejar do zero.
 | Início implementação | `update-issue.sh start N --assign rootkit` → board **In Progress** |
 | Progresso / feito | `update-issue.sh comment N "…"` (**obrigatório** por sessão) |
 | Mudança de plano | `update-issue.sh body N …` (edit completo) |
+| Resultado ao concluir | `/entregar --resultado-file` (ou `xg issue comment N`) posta o resultado na issue |
 | Entrega / merge | `update-issue.sh done N --close` → board **Done** |
 
 **Proibido** implementar sem comentário na issue. Board Backlog (#1) deve reflectir estado real (Todo / In Progress / Done).
+
+**Commits pequenos:** 1 commit por item do checklist (evita scope creep). Travou muito? Pedir review e avaliar **sub-issue** (`xg issue create --parent N`) + sub-branch a partir da branch actual.
 
 MCP/`x-cli` em erro ou sem a tool: regra [`mcp-gap.mdc`](./mcp-gap.mdc) — issue neste repo, sem duplicar, esperar deploy.
 
@@ -61,5 +64,7 @@ Não deixar divergência entre chat, código e issue.
 | `xg pr` | Review de código |
 
 Progresso de implementação → comentário na **issue**. Brainstorm/alinhamento → **discussion** (com `--related-issue N` se ligado a uma issue).
+
+**Discussion-first (gated):** para feature/mudança relevante, validar em discussion **antes** de abrir a issue (`xg tarefa discutir nova|parecer` — parecer do bot Cursor + poll). Ao criar a issue (`xg tarefa nova --from-discussion N --parecer*`), o agente Cursor actua **inline** como bot: label correta (auto pelo tipo) + comentário de parecer para iniciar o PR. Trivial (`docs`/`chore`/`fix` 1 ficheiro) pula a discussion. Ver skill `tarefa` · `.cursor/commands/discutir.md`.
 
 **Opinião/análise do agente Cursor em discussion:** ver regra [`.cursor/rules/xgit-discussions.mdc`](./xgit-discussions.mdc) — identidade `Cursor (<modelo>)`, ler thread antes de responder, interação produtiva com outros participantes. CLI: `xg discussion comment N --cursor [--model NAME] --body "…"` · skill `xgit-discussions`.

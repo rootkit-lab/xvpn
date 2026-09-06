@@ -370,6 +370,37 @@ git checkout "$(xg repo view | jq -r .default_branch)" && git pull --ff-only
 git branch -D feat/exemplo   # se ainda existir localmente
 ```
 
+## Porcelain (fluxo ágil — discussion-first, gated)
+
+Casca de julgamento pt-BR sobre o `xg`. Para feature/mudança relevante, valida em discussion antes da issue; trivial (`docs`/`chore`/`fix` 1 ficheiro) pula direto. Skills: `tarefa` / `xgit-discussions` / `entregar`.
+
+```bash
+# dedup em issues (abertas+fechadas) E discussions
+xg tarefa buscar "<termos>" [--limit N] [--no-discussions] [--repo org/slug]
+#   saída: { "issues": {…}, "discussions": {…} }
+
+# estágio de validação (discussion): parecer do bot Cursor + poll
+xg tarefa discutir nova --title T (--parecer B | --parecer-file F) \
+  [--body B | --body-file F] [--poll "A|B|C"] [--category C] [--model M] [--repo org/slug]
+xg tarefa discutir parecer <n> (--parecer B | --parecer-file F) [--model M] [--repo org/slug]
+#   --poll força a categoria poll no forge; --parecer grava agent_label Cursor (<modelo>)
+
+# criar issue a partir da validação (liga a discussion + parecer inline p/ iniciar o PR)
+xg tarefa nova "<tipo>: resumo" (--objetivo … | --body-file F) \
+  [--label L] [--milestone N] [--from-discussion N] [--parecer B | --parecer-file F] [--model M] [--repo org/slug]
+
+# branch + guarda-rails opcionais
+xg tarefa branch <tipo>/<slug>
+xg tarefa init [--issue N] [--faixa rapida|normal|cuidadosa] [--criterio …]
+
+# entrega: push + PR + CI + squash-merge + resultado na issue + close + sync
+xg entregar "<tipo>(<escopo>): título" ["corpo com Closes #N"] \
+  [--resultado B | --resultado-file F] [--admin] [--no-close]
+xg entregar --pr N [--resultado-file F] [--admin] [--no-close]
+```
+
+Milestone agrupa o trabalho; a tag/release sai do `release-please` (Conventional Commits), não do fecho do milestone.
+
 ## Skills do monorepo
 
 - `ship-pr` → `xg pr create`

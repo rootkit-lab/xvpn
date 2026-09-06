@@ -21,10 +21,31 @@ Template canónico: [`docs/templates/issue-body.md`](../../../docs/templates/iss
 | **Início de implementação** | `update-issue.sh start N --assign <user>` → board **In Progress** |
 | Progresso / commit entregue | `update-issue.sh comment N` — **obrigatório**, mín. 1× por sessão |
 | Pedido vago — "como melhorar?" | `update-issue.sh melhorar N "…" "…"` com 1–3 quick wins |
+| **Tarefa concluída (resultado)** | `/entregar --resultado-file` (ou `xg issue comment N`) posta o **resultado** na issue |
 | Merge / critérios cumpridos | `update-issue.sh done N --close` → board **Done** + `xg issue close` |
 | Nova tarefa | `xg issue create` com template completo + `--assignee` |
 
 **Nunca** implemente sem comentário na issue. **Nunca** deixe board desalinhado (Todo enquanto trabalha; Done só após aceite).
+
+### Commits pequenos + travou → sub-issue
+
+- **1 commit por item do checklist** da issue/PR — mantém o PR focado, evita scope creep.
+- Travou muito num item? Pedir review, e avaliar **sub-issue/sub-branch** a partir da branch actual:
+
+```bash
+xg issue create --title "fix: <sub-item>" --parent N --labels fix   # sub-issue de #N
+xg tarefa branch fix/<sub-slug>                                      # sub-branch
+```
+
+Fechado o sub-item, `push` e continuar a tarefa principal.
+
+### Wiki (documentação)
+
+Se a entrega afectar documentação de área/uso, actualizar a wiki na mesma tarefa:
+
+```bash
+xg wiki edit "<Página>" --body-file /tmp/wiki.md --message "wiki: <resumo>"
+```
 
 ### Threat-intel (intel-feed)
 

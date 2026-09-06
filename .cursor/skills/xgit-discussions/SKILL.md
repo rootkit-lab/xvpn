@@ -36,6 +36,24 @@ EOF
    `xg discussion answer N --message-id ID`
 5. **Decisão → trabalho:** `xg issue create …` ou ligar `--related-issue` na discussion
 
+## Estágio de validação do `/tarefa` (discussion-first)
+
+No fluxo `/tarefa` (faixa normal/cuidadosa), a discussion é o **gate** antes da issue. O porcelain envolve create + parecer Cursor + poll:
+
+```bash
+# não existe discussion → abrir com o parecer do bot + poll
+xg tarefa discutir nova --title "<tema>" --body-file /tmp/contexto.md \
+  --parecer-file /tmp/parecer.md --poll "Aprovar|Ajustar|Rejeitar" --model "<modelo>"
+
+# existe discussion → comentar o parecer do bot
+xg tarefa discutir parecer N --parecer-file /tmp/parecer.md --model "<modelo>"
+
+# validado → issue ligada à discussion
+xg tarefa nova "<tipo>: resumo" --from-discussion N --parecer-file /tmp/parecer.md
+```
+
+Ambos gravam `agent_label` `Cursor (<modelo>)`. Ver skill **tarefa** e `.cursor/commands/discutir.md`.
+
 ## Issues (não misturar)
 
 Opinião/análise numa **issue** → skill **`xgit-issues`** (`xg issue comment --cursor`). Progresso de implementação → skill `tasks` (comment na issue da branch).

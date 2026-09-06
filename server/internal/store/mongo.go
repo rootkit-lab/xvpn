@@ -42,6 +42,7 @@ func allModels() []any {
 		&ForgeOrganization{}, &OrgMember{}, &OrgTeam{}, &OrgTeamMember{},
 		&Project{}, &ProjectMember{}, &ProjectStar{}, &ProjectPin{}, &UserAchievement{}, &ProtectedBranch{}, &ProjectEnv{}, &ProjectEnvironment{}, &ProjectWebhook{}, &WebhookDelivery{}, &ProjectDeployKey{}, &MergeRequest{}, &MergeRequestReview{}, &MergeRequestReviewReaction{}, &Issue{}, &IssueAttachment{}, &ProjectLabel{}, &Discussion{}, &DiscussionAttachment{}, &DiscussionVote{}, &DiscussionCommentVote{}, &DiscussionPollOption{}, &DiscussionPollVote{}, &Milestone{}, &ProjectRelease{}, &ProjectReleaseAsset{}, &WorkProject{}, &WorkItem{}, &CodeSpace{}, &CiJob{}, &CiAnnotation{},
 		&AgentSwarm{}, &AgentSwarmMember{}, &AgentSwarmRun{},
+		&IssueAgentRun{},
 		&SecAlert{},
 		&ProjectSecTarget{},
 		&ForgePackage{}, &ForgePackageVersion{},

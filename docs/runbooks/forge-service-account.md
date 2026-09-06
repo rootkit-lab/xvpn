@@ -96,3 +96,7 @@ Opcional: `"expires_at":"2027-01-01T00:00:00Z"` no body do rotate. Key já revog
 - Paths fora do forge (`/api/me/devices`, social, admin) → `403` com ApiKey.
 - Login no painel com `RoleBot` continua bloqueado; password do bot é aleatória e descartada.
 - Revogar: `DELETE /api/v1/service-accounts/:id/keys/:keyId` ou desactivar a SA.
+
+## Assign → bot (`assign-agent`)
+
+O hook de assign a um `RoleBot` cria `IssueAgentRun` e pode enfileirar o workflow `assign-agent` (secret `CURSOR_API_KEY` + `XGIT_TOKEN`). Ver `docs/areas/xgit-agents.md` § Assign → execute. Codespace headless (ProjectEnv `ASSIGN_AGENT_PREFER_CODESPACE`) reusa bootstrap do swarm; fallback = runner.

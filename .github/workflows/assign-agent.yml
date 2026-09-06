@@ -1,0 +1,132 @@
+# Assign RoleBot → Cursor agent implementa issue e abre PR (#196 / epic #194).
+# Sem CURSOR_API_KEY / XGIT_TOKEN → skip verde.
+name: assign-agent
+
+concurrency:
+  group: assign-agent-${{ github.event.inputs.run_public_id || github.event.client_payload.run_public_id || github.run_id }}
+  cancel-in-progress: false
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Número da issue a implementar
+        required: true
+        type: string
+      run_public_id:
+        description: PublicID do IssueAgentRun (iar-…)
+        required: true
+        type: string
+      bot_username:
+        description: Username do RoleBot assignee
+        required: false
+        type: string
+        default: ci-xvpn
+      model:
+        description: Modelo Cursor
+        required: false
+        type: string
+        default: composer-2.5
+      prefer_codespace:
+        description: Preferir codespace (documentado; worker runner é o default)
+        required: false
+        type: boolean
+        default: false
+      repo:
+        description: org/slug alvo
+        required: false
+        type: string
+        default: xcorp/xvpn
+  repository_dispatch:
+    types: [assign_agent]
+
+jobs:
+  assign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GOMAXPROCS: "2"
+      GOGC: "50"
+      XGIT_URL: https://xgit.corp.ihuull.com
+      XGIT_REPO: ${{ github.event_name == 'workflow_dispatch' && inputs.repo || github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Skip sem CURSOR_API_KEY
+        id: gate
+        env:
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+        run: |
+          if [ -z "${CURSOR_API_KEY}" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "CURSOR_API_KEY ausente — skip (job verde)."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-go@v5
+        if: steps.gate.outputs.skip != 'true'
+        with:
+          go-version-file: server/go.mod
+
+      - name: Setup xg
+        if: steps.gate.outputs.skip != 'true'
+        uses: ./.github/actions/setup-xg
+        with:
+          token: ${{ secrets.XGIT_TOKEN }}
+          xgit_url: https://xgit.corp.ihuull.com
+          git_user: ${{ github.event_name == 'workflow_dispatch' && inputs.bot_username || github.event.client_payload.bot_username || 'ci-xvpn' }}
+
+      - name: Cursor agent → implement + PR
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}
+          CURSOR_MODEL: ${{ github.event_name == 'workflow_dispatch' && inputs.model || github.event.client_payload.model || 'composer-2.5' }}
+          ASSIGN_ISSUE_NUMBER: ${{ github.event_name == 'workflow_dispatch' && inputs.issue_number || github.event.client_payload.issue_number }}
+          ASSIGN_RUN_PUBLIC_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.run_public_id || github.event.client_payload.run_public_id }}
+          ASSIGN_BOT_USERNAME: ${{ github.event_name == 'workflow_dispatch' && inputs.bot_username || github.event.client_payload.bot_username || 'ci-xvpn' }}
+        run: |
+          set +e
+          python3 .github/scripts/cursor-assign-agent.py \
+            --repo "${XGIT_REPO}" \
+            --issue "${ASSIGN_ISSUE_NUMBER}" \
+            --run-id "${ASSIGN_RUN_PUBLIC_ID}" \
+            --bot "${ASSIGN_BOT_USERNAME}"
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "cursor-assign-agent.py exit $status — forço verde para não bloquear o board."
+          fi
+          exit 0
+
+      - name: Skip → patch run skipped
+        if: steps.gate.outputs.skip == 'true'
+        env:
+          XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}
+          ASSIGN_RUN_PUBLIC_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.run_public_id || github.event.client_payload.run_public_id }}
+          XGIT_REPO: ${{ github.event_name == 'workflow_dispatch' && inputs.repo || github.repository }}
+        run: |
+          if [ -z "${XGIT_TOKEN}" ] || [ -z "${ASSIGN_RUN_PUBLIC_ID}" ]; then
+            echo "sem token/run — nada a patchar"
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json, os, urllib.request
+          url = os.environ.get("XGIT_URL", "https://xgit.corp.ihuull.com").rstrip("/")
+          repo = os.environ["XGIT_REPO"]
+          run_id = os.environ["ASSIGN_RUN_PUBLIC_ID"]
+          token = os.environ["XGIT_TOKEN"]
+          req = urllib.request.Request(
+              f"{url}/api/projects/{repo}/agent-runs/{run_id}",
+              data=json.dumps({"status": "skipped", "error": "CURSOR_API_KEY ausente"}).encode(),
+              headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+              method="PATCH",
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  print(resp.status, resp.read()[:200])
+          except Exception as exc:
+              print("patch skip falhou:", exc)
+          PY

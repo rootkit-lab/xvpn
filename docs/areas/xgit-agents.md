@@ -41,10 +41,27 @@ Feed de atividade de agentes: [`server/web/src/pages/xgit-agents-page.tsx`](../.
 
 Reaproveitar: `xgit-agents-page.tsx` (feed), jobs `cursor-review` / `issue-draft`, `agent_label`.
 
+## Assign → execute (RoleBot)
+
+Epic [#194](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/194) — sub-issues #195–#199.
+
+Quando um humano **assign** uma issue a um utilizador `RoleBot` (SA forge com `forge_username`, ex. `ci-xvpn`) que é **ProjectMember**:
+
+1. `applyIssueAssigned` move o card (comportamento antigo) e chama `maybeStartIssueAgentRuns`.
+2. Cria `store.IssueAgentRun` (`iar-…`) com idempotency `iar:<project>:<issue>:<bot>` (não confundir com `AgentSwarmRun`).
+3. Se `ProjectEnv` `ASSIGN_AGENT_PREFER_CODESPACE=true`, tenta codespace remoto + bootstrap headless (`agent-runner`); senão (ou se falhar) enfileira workflow **`assign-agent`** (`workflow_dispatch` / `repository_dispatch` `assign_agent`).
+4. Worker (`.github/scripts/cursor-assign-agent.py`): `CURSOR_API_KEY` + `XGIT_TOKEN` → Cursor CLI `agent -p --force --trust` → branch `feat/<N>-…` → `xg pr create` com `Closes #<N>` → comentários com `--cursor` (`agent_label`) → `PATCH /agent-runs/:id`.
+5. UI: Agents page aba **Runs**; issue sidebar mostra `agent_runs`; API `GET/PATCH …/agent-runs` + `POST …/retry`.
+
+Gates: só `RoleBot` + membership; humanos continuam só a mover o board. Sem `CURSOR_API_KEY` o job fica **verde** e o run passa a `skipped`. Model default `composer-2.5` (override `ASSIGN_AGENT_MODEL`).
+
+Runbooks: [`forge-service-account.md`](../runbooks/forge-service-account.md), [`xgit-runner.md`](../runbooks/xgit-runner.md), [`codespaces.md`](../runbooks/codespaces.md).
+
 ## Próximos passos (iterativo)
 
 - [x] Endpoint de token de **service account** no forge (pré-req de bots em Actions **e** do self-update permanente do `xg` — #184 / #186).
 - [x] Bot mínimo: comentar em issue nova com checklist de dedup/wireframe (`xbot` via `applyIssueOpened`, #188).
 - [x] Action `issue-draft` (Cursor CLI `agent` no runner → `xg tarefa nova`; #192). Cloud Agents não clonam o XGIT — mesmo padrão do `cursor-review`.
+- [x] Assign RoleBot → `IssueAgentRun` + Action `assign-agent` / codespace headless (#194–#199).
 - [x] Espelho `server/cmd/xg` removido (#184): `cursor-pr-review.py`/`release-client.yml` usam o `xg` assado na imagem de CI (`registry.corp/xcorp/xvpn:ci-*`).
 - [x] Ops: SA `ci-xvpn` + `XGIT_TOKEN` ApiKey + self-update (`.github/scripts/ci-self-update-xg.sh`, #187).

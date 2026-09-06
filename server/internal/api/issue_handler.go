@@ -26,30 +26,31 @@ const (
 )
 
 type issueJSON struct {
-	Number              uint              `json:"number"`
-	Title               string            `json:"title"`
-	Body                string            `json:"body"`
-	Status              store.IssueStatus `json:"status"`
-	Labels              []string          `json:"labels"`
-	LabelsDetail        []labelJSON       `json:"labels_detail,omitempty"`
-	Assignees           []string          `json:"assignees"`
-	Milestone           *uint             `json:"milestone,omitempty"`
-	MilestoneTitle      string            `json:"milestone_title,omitempty"`
-	ParentID            *uint             `json:"parent_id,omitempty"`
-	ParentTitle         string            `json:"parent_title,omitempty"`
-	SubIssues           []subIssueJSON    `json:"sub_issues,omitempty"`
-	LinkedMergeRequests []linkedMRJSON    `json:"linked_merge_requests,omitempty"`
-	AuthorID            uint              `json:"author_id"`
-	Author              string            `json:"author"`
-	ThreadID            uint              `json:"thread_id"`
-	ClosedAt            *time.Time        `json:"closed_at,omitempty"`
-	ClosedBy            string            `json:"closed_by,omitempty"`
-	Restricted          bool              `json:"restricted,omitempty"`
-	CreatedAt           time.Time         `json:"created_at"`
-	UpdatedAt           time.Time         `json:"updated_at"`
-	CanClose            bool              `json:"can_close,omitempty"`
-	CanReopen           bool              `json:"can_reopen,omitempty"`
-	CanUpdate           bool              `json:"can_update,omitempty"`
+	Number              uint                `json:"number"`
+	Title               string              `json:"title"`
+	Body                string              `json:"body"`
+	Status              store.IssueStatus   `json:"status"`
+	Labels              []string            `json:"labels"`
+	LabelsDetail        []labelJSON         `json:"labels_detail,omitempty"`
+	Assignees           []string            `json:"assignees"`
+	Milestone           *uint               `json:"milestone,omitempty"`
+	MilestoneTitle      string              `json:"milestone_title,omitempty"`
+	ParentID            *uint               `json:"parent_id,omitempty"`
+	ParentTitle         string              `json:"parent_title,omitempty"`
+	SubIssues           []subIssueJSON      `json:"sub_issues,omitempty"`
+	LinkedMergeRequests []linkedMRJSON      `json:"linked_merge_requests,omitempty"`
+	AuthorID            uint                `json:"author_id"`
+	Author              string              `json:"author"`
+	ThreadID            uint                `json:"thread_id"`
+	ClosedAt            *time.Time          `json:"closed_at,omitempty"`
+	ClosedBy            string              `json:"closed_by,omitempty"`
+	Restricted          bool                `json:"restricted,omitempty"`
+	CreatedAt           time.Time           `json:"created_at"`
+	UpdatedAt           time.Time           `json:"updated_at"`
+	CanClose            bool                `json:"can_close,omitempty"`
+	CanReopen           bool                `json:"can_reopen,omitempty"`
+	CanUpdate           bool                `json:"can_update,omitempty"`
+	AgentRuns           []issueAgentRunJSON `json:"agent_runs,omitempty"`
 }
 
 type subIssueJSON struct {
@@ -147,6 +148,7 @@ func (a *App) enrichIssueJSON(proj store.Project, user store.User, issue store.I
 	}
 	out.SubIssues = a.subIssuesJSON(proj, user, issue.Number)
 	out.LinkedMergeRequests = a.linkedMRsForIssue(proj, issue.Number)
+	out.AgentRuns = a.listRecentIssueAgentRuns(proj, issue.Number, 10)
 	return out
 }
 
@@ -660,7 +662,7 @@ func (a *App) handlePatchIssue(c *gin.Context) {
 		a.applyIssueReopened(proj, issue)
 	}
 	if req.Assignees != nil && len(issue.AssigneeIDs) > 0 {
-		a.applyIssueAssigned(proj, issue)
+		a.applyIssueAssigned(proj, issue, user.Username)
 	}
 	c.JSON(http.StatusOK, a.enrichIssueJSON(proj, user, issue, a.issueJSON(proj, user, issue)))
 }

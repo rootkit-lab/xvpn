@@ -119,6 +119,7 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 		&store.ForgeOrganization{}, &store.OrgMember{}, &store.OrgTeam{}, &store.OrgTeamMember{},
 		&store.Project{}, &store.ProjectMember{}, &store.ProjectStar{}, &store.ProjectPin{}, &store.UserAchievement{}, &store.ProtectedBranch{}, &store.ProjectEnv{}, &store.ProjectEnvironment{}, &store.ProjectWebhook{}, &store.WebhookDelivery{}, &store.ProjectDeployKey{}, &store.MergeRequest{}, &store.MergeRequestReview{}, &store.MergeRequestReviewReaction{}, &store.Issue{}, &store.IssueAttachment{}, &store.ProjectLabel{}, &store.Discussion{}, &store.DiscussionAttachment{}, &store.DiscussionVote{}, &store.DiscussionCommentVote{}, &store.DiscussionPollOption{}, &store.DiscussionPollVote{}, &store.Milestone{}, &store.ProjectRelease{}, &store.ProjectReleaseAsset{}, &store.WorkProject{}, &store.WorkItem{}, &store.CodeSpace{}, &store.CiJob{}, &store.CiAnnotation{},
 		&store.AgentSwarm{}, &store.AgentSwarmMember{}, &store.AgentSwarmRun{},
+		&store.IssueAgentRun{},
 		&store.SecAlert{},
 		&store.ProjectSecTarget{},
 		&store.ForgePackage{}, &store.ForgePackageVersion{},

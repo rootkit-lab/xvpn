@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { api, ApiError, type AgentSwarm, type AgentSwarmMemberInput, type CodespaceLLMSettings } from '@/lib/api'
+import { api, ApiError, type AgentSwarm, type AgentSwarmMemberInput, type CodespaceLLMSettings, type IssueAgentRun } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { codespaceOpenHref } from '@/lib/product-host'
 import { xgitRepoPath } from '@/lib/xgit'
@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { AgentActivityFeed } from '@/components/agent-activity-feed'
 
 type Filter = 'all' | 'mine' | 'attention' | 'active' | 'completed'
-type Tab = 'sessions' | 'swarms'
+type Tab = 'sessions' | 'swarms' | 'runs'
 
 export function XgitAgentsPage() {
   const { org = '', slug = '' } = useParams()
@@ -35,6 +35,13 @@ export function XgitAgentsPage() {
     error: swarmsError,
     reload: reloadSwarms,
   } = usePollingData(fetchSwarms, 15_000, tab === 'swarms')
+  const fetchRuns = useCallback(() => api.listProjectAgentRuns(repo), [repo])
+  const {
+    data: runsData,
+    loading: runsLoading,
+    error: runsError,
+    reload: reloadRuns,
+  } = usePollingData(fetchRuns, 15_000, tab === 'runs')
   const items = data?.items ?? []
   const settings = xgitRepoPath(org, slug, 'settings/secrets')
 
@@ -63,9 +70,22 @@ export function XgitAgentsPage() {
         <Button size="sm" variant={tab === 'swarms' ? 'default' : 'outline'} onClick={() => setTab('swarms')}>
           Swarms
         </Button>
+        <Button size="sm" variant={tab === 'runs' ? 'default' : 'outline'} onClick={() => setTab('runs')}>
+          Runs
+        </Button>
       </div>
 
-      {tab === 'swarms' ? (
+      {tab === 'runs' ? (
+        <AgentRunsPanel
+          org={org}
+          slug={slug}
+          repo={repo}
+          items={runsData?.items ?? []}
+          loading={runsLoading && !runsData}
+          error={runsError}
+          onReload={() => void reloadRuns()}
+        />
+      ) : tab === 'swarms' ? (
         <SwarmsPanel
           org={org}
           slug={slug}
@@ -401,6 +421,94 @@ function SwarmsPanel({
                     Apagar
                   </Button>
                 ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function AgentRunsPanel({
+  org,
+  slug,
+  repo,
+  items,
+  loading,
+  error,
+  onReload,
+}: {
+  org: string
+  slug: string
+  repo: string
+  items: IssueAgentRun[]
+  loading: boolean
+  error: string | null
+  onReload: () => void
+}) {
+  if (loading) return <Skeleton className="h-48 w-full" />
+  if (error) return <p className="text-sm text-destructive">{error}</p>
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">
+          IssueAgentRuns — assign RoleBot dispara worker Cursor / codespace
+        </p>
+        <Button size="sm" variant="outline" onClick={onReload}>
+          Refresh
+        </Button>
+      </div>
+      {items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nenhum run ainda. Assign uma issue a um bot membro.</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {items.map((run) => (
+            <li key={run.id} className="rounded-md border border-border/60 bg-card/40 p-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="outline">{run.status}</Badge>
+                <Link className="text-primary hover:underline" to={xgitRepoPath(org, slug, `issues/${run.issue_number}`)}>
+                  #{run.issue_number}
+                </Link>
+                <span className="text-muted-foreground">@{run.bot_username}</span>
+                {run.agent_label ? <span className="text-xs text-muted-foreground">{run.agent_label}</span> : null}
+              </div>
+              <p className="mt-1 font-mono text-xs text-muted-foreground">{run.id}</p>
+              <div className="mt-2 flex flex-wrap gap-3 text-xs text-muted-foreground">
+                {run.pr_number ? (
+                  <Link className="text-primary hover:underline" to={xgitRepoPath(org, slug, `pulls/${run.pr_number}`)}>
+                    PR #{run.pr_number}
+                  </Link>
+                ) : null}
+                {run.ci_job_number ? (
+                  <Link className="text-primary hover:underline" to={xgitRepoPath(org, slug, `actions/${run.ci_job_number}`)}>
+                    CI #{run.ci_job_number}
+                  </Link>
+                ) : null}
+                {run.codespace_public_id ? (
+                  <a className="text-primary hover:underline" href={codespaceOpenHref({ id: run.codespace_public_id })}>
+                    codespace {run.codespace_public_id.slice(0, 8)}
+                  </a>
+                ) : null}
+                {run.error ? <span className="text-destructive">{run.error}</span> : null}
+                {(run.status === 'failed' || run.status === 'skipped' || run.status === 'cancelled' || run.status === 'succeeded') && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-2"
+                    onClick={() => {
+                      void api
+                        .retryProjectAgentRun(repo, run.id)
+                        .then(() => {
+                          toast.success('Retry enfileirado')
+                          onReload()
+                        })
+                        .catch((e) => toast.error(e instanceof ApiError ? e.message : 'retry falhou'))
+                    }}
+                  >
+                    Retry
+                  </Button>
+                )}
               </div>
             </li>
           ))}

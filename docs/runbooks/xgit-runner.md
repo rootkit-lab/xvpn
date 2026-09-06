@@ -218,3 +218,7 @@ Build/push: [`container-registry.md`](./container-registry.md) · script `server
 ---
 
 O computador de desenvolvimento nao e runner automaticamente. Ele so pode ser usado se estiver registrado como peer, tiver IP WireGuard aceito e possuir Docker/act.
+
+## Assign → bot (`assign-agent`)
+
+O hook de assign a um `RoleBot` cria `IssueAgentRun` e pode enfileirar o workflow `assign-agent` (secret `CURSOR_API_KEY` + `XGIT_TOKEN`). Ver `docs/areas/xgit-agents.md` § Assign → execute. Codespace headless (ProjectEnv `ASSIGN_AGENT_PREFER_CODESPACE`) reusa bootstrap do swarm; fallback = runner.

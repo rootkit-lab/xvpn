@@ -16,6 +16,34 @@ import { cn } from '@/lib/utils'
 export function IssueMetadataSidebar({ org, slug, data }: { org: string; slug: string; data: Issue }) {
   return (
     <aside className="flex flex-col gap-4 text-sm">
+      {data.agent_runs?.length ? (
+        <div>
+          <p className="hud-label mb-2 text-muted-foreground/70">Agent runs</p>
+          <ul className="flex flex-col gap-2">
+            {data.agent_runs.map((run) => (
+              <li key={run.id} className="rounded border border-border/50 p-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline">{run.status}</Badge>
+                  <span className="text-muted-foreground">@{run.bot_username}</span>
+                </div>
+                <p className="mt-1 font-mono text-[10px] text-muted-foreground">{run.id}</p>
+                {run.pr_number ? (
+                  <Link to={xgitPath(`${org}/${slug}/pulls/${run.pr_number}`)} className="text-primary hover:underline">
+                    PR #{run.pr_number}
+                  </Link>
+                ) : null}
+                {run.error ? <p className="mt-1 text-destructive">{run.error}</p> : null}
+              </li>
+            ))}
+          </ul>
+          <Link
+            to={xgitPath(`${org}/${slug}/agents`)}
+            className="mt-2 inline-block text-xs text-primary hover:underline"
+          >
+            Ver todos na Agents page
+          </Link>
+        </div>
+      ) : null}
       <div>
         <p className="hud-label mb-2 text-muted-foreground/70">Development</p>
         {data.linked_merge_requests?.length ? (

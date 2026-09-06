@@ -1737,6 +1737,25 @@ export interface MRDiffResult {
 
 export type IssueStatus = 'open' | 'closed'
 
+export interface IssueAgentRun {
+  id: string
+  issue_number: number
+  bot_username: string
+  status: string
+  codespace_public_id?: string
+  ci_job_id?: number
+  ci_job_number?: number
+  error?: string
+  agent_label?: string
+  pr_number?: number
+  model?: string
+  trigger_actor?: string
+  created_at: string
+  updated_at: string
+  started_at?: string
+  finished_at?: string
+}
+
 export interface IssueLinkedMR {
   number: number
   title: string
@@ -1772,6 +1791,7 @@ export interface Issue {
   parent_title?: string
   sub_issues?: IssueSubIssue[]
   linked_merge_requests?: IssueLinkedMR[]
+  agent_runs?: IssueAgentRun[]
   author_id: number
   author: string
   thread_id: number
@@ -3136,6 +3156,17 @@ export const api = {
       projectAPI(repo, `/agents${q}`),
     )
   },
+  listProjectAgentRuns: (repo: string, opts?: { issue?: number; status?: string }) => {
+    const q = new URLSearchParams()
+    if (opts?.issue) q.set('issue', String(opts.issue))
+    if (opts?.status) q.set('status', opts.status)
+    const qs = q.toString()
+    return request<{ items: IssueAgentRun[] }>(projectAPI(repo, `/agent-runs${qs ? `?${qs}` : ''}`))
+  },
+  getProjectAgentRun: (repo: string, id: string) =>
+    request<IssueAgentRun>(projectAPI(repo, `/agent-runs/${encodeURIComponent(id)}`)),
+  retryProjectAgentRun: (repo: string, id: string) =>
+    request<IssueAgentRun>(projectAPI(repo, `/agent-runs/${encodeURIComponent(id)}/retry`), { method: 'POST' }),
   listProjectSwarms: (repo: string) =>
     request<{ items: AgentSwarm[]; host_cap: number; org_cap: number }>(projectAPI(repo, '/swarms')),
   getProjectSwarm: (repo: string, id: string) => request<AgentSwarm>(projectAPI(repo, `/swarms/${encodeURIComponent(id)}`)),

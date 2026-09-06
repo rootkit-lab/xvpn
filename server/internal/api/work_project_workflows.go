@@ -227,7 +227,7 @@ func (a *App) applyIssueOpened(proj store.Project, user store.User, issue store.
 	}
 	a.applyAutoAddSubIssues(proj, user, issue)
 	if len(issue.AssigneeIDs) > 0 {
-		a.applyIssueAssigned(proj, issue)
+		a.applyIssueAssigned(proj, issue, user.Username)
 	}
 }
 
@@ -385,11 +385,12 @@ func (a *App) applyIssueReopened(proj store.Project, issue store.Issue) {
 	a.moveIssueCards(proj, issue.Number, wfItemReopened, false)
 }
 
-func (a *App) applyIssueAssigned(proj store.Project, issue store.Issue) {
+func (a *App) applyIssueAssigned(proj store.Project, issue store.Issue, triggerActor string) {
 	if len(issue.AssigneeIDs) == 0 {
 		return
 	}
 	a.moveIssueCards(proj, issue.Number, wfItemAssigned, true)
+	a.maybeStartIssueAgentRuns(proj, issue, triggerActor)
 }
 
 func (a *App) applyPRLinked(proj store.Project, mr store.MergeRequest) {

@@ -25,6 +25,7 @@ import { CiRunStatusIcon } from '@/pages/ci-job-page'
 import { MarkdownPreview } from '@/components/markdown-doc'
 import { ReviewReactionsBar } from '@/components/review-reactions-bar'
 import { autolinkForgeMarkdown } from '@/lib/forge-autolink'
+import { MrFilesChangedView } from '@/components/mr-diff-view'
 
 const STATUS_LABEL: Record<MergeRequestStatus, string> = {
   open: 'Open',
@@ -85,7 +86,6 @@ export function MergeRequestPage() {
   const mergeBlocked = Boolean(data?.checks_block) || hasConflicts
   const diffStats = diff ? { additions: diff.additions, deletions: diff.deletions, files: diff.files?.length ?? 0 } : null
   const fileItems = diff?.files ?? []
-  const activeFile = fileItems.find((f) => f.path === selectedFile) ?? fileItems[0]
 
   const agentReviews = useMemo(() => {
     const list: MRReview[] = []
@@ -846,34 +846,11 @@ export function MergeRequestPage() {
                 {diff?.diff || 'No diff.'}
               </pre>
             ) : (
-              <div className="grid gap-3 lg:grid-cols-[minmax(0,280px)_1fr]">
-                <ul className="watch-complication max-h-[32rem] overflow-auto rounded-[18px] divide-y divide-border/60">
-                  {fileItems.map((f) => (
-                    <li key={f.path}>
-                      <button
-                        type="button"
-                        className={cn(
-                          'flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm hover:bg-muted/30',
-                          activeFile?.path === f.path && 'bg-muted/40',
-                        )}
-                        onClick={() => setSelectedFile(f.path)}
-                      >
-                        <span className="truncate font-mono text-xs">{f.path}</span>
-                        <span className="text-xs text-muted-foreground">
-                          <FileStatusLabel status={f.status} />
-                          {' · '}
-                          <span className="text-safe">+{f.additions}</span>
-                          {' '}
-                          <span className="text-destructive">−{f.deletions}</span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <pre className="watch-complication max-h-[32rem] overflow-auto rounded-[18px] p-4 font-mono text-[11px] leading-relaxed">
-                  {activeFile?.patch || 'Select a file.'}
-                </pre>
-              </div>
+              <MrFilesChangedView
+                files={fileItems}
+                selectedPath={selectedFile}
+                onSelectPath={setSelectedFile}
+              />
             )}
           </div>
         ) : null}
@@ -1477,19 +1454,6 @@ git push origin ${targetBranch}`}
   )
 }
 
-function FileStatusLabel({ status }: { status: string }) {
-  const label =
-    status === 'added'
-      ? 'Added'
-      : status === 'deleted'
-        ? 'Deleted'
-        : status === 'renamed'
-          ? 'Renamed'
-          : status === 'copied'
-            ? 'Copied'
-            : 'Modified'
-  return <span>{label}</span>
-}
 
 function MemberChecklist({
   members,

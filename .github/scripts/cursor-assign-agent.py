@@ -37,6 +37,7 @@ Regras:
 - Cria/usa a branch feat/{issue_number}-… (kebab-case curto do título).
 - Commits Conventional Commits em português ou inglês curto.
 - NÃO faças `git push` nem `xg pr create` — o wrapper CI trata disso.
+- NÃO cries walls de Progress/logs na issue; o wrapper posta progresso no PR e checklist na issue.
 - No fim, imprime um resumo curto do que mudou (markdown).
 
 Issue #{issue_number}
@@ -216,6 +217,90 @@ def comment_issue(xg: str, repo: str, number: int, body: str, model: str) -> Non
         Path(path).unlink(missing_ok=True)
 
 
+def comment_pr(xg: str, repo: str, pr_number: int, body: str, model: str) -> None:
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".md", delete=False) as tmp:
+        tmp.write(body if body.endswith("\n") else body + "\n")
+        path = tmp.name
+    try:
+        proc = run(
+            [
+                xg,
+                "pr",
+                "comment",
+                str(pr_number),
+                "--body-file",
+                path,
+                "--cursor",
+                "--model",
+                model,
+                "--repo",
+                repo,
+            ],
+            cwd=REPO_ROOT,
+            timeout=60,
+        )
+        if proc.returncode != 0:
+            log(f"pr comment avisou: {(proc.stderr or proc.stdout or '').strip()}")
+    finally:
+        Path(path).unlink(missing_ok=True)
+
+
+FORBIDDEN_PATH_RE = re.compile(
+    r"(^|/)\.env($|\.)|(^|/)id_rsa|(^|/)id_ed25519|\.pem$|\.ppk$|credentials\.json$"
+    r"|secret|passwd|\.key$",
+    re.I,
+)
+
+
+def list_dirty_paths() -> list[str]:
+    proc = run(["git", "status", "--porcelain", "-uall"], cwd=REPO_ROOT)
+    paths: list[str] = []
+    for line in (proc.stdout or "").splitlines():
+        if not line.strip():
+            continue
+        entry = line[3:]
+        if " -> " in entry:
+            entry = entry.split(" -> ", 1)[1]
+        paths.append(entry.strip())
+    return paths
+
+
+def assert_worktree_hygiene(paths: list[str] | None = None) -> list[str]:
+    """Fail clearly on secrets / unexpected junk before commit+push."""
+    dirty = paths if paths is not None else list_dirty_paths()
+    bad = [p for p in dirty if FORBIDDEN_PATH_RE.search(p)]
+    if bad:
+        raise RuntimeError(
+            "worktree hygiene: ficheiros proibidos no dirty tree: " + ", ".join(bad[:20])
+        )
+    return dirty
+
+
+def mark_issue_checklist(xg: str, repo: str, number: int, body: str) -> str:
+    """Mark unchecked checklist items as done when agent finished."""
+    if not body:
+        return body
+    updated, n = re.subn(r"(?m)^(\s*[-*]\s+)\[ \]", r"\1[x]", body)
+    if n == 0:
+        return body
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".md", delete=False) as tmp:
+        tmp.write(updated if updated.endswith("\n") else updated + "\n")
+        path = tmp.name
+    try:
+        proc = run(
+            [xg, "issue", "edit", str(number), "--body-file", path, "--repo", repo],
+            cwd=REPO_ROOT,
+            timeout=60,
+        )
+        if proc.returncode != 0:
+            log(f"issue checklist edit avisou: {(proc.stderr or proc.stdout or '').strip()}")
+            return body
+        log(f"checklist: marcou {n} item(ns) na issue #{number}")
+        return updated
+    finally:
+        Path(path).unlink(missing_ok=True)
+
+
 def patch_run(repo: str, run_id: str, payload: dict) -> None:
     token = env("XGIT_TOKEN")
     if not token or not run_id:
@@ -262,10 +347,20 @@ def has_changes() -> bool:
 
 
 def commit_all(message: str) -> None:
-    run(["git", "add", "-A"], cwd=REPO_ROOT)
+    dirty = assert_worktree_hygiene()
+    if not dirty:
+        return
+    log("a commitar ficheiros: " + ", ".join(dirty[:40]))
+    run(["git", "add", "-A", "--", *dirty], cwd=REPO_ROOT)
+    staged = run(["git", "diff", "--cached", "--name-only"], cwd=REPO_ROOT)
+    staged_paths = [ln for ln in (staged.stdout or "").splitlines() if ln.strip()]
+    assert_worktree_hygiene(staged_paths)
     proc = run(["git", "commit", "-m", message], cwd=REPO_ROOT)
     if proc.returncode != 0:
         raise RuntimeError((proc.stderr or proc.stdout or "git commit falhou").strip())
+    leftover = list_dirty_paths()
+    if leftover:
+        raise RuntimeError("worktree hygiene: dirty tree apos commit (nao esperado): " + ", ".join(leftover[:20]))
 
 
 def ensure_git_identity(bot: str) -> None:
@@ -467,8 +562,7 @@ def main() -> int:
             xg,
             args.repo,
             issue_number,
-            f"▶️ **Agent run** `{args.run_id}` iniciado (bot `{args.bot}`, model `{model}`).\n"
-            f"Branch alvo: `{branch}`.",
+            f"▶️ Agent `{args.run_id}` iniciado (`{args.bot}` / `{model}`). Branch `{branch}`.",
             model,
         )
 
@@ -498,15 +592,24 @@ def main() -> int:
         pr_title = title if title.lower().startswith(("feat", "fix", "chore", "docs")) else f"feat: {title}"
         pr_number = create_pr(xg, args.repo, issue_number, pr_title, branch, summary[:4000])
 
-        comment_issue(
-            xg,
-            args.repo,
-            issue_number,
-            f"✅ **Agent run** `{args.run_id}` concluiu.\n"
-            + (f"PR #{pr_number} aberto.\n" if pr_number else "PR: ver branches recentes.\n")
-            + f"\n<details><summary>Resumo</summary>\n\n{summary[:3000]}\n\n</details>",
-            model,
+        # Checklist na issue + resumo curto; detalhe tecnico vai para o PR.
+        mark_issue_checklist(xg, args.repo, issue_number, body)
+        short = summary.strip().splitlines()
+        short_txt = "\n".join(short[:8])[:800] if short else "_sem resumo_"
+        issue_done = (
+            f"✅ Agent `{args.run_id}` concluiu."
+            + (f" PR #{pr_number}." if pr_number else " (PR: ver branches.)")
+            + f"\n\n{short_txt}"
         )
+        comment_issue(xg, args.repo, issue_number, issue_done, model)
+        if pr_number:
+            comment_pr(
+                xg,
+                args.repo,
+                pr_number,
+                f"## Progress — assign-agent `{args.run_id}`\n\n{summary[:6000]}",
+                model,
+            )
         payload: dict = {
             "status": "succeeded",
             "agent_label": agent_label,
@@ -527,7 +630,7 @@ def main() -> int:
                 xg,
                 args.repo,
                 issue_number,
-                f"❌ **Agent run** `{args.run_id}` falhou:\n```\n{msg[:1500]}\n```",
+                f"❌ Agent `{args.run_id}` falhou: `{msg[:400]}`",
                 model,
             )
         except Exception:  # noqa: BLE001

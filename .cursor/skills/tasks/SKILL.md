@@ -19,13 +19,13 @@ Template canónico: [`docs/templates/issue-body.md`](../../../docs/templates/iss
 |---------------------|--------------------------------------|
 | "muda", "altera", "refina", "adiciona", "remove do escopo" | `xg issue edit N --body-file` com body actualizado |
 | **Início de implementação** | `update-issue.sh start N --assign <user>` → board **In Progress** |
-| Progresso / commit entregue | `update-issue.sh comment N` — **obrigatório**, mín. 1× por sessão |
+| Progresso / commit entregue | **PR comment** (`xg pr comment`) com detalhe; na issue so checklist/`- [x]` + nota curta (#206) |
 | Pedido vago — "como melhorar?" | `update-issue.sh melhorar N "…" "…"` com 1–3 quick wins |
 | **Tarefa concluída (resultado)** | `/entregar --resultado-file` (ou `xg issue comment N`) posta o **resultado** na issue |
 | Merge / critérios cumpridos | `update-issue.sh done N --close` → board **Done** + `xg issue close` |
 | Nova tarefa | `xg issue create` com template completo + `--assignee` |
 
-**Nunca** implemente sem comentário na issue. **Nunca** deixe board desalinhado (Todo enquanto trabalha; Done só após aceite).
+**Nunca** implemente sem sincronizar a issue (checklist/nota curta). Evite walls de Progress na issue — detalhe no PR (#206). **Nunca** deixe board desalinhado (Todo enquanto trabalha; Done só após aceite).
 
 ### Commits pequenos + travou → sub-issue
 

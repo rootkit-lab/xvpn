@@ -1,3 +1,7 @@
+# Anotar progresso
+
+> Detalhe tecnico -> `xg pr comment` (#206). Issue: checklist + nota curta.
+
 # /anotar — progresso na issue
 
 Comentar o andamento na issue da branch (obrigatório por sessão de trabalho).

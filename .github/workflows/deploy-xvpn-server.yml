@@ -28,6 +28,17 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      - name: Instala OpenSSH client (act)
+        run: |
+          # Container act do xvpn-runner muitas vezes nao traz ssh(1).
+          if command -v ssh >/dev/null 2>&1; then
+            echo "ssh ja disponivel: $(command -v ssh)"
+            exit 0
+          fi
+          SUDO=""
+          if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
+          $SUDO apt-get update -qq
+          $SUDO apt-get install -y --no-install-recommends openssh-client
       - name: Deploy remoto (sobrevive ao restart do host API)
         env:
           ONLY: ${{ inputs.only }}

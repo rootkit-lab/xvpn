@@ -22,7 +22,7 @@ Sincroniza a issue XGIT **sem parar o teu fluxo**. A issue é a **fonte segura**
 .cursor/skills/tasks/scripts/update-issue.sh start N --assign rootkit
 
 # Progresso
-.cursor/skills/tasks/scripts/update-issue.sh comment N "## Progresso
+.cursor/skills/tasks/scripts/update-issue.sh comment N "## Progress (preferir PR comment; issue so nota curta #206)
 - feito: …
 - pendente: …"
 
@@ -40,6 +40,6 @@ cp docs/templates/issue-body.md /tmp/issue-body.md   # editar
 
 ## Agente
 
-- **Proibido** trabalhar sem `comment` na issue.
+- **Proibido** walls de Progress na issue (#206); detalhe no PR, checklist/nota curta na issue.
 - **In Progress** ao implementar; **Done** só após aceite.
 - Mudança de plano no chat → `body` **antes** de codificar.

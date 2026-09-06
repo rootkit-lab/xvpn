@@ -59,6 +59,14 @@ Gates: só `RoleBot` + membership; humanos continuam só a mover o board. Sem `C
 
 Runbooks: [`forge-service-account.md`](../runbooks/forge-service-account.md), [`xgit-runner.md`](../runbooks/xgit-runner.md), [`codespaces.md`](../runbooks/codespaces.md).
 
+
+## Higiene de progresso (#206)
+
+- **Detalhe tecnico / Progress walls** -> `xg pr comment` (MR) assim que existir PR.
+- **Issue** fica limpa: checklist `- [ ]` -> `- [x]` no body + comentario curto (resumo + link do PR).
+- O worker `cursor-assign-agent.py` ja faz isto: progresso no PR, checklist na issue, e falha se o dirty tree tiver secrets/paths proibidos.
+- Antes do PR: nota curta na issue (sem wall de logs).
+
 ## Próximos passos (iterativo)
 
 - [x] Endpoint de token de **service account** no forge (pré-req de bots em Actions **e** do self-update permanente do `xg` — #184 / #186).

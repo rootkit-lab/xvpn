@@ -89,6 +89,9 @@ systemctl restart xvpn-server
 
 ## Action `deploy-xvpn-server` (Fase 71.4)
 
+O job corre no **container act**. O binario `ssh` **nao** vem na imagem por omissao — o workflow instala `openssh-client` (apt) antes do deploy remoto (issue #205).
+
+
 Dispatch manual (XGIT Actions / `xg actions run`):
 
 ```bash

@@ -55,6 +55,8 @@ Quando um humano **assign** uma issue a um utilizador `RoleBot` (SA forge com `f
 
 Gates: só `RoleBot` + membership; humanos continuam só a mover o board. Sem `CURSOR_API_KEY` o job fica **verde** e o run passa a `skipped`. Model default `composer-2.5` (override `ASSIGN_AGENT_MODEL`).
 
+> **Smoke (#203):** assign `ci-xvpn` → `IssueAgentRun` + `git push` após fix #260 (`rejectSecretPush` / `privateKeyNeedles`); deploy servidor `a2d029d`.
+
 Runbooks: [`forge-service-account.md`](../runbooks/forge-service-account.md), [`xgit-runner.md`](../runbooks/xgit-runner.md), [`codespaces.md`](../runbooks/codespaces.md).
 
 ## Próximos passos (iterativo)

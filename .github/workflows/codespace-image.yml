@@ -3,6 +3,8 @@
 # Corre via SSH no hub (mesmo padrão de deploy-xvpn-server): o container act
 # NÃO tem Docker Engine / DinD. O build usa o daemon do host.
 #
+# Auth: ProjectEnv secret XVPN_DEPLOY_SSH_KEY (+ var opcional XVPN_DEPLOY_HOST).
+#
 # Disparo: workflow_dispatch ou push em main nos paths DX.
 # Não reconstrói em todo push do monorepo. Não usa ihuull/codespace como CI.
 name: codespace-image
@@ -42,18 +44,51 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: Instala OpenSSH client (act)
+        run: |
+          if command -v ssh >/dev/null 2>&1; then
+            echo "ssh ja disponivel: $(command -v ssh)"
+            exit 0
+          fi
+          SUDO=""
+          if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
+          $SUDO apt-get update -qq
+          $SUDO apt-get install -y --no-install-recommends openssh-client
       - name: Build DX no host (SSH)
         env:
           TAG: ${{ inputs.tag || '1.98.2' }}
           NO_PUSH: ${{ inputs.no_push || 'false' }}
           XVPN_DEPLOY_HOST: ${{ vars.XVPN_DEPLOY_HOST }}
+          XVPN_DEPLOY_SSH_KEY: ${{ secrets.XVPN_DEPLOY_SSH_KEY }}
         run: |
           set -euo pipefail
-          HOST="${XVPN_DEPLOY_HOST:-root@127.0.0.1}"
+          # Mesmo default que deploy.sh — act não vê ~/.ssh do host (#208).
+          HOST="${XVPN_DEPLOY_HOST:-root@66.29.147.100}"
           TAG="${TAG:-1.98.2}"
           NO_PUSH="${NO_PUSH:-false}"
           echo "=== codespace-image tag=${TAG} no_push=${NO_PUSH} host=${HOST} ==="
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+
+          if [ -z "${XVPN_DEPLOY_SSH_KEY:-}" ]; then
+            cat >&2 <<'ERR'
+ERROR: secrets.XVPN_DEPLOY_SSH_KEY is empty.
+
+The act container has no host ~/.ssh. Set ProjectEnv secret
+XVPN_DEPLOY_SSH_KEY (OpenSSH private key authorized on the deploy
+host) and optionally var XVPN_DEPLOY_HOST (default:
+root@66.29.147.100, same as deploy.sh).
+
+See docs/runbooks/deploy-xvpn-server.md § Action.
+ERR
+            exit 1
+          fi
+
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s\n' "$XVPN_DEPLOY_SSH_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+
+          ssh -i "$KEY_FILE" -o IdentitiesOnly=yes \
+            -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             "${HOST}" \
             "TAG=${TAG} NO_PUSH=${NO_PUSH} bash -s" <<'REMOTE'
           set -euo pipefail

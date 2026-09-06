@@ -4,6 +4,7 @@
 # no host NÃO mata este job. O finish do CiJob tem retry no xvpn-runner.
 #
 # Pré-requisitos: ver docs/runbooks/deploy-xvpn-server.md § Action.
+# Auth SSH: ProjectEnv secret XVPN_DEPLOY_SSH_KEY (+ var opcional XVPN_DEPLOY_HOST).
 name: deploy-xvpn-server
 
 on:
@@ -44,16 +45,41 @@ jobs:
           ONLY: ${{ inputs.only }}
           FORCE: ${{ inputs.force }}
           XVPN_DEPLOY_HOST: ${{ vars.XVPN_DEPLOY_HOST }}
+          XVPN_DEPLOY_SSH_KEY: ${{ secrets.XVPN_DEPLOY_SSH_KEY }}
         run: |
           set -euo pipefail
-          HOST="${XVPN_DEPLOY_HOST:-root@127.0.0.1}"
+          # Mesmo default que deploy.sh — NÃO usar 127.0.0.1: o container act
+          # não partilha ~/.ssh do host nem network host (issue #208 / job #1791).
+          HOST="${XVPN_DEPLOY_HOST:-root@66.29.147.100}"
           ONLY="${ONLY:-server}"
           echo "=== deploy Action only=${ONLY} host=${HOST} ==="
+
+          if [ -z "${XVPN_DEPLOY_SSH_KEY:-}" ]; then
+            cat >&2 <<'ERR'
+ERROR: secrets.XVPN_DEPLOY_SSH_KEY is empty.
+
+The act container has no host ~/.ssh. Set ProjectEnv secret
+XVPN_DEPLOY_SSH_KEY (OpenSSH private key authorized on the deploy
+host) and optionally var XVPN_DEPLOY_HOST (default:
+root@66.29.147.100, same as deploy.sh).
+
+See docs/runbooks/deploy-xvpn-server.md § Action.
+ERR
+            exit 1
+          fi
+
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          # Preserve newlines in the PEM/OpenSSH key from ProjectEnv.
+          printf '%s\n' "$XVPN_DEPLOY_SSH_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+
           FORCE_FLAG=""
           if [ "${FORCE:-false}" = "true" ]; then FORCE_FLAG="--force"; fi
           # SSH para o hub — o container act não partilha PID/systemd com o host.
           # O script no host faz: maintenance on → build/swap/restart → health → maintenance off.
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+          ssh -i "$KEY_FILE" -o IdentitiesOnly=yes \
+            -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             "${HOST}" \
             "ONLY=${ONLY} FORCE_FLAG='${FORCE_FLAG}' bash -s" <<'REMOTE'
           set -euo pipefail

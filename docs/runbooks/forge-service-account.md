@@ -55,6 +55,7 @@ Workflows `release-client` e `cursor-review` usam a composite [`.github/actions/
 2. Cache hit em `$XCLI_CACHE_DIR` / `$XDG_CACHE_HOME/x-cli/bin/xg-<sha12>` → só instala
 3. Senão: reutiliza `src/` (fetch/reset) ou shallow clone, build, grava bin no cache
 4. Sem `XGIT_TOKEN`, mantém o `xg` assado na imagem `ci-*`
+5. Com `XGIT_TOKEN`, regista um **git credential helper** para `https://xgit.corp.ihuull.com/` (`XCLI_GIT_USER` + `XGIT_TOKEN`) para o resto do job — necessário para `git push` (ex. `assign-agent`). O remote do workspace permanece sem secret no URL; o helper só responde a `get`.
 
 O remote URL do cache **não** fica com a ApiKey (scrub após fetch). Manter últimos `XCLI_CACHE_KEEP` (default 5) bins.
 

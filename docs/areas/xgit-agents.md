@@ -50,7 +50,7 @@ Quando um humano **assign** uma issue a um utilizador `RoleBot` (SA forge com `f
 1. `applyIssueAssigned` move o card (comportamento antigo) e chama `maybeStartIssueAgentRuns`.
 2. Cria `store.IssueAgentRun` (`iar-…`) com idempotency `iar:<project>:<issue>:<bot>` (não confundir com `AgentSwarmRun`).
 3. Se `ProjectEnv` `ASSIGN_AGENT_PREFER_CODESPACE=true`, tenta codespace remoto + bootstrap headless (`agent-runner`); senão (ou se falhar) enfileira workflow **`assign-agent`** (`workflow_dispatch` / `repository_dispatch` `assign_agent`).
-4. Worker (`.github/scripts/cursor-assign-agent.py`): `CURSOR_API_KEY` + `XGIT_TOKEN` → Cursor CLI `agent -p --force --trust` → branch `feat/<N>-…` → `xg pr create` com `Closes #<N>` → comentários com `--cursor` (`agent_label`) → `PATCH /agent-runs/:id`.
+4. Worker (`.github/scripts/cursor-assign-agent.py`): `CURSOR_API_KEY` + `XGIT_TOKEN` → Cursor CLI `agent -p --force --trust` → branch `feat/<N>-…` → **`git push` via Basic** (`setup-xg` credential helper + fallback `https://<bot>:<token>@host/…`) → `xg pr create` com `Closes #<N>` → comentários com `--cursor` (`agent_label`) → `PATCH /agent-runs/:id`.
 5. UI: Agents page aba **Runs**; issue sidebar mostra `agent_runs`; API `GET/PATCH …/agent-runs` + `POST …/retry`.
 
 Gates: só `RoleBot` + membership; humanos continuam só a mover o board. Sem `CURSOR_API_KEY` o job fica **verde** e o run passa a `skipped`. Model default `composer-2.5` (override `ASSIGN_AGENT_MODEL`).

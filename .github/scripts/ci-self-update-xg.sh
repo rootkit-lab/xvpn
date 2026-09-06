@@ -68,6 +68,47 @@ fi
 
 AUTH_URL="https://${XCLI_GIT_USER}:${TOKEN}@${host}/${XCLI_REPO}.git"
 
+# Credenciais HTTPS do forge para o workspace do job (git push/pull em xcorp/…).
+# O clone do x-cli usa AUTH_URL pontual e depois faz scrub; o helper abaixo fica
+# activo para o resto do job sem embutir o secret no remote URL do repo alvo.
+configure_workspace_git_auth() {
+  local helper_dir helper
+  helper_dir="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/xgit-git-auth"
+  mkdir -p "$helper_dir"
+  helper="$helper_dir/credential-helper.sh"
+  # Username baked in (bot pode variar por workflow); password lida de XGIT_TOKEN no get.
+  cat > "$helper" <<EOF
+#!/usr/bin/env bash
+# git credential helper — XGIT Smart HTTP Basic (forge_username + ApiKey xvpn_…).
+# Só responde a "get"; nunca grava. Host: ${host}
+case "\${1:-}" in
+  get)
+    proto=""; h=""
+    while IFS= read -r line; do
+      [ -z "\$line" ] && break
+      case "\$line" in
+        protocol=*) proto="\${line#protocol=}" ;;
+        host=*) h="\${line#host=}" ;;
+      esac
+    done
+    if [ "\$proto" = "https" ] && [ "\$h" = "${host}" ]; then
+      printf 'username=%s\n' '${XCLI_GIT_USER}'
+      printf 'password=%s\n' "\${XGIT_TOKEN}"
+    fi
+    ;;
+esac
+EOF
+  chmod 700 "$helper"
+  # Limpa helpers prévios deste host e regista o nosso (persistente no container do job).
+  git config --global --unset-all "credential.https://${host}.helper" 2>/dev/null || true
+  git config --global "credential.https://${host}.helper" "!${helper}"
+  # Evita prompt interativo se o helper falhar.
+  git config --global "credential.https://${host}.useHttpPath" false
+  echo "ci-self-update-xg: git credential helper → https://${host}/ (user ${XCLI_GIT_USER})"
+}
+
+configure_workspace_git_auth
+
 # SHA do HEAD remoto (shallow); se falhar, fallback ao binário assado.
 SHA=""
 if SHA_LINE=$(git ls-remote "$AUTH_URL" HEAD 2>/dev/null | head -n1); then

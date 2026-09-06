@@ -84,6 +84,8 @@ jobs:
         env:
           CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
           XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}
+          # Mesmo bot que setup-xg (Basic git Smart HTTP) — helper + fallback user:token.
+          XCLI_GIT_USER: ${{ github.event_name == 'workflow_dispatch' && inputs.bot_username || github.event.client_payload.bot_username || 'ci-xvpn' }}
           CURSOR_MODEL: ${{ github.event_name == 'workflow_dispatch' && inputs.model || github.event.client_payload.model || 'composer-2.5' }}
           ASSIGN_ISSUE_NUMBER: ${{ github.event_name == 'workflow_dispatch' && inputs.issue_number || github.event.client_payload.issue_number }}
           ASSIGN_RUN_PUBLIC_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.run_public_id || github.event.client_payload.run_public_id }}

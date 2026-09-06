@@ -268,10 +268,83 @@ def commit_all(message: str) -> None:
         raise RuntimeError((proc.stderr or proc.stdout or "git commit falhou").strip())
 
 
-def push_branch(branch: str) -> None:
+def ensure_git_identity(bot: str) -> None:
+    """Identity local ao repo — commits do worker sem depender do gitconfig do runner."""
+    bot = (bot or "ci-xvpn").strip() or "ci-xvpn"
+    email = f"{bot}@users.noreply.xgit.corp.ihuull.com"
+    run(["git", "config", "user.name", bot], cwd=REPO_ROOT)
+    run(["git", "config", "user.email", email], cwd=REPO_ROOT)
+
+
+def forge_host() -> str:
+    base = env("XGIT_URL") or XGIT_URL_DEFAULT
+    host = base.removeprefix("https://").removeprefix("http://")
+    return host.split("/", 1)[0] or "xgit.corp.ihuull.com"
+
+
+def scrub_remote_url(url: str) -> str:
+    """Remove userinfo de https://user:token@host/... → https://host/..."""
+    url = (url or "").strip()
+    if "://" not in url:
+        return url
+    scheme, rest = url.split("://", 1)
+    if "@" in rest:
+        rest = rest.split("@", 1)[1]
+    return f"{scheme}://{rest}"
+
+
+def auth_remote_url(public_url: str, user: str, token: str) -> str:
+    """https://user:token@host/org/slug.git — token URL-encoded."""
+    from urllib.parse import quote
+
+    public = scrub_remote_url(public_url)
+    if "://" not in public:
+        raise RuntimeError(f"remote origin inválido: {public_url!r}")
+    scheme, rest = public.split("://", 1)
+    user_q = quote(user, safe="")
+    token_q = quote(token, safe="")
+    return f"{scheme}://{user_q}:{token_q}@{rest}"
+
+
+def push_branch(branch: str, *, bot: str = "ci-xvpn") -> None:
+    """git push com Basic forge SA (docs: https://forge_username:xvpn_…@host/org/slug.git).
+
+    Preferência:
+    1. credential helper do setup-xg (XGIT_TOKEN no env) — remote público intacto
+    2. fallback: remote set-url temporário com user:token, scrub no finally
+    """
+    token = env("XGIT_TOKEN")
+    user = env("XCLI_GIT_USER") or bot or "ci-xvpn"
+    if not token:
+        raise RuntimeError(
+            "XGIT_TOKEN ausente — não consigo autenticar git push "
+            "(precisa ApiKey SA com scopes forge+git; ver docs/runbooks/forge-service-account.md)"
+        )
+
+    origin = run(["git", "remote", "get-url", "origin"], cwd=REPO_ROOT)
+    public = scrub_remote_url((origin.stdout or "").strip())
+    if not public:
+        host = forge_host()
+        repo = env("XGIT_REPO") or env("GITHUB_REPOSITORY") or "xcorp/xvpn"
+        public = f"https://{host}/{repo}.git"
+
+    # Tentativa 1: helper / credenciais já configuradas (setup-xg).
     proc = run(["git", "push", "-u", "origin", branch], cwd=REPO_ROOT, timeout=180)
-    if proc.returncode != 0:
-        raise RuntimeError((proc.stderr or proc.stdout or "git push falhou").strip())
+    if proc.returncode == 0:
+        return
+
+    err1 = (proc.stderr or proc.stdout or "").strip()
+    log(f"git push sem auth URL falhou — a tentar remote user:token ({user}@…): {err1[:240]}")
+
+    auth_url = auth_remote_url(public, user, token)
+    try:
+        run(["git", "remote", "set-url", "origin", auth_url], cwd=REPO_ROOT)
+        proc2 = run(["git", "push", "-u", "origin", branch], cwd=REPO_ROOT, timeout=180)
+        if proc2.returncode != 0:
+            raise RuntimeError((proc2.stderr or proc2.stdout or "git push falhou").strip())
+    finally:
+        # Nunca deixar ApiKey no remote URL do workspace.
+        run(["git", "remote", "set-url", "origin", public], cwd=REPO_ROOT)
 
 
 def create_pr(xg: str, repo: str, issue: int, title: str, branch: str, summary: str) -> int | None:
@@ -390,6 +463,7 @@ def main() -> int:
             model,
         )
 
+        ensure_git_identity(args.bot)
         ensure_branch(branch)
         agent_bin = ensure_agent()
         prompt = PROMPT.format(
@@ -411,7 +485,7 @@ def main() -> int:
             commit_all(f"{title}\n\nImplemented via assign-agent for #{issue_number}.")
 
         # Always try push if branch diverged from remote
-        push_branch(branch)
+        push_branch(branch, bot=args.bot)
         pr_title = title if title.lower().startswith(("feat", "fix", "chore", "docs")) else f"feat: {title}"
         pr_number = create_pr(xg, args.repo, issue_number, pr_title, branch, summary[:4000])
 

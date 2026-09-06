@@ -69,16 +69,14 @@ jobs:
           echo "=== codespace-image tag=${TAG} no_push=${NO_PUSH} host=${HOST} ==="
 
           if [ -z "${XVPN_DEPLOY_SSH_KEY:-}" ]; then
-            cat >&2 <<'ERR'
-ERROR: secrets.XVPN_DEPLOY_SSH_KEY is empty.
-
-The act container has no host ~/.ssh. Set ProjectEnv secret
-XVPN_DEPLOY_SSH_KEY (OpenSSH private key authorized on the deploy
-host) and optionally var XVPN_DEPLOY_HOST (default:
-root@66.29.147.100, same as deploy.sh).
-
-See docs/runbooks/deploy-xvpn-server.md § Action.
-ERR
+            echo "ERROR: secrets.XVPN_DEPLOY_SSH_KEY is empty." >&2
+            echo "" >&2
+            echo "The act container has no host ~/.ssh. Set ProjectEnv secret" >&2
+            echo "XVPN_DEPLOY_SSH_KEY (OpenSSH private key authorized on the deploy" >&2
+            echo "host) and optionally var XVPN_DEPLOY_HOST (default:" >&2
+            echo "root@66.29.147.100, same as deploy.sh)." >&2
+            echo "" >&2
+            echo "See docs/runbooks/deploy-xvpn-server.md § Action." >&2
             exit 1
           fi
 

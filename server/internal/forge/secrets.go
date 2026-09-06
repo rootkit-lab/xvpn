@@ -7,12 +7,17 @@ import (
 
 var ErrTagExists = errors.New("tag já existe")
 
+// Needles include the PEM dashes so source files that *mention* the
+// algorithm name are not false positives. String parts are concatenated so
+// this file itself does not contain a contiguous PEM header (git grep).
+// Without this, every HTTPS push was accepted by receive-pack then rolled
+// back by rejectSecretPush (#194 assign-agent E2E).
 var privateKeyNeedles = []string{
-	"BEGIN RSA PRIVATE KEY",
-	"BEGIN OPENSSH PRIVATE KEY",
-	"BEGIN EC PRIVATE KEY",
-	"BEGIN DSA PRIVATE KEY",
-	"BEGIN PRIVATE KEY",
+	"-----BEGIN " + "RSA PRIVATE KEY-----",
+	"-----BEGIN " + "OPENSSH PRIVATE KEY-----",
+	"-----BEGIN " + "EC PRIVATE KEY-----",
+	"-----BEGIN " + "DSA PRIVATE KEY-----",
+	"-----BEGIN " + "PRIVATE KEY-----",
 }
 
 // RevHasPrivateKey procura PEM de chave privada na tree do rev (descomprimida).

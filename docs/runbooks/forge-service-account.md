@@ -57,6 +57,8 @@ Workflows `release-client` e `cursor-review` usam a composite [`.github/actions/
 4. Sem `XGIT_TOKEN`, mantém o `xg` assado na imagem `ci-*`
 5. Com `XGIT_TOKEN`, regista um **git credential helper** para `https://xgit.corp.ihuull.com/` (`XCLI_GIT_USER` + `XGIT_TOKEN`) para o resto do job — necessário para `git push` (ex. `assign-agent`). O remote do workspace permanece sem secret no URL; o helper só responde a `get`.
 
+> **Nota (#194 E2E):** `rejectSecretPush` faz `git grep` de `-----BEGIN … PRIVATE KEY-----` na tree do tip. Needles sem os hífens PEM faziam match em `server/internal/forge/secrets.go` e **apagavam** o ref depois do `unpack ok` — `xg pr create` via HTTPS falhava com `branch inexistente`. Corrigido em `privateKeyNeedles`.
+
 O remote URL do cache **não** fica com a ApiKey (scrub após fetch). Manter últimos `XCLI_CACHE_KEEP` (default 5) bins.
 
 ```yaml

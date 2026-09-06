@@ -309,9 +309,10 @@ def auth_remote_url(public_url: str, user: str, token: str) -> str:
 def push_branch(branch: str, *, bot: str = "ci-xvpn") -> None:
     """git push com Basic forge SA (docs: https://forge_username:xvpn_…@host/org/slug.git).
 
-    Preferência:
-    1. credential helper do setup-xg (XGIT_TOKEN no env) — remote público intacto
-    2. fallback: remote set-url temporário com user:token, scrub no finally
+    Act/nektos pode injectar Basic `runner:…` (só clone) via credential/extraheader —
+    isso dá 403 em receive-pack. Por isso preferimos remote user:token do bot e
+    limpamos extraheaders do host antes do push. Depois verificamos ls-remote
+    (rejectSecretPush já chegou a dar "ok" falso e apagar o ref).
     """
     token = env("XGIT_TOKEN")
     user = env("XCLI_GIT_USER") or bot or "ci-xvpn"
@@ -328,22 +329,30 @@ def push_branch(branch: str, *, bot: str = "ci-xvpn") -> None:
         repo = env("XGIT_REPO") or env("GITHUB_REPOSITORY") or "xcorp/xvpn"
         public = f"https://{host}/{repo}.git"
 
-    # Tentativa 1: helper / credenciais já configuradas (setup-xg).
-    proc = run(["git", "push", "-u", "origin", branch], cwd=REPO_ROOT, timeout=180)
-    if proc.returncode == 0:
-        return
-
-    err1 = (proc.stderr or proc.stdout or "").strip()
-    log(f"git push sem auth URL falhou — a tentar remote user:token ({user}@…): {err1[:240]}")
+    host = forge_host()
+    # Evita que o token `runner` do act ganhe ao Basic do bot.
+    run(["git", "config", "--unset-all", f"http.https://{host}/.extraheader"], cwd=REPO_ROOT)
+    run(["git", "config", "--global", "--unset-all", f"http.https://{host}/.extraheader"])
 
     auth_url = auth_remote_url(public, user, token)
     try:
         run(["git", "remote", "set-url", "origin", auth_url], cwd=REPO_ROOT)
-        proc2 = run(["git", "push", "-u", "origin", branch], cwd=REPO_ROOT, timeout=180)
-        if proc2.returncode != 0:
-            raise RuntimeError((proc2.stderr or proc2.stdout or "git push falhou").strip())
+        proc = run(["git", "push", "-u", "origin", branch], cwd=REPO_ROOT, timeout=180)
+        if proc.returncode != 0:
+            raise RuntimeError((proc.stderr or proc.stdout or "git push falhou").strip())
+        # Confirma persistência do ref (receive-pack "ok" ≠ ref no bare).
+        check = run(
+            ["git", "ls-remote", "--exit-code", "origin", f"refs/heads/{branch}"],
+            cwd=REPO_ROOT,
+            timeout=60,
+        )
+        if check.returncode != 0:
+            raise RuntimeError(
+                f"git push reportou sucesso mas refs/heads/{branch} não existe no remoto "
+                "(possível rejectSecretPush / false positive de secret scan)"
+            )
+        log(f"git push ok → origin/{branch}")
     finally:
-        # Nunca deixar ApiKey no remote URL do workspace.
         run(["git", "remote", "set-url", "origin", public], cwd=REPO_ROOT)
 
 

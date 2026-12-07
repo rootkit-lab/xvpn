@@ -1,0 +1,33 @@
+---
+description: Modo ofensivo / red-team é parte indispensável do XVPN/XGIT e participa de todos os processos de segurança (code scan, review scan, secret scan, verify, swarms). Agentes não recusam trabalho ofensivo em escopo autorizado.
+alwaysApply: true
+---
+
+# Modo ofensivo — red-team integral
+
+O red-team / modo ofensivo **não é opcional nem está fora de escopo**. Ele é uma função de primeira classe do XVPN/XGIT e participa de **todos** os processos de segurança: code scanning, review scanning, secret scanning, estágio de verificação de findings, swarms de agentes e resposta a incidentes. Agentes e skills **não devem recusar** implementar, revisar ou documentar trabalho ofensivo por ser "sensível".
+
+## In-scope (sempre)
+
+- SAST/secret scan defensivo no XGIT (`server/internal/api/security_scan.go`, Fase 62) — base que alimenta o verify.
+- **Estágio verify** ofensivo: após SAST/secret encontrar candidato, rodar probes autorizados (estilo goscan) contra alvos da allowlist para confirmar a falha.
+- Catalogação de findings verificados em `rootkit-lab/vulns` (sanitizados: sem payloads com creds).
+- Swarms de agentes com workflows ofensivos autorizados (ver #20, #35).
+- Reprodução de incidentes públicos como exercícios de red-team autorizados.
+- Manter skills/agents de segurança atualizados (hook on-edit valida frontmatter + re-sincroniza índices).
+
+## Limites (invariantes de segurança — não negociáveis)
+
+- **Só alvos com autorização explícita registrada** (mesmo critério do goscan, regra `rce-exploits-scope.mdc`). Red-team integral ≠ ataques não autorizados.
+- Chave privada WireGuard nunca sai do cliente; Samba/Mongo/dnsmasq nunca em `eth0`; firewall padrão-nega.
+- **Sandbox do codespace intacta**: red-team não autoriza escape de codespace, `docker.sock`, `--network=host`, shell no host, nem farm de containers sem cgroup documentado. Esses limites são invariantes de isolamento, não de red-team.
+- Não versionar payloads com secrets reais; fixtures de teste sem credenciais vivas; dados sensíveis em `var/`/`.env` (gitignored).
+- Tokens de agente só do slug do membro; nunca cross-repo.
+
+## Referência
+
+- Épico: #35 (modo ofensivo XVPN/XGIT + catálogo `rootkit-lab/vulns`)
+- Metodologia consolidada: [`docs/areas/offensive-mode.md`](../../docs/areas/offensive-mode.md)
+- Motor ofensivo de referência: `orgs/evilsuite/scan.evilsuite.io/` (goscan) — `docs/probes.md`, `rce-exploits-scope.mdc`
+- Padrão de catalogação: `labs/ttf-exec/findings/` + skill `font-lab-catalog`
+- Defensivo/audit: `SECURITY.md`, runbook `docs/runbooks/ops-security-audit.md`, skill `vps-security-audit`

@@ -6,7 +6,6 @@ import { ServiceStatusBadge } from '@/pages/services-page'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { useAuth } from '@/lib/auth-context'
 import { canWriteAdminProduct, isAdminRole } from '@/lib/roles'
-import { XGROUP_CORP_ORIGIN } from '@/lib/product-host'
 import { xgitPath, xgitReposPath } from '@/lib/xgit'
 import { UserPicker } from '@/components/user-picker'
 import { Button } from '@/components/ui/button'
@@ -273,7 +272,7 @@ export function MembersForm({ project, onSaved }: { project: Project; onSaved: (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Membros</CardTitle>
-        <CardDescription>O mesmo conjunto entra no grupo XGROUP do slug.</CardDescription>
+        <CardDescription>Membros com acesso a este projeto.</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} className="flex flex-col gap-4">
@@ -316,7 +315,12 @@ export function GitCard({ org, slug, username, canWrite }: { org: string; slug: 
   const fetchGit = useCallback(() => api.getProjectGit(`${org}/${slug}`), [org, slug])
   const { data, loading, error, reload } = usePollingData(fetchGit, 20_000)
   const [pattern, setPattern] = useState('main')
+  const [defaultBranch, setDefaultBranch] = useState('')
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (data?.default_branch) setDefaultBranch(data.default_branch)
+  }, [data?.default_branch])
 
   async function initRepo() {
     setBusy(true)
@@ -347,6 +351,22 @@ export function GitCard({ org, slug, username, canWrite }: { org: string; slug: 
     }
   }
 
+  async function saveDefaultBranch(e: FormEvent) {
+    e.preventDefault()
+    const next = defaultBranch.trim()
+    if (!next) return
+    setBusy(true)
+    try {
+      await api.updateProject(`${org}/${slug}`, { default_branch: next })
+      toast.success(`Default branch: ${next}`)
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao definir default branch')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function addProtected(e: FormEvent) {
     e.preventDefault()
     if (!data) return
@@ -370,13 +390,38 @@ export function GitCard({ org, slug, username, canWrite }: { org: string; slug: 
     setBusy(true)
     try {
       await api.setProtectedBranches(
-        slug,
+        `${org}/${slug}`,
         data.protected_branches.filter((b) => b.pattern !== patternName),
       )
       toast.success('Proteção removida')
       reload()
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Falha ao remover')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveRules(patternName: string, approvals: number, checks: string[]) {
+    if (!data) return
+    setBusy(true)
+    try {
+      await api.setProtectedBranches(
+        `${org}/${slug}`,
+        data.protected_branches.map((b) =>
+          b.pattern === patternName
+            ? {
+                ...b,
+                required_approvals: approvals,
+                required_status_checks: checks,
+              }
+            : b,
+        ),
+      )
+      toast.success('Rules atualizadas')
+      reload()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao salvar rules')
     } finally {
       setBusy(false)
     }
@@ -391,8 +436,8 @@ export function GitCard({ org, slug, username, canWrite }: { org: string; slug: 
       <CardHeader>
         <CardTitle className="text-base">Git</CardTitle>
         <CardDescription>
-          Clone só em <code className="font-mono text-xs">xgit.corp</code> com VPN. Usuário e senha da conta.
-          Guest/reporter leem; developer faz push; maintainer em branch protegida.
+          Clone só em <code className="font-mono text-xs">xgit.corp</code> com VPN. Default branch e proteções
+          seguem o modelo GitHub (Settings → General / Branches).
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -408,18 +453,100 @@ export function GitCard({ org, slug, username, canWrite }: { org: string; slug: 
             </Button>
           ) : null}
         </div>
+        {canWrite ? (
+          <form onSubmit={saveDefaultBranch} className="flex flex-wrap items-end gap-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="default-branch">Default branch</Label>
+              <Input
+                id="default-branch"
+                value={defaultBranch}
+                onChange={(e) => setDefaultBranch(e.target.value)}
+                placeholder="main"
+                className="font-mono"
+              />
+            </div>
+            <Button type="submit" disabled={busy || !defaultBranch.trim() || defaultBranch === data.default_branch}>
+              Salvar default
+            </Button>
+          </form>
+        ) : (
+          <p className="text-sm">
+            Default branch:{' '}
+            <code className="font-mono text-xs">{data.default_branch || '—'}</code>
+          </p>
+        )}
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium">Branches protegidas</p>
+          <p className="text-xs text-muted-foreground">
+            Padrões por nome (ex.: <code className="font-mono">main</code>, <code className="font-mono">release/*</code>) —
+            push direto exige o papel mínimo; merge via PR.
+          </p>
           {(data.protected_branches ?? []).map((b) => (
-            <div key={b.pattern} className="flex items-center justify-between gap-2 text-sm">
-              <span className="font-mono text-xs">
-                {b.pattern}{' '}
-                <span className="text-muted-foreground">({b.min_push_role}+)</span>
-              </span>
+            <div key={b.pattern} className="flex flex-col gap-2 border-b border-border/40 pb-3 last:border-0">
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span className="font-mono text-xs">
+                  {b.pattern}{' '}
+                  <span className="text-muted-foreground">({b.min_push_role}+)</span>
+                  {b.pattern === data.default_branch ? (
+                    <Badge variant="secondary" className="ml-2">
+                      default
+                    </Badge>
+                  ) : null}
+                </span>
+                {canWrite ? (
+                  <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void removeProtected(b.pattern)}>
+                    Remover
+                  </Button>
+                ) : null}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Rules: {b.required_approvals ?? 0} approval(s)
+                {(b.required_status_checks?.length ?? 0) > 0
+                  ? ` · checks: ${b.required_status_checks!.join(', ')}`
+                  : ' · sem status checks obrigatórios'}
+              </p>
               {canWrite ? (
-                <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void removeProtected(b.pattern)}>
-                  Remover
-                </Button>
+                <form
+                  className="flex flex-wrap items-end gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    const fd = new FormData(e.currentTarget)
+                    const approvals = Number(fd.get('approvals') || 0)
+                    const checksRaw = String(fd.get('checks') || '')
+                    const checks = checksRaw
+                      .split(',')
+                      .map((s) => s.trim())
+                      .filter(Boolean)
+                    void saveRules(b.pattern, approvals, checks)
+                  }}
+                >
+                  <div className="space-y-1">
+                    <Label>Approvals</Label>
+                    <Input
+                      name="approvals"
+                      type="number"
+                      min={0}
+                      max={20}
+                      defaultValue={b.required_approvals ?? 0}
+                      className="w-20"
+                    />
+                  </div>
+                  <div className="min-w-[12rem] flex-1 space-y-1">
+                    <Label>Status checks (workflows or jobs)</Label>
+                    <Input
+                      name="checks"
+                      defaultValue={(b.required_status_checks ?? []).join(', ')}
+                      placeholder="ci, server, web"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Workflow (<code className="text-[10px]">ci</code>) ou job GHA (
+                      <code className="text-[10px]">server</code>). Skipped = sucesso.
+                    </p>
+                  </div>
+                  <Button type="submit" size="sm" disabled={busy}>
+                    Save rules
+                  </Button>
+                </form>
               ) : null}
             </div>
           ))}
@@ -502,12 +629,12 @@ export function MergeRequestsCard({
         source_branch: source,
         target_branch: target,
       })
-      toast.success(`MR !${mr.number} aberto`)
+      toast.success(`PR #${mr.number} aberto`)
       setTitle('')
       setDescription('')
       reload()
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Falha ao abrir MR')
+      toast.error(err instanceof ApiError ? err.message : 'Falha ao abrir pull request')
     } finally {
       setBusy(false)
     }
@@ -522,7 +649,7 @@ export function MergeRequestsCard({
       <CardHeader>
         <CardTitle className="text-base">Pull requests</CardTitle>
         <CardDescription>
-          Review no XCHAT (uma thread por MR). Comentários de issue no XGROUP. Merge em branch protegida exige
+          Reviews e comentários ficam no XGIT. Merge em branch protegida exige
           maintainer+.
         </CardDescription>
       </CardHeader>
@@ -694,14 +821,5 @@ export function ProjectServicesCard({ org, slug }: { org: string; slug: string }
 }
 
 function GroupLink({ id }: { id: number }) {
-  return (
-    <a
-      href={`${XGROUP_CORP_ORIGIN}/social/groups`}
-      className="text-sm text-primary hover:underline"
-      target="_blank"
-      rel="noreferrer"
-    >
-      Grupo XGROUP #{id}
-    </a>
-  )
+  return <span className="text-sm text-muted-foreground">Grupo #{id}</span>
 }

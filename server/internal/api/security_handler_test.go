@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/rootkit-lab/xvpn/server/internal/forge"
@@ -31,8 +32,57 @@ func TestSecurityNpmAuditBecomesAlert(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || len(out.Alerts) == 0 {
 		t.Fatalf("alerts: %s", rec.Body.String())
 	}
+	if out.Alerts[0].Verification == "" {
+		t.Fatal("expected verification field on alert")
+	}
 	if out.Setup["secret"] != "enabled" {
 		t.Fatalf("secret setup: %v", out.Setup)
+	}
+}
+
+func TestSecurityVerifyTargetsPutAndVerify(t *testing.T) {
+	app, router, adminTok := setupGitApp(t)
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{Org: "xcorp", Slug: "lab", Name: "Lab"}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("findings from gosec scan"))
+	}))
+	defer srv.Close()
+	old := secVerifyHTTPClient
+	secVerifyHTTPClient = srv.Client()
+	defer func() { secVerifyHTTPClient = old }()
+
+	rec = doJSON(t, router, http.MethodPut, "/api/projects/xcorp/lab/security/targets", securityTargetsRequest{
+		Hosts: []string{srv.Listener.Addr().String()},
+	}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("targets: %d %s", rec.Code, rec.Body.String())
+	}
+	var proj store.Project
+	if err := app.Store.DB.Where("slug = ?", "lab").First(&proj).Error; err != nil {
+		t.Fatal(err)
+	}
+	app.recordSecAlerts(proj, nil, "gosec\nSeverity: HIGH\nIssues")
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/security", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sec: %d %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Alerts []secAlertJSON `json:"alerts"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	foundVerified := false
+	for _, a := range out.Alerts {
+		if a.Verification == store.SecVerificationVerified {
+			foundVerified = true
+		}
+	}
+	if !foundVerified {
+		t.Fatalf("expected verified alert, got %+v", out.Alerts)
 	}
 }
 

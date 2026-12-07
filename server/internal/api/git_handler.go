@@ -3,6 +3,7 @@ package api
 import (
 	"crypto/subtle"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -56,6 +57,29 @@ func (a *App) authenticateGit(c *gin.Context) (store.User, bool) {
 	}
 	if token == "" {
 		return a.gitUnauthorized(c)
+	}
+	// ApiKey de ServiceAccount com forge user (#186): Basic user:xvpn_… ou Bearer.
+	if strings.HasPrefix(strings.TrimSpace(token), store.APIKeySecretPrefix) {
+		key, sa, err := store.LookupAPIKeyBySecret(a.Store.DB, token)
+		if err != nil {
+			return a.gitUnauthorized(c)
+		}
+		if !store.APIKeyHasAnyScope(key.Scopes, store.ScopeGit, store.ScopeForge) {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "api key sem escopo git/forge"})
+			return store.User{}, false
+		}
+		if sa.UserID == nil || *sa.UserID == 0 {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "service account sem utilizador forge"})
+			return store.User{}, false
+		}
+		var user store.User
+		if err := a.Store.DB.First(&user, *sa.UserID).Error; err != nil {
+			return a.gitUnauthorized(c)
+		}
+		if basicUser != "" && !strings.EqualFold(basicUser, user.Username) {
+			return a.gitUnauthorized(c)
+		}
+		return user, true
 	}
 	if claims, err := a.Tokens.Parse(token); err == nil {
 		if auth.IsPackagesScoped(claims) {
@@ -208,6 +232,7 @@ func (a *App) handleGitSmartHTTP(c *gin.Context) {
 		return
 	}
 	if err := forge.Serve(c.Writer, c.Request, root, slug, user.Username, pathInfo); err != nil {
+		slog.Error("git smart http falhou", "repo", slug, "path_info", pathInfo, "err", err)
 		if !c.Writer.Written() {
 			c.JSON(http.StatusBadGateway, gin.H{"error": "git indisponível"})
 		}
@@ -252,6 +277,7 @@ func (a *App) serveGitForRunner(c *gin.Context, runner store.MeshServer) {
 		return
 	}
 	if err := forge.Serve(c.Writer, c.Request, root, repo, "runner", pathInfo); err != nil {
+		slog.Error("git smart http (runner) falhou", "repo", repo, "path_info", pathInfo, "err", err)
 		if !c.Writer.Written() {
 			c.JSON(http.StatusBadGateway, gin.H{"error": "git indisponível"})
 		}
@@ -290,13 +316,16 @@ func (a *App) protectedBranchRules(projectID uint) []store.ProtectedBranch {
 }
 
 type protectedBranchJSON struct {
-	Pattern     string            `json:"pattern"`
-	MinPushRole store.ProjectRole `json:"min_push_role"`
+	Pattern              string            `json:"pattern"`
+	MinPushRole          store.ProjectRole `json:"min_push_role"`
+	RequiredApprovals    int               `json:"required_approvals"`
+	RequiredStatusChecks []string          `json:"required_status_checks"`
 }
 
 type projectGitResponse struct {
 	CloneURL          string                `json:"clone_url"`
 	Exists            bool                  `json:"exists"`
+	DefaultBranch     string                `json:"default_branch"`
 	ProtectedBranches []protectedBranchJSON `json:"protected_branches"`
 }
 
@@ -308,11 +337,21 @@ func (a *App) projectGitJSON(proj store.Project) projectGitResponse {
 	rules := a.protectedBranchRules(proj.ID)
 	out := make([]protectedBranchJSON, 0, len(rules))
 	for _, r := range rules {
-		out = append(out, protectedBranchJSON{Pattern: r.Pattern, MinPushRole: r.MinPushRole})
+		checks := r.RequiredStatusChecks
+		if checks == nil {
+			checks = []string{}
+		}
+		out = append(out, protectedBranchJSON{
+			Pattern:              r.Pattern,
+			MinPushRole:          r.MinPushRole,
+			RequiredApprovals:    r.RequiredApprovals,
+			RequiredStatusChecks: checks,
+		})
 	}
 	return projectGitResponse{
 		CloneURL:          a.projectCloneURL(proj),
 		Exists:            forge.Exists(a.gitDir(), a.projectRepo(proj)),
+		DefaultBranch:     a.ghDefaultBranch(proj),
 		ProtectedBranches: out,
 	}
 }
@@ -334,7 +373,7 @@ func (a *App) handleInitProjectGit(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "não foi possível criar o repositório"})
 		return
 	}
-	a.ensureDefaultProtected(proj.ID)
+	a.ensureDefaultProtectedFor(proj.ID, a.ghDefaultBranch(proj))
 	_ = a.Store.LogAudit(callerUsername(c), "project.git.init", proj.Slug)
 	c.JSON(http.StatusOK, a.projectGitJSON(proj))
 }
@@ -370,7 +409,22 @@ func (a *App) handleSetProtectedBranches(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "min_push_role inválido"})
 			return
 		}
-		rows = append(rows, store.ProtectedBranch{ProjectID: proj.ID, Pattern: pattern, MinPushRole: role})
+		approvals := b.RequiredApprovals
+		if approvals < 0 {
+			approvals = 0
+		}
+		if approvals > 20 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "required_approvals inválido"})
+			return
+		}
+		checks := normalizeStatusChecks(b.RequiredStatusChecks)
+		rows = append(rows, store.ProtectedBranch{
+			ProjectID:            proj.ID,
+			Pattern:              pattern,
+			MinPushRole:          role,
+			RequiredApprovals:    approvals,
+			RequiredStatusChecks: checks,
+		})
 	}
 	if err := a.Store.DB.Where("project_id = ?", proj.ID).Delete(&store.ProtectedBranch{}).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
@@ -396,13 +450,37 @@ func (a *App) ensureGitRepo(proj store.Project) error {
 }
 
 func (a *App) ensureDefaultProtected(projectID uint) {
+	a.ensureDefaultProtectedFor(projectID, "main")
+}
+
+func (a *App) ensureDefaultProtectedFor(projectID uint, defaultBranch string) {
 	var n int64
 	_ = a.Store.DB.Model(&store.ProtectedBranch{}).Where("project_id = ?", projectID).Count(&n).Error
 	if n > 0 {
 		return
 	}
-	for _, def := range store.DefaultProtectedBranches {
+	for _, def := range store.ProtectedPatternsForDefault(defaultBranch) {
 		row := store.ProtectedBranch{ProjectID: projectID, Pattern: def.Pattern, MinPushRole: def.MinPushRole}
 		_ = a.Store.DB.Create(&row).Error
 	}
+}
+
+func normalizeStatusChecks(in []string) []string {
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(in))
+	for _, raw := range in {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			continue
+		}
+		if len(name) > 120 {
+			continue
+		}
+		if _, ok := seen[name]; ok {
+			continue
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
+	}
+	return out
 }

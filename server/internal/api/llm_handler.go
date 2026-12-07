@@ -36,19 +36,23 @@ const (
 )
 
 var allowedLLMHosts = map[string]struct{}{
-	"open.bigmodel.cn":  {},
-	"api.z.ai":          {},
-	"api.openai.com":    {},
-	"api.anthropic.com": {},
-	"api.groq.com":      {},
+	"open.bigmodel.cn":                  {},
+	"api.z.ai":                          {},
+	"api.openai.com":                    {},
+	"api.anthropic.com":                 {},
+	"api.groq.com":                      {},
+	"openrouter.ai":                     {},
+	"api.deepseek.com":                  {},
+	"generativelanguage.googleapis.com": {},
 }
 
 type codespaceSettingsJSON struct {
-	Provider string                      `json:"provider"`
-	BaseURL  string                      `json:"base_url"`
-	Model    string                      `json:"model"`
-	HasKey   bool                        `json:"has_key"`
-	Catalog  map[string][]llmModelOption `json:"catalog"`
+	Provider        string                      `json:"provider"`
+	BaseURL         string                      `json:"base_url"`
+	Model           string                      `json:"model"`
+	HasKey          bool                        `json:"has_key"`
+	HasServiceToken bool                        `json:"has_service_token"`
+	Catalog         map[string][]llmModelOption `json:"catalog"`
 }
 
 type testCodespaceLLMRequest struct {
@@ -122,12 +126,14 @@ func (a *App) handleGetCodespaceSettings(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "falha ao ler settings"})
 		return
 	}
+	xc, _ := a.loadOrInitXContainerSettings()
 	c.JSON(http.StatusOK, codespaceSettingsJSON{
-		Provider: displayLLMProvider(row.Provider),
-		BaseURL:  displayLLMBaseURL(row.BaseURL, row.Provider),
-		Model:    displayLLMModel(row.Model, row.Provider),
-		HasKey:   strings.TrimSpace(row.APIKey) != "",
-		Catalog:  llmModelCatalog(),
+		Provider:        displayLLMProvider(row.Provider),
+		BaseURL:         displayLLMBaseURL(row.BaseURL, row.Provider),
+		Model:           displayLLMModel(row.Model, row.Provider),
+		HasKey:          strings.TrimSpace(row.APIKey) != "",
+		HasServiceToken: strings.TrimSpace(xc.ServiceTokenHash) != "",
+		Catalog:         llmModelCatalog(),
 	})
 }
 
@@ -251,6 +257,10 @@ func (a *App) handleTestCodespaceLLM(c *gin.Context) {
 }
 
 func (a *App) handleLLMModels(c *gin.Context) {
+	if payload, ok, err := a.dbLLMModelsPayload(callerUsername(c)); err == nil && ok {
+		c.JSON(http.StatusOK, payload)
+		return
+	}
 	row, err := a.loadOrInitCodespaceSettings()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "falha ao ler settings"})

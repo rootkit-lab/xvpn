@@ -11,6 +11,7 @@ BACKUP_DIR="${XVPN_BACKUP_DIR:-/opt/xvpn/backups}"
 RETENTION_DAYS="${XVPN_BACKUP_RETENTION_DAYS:-7}"
 MARKETPLACE_DIR="${XVPN_MARKETPLACE_DIR:-/opt/xvpn/data/marketplace}"
 SOCIAL_MEDIA_DIR="${XVPN_SOCIAL_MEDIA_DIR:-/opt/xvpn/data/social}"
+ISSUE_ATTACHMENTS_DIR="${XVPN_ISSUE_ATTACHMENTS_DIR:-/opt/xvpn/data/issue-attachments}"
 PACKAGES_DIR="${XVPN_PACKAGES_DIR:-/opt/xvpn/data/packages}"
 MONGO_URI="${XVPN_MONGO_URI:-}"
 
@@ -62,6 +63,14 @@ if [ -d "$SOCIAL_MEDIA_DIR" ]; then
     mkdir -p "$BACKUP_DIR/social"
     rsync -a --delete "$SOCIAL_MEDIA_DIR/" "$BACKUP_DIR/social/"
     echo "xvpn-backup: social media espelhado em $BACKUP_DIR/social/"
+  fi
+fi
+
+if [ -d "$ISSUE_ATTACHMENTS_DIR" ]; then
+  if command -v rsync >/dev/null 2>&1; then
+    mkdir -p "$BACKUP_DIR/issue-attachments"
+    rsync -a --delete "$ISSUE_ATTACHMENTS_DIR/" "$BACKUP_DIR/issue-attachments/"
+    echo "xvpn-backup: issue attachments espelhado em $BACKUP_DIR/issue-attachments/"
   fi
 fi
 

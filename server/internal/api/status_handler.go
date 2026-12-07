@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/rootkit-lab/xvpn/server/internal/ops"
 )
 
 type statusResponse struct {
@@ -17,6 +19,10 @@ type statusResponse struct {
 	// da Fase 8 — o painel já soma por dispositivo em /api/devices).
 	ReceiveBytesTotal  int64 `json:"receive_bytes_total"`
 	TransmitBytesTotal int64 `json:"transmit_bytes_total"`
+	// Maintenance is true while deploy sets the ops flag (Nginx also
+	// serves /maintenance.json when this process is down).
+	Maintenance        bool   `json:"maintenance"`
+	MaintenanceMessage string `json:"maintenance_message,omitempty"`
 }
 
 // statusCacheTTL é por quanto tempo uma resposta calculada é reaproveitada
@@ -32,37 +38,48 @@ const statusCacheTTL = 2 * time.Second
 // checar a versão antes mesmo de ter feito login/enrollment.
 // GET /api/status
 func (a *App) handleStatus(c *gin.Context) {
-	if resp, ok := a.cachedStatus(); ok {
-		c.JSON(http.StatusOK, resp)
-		return
-	}
-
-	peers, err := a.WG.ListPeers()
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro consultando estado da interface WireGuard"})
-		return
-	}
-
-	connected := 0
-	var rx, tx int64
-	recentThreshold := 3 * time.Minute
-	for _, p := range peers {
-		if p.LastHandshake != nil && time.Since(*p.LastHandshake) < recentThreshold {
-			connected++
+	var resp statusResponse
+	if cached, ok := a.cachedStatus(); ok {
+		resp = cached
+	} else {
+		peers, err := a.WG.ListPeers()
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "erro consultando estado da interface WireGuard"})
+			return
 		}
-		rx += p.ReceiveBytes
-		tx += p.TransmitBytes
+
+		connected := 0
+		var rx, tx int64
+		recentThreshold := 3 * time.Minute
+		for _, p := range peers {
+			if p.LastHandshake != nil && time.Since(*p.LastHandshake) < recentThreshold {
+				connected++
+			}
+			rx += p.ReceiveBytes
+			tx += p.TransmitBytes
+		}
+
+		resp = statusResponse{
+			APIVersion:         APIVersion,
+			UptimeSeconds:      int64(time.Since(StartedAt).Seconds()),
+			ConnectedPeers:     connected,
+			TotalPeers:         len(peers),
+			ReceiveBytesTotal:  rx,
+			TransmitBytesTotal: tx,
+		}
+		a.setStatusCache(resp)
 	}
 
-	resp := statusResponse{
-		APIVersion:         APIVersion,
-		UptimeSeconds:      int64(time.Since(StartedAt).Seconds()),
-		ConnectedPeers:     connected,
-		TotalPeers:         len(peers),
-		ReceiveBytesTotal:  rx,
-		TransmitBytesTotal: tx,
+	// Maintenance flag is read every request (cheap file) so deploy
+	// windows appear without waiting for statusCacheTTL.
+	resp.Maintenance = false
+	resp.MaintenanceMessage = ""
+	if a.Config != nil {
+		if flag, err := ops.ReadMaintenance(a.Config.MaintenanceFile); err == nil && flag.Active {
+			resp.Maintenance = true
+			resp.MaintenanceMessage = flag.Message
+		}
 	}
-	a.setStatusCache(resp)
 	c.JSON(http.StatusOK, resp)
 }
 

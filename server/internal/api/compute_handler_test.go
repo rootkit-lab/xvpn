@@ -165,8 +165,8 @@ func TestCreateMeshServerAndEnroll(t *testing.T) {
 	if enrolled.Hostname != "laba.corp.ihuull.com" {
 		t.Fatalf("hostname: %s", enrolled.Hostname)
 	}
-	if enrolled.AllowedIPs != "10.66.66.0/24" {
-		t.Fatalf("malha não pode ser full-tunnel: %s", enrolled.AllowedIPs)
+	if enrolled.AllowedIPs != "10.66.66.0/24, 10.66.96.0/24" {
+		t.Fatalf("malha precisa incluir overlay XEC2: %s", enrolled.AllowedIPs)
 	}
 	if _, ok := wg.peers[testPublicKey]; !ok {
 		t.Fatal("peer não entrou no wg")

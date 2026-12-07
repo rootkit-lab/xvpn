@@ -13,6 +13,11 @@
         "command": ".cursor/hooks/format-on-save.sh",
         "timeout": 15,
         "failClosed": false
+      },
+      {
+        "command": ".cursor/hooks/validate-skills-agents.sh",
+        "timeout": 10,
+        "failClosed": false
       }
     ]
   }

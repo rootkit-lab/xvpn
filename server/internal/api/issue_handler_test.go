@@ -2,7 +2,9 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/rootkit-lab/xvpn/server/internal/store"
@@ -211,5 +213,239 @@ func TestIssueFiltersMilestoneAndLabels(t *testing.T) {
 	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/labels", nil, repTok)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("labels: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestIssueSubIssuesAndLinkedMR(t *testing.T) {
+	app, router, adminTok := setupGitApp(t)
+	reporter := createTestUserWithRole(t, app, "subrep", "senha-subrep-ok", store.RoleMember)
+	repTok := loginAndGetToken(t, app, router, "subrep", "senha-subrep-ok")
+
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{Org: "xcorp", Slug: "subs", Name: "Subs"}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	var created projectResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	rec = doJSON(t, router, http.MethodPut, "/api/projects/xcorp/subs/members", setProjectMembersRequest{
+		Members: []projectMemberIn{
+			{UserID: created.Members[0].UserID, Role: store.ProjectRoleOwner},
+			{UserID: reporter.ID, Role: store.ProjectRoleDeveloper},
+		},
+	}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("members: %d %s", rec.Code, rec.Body.String())
+	}
+
+	parentN := uint(1)
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/subs/issues", createIssueRequest{
+		Title: "Parent", Body: "root",
+	}, repTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("parent: %d %s", rec.Code, rec.Body.String())
+	}
+	var parent issueJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &parent); err != nil {
+		t.Fatal(err)
+	}
+	parentN = parent.Number
+
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/subs/issues", createIssueRequest{
+		Title: "Child", Body: "sub", ParentID: &parentN,
+	}, repTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("child: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/subs/issues/"+fmt.Sprint(parentN), nil, repTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get parent: %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &parent); err != nil {
+		t.Fatal(err)
+	}
+	if len(parent.SubIssues) != 1 || parent.SubIssues[0].Number != parentN+1 {
+		t.Fatalf("sub_issues: %+v", parent.SubIssues)
+	}
+
+	var proj store.Project
+	if err := app.Store.DB.Where("slug = ?", "subs").First(&proj).Error; err != nil {
+		t.Fatal(err)
+	}
+	mr := store.MergeRequest{
+		ProjectID:    proj.ID,
+		Number:       1,
+		Title:        "Link PR",
+		Description:  "Closes #1",
+		SourceBranch: "feat/x",
+		TargetBranch: "main",
+		AuthorID:     reporter.ID,
+		Status:       store.MROpen,
+		ThreadID:     1,
+	}
+	if err := app.Store.DB.Create(&mr).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/subs/issues/1", nil, repTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get linked: %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &parent); err != nil {
+		t.Fatal(err)
+	}
+	if len(parent.LinkedMergeRequests) != 1 || parent.LinkedMergeRequests[0].SourceBranch != "feat/x" {
+		t.Fatalf("linked MRs: %+v", parent.LinkedMergeRequests)
+	}
+}
+
+func TestIssueCommentsListAndCreate(t *testing.T) {
+	app, router, adminTok := setupGitApp(t)
+	reporter := createTestUserWithRole(t, app, "icrep", "senha-icrep-ok", store.RoleMember)
+	repTok := loginAndGetToken(t, app, router, "icrep", "senha-icrep-ok")
+	guest := createTestUserWithRole(t, app, "icgst", "senha-icgst-ok", store.RoleMember)
+	gstTok := loginAndGetToken(t, app, router, "icgst", "senha-icgst-ok")
+
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{Org: "xcorp", Slug: "ic", Name: "IC"}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	var created projectResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	rec = doJSON(t, router, http.MethodPut, "/api/projects/xcorp/ic/members", setProjectMembersRequest{
+		Members: []projectMemberIn{
+			{UserID: created.Members[0].UserID, Role: store.ProjectRoleOwner},
+			{UserID: reporter.ID, Role: store.ProjectRoleReporter},
+			{UserID: guest.ID, Role: store.ProjectRoleGuest},
+		},
+	}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("members: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/ic/issues", createIssueRequest{
+		Title: "Discuss", Body: "detalhe",
+	}, repTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("issue: %d %s", rec.Code, rec.Body.String())
+	}
+	var issue issueJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &issue); err != nil {
+		t.Fatal(err)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/ic/issues/1/comments", nil, gstTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("guest list comments: %d %s", rec.Code, rec.Body.String())
+	}
+	env := decodePage[issueCommentJSON](t, rec.Body.Bytes())
+	items := pageItems[issueCommentJSON](t, env)
+	// F9: xbot posta checklist de higiene no create (#188).
+	if env.Total != 1 || len(items) != 1 || items[0].Author != "xbot" || !strings.Contains(items[0].Body, issueHygieneMarker) {
+		t.Fatalf("esperava só hygiene bot: total=%d %+v", env.Total, items)
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/ic/issues/1/comments", createIssueCommentRequest{Body: "primeiro comment"}, repTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create comment: %d %s", rec.Code, rec.Body.String())
+	}
+	var createdComment issueCommentJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &createdComment); err != nil {
+		t.Fatal(err)
+	}
+	if createdComment.Body != "primeiro comment" || createdComment.Author != "icrep" {
+		t.Fatalf("comment: %+v", createdComment)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/ic/issues/1/comments", nil, gstTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list after comment: %d %s", rec.Code, rec.Body.String())
+	}
+	env = decodePage[issueCommentJSON](t, rec.Body.Bytes())
+	items = pageItems[issueCommentJSON](t, env)
+	if env.Total != 2 || len(items) != 2 {
+		t.Fatalf("listed: total=%d %+v", env.Total, items)
+	}
+	human := items[1]
+	if human.Body != "primeiro comment" || human.Author != "icrep" {
+		t.Fatalf("human comment: %+v", human)
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/ic/issues/1/comments", createIssueCommentRequest{Body: "guest tenta"}, gstTok)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("guest comment: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestIssueBodyRuneLimit(t *testing.T) {
+	app, router, adminTok := setupGitApp(t)
+	reporter := createTestUserWithRole(t, app, "blim", "senha-blim-ok-1", store.RoleMember)
+	tok := loginAndGetToken(t, app, router, "blim", "senha-blim-ok-1")
+
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{Org: "xcorp", Slug: "blim", Name: "BodyLim"}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	var created projectResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	rec = doJSON(t, router, http.MethodPut, "/api/projects/xcorp/blim/members", setProjectMembersRequest{
+		Members: []projectMemberIn{
+			{UserID: created.Members[0].UserID, Role: store.ProjectRoleOwner},
+			{UserID: reporter.ID, Role: store.ProjectRoleReporter},
+		},
+	}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("members: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Former 8k cap must succeed; absolute max+1 must fail.
+	overOld := strings.Repeat("á", 8001)
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/blim/issues", createIssueRequest{
+		Title: "corpo longo", Body: overOld,
+	}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create >8k: %d %s", rec.Code, rec.Body.String())
+	}
+	var issue issueJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &issue); err != nil {
+		t.Fatal(err)
+	}
+	if len([]rune(issue.Body)) != 8001 {
+		t.Fatalf("body runes: %d", len([]rune(issue.Body)))
+	}
+
+	tooBig := strings.Repeat("b", maxIssueBodyRunes+1)
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/blim/issues", createIssueRequest{
+		Title: "overflow", Body: tooBig,
+	}, tok)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("create over max: %d %s", rec.Code, rec.Body.String())
+	}
+
+	atMax := strings.Repeat("c", maxIssueBodyRunes)
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/blim/issues/1/comments", createIssueCommentRequest{Body: atMax}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("comment at max: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/blim/issues/1/comments", createIssueCommentRequest{Body: tooBig}, tok)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("comment over max: %d %s", rec.Code, rec.Body.String())
+	}
+
+	patchOver := tooBig
+	rec = doJSON(t, router, http.MethodPatch, "/api/projects/xcorp/blim/issues/1", patchIssueRequest{Body: &patchOver}, tok)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("patch over max: %d %s", rec.Code, rec.Body.String())
+	}
+	patchOK := overOld
+	rec = doJSON(t, router, http.MethodPatch, "/api/projects/xcorp/blim/issues/1", patchIssueRequest{Body: &patchOK}, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch >8k: %d %s", rec.Code, rec.Body.String())
 	}
 }

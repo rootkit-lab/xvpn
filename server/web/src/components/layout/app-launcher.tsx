@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
-import { Activity, Code2, GitBranch, HardDrive, LayoutDashboard, LayoutGrid, MessageCircle, MessagesSquare, Shield, Store } from 'lucide-react'
+import { Activity, Building2, Code2, GitBranch, HardDrive, LayoutDashboard, LayoutGrid, Shield, Store } from 'lucide-react'
 import { PRODUCT_META } from '@xvpn/ui/react/products'
 import { useAuth } from '@/lib/auth-context'
 import { isViewerUpRole } from '@/lib/roles'
@@ -7,12 +7,12 @@ import {
   MARKETPLACE_ORIGIN,
   PANEL_ORIGIN,
   XADMIN_CORP_ORIGIN,
-  XCHAT_CORP_ORIGIN,
   XDRIVER_CORP_ORIGIN,
   XGIT_CORP_ORIGIN,
   XCODESPACES_CORP_ORIGIN,
-  XGROUP_CORP_ORIGIN,
   XMONITOR_CORP_ORIGIN,
+  XPORTAL_CORP_ORIGIN,
+  XPORTAL_ORIGIN,
   productKind,
 } from '@/lib/product-host'
 import { Button } from '@/components/ui/button'
@@ -45,16 +45,16 @@ export function AppLauncher({ variant }: { variant: LauncherVariant }) {
   const xgitOn = Boolean(user?.xgit_enabled)
   const csOn = Boolean(user?.xcodespaces_enabled)
   const kind = productKind()
+  const xportalHref =
+    kind === 'xportal'
+      ? undefined
+      : kind.endsWith('-corp') || kind === 'corp'
+        ? XPORTAL_CORP_ORIGIN
+        : XPORTAL_ORIGIN
   const onPanel = kind === 'xvpn'
   const onMarketplace = kind === 'marketplace' || location.pathname.endsWith('/marketplace')
   const onXDriver =
     kind === 'xdriver' || kind === 'xdriver-corp' || location.pathname === '/my/files' || location.pathname.startsWith('/admin/shares')
-  const onMessages = kind === 'xchat-corp' || location.pathname.includes('/messages')
-  const onSocial =
-    kind === 'xgroup-corp' ||
-    variant === 'social' ||
-    location.pathname.startsWith('/social') ||
-    location.pathname.startsWith('/xgroup')
 
   const panel = (path: string) => (onPanel ? { to: path } : { href: `${PANEL_ORIGIN}${path}` })
 
@@ -67,20 +67,11 @@ export function AppLauncher({ variant }: { variant: LauncherVariant }) {
       current: kind === 'xvpn' && variant === 'user' && !onMarketplace && !onXDriver,
     },
     {
-      id: 'xgroup',
-      label: PRODUCT_META.xgroup.label,
-      ...(kind === 'xgroup-corp' || onPanel ? { to: '/social' } : { href: `${XGROUP_CORP_ORIGIN}/social` }),
-      icon: MessageCircle,
-      current: onSocial && !onMessages,
-    },
-    {
-      id: 'xchat',
-      label: PRODUCT_META.xchat.label,
-      ...(kind === 'xchat-corp' || onPanel
-        ? { to: '/social/messages' }
-        : { href: `${XCHAT_CORP_ORIGIN}/social/messages` }),
-      icon: MessagesSquare,
-      current: onMessages,
+      id: 'xportal',
+      label: PRODUCT_META.xportal.label,
+      ...(kind === 'xportal' ? { to: '/' } : { href: xportalHref ?? XPORTAL_ORIGIN }),
+      icon: Building2,
+      current: kind === 'xportal',
     },
     ...(xdriverOn
       ? [

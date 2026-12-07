@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 
 export function XgitSettingsPage() {
@@ -23,6 +24,7 @@ export function XgitSettingsPage() {
   const [visibility, setVisibility] = useState<MarketplaceVisibility>('global')
   const [network, setNetwork] = useState<MarketplaceNetwork>('vpn')
   const [allowMember, setAllowMember] = useState(false)
+  const [agentsMax, setAgentsMax] = useState(1)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -30,6 +32,7 @@ export function XgitSettingsPage() {
     setVisibility(data.default_visibility)
     setNetwork(data.default_network)
     setAllowMember(data.allow_member_create)
+    setAgentsMax(data.agents_max_concurrent ?? 1)
   }, [data])
 
   async function submit(e: FormEvent) {
@@ -40,6 +43,7 @@ export function XgitSettingsPage() {
         default_visibility: visibility,
         default_network: network,
         allow_member_create: allowMember,
+        agents_max_concurrent: agentsMax,
       })
       toast.success('Configurações do XGIT salvas')
       reload()
@@ -98,6 +102,21 @@ export function XgitSettingsPage() {
               <Checkbox checked={allowMember} onCheckedChange={(v) => setAllowMember(v === true)} disabled={!canWrite} />
               Membros podem criar repositório
             </label>
+            <div className="space-y-1.5">
+              <Label>Agents max concurrent (org)</Label>
+              <Input
+                type="number"
+                min={1}
+                max={8}
+                value={agentsMax}
+                disabled={!canWrite}
+                onChange={(e) => setAgentsMax(Math.max(1, Math.min(8, Number(e.target.value) || 1)))}
+                className="field-glass max-w-[8rem]"
+              />
+              <p className="text-xs text-muted-foreground">
+                Quota org para codespaces remotos / swarms (#20). Cap do host continua 1.
+              </p>
+            </div>
             {canWrite ? (
               <Button type="submit" disabled={busy}>
                 {busy ? 'Salvando…' : 'Salvar'}

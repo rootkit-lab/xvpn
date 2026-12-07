@@ -7,7 +7,7 @@ import (
 
 func TestApplyDNSWritesBindAndReloads(t *testing.T) {
 	r := newFakeRunner()
-	payload := `{"forwarders":["8.8.8.8"],"cache_size":100,"catch_all":true,"records":[{"hostname":"xchat.corp.ihuull.com","ipv4":"10.66.66.1"}]}`
+	payload := `{"forwarders":["8.8.8.8"],"cache_size":100,"catch_all":true,"records":[{"hostname":"xgit.corp.ihuull.com","ipv4":"10.66.66.1"}]}`
 	if err := ApplyDNS(r, strings.NewReader(payload)); err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,7 @@ func TestApplyDNSWritesBindAndReloads(t *testing.T) {
 	if !strings.Contains(r.files["/etc/xvpn/demo.hosts"], "sem demo") {
 		t.Fatalf("demo.hosts vazio: %s", r.files["/etc/xvpn/demo.hosts"])
 	}
-	if !strings.Contains(r.files[dnsmasqHostsPath], "xchat.corp.ihuull.com") {
+	if !strings.Contains(r.files[dnsmasqHostsPath], "xgit.corp.ihuull.com") {
 		t.Fatalf("hosts: %s", r.files[dnsmasqHostsPath])
 	}
 	found := false

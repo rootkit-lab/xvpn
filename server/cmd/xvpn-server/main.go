@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,6 +19,8 @@ import (
 	"github.com/rootkit-lab/xvpn/server/internal/config"
 	"github.com/rootkit-lab/xvpn/server/internal/logging"
 	"github.com/rootkit-lab/xvpn/server/internal/marketplace"
+	"github.com/rootkit-lab/xvpn/server/internal/objectstore"
+	"github.com/rootkit-lab/xvpn/server/internal/provision"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 	"github.com/rootkit-lab/xvpn/server/internal/userprovision"
 	"github.com/rootkit-lab/xvpn/server/internal/wireguard"
@@ -87,7 +90,17 @@ func run() error {
 		return err
 	}
 
+	issueAttachmentsStore, err := marketplace.NewStore(cfg.IssueAttachmentsDir)
+	if err != nil {
+		return err
+	}
+
 	packagesStore, err := marketplace.NewStore(cfg.PackagesDir)
+	if err != nil {
+		return err
+	}
+
+	objectsStore, err := objectstore.NewStore(cfg.ObjectsDir)
 	if err != nil {
 		return err
 	}
@@ -100,18 +113,29 @@ func run() error {
 	// binário é instalado pelo deploy da Fase 13 (ver ROADMAP.md).
 	userProvisioner := userprovision.New(cfg.UserProvisionBinaryPath)
 
+	provision.PrivilegedXEC2SSHInject = func(p provision.XEC2SSHInjectPayload) error {
+		raw, err := json.Marshal(p)
+		if err != nil {
+			return err
+		}
+		return userProvisioner.ApplyXEC2SSHInject(context.Background(), string(raw))
+	}
+
 	tokens := auth.NewTokenManager(cfg.JWTSecret, time.Duration(cfg.JWTTokenTTLMinutes)*time.Minute)
 
 	app := &api.App{
-		Store:           db,
-		WG:              wgManager,
-		Tokens:          tokens,
-		Config:          cfg,
-		Marketplace:     marketplaceStore,
-		SocialMedia:     socialMediaStore,
-		Packages:        packagesStore,
-		UserProvisioner: userProvisioner,
-		ServerPublicKey: privateKey.PublicKey().String(),
+		Store:            db,
+		WG:               wgManager,
+		Tokens:           tokens,
+		Config:           cfg,
+		Marketplace:      marketplaceStore,
+		SocialMedia:      socialMediaStore,
+		IssueAttachments: issueAttachmentsStore,
+		Packages:         packagesStore,
+		Objects:          objectsStore,
+		UserProvisioner:  userProvisioner,
+		XEC2:             provision.NewXEC2Driver(nil),
+		ServerPublicKey:  privateKey.PublicKey().String(),
 	}
 	if err := app.SeedBitLaunchEnvAccount(); err != nil {
 		slog.Error("seed da conta BitLaunch do env falhou", "err", err.Error())
@@ -132,11 +156,37 @@ func run() error {
 		return fmt.Errorf("aplicando overlay FORWARD: %w", err)
 	}
 	slog.Info("overlay firewall applied")
+	if err := app.ApplyXEC2SecurityGroups(context.Background()); err != nil {
+		slog.Error("xec2 security groups nft apply falhou (servidor continua subindo; ver log)",
+			"err", err.Error())
+	} else {
+		slog.Info("xec2 security groups firewall applied")
+	}
+	if err := app.ApplyXEC2EgressNAT(context.Background()); err != nil {
+		slog.Error("xec2 egress NAT apply falhou (servidor continua subindo; ver log)",
+			"err", err.Error())
+	} else {
+		slog.Info("xec2 egress NAT applied")
+	}
 	if err := app.ReconcileUnixAccounts(context.Background()); err != nil {
 		slog.Error("reconcile de contas Unix falhou (servidor continua subindo; ver log)",
 			"err", err.Error())
 	} else {
 		slog.Info("unix accounts reconciled from database")
+	}
+	if err := app.ReconcileXEC2Pending(context.Background()); err != nil {
+		slog.Error("reconcile XEC2 pending falhou (servidor continua subindo; ver log)",
+			"err", err.Error())
+	}
+	reaperCtx, reaperCancel := context.WithCancel(context.Background())
+	defer reaperCancel()
+	go app.StartCiReaper(reaperCtx)
+	go app.StartBackupScheduler(reaperCtx)
+	go app.StartUsageAggregator(reaperCtx)
+	if n, err := app.ReconcileStaleCiJobs(context.Background()); err != nil {
+		slog.Error("ci reaper no boot falhou", "err", err)
+	} else if n > 0 {
+		slog.Info("ci reaper no boot", "count", n)
 	}
 	if err := app.SeedLanguagePackageExamples(); err != nil {
 		slog.Error("seed dos exemplos de package falhou (servidor continua subindo; ver log)",
@@ -148,6 +198,10 @@ func run() error {
 	}
 	if err := app.SeedXmonitorRepo(); err != nil {
 		slog.Error("seed do repo xcorp/xmonitor falhou (servidor continua subindo; ver log)",
+			"err", err.Error())
+	}
+	if err := app.SeedControlPlaneServer(); err != nil {
+		slog.Error("seed do control plane (mesh) falhou (servidor continua subindo; ver log)",
 			"err", err.Error())
 	}
 	if err := app.SeedDataNode(); err != nil {
@@ -219,7 +273,11 @@ func reconcilePeersFromDB(db *store.Store, wg *wireguard.Manager) error {
 	}
 	specs := make([]wireguard.PeerSpec, 0, len(devices))
 	for _, d := range devices {
-		specs = append(specs, wireguard.PeerSpec{PublicKey: d.PublicKey, AllowedIP: d.AllowedIP})
+		specs = append(specs, wireguard.PeerSpec{
+			PublicKey:       d.PublicKey,
+			AllowedIP:       d.AllowedIP,
+			ExtraAllowedIPs: store.DeviceExtraTunnelIPs(d),
+		})
 	}
 	if err := wg.ReconcilePeers(specs); err != nil {
 		return err

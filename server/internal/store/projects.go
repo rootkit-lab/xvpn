@@ -1,6 +1,10 @@
 package store
 
-import "time"
+import (
+	"errors"
+	"strings"
+	"time"
+)
 
 // ProjectRole é o papel de um membro no forge (PLAN.md §6.15).
 type ProjectRole string
@@ -49,14 +53,26 @@ type Project struct {
 	Visibility     AppVisibility `gorm:"not null;default:global"`
 	Network        AppNetwork    `gorm:"not null;default:vpn"`
 	Runners        []string      `gorm:"serializer:json"`
-	ArchivedAt     *time.Time
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// DefaultBranch é a branch canónica do repo (como GitHub default_branch).
+	// Vazio = inferir de HEAD / heurística main|master.
+	DefaultBranch string `gorm:"not null;default:''"`
+	// ActionsForkPRs: se true, workflows podem correr em PRs de autores
+	// sem membership developer+ (paridade "fork PR Actions"). Default off.
+	ActionsForkPRs bool `gorm:"not null;default:false"`
+	// ActPlatforms mapeia runs-on → imagem Docker para o act (-P), mesmo
+	// formato que XVPN_ACT_PLATFORMS no runner (ex. ubuntu-latest=registry…/org/slug:ci-tag).
+	ActPlatforms []string `gorm:"serializer:json"`
+	// ParentID aponta para o Project original quando este é um fork (#85).
+	ParentID   *uint `gorm:"index"`
+	ArchivedAt *time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 
 	Organization ForgeOrganization `gorm:"foreignKey:OrganizationID"`
 	Team         *OrgTeam          `gorm:"foreignKey:TeamID"`
 	App          *App              `gorm:"foreignKey:AppID"`
 	Group        SocialGroup       `gorm:"foreignKey:SocialGroupID"`
+	Parent       *Project          `gorm:"foreignKey:ParentID"`
 }
 
 // FullName é <org>/<slug>. Vazio se a org não foi pré-carregada.
@@ -87,19 +103,53 @@ type ProjectStar struct {
 	CreatedAt time.Time
 }
 
-// ProtectedBranch impede push direto (Fase 40). Merge via MR é Fase 41.
-type ProtectedBranch struct {
-	ID          uint        `gorm:"primaryKey"`
-	ProjectID   uint        `gorm:"uniqueIndex:idx_project_protected;not null"`
-	Pattern     string      `gorm:"uniqueIndex:idx_project_protected;not null"`
-	MinPushRole ProjectRole `gorm:"not null;default:maintainer"`
-	CreatedAt   time.Time
+// ProjectPin é um repositório fixado no Overview do usuário (#85).
+type ProjectPin struct {
+	ID        uint `gorm:"primaryKey"`
+	ProjectID uint `gorm:"uniqueIndex:idx_project_pin;not null"`
+	UserID    uint `gorm:"uniqueIndex:idx_project_pin;not null;index"`
+	CreatedAt time.Time
 }
 
-// DefaultProtectedBranches são as regras criadas com o projeto.
+// MaxPinnedRepos is the Overview pin quota (GitHub-like).
+const MaxPinnedRepos = 6
+
+// ProtectedBranch impede push direto (Fase 40). Merge via MR é Fase 41.
+// RequiredApprovals / RequiredStatusChecks = Rulesets MVP (Settings → Branches).
+type ProtectedBranch struct {
+	ID                   uint        `gorm:"primaryKey"`
+	ProjectID            uint        `gorm:"uniqueIndex:idx_project_protected;not null"`
+	Pattern              string      `gorm:"uniqueIndex:idx_project_protected;not null"`
+	MinPushRole          ProjectRole `gorm:"not null;default:maintainer"`
+	RequiredApprovals    int         `gorm:"not null;default:0"`
+	RequiredStatusChecks []string    `gorm:"serializer:json"`
+	CreatedAt            time.Time
+}
+
+// DefaultProtectedBranches são as regras criadas com o projeto quando
+// ainda não há proteção. Preferir ensureDefaultProtected(projectID, defaultBranch).
 var DefaultProtectedBranches = []ProtectedBranch{
 	{Pattern: "main", MinPushRole: ProjectRoleMaintainer},
 	{Pattern: "master", MinPushRole: ProjectRoleMaintainer},
+}
+
+// ProtectedPatternsForDefault devolve a lista inicial: a default branch
+// (se válida) mais main/master para repos em transição.
+func ProtectedPatternsForDefault(defaultBranch string) []ProtectedBranch {
+	def := strings.TrimSpace(defaultBranch)
+	if def == "" {
+		def = "main"
+	}
+	seen := map[string]struct{}{def: {}}
+	out := []ProtectedBranch{{Pattern: def, MinPushRole: ProjectRoleMaintainer}}
+	for _, p := range []string{"main", "master"} {
+		if _, ok := seen[p]; ok {
+			continue
+		}
+		seen[p] = struct{}{}
+		out = append(out, ProtectedBranch{Pattern: p, MinPushRole: ProjectRoleMaintainer})
+	}
+	return out
 }
 
 // MergeRequestStatus é o ciclo de vida do MR (Fase 41).
@@ -117,6 +167,7 @@ func (s MergeRequestStatus) Valid() bool {
 
 // MergeRequest é o caminho de merge em branch protegida (PLAN.md §6.15).
 // ThreadID é um DirectThread Kind=mr; SocialPostID é a issue no XGROUP.
+// API interna mantém merge-requests; UI e CLI usam Pull request (PR).
 type MergeRequest struct {
 	ID           uint               `gorm:"primaryKey"`
 	ProjectID    uint               `gorm:"uniqueIndex:idx_project_mr;not null"`
@@ -127,10 +178,16 @@ type MergeRequest struct {
 	TargetBranch string             `gorm:"not null"`
 	AuthorID     uint               `gorm:"not null;index"`
 	Status       MergeRequestStatus `gorm:"not null;default:open;index"`
+	Labels       []string           `gorm:"serializer:json"`
+	AssigneeIDs  FlexUintIDs        `gorm:"serializer:json"`
+	ReviewerIDs  FlexUintIDs        `gorm:"serializer:json"`
+	MilestoneID  *uint              `gorm:"index"`
 	ThreadID     uint               `gorm:"not null;index"`
 	SocialPostID *uint
 	MergedAt     *time.Time
 	MergedByID   *uint
+	Draft        bool        `gorm:"not null;default:false;index"`
+	WatcherIDs   FlexUintIDs `gorm:"serializer:json"`
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 
@@ -152,25 +209,161 @@ func (s IssueStatus) Valid() bool {
 // Issue é o tracker do XGIT. ThreadID é DirectThread Kind=issue;
 // SocialPostID anuncia no XGROUP (não é o tracker).
 type Issue struct {
-	ID           uint        `gorm:"primaryKey"`
-	ProjectID    uint        `gorm:"uniqueIndex:idx_project_issue;not null"`
-	Number       uint        `gorm:"uniqueIndex:idx_project_issue;not null"`
-	Title        string      `gorm:"not null"`
-	Body         string      `gorm:"type:text"`
-	Status       IssueStatus `gorm:"not null;default:open;index"`
-	Labels       []string    `gorm:"serializer:json"`
-	AssigneeIDs  []uint      `gorm:"serializer:json"`
-	MilestoneID  *uint       `gorm:"index"`
-	AuthorID     uint        `gorm:"not null;index"`
-	ThreadID     uint        `gorm:"not null;index"`
-	SocialPostID *uint
-	Restricted   bool `gorm:"not null;default:false;index"`
-	ClosedAt     *time.Time
-	ClosedByID   *uint
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID                uint        `gorm:"primaryKey"`
+	ProjectID         uint        `gorm:"uniqueIndex:idx_project_issue;not null"`
+	Number            uint        `gorm:"uniqueIndex:idx_project_issue;not null"`
+	Title             string      `gorm:"not null"`
+	Body              string      `gorm:"type:text"`
+	Status            IssueStatus `gorm:"not null;default:open;index"`
+	Labels            []string    `gorm:"serializer:json"`
+	AssigneeIDs       FlexUintIDs `gorm:"serializer:json"`
+	MilestoneID       *uint       `gorm:"index"`
+	AuthorID          uint        `gorm:"not null;index"`
+	ThreadID          uint        `gorm:"not null;index"`
+	SocialPostID      *uint
+	Restricted        bool  `gorm:"not null;default:false;index"`
+	ParentIssueNumber *uint `gorm:"index"`
+	ClosedAt          *time.Time
+	ClosedByID        *uint
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 
 	Author User `gorm:"foreignKey:AuthorID"`
+}
+
+// DiscussionStatus é open/closed (fórum XGIT, estilo GitHub Discussions).
+type DiscussionStatus string
+
+const (
+	DiscussionOpen   DiscussionStatus = "open"
+	DiscussionClosed DiscussionStatus = "closed"
+)
+
+func (s DiscussionStatus) Valid() bool {
+	return s == DiscussionOpen || s == DiscussionClosed
+}
+
+// DiscussionCategory slugs válidos por repo (categorias estilo GitHub Discussions).
+const (
+	DiscussionCategoryGeneral     = "general"
+	DiscussionCategoryIdeas       = "ideas"
+	DiscussionCategoryQAndA       = "q-and-a"
+	DiscussionCategoryShowAndTell = "show-and-tell"
+	DiscussionCategoryPoll        = "poll"
+)
+
+func ValidDiscussionCategory(c string) bool {
+	switch c {
+	case DiscussionCategoryGeneral, DiscussionCategoryIdeas, DiscussionCategoryQAndA,
+		DiscussionCategoryShowAndTell, DiscussionCategoryPoll:
+		return true
+	default:
+		return false
+	}
+}
+
+func NormalizeDiscussionCategory(c string) string {
+	c = strings.ToLower(strings.TrimSpace(c))
+	if c == "" {
+		return DiscussionCategoryGeneral
+	}
+	if ValidDiscussionCategory(c) {
+		return c
+	}
+	return ""
+}
+
+// Discussion é o fórum do XGIT (separado de Issue e MR).
+// ThreadID → DirectThread Kind=discussion; comentários = Message na thread.
+type Discussion struct {
+	ID                 uint             `gorm:"primaryKey"`
+	ProjectID          uint             `gorm:"uniqueIndex:idx_project_discussion;not null"`
+	Number             uint             `gorm:"uniqueIndex:idx_project_discussion;not null"`
+	Title              string           `gorm:"not null"`
+	Body               string           `gorm:"type:text"`
+	Category           string           `gorm:"not null;default:general;index"`
+	Status             DiscussionStatus `gorm:"not null;default:open;index"`
+	AuthorID           uint             `gorm:"not null;index"`
+	ThreadID           uint             `gorm:"not null;index"`
+	SocialPostID       *uint
+	RelatedIssueNumber *uint `gorm:"index"`
+	AnswerMessageID    *uint `gorm:"index"`
+	Pinned             bool  `gorm:"not null;default:false;index"`
+	Locked             bool  `gorm:"not null;default:false"`
+	ClosedAt           *time.Time
+	ClosedByID         *uint
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+
+	Author User `gorm:"foreignKey:AuthorID"`
+}
+
+// DiscussionVote is one upvote per user per discussion.
+type DiscussionVote struct {
+	ID               uint `gorm:"primaryKey"`
+	ProjectID        uint `gorm:"uniqueIndex:idx_disc_vote;not null"`
+	DiscussionNumber uint `gorm:"uniqueIndex:idx_disc_vote;not null"`
+	UserID           uint `gorm:"uniqueIndex:idx_disc_vote;not null"`
+	CreatedAt        time.Time
+}
+
+// DiscussionCommentVote is one upvote per user per comment message.
+type DiscussionCommentVote struct {
+	ID               uint `gorm:"primaryKey"`
+	ProjectID        uint `gorm:"not null;index:idx_disc_cmt_vote_msg"`
+	DiscussionNumber uint `gorm:"not null;index:idx_disc_cmt_vote_msg"`
+	MessageID        uint `gorm:"uniqueIndex:idx_disc_cmt_vote;not null"`
+	UserID           uint `gorm:"uniqueIndex:idx_disc_cmt_vote;not null"`
+	CreatedAt        time.Time
+}
+
+// DiscussionPollOption is one choice on a poll-category discussion.
+type DiscussionPollOption struct {
+	ID               uint   `gorm:"primaryKey"`
+	ProjectID        uint   `gorm:"not null;index:idx_disc_poll_opt"`
+	DiscussionNumber uint   `gorm:"not null;index:idx_disc_poll_opt"`
+	Position         uint   `gorm:"not null"`
+	Label            string `gorm:"not null"`
+	CreatedAt        time.Time
+}
+
+// DiscussionPollVote is one vote per user per poll discussion (option chosen).
+type DiscussionPollVote struct {
+	ID               uint `gorm:"primaryKey"`
+	ProjectID        uint `gorm:"uniqueIndex:idx_disc_poll_vote;not null"`
+	DiscussionNumber uint `gorm:"uniqueIndex:idx_disc_poll_vote;not null"`
+	UserID           uint `gorm:"uniqueIndex:idx_disc_poll_vote;not null"`
+	OptionID         uint `gorm:"not null;index"`
+	CreatedAt        time.Time
+}
+
+// DiscussionAttachment is a forge-native image blob for a discussion.
+type DiscussionAttachment struct {
+	ID               uint   `gorm:"primaryKey"`
+	ProjectID        uint   `gorm:"not null;index:idx_disc_att_proj_num"`
+	DiscussionNumber uint   `gorm:"not null;index:idx_disc_att_proj_num"`
+	UploaderID       uint   `gorm:"not null;index"`
+	StoragePath      string `gorm:"not null"`
+	Filename         string `gorm:"not null"`
+	Mime             string `gorm:"not null"`
+	SizeBytes        int64  `gorm:"not null"`
+	SHA256           string `gorm:"not null;index"`
+	CreatedAt        time.Time
+}
+
+// IssueAttachment is a forge-native image blob for an issue (#80).
+// StoragePath is relative to XVPN_ISSUE_ATTACHMENTS_DIR — never a client path.
+type IssueAttachment struct {
+	ID          uint   `gorm:"primaryKey"`
+	ProjectID   uint   `gorm:"not null;index:idx_issue_att_proj_num"`
+	IssueNumber uint   `gorm:"not null;index:idx_issue_att_proj_num"`
+	UploaderID  uint   `gorm:"not null;index"`
+	StoragePath string `gorm:"not null"`
+	Filename    string `gorm:"not null"`
+	Mime        string `gorm:"not null"`
+	SizeBytes   int64  `gorm:"not null"`
+	SHA256      string `gorm:"not null;index"`
+	CreatedAt   time.Time
 }
 
 // MilestoneStatus é o ciclo de um milestone (Fase 46.1).
@@ -202,6 +395,38 @@ type Milestone struct {
 	Author User `gorm:"foreignKey:AuthorID"`
 }
 
+// ProjectRelease é a release anotada de um tag git (metadados no DB; o tag fica no bare).
+type ProjectRelease struct {
+	ID          uint   `gorm:"primaryKey"`
+	ProjectID   uint   `gorm:"uniqueIndex:idx_project_release_tag;not null;index"`
+	TagName     string `gorm:"uniqueIndex:idx_project_release_tag;not null;size:255"`
+	Name        string `gorm:"not null;default:''"`
+	Body        string `gorm:"type:text"`
+	Draft       bool   `gorm:"not null;default:false;index"`
+	Prerelease  bool   `gorm:"not null;default:false"`
+	Target      string `gorm:"not null;default:''"`
+	SHA         string `gorm:"not null;default:'';size:64"`
+	AuthorID    uint   `gorm:"not null;index"`
+	PublishedAt *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+
+	Author User `gorm:"foreignKey:AuthorID"`
+}
+
+// ProjectReleaseAsset é um binário anexado a uma ProjectRelease (blobs no
+// marketplace.Store; URLs no estilo GitHub Releases apontam para o XGIT).
+type ProjectReleaseAsset struct {
+	ID          uint   `gorm:"primaryKey"`
+	ReleaseID   uint   `gorm:"uniqueIndex:idx_release_asset_name;not null;index"`
+	Name        string `gorm:"uniqueIndex:idx_release_asset_name;not null;size:255"` // filename
+	ContentType string
+	SizeBytes   int64
+	SHA256      string `gorm:"size:64"`
+	StoragePath string // relative path in marketplace.Store
+	CreatedAt   time.Time
+}
+
 // WorkProjectStatus é o ciclo de um board (Fase 46.1).
 type WorkProjectStatus string
 
@@ -214,19 +439,39 @@ func (s WorkProjectStatus) Valid() bool {
 	return s == WorkProjectOpen || s == WorkProjectClosed
 }
 
+// WorkProjectView is a named layout over the same items (#85 multi-view).
+type WorkProjectView struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Layout string `json:"layout"` // board | table | list
+	Filter string `json:"filter,omitempty"`
+}
+
+// WorkProjectWorkflow is a built-in GitHub-style board automation (#113).
+type WorkProjectWorkflow struct {
+	ID      string   `json:"id"`
+	Enabled bool     `json:"enabled"`
+	Column  string   `json:"column,omitempty"`
+	Filter  string   `json:"filter,omitempty"`
+	Kinds   []string `json:"kinds,omitempty"` // issue, pull_request
+}
+
 // WorkProject é o Projects do GitHub (board/table). Não confundir com
-// Project (o repositório git).
+// Project (o repositório git). ProjectID=0 = project de perfil (user).
 type WorkProject struct {
 	ID          uint              `gorm:"primaryKey"`
-	ProjectID   uint              `gorm:"uniqueIndex:idx_project_work;not null"`
+	ProjectID   uint              `gorm:"uniqueIndex:idx_project_work;not null;default:0;index"`
 	Number      uint              `gorm:"uniqueIndex:idx_project_work;not null"`
 	Title       string            `gorm:"not null"`
 	Description string            `gorm:"type:text"`
 	Status      WorkProjectStatus `gorm:"not null;default:open;index"`
 	Layout      string            `gorm:"not null;default:board"`
 	Template    string
-	Columns     []string `gorm:"serializer:json"`
-	AuthorID    uint     `gorm:"not null;index"`
+	Columns     []string              `gorm:"serializer:json"`
+	Views       []WorkProjectView     `gorm:"serializer:json"`
+	Workflows   []WorkProjectWorkflow `gorm:"serializer:json"`
+	AuthorID    uint                  `gorm:"not null;index"`
+	OwnerUserID uint                  `gorm:"not null;index;default:0"`
 	ClosedAt    *time.Time
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
@@ -244,6 +489,7 @@ type WorkItem struct {
 	Column        string `gorm:"not null"`
 	Position      int    `gorm:"not null;default:0"`
 	AuthorID      uint   `gorm:"not null;index"`
+	ArchivedAt    *time.Time
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }
@@ -262,15 +508,32 @@ func (s MRReviewState) Valid() bool {
 }
 
 // MergeRequestReview é um review no PR.
+// ParentID aponta para o review-pai quando este registo é uma resposta
+// (sub-comentário / thread). nil = comentário de topo na Conversation.
+// Resolved marca a thread de topo como resolvida (Show/Hide resolved).
 type MergeRequestReview struct {
 	ID             uint          `gorm:"primaryKey"`
 	MergeRequestID uint          `gorm:"index;not null"`
 	AuthorID       uint          `gorm:"not null;index"`
+	ParentID       *uint         `gorm:"index"`
 	State          MRReviewState `gorm:"not null"`
 	Body           string        `gorm:"type:text"`
+	AgentLabel     string        `gorm:"default:''"` // ex.: "Cursor (composer-2.5)"
+	Resolved       bool          `gorm:"not null;default:false;index"`
+	ResolvedByID   *uint         `gorm:"index"`
+	ResolvedAt     *time.Time
 	CreatedAt      time.Time
 
 	Author User `gorm:"foreignKey:AuthorID"`
+}
+
+// MergeRequestReviewReaction is one emoji reaction per user per review (allowlist).
+type MergeRequestReviewReaction struct {
+	ID        uint   `gorm:"primaryKey"`
+	ReviewID  uint   `gorm:"uniqueIndex:idx_mr_review_reaction;not null;index"`
+	UserID    uint   `gorm:"uniqueIndex:idx_mr_review_reaction;not null"`
+	Emoji     string `gorm:"uniqueIndex:idx_mr_review_reaction;size:16;not null"`
+	CreatedAt time.Time
 }
 
 // CiJobStatus é o ciclo de um job (Fase 42).
@@ -308,16 +571,38 @@ type CiJob struct {
 	SHA                string `gorm:"not null"`
 	MergeRequestNumber *uint
 	Workflow           string `gorm:"not null;default:ci"`
+	Environment        string `gorm:"size:64"` // nome ProjectEnvironment; vazio no claim = só secrets de repo
 	Actor              string
+	InputsJSON         string      `gorm:"type:text"` // workflow_dispatch inputs (JSON object)
 	Status             CiJobStatus `gorm:"not null;default:pending;index"`
+	ConcurrencyGroup   string      `gorm:"size:256;index"`
 	RunnerID           *uint
 	LogRel             string
 	ArtifactRel        string
 	Error              string
+	JobsJSON           string `gorm:"type:text"` // persisted GHA job statuses (Fase 71.0)
 	StartedAt          *time.Time
 	FinishedAt         *time.Time
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+}
+
+// CiAnnotation é um finding estruturado de um CiJob (paridade GitHub Annotations).
+type CiAnnotation struct {
+	ID          uint   `gorm:"primaryKey"`
+	CiJobID     uint   `gorm:"index;not null"`
+	Level       string `gorm:"not null;size:16"` // error|warning|notice
+	Message     string `gorm:"type:text;not null"`
+	Title       string `gorm:"size:200"`
+	Path        string `gorm:"size:500"`
+	StartLine   *int
+	EndLine     *int
+	StartColumn *int
+	EndColumn   *int
+	JobName     string `gorm:"size:120"`
+	StepName    string `gorm:"size:200"`
+	Raw         string `gorm:"type:text"`
+	CreatedAt   time.Time
 }
 
 // ValidProjectSlug aceita [a-z0-9][a-z0-9-]{0,18}[a-z0-9] (2–20), sem
@@ -343,10 +628,42 @@ func ValidProjectSlug(s string) bool {
 func ReservedProjectSlug(s string) bool {
 	switch s {
 	case "repositories", "packages", "stars", "overview", "settings", "login", "admin",
-		"issues", "pulls", "edit", "projects", "milestones", "labels",
+		"issues", "discussions", "pulls", "edit", "projects", "milestones", "labels",
 		"xcorp", "security", "wiki", "agents", "people", "teams", "orgs", "actions":
 		return true
 	default:
 		return false
 	}
 }
+
+// NormalizeActPlatforms valida entradas label=image (formato XVPN_ACT_PLATFORMS / act -P).
+func NormalizeActPlatforms(raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(raw))
+	seen := map[string]struct{}{}
+	for _, item := range raw {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		label, image, ok := strings.Cut(item, "=")
+		label = strings.TrimSpace(label)
+		image = strings.TrimSpace(image)
+		if !ok || label == "" || image == "" {
+			return nil, ErrInvalidActPlatform
+		}
+		if _, dup := seen[label]; dup {
+			continue
+		}
+		seen[label] = struct{}{}
+		out = append(out, label+"="+image)
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
+}
+
+var ErrInvalidActPlatform = errors.New("act platform inválida; use label=image")

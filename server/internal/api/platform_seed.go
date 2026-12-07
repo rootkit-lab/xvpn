@@ -41,7 +41,7 @@ func (a *App) SeedPlatformRepo() error {
 	}
 	_, err = a.createProject(owner.ID, org, store.PlatformRepoSlug, "XVPN Platform",
 		"Monorepo da plataforma ihuull (server, shared, xadmin, codespace API). Produtos xadmin/xgit/xcodespaces são superfícies deste repo — não VPS.",
-		store.AppVisibilityRestricted, store.AppNetworkVPN, nil, false, nil)
+		store.AppVisibilityRestricted, store.AppNetworkVPN, nil, false, nil, "main")
 	if err != nil {
 		return err
 	}
@@ -75,11 +75,51 @@ func (a *App) SeedXmonitorRepo() error {
 	}
 	_, err = a.createProject(owner.ID, org, store.XmonitorRepoSlug, "XMONITOR",
 		"Monitoramento da malha ihuull (HTTP corp, WireGuard, nós data). UI em xmonitor.corp.",
-		store.AppVisibilityRestricted, store.AppNetworkVPN, nil, false, nil)
+		store.AppVisibilityRestricted, store.AppNetworkVPN, nil, false, nil, "main")
 	if err != nil {
 		return err
 	}
 	slog.Info("seed XGIT xmonitor repo", "repo", store.DefaultOrgSlug+"/"+store.XmonitorRepoSlug)
+	return nil
+}
+
+// SeedControlPlaneServer garante a row MeshServer role=control (hostname
+// "control", wg 10.66.66.1) para o XMONITOR self-report no boot — sem depender
+// do primeiro Compute import.
+func (a *App) SeedControlPlaneServer() error {
+	if a == nil || a.Store == nil {
+		return nil
+	}
+	owner, ok := a.firstProjectOwner()
+	if !ok {
+		return nil
+	}
+	var existing store.MeshServer
+	err := a.Store.DB.Where("role = ?", store.ServerRoleControl).First(&existing).Error
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	row := store.MeshServer{
+		BitLaunchID:     "local-control",
+		Name:            "VPS ihuull",
+		Hostname:        controlHostname,
+		Role:            store.ServerRoleControl,
+		IPv4:            store.DataNodeIPv4,
+		WgIP:            controlPlaneWgIP,
+		Status:          "ok",
+		Labels:          []string{"control"},
+		CreatedByUserID: owner.ID,
+	}
+	if err := a.Store.DB.Create(&row).Error; err != nil {
+		return err
+	}
+	if err := a.ensureMeshDNS(controlHostname, controlPlaneWgIP); err != nil {
+		slog.Warn("seed control DNS", "err", err)
+	}
+	slog.Info("seed Compute control plane", "hostname", controlHostname, "wg_ip", controlPlaneWgIP)
 	return nil
 }
 

@@ -56,14 +56,61 @@ func (f *fakeUserProvisioner) ApplyDNS(_ context.Context, payload string) error 
 func (f *fakeUserProvisioner) ApplySvc(_ context.Context, payload string) error {
 	return f.record("ApplySvc(" + payload + ")")
 }
+func (f *fakeUserProvisioner) ApplySvcOut(_ context.Context, payload string) (string, error) {
+	if err := f.record("ApplySvcOut(" + payload + ")"); err != nil {
+		return "", err
+	}
+	switch {
+	case strings.Contains(payload, `"op":"metrics"`):
+		return `{"connections":{"current":12,"available":100},"mem_mb":{"resident":64,"virtual":128},"storage_engine":"wiredTiger","data_size":1288490188,"index_size":67108864}`, nil
+	case strings.Contains(payload, `"op":"list-collections"`):
+		return `{"items":[{"name":"_xvpn","count":1},{"name":"users","count":2}]}`, nil
+	case strings.Contains(payload, `"op":"find"`):
+		return `{"items":[{"_id":{"$oid":"507f1f77bcf86cd799439011"},"active":true,"created":{"$date":"2026-08-29T12:00:00.000Z"}},{"_id":{"$oid":"507f1f77bcf86cd799439012"},"active":false}],"skip":0,"limit":20,"returned":2}`, nil
+	case strings.Contains(payload, `"op":"count"`):
+		return `{"count":2}`, nil
+	case strings.Contains(payload, `"op":"insert-one"`):
+		return `{"inserted_id":{"$oid":"507f1f77bcf86cd799439099"}}`, nil
+	case strings.Contains(payload, `"op":"replace-one"`):
+		return `{"matched":1,"modified":1}`, nil
+	case strings.Contains(payload, `"op":"delete-one"`):
+		return `{"deleted":1}`, nil
+	case strings.Contains(payload, `"op":"list-indexes"`):
+		return `{"items":[{"v":2,"key":{"_id":1},"name":"_id_"},{"v":2,"key":{"email":1},"name":"email_1","unique":true}]}`, nil
+	case strings.Contains(payload, `"op":"create-index"`):
+		return `{"name":"email_1"}`, nil
+	case strings.Contains(payload, `"op":"drop-index"`):
+		return `{"ok":true,"name":"email_1"}`, nil
+	case strings.Contains(payload, `"op":"list-dumps"`):
+		return `{"items":[{"id":"20260829-120000","path":"/opt/xvpn/backups/cli-legacy/svc-appdb/20260829-120000"}]}`, nil
+	case strings.Contains(payload, `"op":"dump"`):
+		return `{"id":"20260829-120000","path":"/opt/xvpn/backups/cli-legacy/svc-appdb/20260829-120000","created_at":"2026-08-29T12:00:00Z"}`, nil
+	case strings.Contains(payload, `"op":"restore-dump"`):
+		return `{"ok":true,"dry_run":true,"detail":"dry-run ok"}`, nil
+	}
+	return "", nil
+}
 func (f *fakeUserProvisioner) ApplyCodespace(_ context.Context, payload string) error {
 	return f.record("ApplyCodespace(" + payload + ")")
+}
+func (f *fakeUserProvisioner) ApplyXContainer(_ context.Context, payload string) error {
+	return f.record("ApplyXContainer(" + payload + ")")
 }
 func (f *fakeUserProvisioner) ApplyOverlay(_ context.Context, payload string) error {
 	return f.record("ApplyOverlay(" + payload + ")")
 }
+func (f *fakeUserProvisioner) ApplyXEC2SG(_ context.Context, payload string) error {
+	return f.record("ApplyXEC2SG(" + payload + ")")
+}
+
+func (f *fakeUserProvisioner) ApplyXEC2Egress(_ context.Context) error {
+	return f.record("ApplyXEC2Egress()")
+}
 func (f *fakeUserProvisioner) ApplyGitSSHKeys(_ context.Context, content string) error {
 	return f.record("ApplyGitSSHKeys(" + content + ")")
+}
+func (f *fakeUserProvisioner) ApplyXEC2SSHInject(_ context.Context, payload string) error {
+	return f.record("ApplyXEC2SSHInject(" + payload + ")")
 }
 
 // withProvisioner retorna um App de teste com o provisioner fake injetado.

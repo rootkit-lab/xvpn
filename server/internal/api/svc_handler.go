@@ -107,6 +107,8 @@ func serviceEndpoint(kind store.ServiceKind, hostname, listen string, port uint1
 		return "redis://" + net.JoinHostPort(host, strconv.Itoa(int(port)))
 	case store.ServiceKindMongo:
 		return "mongodb://" + net.JoinHostPort(host, strconv.Itoa(int(port)))
+	case store.ServiceKindPostgres:
+		return "postgres://" + net.JoinHostPort(host, strconv.Itoa(int(port))) + "/" + provision.PostgresDefaultDB + "?sslmode=disable"
 	case store.ServiceKindRabbit:
 		return "amqp://" + net.JoinHostPort(host, strconv.Itoa(int(port)))
 	default:
@@ -209,7 +211,7 @@ func (a *App) handleCreateService(c *gin.Context) {
 	}
 	kind := store.ServiceKind(strings.ToLower(strings.TrimSpace(req.Kind)))
 	if !kind.Valid() {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "kind deve ser mongo, redis, rabbitmq ou lb"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "kind deve ser mongo, redis, postgres, rabbitmq ou lb"})
 		return
 	}
 	host := store.ServiceHost(strings.ToLower(strings.TrimSpace(req.Host)))
@@ -240,8 +242,45 @@ func (a *App) handleCreateService(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "porta " + strconv.Itoa(int(port)) + " reservada (" + reason + ")"})
 		return
 	}
+	var caller store.User
+	if err := a.Store.DB.First(&caller, callerUserID(c)).Error; err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "não autenticado"})
+		return
+	}
+	client, err := store.ResolveClientForUser(a.Store.DB, caller.ID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	entProduct, ok := store.EntitlementForServiceKind(kind)
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "kind inválido"})
+		return
+	}
+	if lim, ok := store.PlanLimitForClient(a.Store.DB, caller.Role, client.ID, entProduct); ok {
+		if lim != store.UnlimitedEntitlement {
+			if lim <= 0 {
+				c.JSON(http.StatusForbidden, gin.H{"error": "plano sem entitlement para este serviço"})
+				return
+			}
+			var used int64
+			if err := a.Store.DB.Model(&store.ServiceInstance{}).
+				Where("client_id = ? AND kind = ?", client.ID, kind).Count(&used).Error; err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+				return
+			}
+			if used >= int64(lim) {
+				c.JSON(http.StatusConflict, gin.H{"error": "teto do plano atingido", "used": used, "limit": lim})
+				return
+			}
+		}
+	} else if caller.Role != store.RoleSuperAdmin {
+		c.JSON(http.StatusForbidden, gin.H{"error": "plano sem entitlement para este serviço"})
+		return
+	}
+	cid := client.ID
 	row := store.ServiceInstance{
-		Slug: slug, Kind: kind, Host: host, Bind: bind, Port: port,
+		Slug: slug, Kind: kind, ClientID: &cid, Host: host, Bind: bind, Port: port,
 		Status: store.SvcPending, Backends: req.Backends,
 	}
 	if host == store.ServiceHostMesh {
@@ -404,6 +443,8 @@ func (a *App) handleDeleteService(c *gin.Context) {
 		a.applyLocalService(c.Request.Context(), &row, "stop")
 	}
 	_ = a.removeServiceDNS(c.Request.Context(), row)
+	_ = a.Store.DB.Where("service_id = ?", row.ID).Delete(&store.ServiceMongoUser{}).Error
+	_ = a.Store.DB.Where("service_id = ?", row.ID).Delete(&store.ServiceMongoDatabase{}).Error
 	if err := a.Store.DB.Delete(&row).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
@@ -429,6 +470,11 @@ func (a *App) applyLocalService(ctx context.Context, row *store.ServiceInstance,
 	spec := provision.SvcSpec{
 		Action: action, Slug: row.Slug, Kind: string(row.Kind),
 		Bind: listen, Port: row.Port, Password: row.AuthSecret, Backends: row.Backends,
+		DockerNetwork: a.dockerNetForClientID(row.ClientID),
+	}
+	if row.Kind == store.ServiceKindPostgres {
+		spec.Username = provision.PostgresDefaultUser
+		spec.Database = provision.PostgresDefaultDB
 	}
 	raw, err := json.Marshal(spec)
 	if err != nil {

@@ -209,7 +209,7 @@ function CreateRepoForm({ onCreated, useMemberApi }: { onCreated: () => void; us
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Novo repositório</CardTitle>
-        <CardDescription>Bare em xgit.corp, grupo no XGROUP, MRs e pipeline. Membros e regras no detalhe.</CardDescription>
+        <CardDescription>Bare em xgit.corp, MRs e pipeline. Membros e regras no detalhe.</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -220,7 +220,7 @@ function CreateRepoForm({ onCreated, useMemberApi }: { onCreated: () => void; us
               className="field-glass"
               value={slug}
               onChange={(e) => setSlug(e.target.value.toLowerCase())}
-              placeholder="xchat"
+              placeholder="my-app"
               required
               pattern="[a-z0-9][a-z0-9-]{0,18}[a-z0-9]"
             />
@@ -240,7 +240,7 @@ function CreateRepoForm({ onCreated, useMemberApi }: { onCreated: () => void; us
                 <SelectValue placeholder="Raiz da org" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="root">Raiz (xchat / produtos)</SelectItem>
+                <SelectItem value="root">Raiz (produtos)</SelectItem>
                 <SelectItem value="packages">packages</SelectItem>
                 <SelectItem value="workflows">workflows</SelectItem>
               </SelectContent>

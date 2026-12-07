@@ -129,6 +129,59 @@ func migrateDevicesNetworkID(db *gorm.DB) error {
 	return db.Exec("ALTER TABLE devices ADD COLUMN network_id integer NOT NULL DEFAULT 0").Error
 }
 
+// migrateMergeRequestMetadataColumns adiciona labels/assignees/reviewers/milestone
+// em bancos que já tinham merge_requests antes da paridade PR GitHub.
+// AutoMigrate às vezes atrasa ou falha em silêncio com serializer:json no SQLite.
+func migrateMergeRequestMetadataColumns(db *gorm.DB) error {
+	if db == nil || !db.Migrator().HasTable(&MergeRequest{}) {
+		return nil
+	}
+	adds := []struct {
+		field  string
+		column string
+		ddl    string
+	}{
+		{"Labels", "labels", "ALTER TABLE merge_requests ADD COLUMN labels text"},
+		{"AssigneeIDs", "assignee_ids", "ALTER TABLE merge_requests ADD COLUMN assignee_ids text"},
+		{"ReviewerIDs", "reviewer_ids", "ALTER TABLE merge_requests ADD COLUMN reviewer_ids text"},
+		{"MilestoneID", "milestone_id", "ALTER TABLE merge_requests ADD COLUMN milestone_id integer"},
+		{"Draft", "draft", "ALTER TABLE merge_requests ADD COLUMN draft integer NOT NULL DEFAULT 0"},
+		{"WatcherIDs", "watcher_ids", "ALTER TABLE merge_requests ADD COLUMN watcher_ids text"},
+	}
+	for _, a := range adds {
+		if db.Migrator().HasColumn(&MergeRequest{}, a.field) {
+			continue
+		}
+		if err := db.Exec(a.ddl).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// migrateProjectDefaultBranchColumn adiciona default_branch (paridade GitHub).
+// Precisa rodar antes do AutoMigrate: SQLite recusa ADD COLUMN NOT NULL sem default.
+func migrateProjectDefaultBranchColumn(db *gorm.DB) error {
+	if db == nil || !db.Migrator().HasTable(&Project{}) {
+		return nil
+	}
+	if db.Migrator().HasColumn(&Project{}, "default_branch") {
+		return nil
+	}
+	return db.Exec("ALTER TABLE projects ADD COLUMN default_branch text NOT NULL DEFAULT ''").Error
+}
+
+// migrateIssueParentColumn adiciona parent_issue_number para sub-issues.
+func migrateIssueParentColumn(db *gorm.DB) error {
+	if db == nil || !db.Migrator().HasTable(&Issue{}) {
+		return nil
+	}
+	if db.Migrator().HasColumn(&Issue{}, "ParentIssueNumber") {
+		return nil
+	}
+	return db.Exec("ALTER TABLE issues ADD COLUMN parent_issue_number integer").Error
+}
+
 // migrateOverlayNetworkCIDRColumn renomeia c_id_r → cidr. O GORM serializa
 // o campo CIDR como c_id_r sem column: tag; a #179 criou assim em produção.
 func migrateOverlayNetworkCIDRColumn(db *gorm.DB) error {

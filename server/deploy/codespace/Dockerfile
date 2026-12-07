@@ -1,7 +1,9 @@
 # Imagem de desenvolvimento do XCODESPACES (Fase 51).
-# Build (raiz do monorepo):
+# Build + push (host do runner/control — issue #79):
+#   ./server/deploy/codespace/build-push.sh [tag]
+# Equivalente local:
 #   docker build -f server/deploy/codespace/Dockerfile -t ihuull/codespace:1.98.2 .
-# Sem Docker Engine, sem docker.sock, sem privileged.
+# Sem Docker Engine / docker.sock / privileged **dentro** do codespace.
 FROM gitpod/openvscode-server:1.98.2
 
 ARG GO_VER=1.25.0

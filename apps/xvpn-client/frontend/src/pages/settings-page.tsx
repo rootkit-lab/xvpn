@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Loader2 } from 'lucide-react'
+import { Loader2, RefreshCw } from 'lucide-react'
 
 import type { Preferences } from '../../bindings/github.com/rootkit-lab/xvpn/client'
 import { VPNService } from '../../bindings/github.com/rootkit-lab/xvpn/client'
@@ -8,6 +8,11 @@ import { WatchPageHeader, WatchShell } from '@/components/watch-chrome'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import {
+  type CloseBehavior,
+  loadCloseBehavior,
+  saveCloseBehavior,
+} from '@/lib/close-behavior'
 
 interface SettingsPageProps {
   onBack: () => void
@@ -20,7 +25,10 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
   const [mtuDraft, setMtuDraft] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [refreshOk, setRefreshOk] = useState<string | null>(null)
+  const [closeBehavior, setCloseBehavior] = useState<CloseBehavior>(() => loadCloseBehavior())
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -35,6 +43,7 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
       setAutostart(a)
       setMtu(m)
       setMtuDraft(m === 0 ? '' : String(m))
+      setCloseBehavior(loadCloseBehavior())
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -98,16 +107,38 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
     }
   }
 
+  async function refreshServerConfig() {
+    setRefreshing(true)
+    setError(null)
+    setRefreshOk(null)
+    try {
+      const result = await VPNService.RefreshServerConfig()
+      const ips = (result.allowed_ips ?? []).join(', ')
+      setRefreshOk(ips ? `Configuração actualizada (${ips}).` : 'Configuração actualizada.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }} className="h-full">
       <WatchShell scroll className="gap-4">
         <WatchPageHeader
           title="Preferências"
           onBack={onBack}
-          trailing={saving ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /> : undefined}
+          trailing={
+            saving || refreshing ? (
+              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+            ) : undefined
+          }
         />
 
         {error && <p className="relative z-10 font-display text-[13px] text-destructive">{error}</p>}
+        {refreshOk && !error && (
+          <p className="relative z-10 font-display text-[13px] text-emerald-400">{refreshOk}</p>
+        )}
 
         {loading || !prefs ? (
           <p className="relative z-10 font-display text-[13px] text-muted-foreground">Carregando…</p>
@@ -121,7 +152,7 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
             />
             <PreferenceRow
               title="Túnel dividido (split-tunnel)"
-              description="Só o tráfego para a rede da VPN (10.66.66.0/24) passa pelo túnel — o resto sai direto pela sua rede local."
+              description="Só o tráfego para as redes da VPN (infra e XEC2) passa pelo túnel — o resto sai direto pela sua rede local."
               checked={prefs.split_tunnel}
               onCheckedChange={(checked) => updatePreferences({ split_tunnel: checked })}
             />
@@ -138,6 +169,27 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
               onCheckedChange={toggleAutostart}
             />
             <div className="watch-complication rounded-[18px] px-3.5 py-3">
+              <p className="font-display text-[13px] font-semibold tracking-tight">Ao fechar a janela</p>
+              <p className="mt-1 font-display text-[11px] leading-snug text-muted-foreground">
+                Botão X e «Sair…» na bandeja. «Perguntar» mostra as três opções (bandeja, app fora / VPN
+                ligada, ou desligar).
+              </p>
+              <select
+                value={closeBehavior}
+                onChange={(e) => {
+                  const next = e.target.value as CloseBehavior
+                  setCloseBehavior(next)
+                  saveCloseBehavior(next)
+                }}
+                className="mt-3 w-full rounded-xl border border-white/10 bg-black/35 px-3 py-2 font-display text-[13px] text-foreground outline-none focus:border-primary/50"
+              >
+                <option value="ask">Perguntar sempre</option>
+                <option value="tray">Continuar na bandeja</option>
+                <option value="quit_keep">Fechar o app (VPN continua)</option>
+                <option value="quit_disconnect">Desligar a VPN e sair</option>
+              </select>
+            </div>
+            <div className="watch-complication rounded-[18px] px-3.5 py-3">
               <p className="font-display text-[13px] font-semibold tracking-tight">MTU do túnel</p>
               <p className="mt-1 font-display text-[11px] leading-snug text-muted-foreground">
                 Deixe vazio para o padrão (1420). Use um valor menor (1280–1500) se HTTP/TLS travar atrás de outra VPN
@@ -145,7 +197,10 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
               </p>
               <div className="mt-3 flex items-end gap-2">
                 <div className="flex flex-1 flex-col gap-1.5">
-                  <Label htmlFor="mtu-override" className="font-display text-[10px] uppercase tracking-[0.14em] text-muted-foreground/80">
+                  <Label
+                    htmlFor="mtu-override"
+                    className="font-display text-[10px] uppercase tracking-[0.14em] text-muted-foreground/80"
+                  >
                     MTU
                   </Label>
                   <Input
@@ -162,12 +217,28 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
                 <button
                   type="button"
                   onClick={saveMTU}
-                  disabled={saving}
+                  disabled={saving || refreshing}
                   className="rounded-xl bg-primary px-3.5 py-2 font-display text-[13px] font-semibold text-primary-foreground disabled:opacity-50"
                 >
                   Salvar
                 </button>
               </div>
+            </div>
+            <div className="watch-complication rounded-[18px] px-3.5 py-3">
+              <p className="font-display text-[13px] font-semibold tracking-tight">Configuração do servidor</p>
+              <p className="mt-1 font-display text-[11px] leading-snug text-muted-foreground">
+                Actualiza AllowedIPs, endpoint e DNS do painel sem apagar este dispositivo (a chave privada permanece
+                local). Liga a VPN se ainda não estiver conectada.
+              </p>
+              <button
+                type="button"
+                onClick={refreshServerConfig}
+                disabled={saving || refreshing}
+                className="mt-3 inline-flex items-center gap-2 rounded-xl bg-primary px-3.5 py-2 font-display text-[13px] font-semibold text-primary-foreground disabled:opacity-50"
+              >
+                {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                Atualizar configuração do servidor
+              </button>
             </div>
           </div>
         )}

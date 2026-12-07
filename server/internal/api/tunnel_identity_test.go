@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -91,6 +92,44 @@ func TestTunnelIdentity_AcceptsPeerInsideTunnel(t *testing.T) {
 	}
 }
 
+func TestTunnelRefreshConfig_ReturnsAllowedIPs(t *testing.T) {
+	app, _ := newTestApp(t)
+	admin := createTestUser(t, app, "admin", "senha-admin-123")
+	router := NewRouter(app)
+	device := enrollDeviceFor(t, app, router, admin, "notebook", testPublicKey)
+
+	ip := device.AllowedIP
+	if len(ip) > 3 && ip[len(ip)-3:] == "/32" {
+		ip = ip[:len(ip)-3]
+	}
+
+	rec := doJSONFrom(t, router, http.MethodPost, "/api/me/config", nil, ip+":12345", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("esperava 200, obtido %d: %s", rec.Code, rec.Body.String())
+	}
+	var body enrollResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.AssignedIP != device.AllowedIP {
+		t.Errorf("assigned_ip = %q, want %q", body.AssignedIP, device.AllowedIP)
+	}
+	if body.AllowedIPs == "" {
+		t.Fatal("allowed_ips vazio")
+	}
+	if body.Username != "admin" {
+		t.Errorf("username = %q, want admin", body.Username)
+	}
+	if body.ServerPublicKey == "" || body.Endpoint == "" {
+		t.Fatal("faltam server_public_key ou endpoint")
+	}
+
+	rec = doJSONFrom(t, router, http.MethodPost, "/api/me/config", nil, "127.0.0.1:54321", nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("fora do túnel: esperava 403, obtido %d", rec.Code)
+	}
+}
+
 func TestRegisterDeviceSSHKey_IdempotentAndDBOnlyWhenSFTPOff(t *testing.T) {
 	fp := &fakeUserProvisioner{}
 	app, _ := withProvisioner(t, fp)
@@ -117,8 +156,10 @@ func TestRegisterDeviceSSHKey_IdempotentAndDBOnlyWhenSFTPOff(t *testing.T) {
 	if first.SFTPEnabled {
 		t.Fatal("SFTP ainda está desligado — resposta não podia dizer o contrário")
 	}
-	if len(fp.calls) != 0 {
-		t.Fatalf("SFTP off: não podia chamar o provisionador, calls=%v", fp.calls)
+	for _, c := range fp.calls {
+		if strings.HasPrefix(c, "EnableSFTP") {
+			t.Fatalf("SFTP off: não podia chamar EnableSFTP, calls=%v", fp.calls)
+		}
 	}
 
 	// Idempotência: mesma chave de novo.
@@ -132,8 +173,10 @@ func TestRegisterDeviceSSHKey_IdempotentAndDBOnlyWhenSFTPOff(t *testing.T) {
 	if second.Changed {
 		t.Fatal("segunda chamada com a mesma chave deveria ser no-op")
 	}
-	if len(fp.calls) != 0 {
-		t.Fatalf("no-op ainda não podia chamar o provisionador, calls=%v", fp.calls)
+	for _, c := range fp.calls {
+		if strings.HasPrefix(c, "EnableSFTP") {
+			t.Fatalf("no-op ainda não podia chamar EnableSFTP, calls=%v", fp.calls)
+		}
 	}
 
 	var stored store.Device
@@ -167,8 +210,8 @@ func TestRegisterDeviceSSHKey_AppliesWhenSFTPOn(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("registro: %d %s", rec.Code, rec.Body.String())
 	}
-	if len(fp.calls) != 1 || fp.calls[0] != "EnableSFTP(admin,"+key+")" {
-		t.Fatalf("esperava EnableSFTP com a chave do device, obtido %v", fp.calls)
+	if len(fp.calls) != 2 || fp.calls[0] != "EnableSFTP(admin,"+key+")" || !strings.HasPrefix(fp.calls[1], "ApplyGitSSHKeys(") {
+		t.Fatalf("esperava EnableSFTP + ApplyGitSSHKeys, obtido %v", fp.calls)
 	}
 }
 
@@ -195,11 +238,16 @@ func TestReconcileUnixAccounts_PreservesDeviceKeyUnion(t *testing.T) {
 	if err := app.ReconcileUnixAccounts(context.Background()); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-	if len(fp.calls) != 1 {
-		t.Fatalf("esperava 1 call, obtido %v", fp.calls)
+	if len(fp.calls) != 3 {
+		t.Fatalf("esperava 3 calls (SFTP + 2x forge sync), obtido %v", fp.calls)
 	}
 	want := "EnableSFTP(alice,ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA device\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5 manual)"
 	if fp.calls[0] != want {
-		t.Errorf("call = %q\nwant = %q", fp.calls[0], want)
+		t.Errorf("call[0] = %q\nwant = %q", fp.calls[0], want)
+	}
+	for i := 1; i < 3; i++ {
+		if !strings.HasPrefix(fp.calls[i], "ApplyGitSSHKeys(") {
+			t.Errorf("call[%d] = %q, esperava ApplyGitSSHKeys", i, fp.calls[i])
+		}
 	}
 }

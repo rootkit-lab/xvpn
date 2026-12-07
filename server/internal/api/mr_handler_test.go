@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -122,15 +123,18 @@ func TestMergeRequestLifecycleAndDMIsolation(t *testing.T) {
 	}
 	var sawMR, sawDM bool
 	for _, item := range listed.Items {
-		if item.ID == mr.ThreadID && item.Title != "" && item.Title != "admin" {
+		if item.ID == mr.ThreadID {
 			sawMR = true
 		}
 		if item.ID == dm.ID {
 			sawDM = true
 		}
 	}
-	if !sawMR || !sawDM {
-		t.Fatalf("lista deveria ter MR e DM: %+v", listed.Items)
+	if sawMR {
+		t.Fatalf("thread do MR não deve aparecer no messenger: %+v", listed.Items)
+	}
+	if !sawDM {
+		t.Fatalf("lista deveria ter DM: %+v", listed.Items)
 	}
 }
 
@@ -286,8 +290,12 @@ func TestMergeRequestReviewDiffAndCIBlock(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := uint(1)
+	sha, err := forge.RevParse(app.Config.GitDir, "xcorp/lab", "feat")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := app.Store.DB.Model(&store.CiJob{}).Where("project_id = ? AND merge_request_number = ?", proj.ID, n).
-		Update("status", store.CiFailed).Error; err != nil {
+		Updates(map[string]any{"status": store.CiFailed, "sha": sha}).Error; err != nil {
 		t.Fatal(err)
 	}
 	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/merge-requests/1/merge", nil, adminTok)
@@ -295,9 +303,244 @@ func TestMergeRequestReviewDiffAndCIBlock(t *testing.T) {
 		t.Fatalf("CI failed deveria bloquear merge: %d %s", rec.Code, rec.Body.String())
 	}
 
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/merge-requests/1/merge", map[string]any{
+		"admin": true, "squash": true, "delete_branch": true,
+	}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("admin squash merge: %d %s", rec.Code, rec.Body.String())
+	}
+	var merged mergeRequestJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &merged); err != nil {
+		t.Fatal(err)
+	}
+	if !merged.AdminOverride || merged.MergeMethod != "squash" || merged.DeletedBranch != "feat" {
+		t.Fatalf("admin squash fields: %+v", merged)
+	}
+	if forge.BranchExists(app.Config.GitDir, "xcorp/lab", "feat") {
+		t.Fatal("source branch deveria ter sido apagada")
+	}
+
 	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/jobs?mr=1", nil, adminTok)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("jobs?mr=: %d", rec.Code)
+	}
+}
+
+func TestMRCommitsAndDiffAfterMerge(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git não está no PATH")
+	}
+	app, router, adminTok := setupGitApp(t)
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{Org: "xcorp", Slug: "lab", Name: "Lab"}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d", rec.Code)
+	}
+	seedProjectBranches(t, app.Config.GitDir, "xcorp/lab")
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/merge-requests", createMRRequest{
+		Title: "Add feat", SourceBranch: "feat", TargetBranch: "main",
+	}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("open: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/merge-requests/1/merge", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("merge: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/merge-requests/1/commits", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("commits: %d %s", rec.Code, rec.Body.String())
+	}
+	var commits struct {
+		Items []forge.CommitInfo `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &commits); err != nil {
+		t.Fatal(err)
+	}
+	if len(commits.Items) == 0 {
+		t.Fatal("após merge ainda deve listar commits do PR (merge^1..merge^2)")
+	}
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/merge-requests/1/diff", nil, adminTok)
+	var diff struct {
+		Diff string `json:"diff"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &diff); err != nil {
+		t.Fatal(err)
+	}
+	if diff.Diff == "" || !strings.Contains(diff.Diff, "feat.txt") {
+		t.Fatalf("após merge diff vazio/errado: %q", diff.Diff)
+	}
+}
+
+func TestMergeRequestReviewReplyParent(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git não está no PATH")
+	}
+	app, router, adminTok := setupGitApp(t)
+	dev := createTestUserWithRole(t, app, "dev", "senha-dev-ok-1", store.RoleMember)
+	devTok := loginAndGetToken(t, app, router, "dev", "senha-dev-ok-1")
+
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{Org: "xcorp", Slug: "lab", Name: "Lab"}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	var created projectResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	rec = doJSON(t, router, http.MethodPut, "/api/projects/xcorp/lab/members", setProjectMembersRequest{
+		Members: []projectMemberIn{
+			{UserID: created.Members[0].UserID, Role: store.ProjectRoleOwner},
+			{UserID: dev.ID, Role: store.ProjectRoleDeveloper},
+		},
+	}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("members: %d", rec.Code)
+	}
+	seedProjectBranches(t, app.Config.GitDir, "xcorp/lab")
+
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/merge-requests", createMRRequest{
+		Title: "Add feat", SourceBranch: "feat", TargetBranch: "main",
+	}, devTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("open: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/merge-requests/1/reviews", map[string]any{
+		"state": "comment", "body": "finding top",
+	}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("top review: %d %s", rec.Code, rec.Body.String())
+	}
+	var top struct {
+		ID uint `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &top); err != nil {
+		t.Fatal(err)
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/merge-requests/1/reviews", map[string]any{
+		"state": "approve", "body": "reply body", "parent_id": top.ID,
+	}, devTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("reply: %d %s", rec.Code, rec.Body.String())
+	}
+	var reply struct {
+		ID       uint   `json:"id"`
+		ParentID uint   `json:"parent_id"`
+		State    string `json:"state"`
+		Body     string `json:"body"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &reply); err != nil {
+		t.Fatal(err)
+	}
+	if reply.ParentID != top.ID {
+		t.Fatalf("parent_id=%d want %d", reply.ParentID, top.ID)
+	}
+	if reply.State != "comment" {
+		t.Fatalf("reply state=%q want comment (forced)", reply.State)
+	}
+
+	// reply a uma reply → sobe para o topo
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/merge-requests/1/reviews", map[string]any{
+		"state": "comment", "body": "nested", "parent_id": reply.ID,
+	}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("nested reply: %d %s", rec.Code, rec.Body.String())
+	}
+	var nested struct {
+		ParentID uint `json:"parent_id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &nested); err != nil {
+		t.Fatal(err)
+	}
+	if nested.ParentID != top.ID {
+		t.Fatalf("nested parent_id=%d want root %d", nested.ParentID, top.ID)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/lab/merge-requests/1/reviews", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list: %d", rec.Code)
+	}
+	var list struct {
+		Items []struct {
+			ID       uint  `json:"id"`
+			ParentID *uint `json:"parent_id"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Items) < 3 {
+		t.Fatalf("items=%d want >=3", len(list.Items))
+	}
+	withParent := 0
+	for _, it := range list.Items {
+		if it.ParentID != nil {
+			withParent++
+			if *it.ParentID != top.ID {
+				t.Fatalf("listed parent_id=%d want %d", *it.ParentID, top.ID)
+			}
+		}
+	}
+	if withParent != 2 {
+		t.Fatalf("replies with parent=%d want 2", withParent)
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/lab/merge-requests/1/reviews", map[string]any{
+		"state": "comment", "body": "bad", "parent_id": 99999,
+	}, adminTok)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid parent: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodPost, fmt.Sprintf("/api/projects/xcorp/lab/merge-requests/1/reviews/%d/resolve", top.ID), nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("resolve: %d %s", rec.Code, rec.Body.String())
+	}
+	var resolved struct {
+		Resolved   bool   `json:"resolved"`
+		ResolvedBy string `json:"resolved_by"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resolved); err != nil {
+		t.Fatal(err)
+	}
+	if !resolved.Resolved || resolved.ResolvedBy == "" {
+		t.Fatalf("resolved=%v by=%q", resolved.Resolved, resolved.ResolvedBy)
+	}
+
+	rec = doJSON(t, router, http.MethodPost, fmt.Sprintf("/api/projects/xcorp/lab/merge-requests/1/reviews/%d/resolve", reply.ID), nil, adminTok)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("resolve reply: %d want 400", rec.Code)
+	}
+
+	rec = doJSON(t, router, http.MethodPost, fmt.Sprintf("/api/projects/xcorp/lab/merge-requests/1/reviews/%d/unresolve", top.ID), nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("unresolve: %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resolved); err != nil {
+		t.Fatal(err)
+	}
+	if resolved.Resolved {
+		t.Fatal("esperava resolved=false após unresolve")
+	}
+
+	rec = doJSON(t, router, http.MethodPost, fmt.Sprintf("/api/projects/xcorp/lab/merge-requests/1/reviews/%d/reactions", top.ID), map[string]any{
+		"emoji": "👍",
+	}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("react: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, router, http.MethodPost, fmt.Sprintf("/api/projects/xcorp/lab/merge-requests/1/reviews/%d/reactions", top.ID), map[string]any{
+		"emoji": "+1",
+	}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("toggle off: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, router, http.MethodPost, fmt.Sprintf("/api/projects/xcorp/lab/merge-requests/1/reviews/%d/reactions", top.ID), map[string]any{
+		"emoji": "💩",
+	}, adminTok)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid emoji: %d", rec.Code)
 	}
 }
 

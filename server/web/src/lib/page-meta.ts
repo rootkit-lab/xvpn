@@ -1,10 +1,91 @@
-import { profileUsernameFromPath } from '@/lib/social-profile'
 
 export type PageMeta = {
   kicker: string
   title: string
   description: string
 }
+
+/** Meta do host xportal — evita colidir com `/` do produto XVPN (Início). */
+const PORTAL_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
+  {
+    prefix: '/xec2/launch',
+    exact: true,
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'Launch an instance',
+      description: 'Wizard de lançamento XEC2 — AMI, tipo, key pair e user-data.',
+    },
+  },
+  {
+    prefix: '/xec2',
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'XEC2',
+      description: 'Máquinas virtuais KVM do cliente (planos, imagens, start/stop).',
+    },
+  },
+  {
+    prefix: '/xcontainers/launch',
+    exact: true,
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'Launch a container',
+      description: 'Wizard de lançamento XContainers — imagem, rede, limites e env.',
+    },
+  },
+  {
+    prefix: '/xcontainers',
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'XContainers',
+      description: 'Containers Docker do cliente — console estilo EC2.',
+    },
+  },
+  {
+    prefix: '/services',
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'Serviços',
+      description: 'Serviços geridos: XMongoDB, XRedis, XPostgres, XMQ, XLB.',
+    },
+  },
+  {
+    prefix: '/billing',
+    exact: true,
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'Faturas',
+      description: 'Facturação do cliente — stub até 2027-Q1.',
+    },
+  },
+  {
+    prefix: '/devices',
+    exact: true,
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'VPN',
+      description: 'Peers WireGuard da conta comercial.',
+    },
+  },
+  {
+    prefix: '/account',
+    exact: true,
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'Conta',
+      description: 'Dados do cliente e papel na membership.',
+    },
+  },
+  {
+    prefix: '/',
+    exact: true,
+    meta: {
+      kicker: 'XPORTAL',
+      title: 'Visão geral',
+      description: 'Produtos e recursos da conta — uso vs limite do plano.',
+    },
+  },
+]
 
 const USER_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
   {
@@ -30,6 +111,14 @@ const USER_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
       kicker: 'XGIT',
       title: 'Repositórios',
       description: 'Repositórios do usuário logado em xgit.corp.',
+    },
+  },
+  {
+    prefix: '/projects',
+    meta: {
+      kicker: 'XGIT',
+      title: 'Projects',
+      description: 'Projects de perfil e boards de repositórios — multi-view (board, table, list).',
     },
   },
   {
@@ -146,7 +235,7 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
   {
     prefix: '/admin/devices',
     meta: {
-      kicker: 'Core VPN',
+      kicker: 'XVPN',
       title: 'Dispositivos',
       description: 'Peers WireGuard cadastrados no servidor.',
     },
@@ -160,11 +249,136 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
-    prefix: '/admin/waitlist',
+    prefix: '/admin/clients/waitlist',
     meta: {
-      kicker: 'Core VPN',
+      kicker: 'CLIENTES',
       title: 'Lista de espera',
       description: 'Pedidos de acesso aguardando aprovação.',
+    },
+  },
+  {
+    prefix: '/admin/clients/list',
+    meta: {
+      kicker: 'CLIENTES',
+      title: 'Clientes',
+      description: 'Contas comerciais, plano e rede /26.',
+    },
+  },
+  {
+    prefix: '/admin/clients/settings',
+    meta: {
+      kicker: 'CLIENTES',
+      title: 'Configurações',
+      description: 'Política do back office comercial.',
+    },
+  },
+  {
+    prefix: '/admin/clients',
+    exact: true,
+    meta: {
+      kicker: 'CLIENTES',
+      title: 'Dashboard',
+      description: 'Prospects, activos e churn.',
+    },
+  },
+  {
+    prefix: '/admin/clients',
+    meta: {
+      kicker: 'CLIENTES',
+      title: 'Cliente',
+      description: 'Detalhe da conta comercial.',
+    },
+  },
+  {
+    prefix: '/admin/plans/list',
+    meta: {
+      kicker: 'PLANOS',
+      title: 'Planos',
+      description: 'CRUD de planos e entitlements.',
+    },
+  },
+  {
+    prefix: '/admin/plans/settings',
+    meta: {
+      kicker: 'PLANOS',
+      title: 'Configurações',
+      description: 'Política de planos.',
+    },
+  },
+  {
+    prefix: '/admin/plans',
+    exact: true,
+    meta: {
+      kicker: 'PLANOS',
+      title: 'Dashboard',
+      description: 'Planos e entitlements comerciais.',
+    },
+  },
+  {
+    prefix: '/admin/billing/invoices',
+    meta: {
+      kicker: 'BILLING',
+      title: 'Faturas',
+      description: 'Stub até 2027-Q1 (#57).',
+    },
+  },
+  {
+    prefix: '/admin/billing/settings',
+    meta: {
+      kicker: 'BILLING',
+      title: 'Configurações',
+      description: 'Política de facturação.',
+    },
+  },
+  {
+    prefix: '/admin/billing',
+    exact: true,
+    meta: {
+      kicker: 'BILLING',
+      title: 'Dashboard',
+      description: 'Facturação — stub navegável.',
+    },
+  },
+  {
+    prefix: '/admin/iam/service-accounts/',
+    meta: {
+      kicker: 'IAM',
+      title: 'Service account',
+      description: 'ApiKeys: criar, rodar e revogar (secret uma vez).',
+    },
+  },
+  {
+    prefix: '/admin/iam/service-accounts',
+    exact: true,
+    meta: {
+      kicker: 'IAM',
+      title: 'Service accounts',
+      description: 'Contas de máquina e ApiKeys para CI/bots.',
+    },
+  },
+  {
+    prefix: '/admin/iam/settings',
+    meta: {
+      kicker: 'IAM',
+      title: 'Configurações',
+      description: 'Política de sessão e convites.',
+    },
+  },
+  {
+    prefix: '/admin/iam',
+    exact: true,
+    meta: {
+      kicker: 'IAM',
+      title: 'Dashboard',
+      description: 'Identidade, papéis e auditoria.',
+    },
+  },
+  {
+    prefix: '/admin/waitlist',
+    meta: {
+      kicker: 'CLIENTES',
+      title: 'Lista de espera',
+      description: 'Redireciona para /admin/clients/waitlist.',
     },
   },
   {
@@ -176,7 +390,7 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
-    prefix: '/admin/xgit',
+    prefix: '/admin/xgit/repos',
     meta: {
       kicker: 'XGIT',
       title: 'Repositórios',
@@ -184,11 +398,28 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
+    prefix: '/admin/xgit',
+    exact: true,
+    meta: {
+      kicker: 'XGIT',
+      title: 'Dashboard',
+      description: 'Resumo do forge no xadmin — atalhos para repositórios e configurações.',
+    },
+  },
+  {
+    prefix: '/admin/xgit',
+    meta: {
+      kicker: 'XGIT',
+      title: 'Repositório',
+      description: 'Forge: código, issues, PRs e settings do projeto.',
+    },
+  },
+  {
     prefix: '/admin/projects',
     meta: {
       kicker: 'XGIT',
       title: 'Repositórios',
-      description: 'Redireciona para /admin/xgit. Um slug, membros, git em xgit.corp, MRs e branches protegidas.',
+      description: 'Redireciona para /admin/xgit/repos.',
     },
   },
   {
@@ -200,17 +431,75 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
+    prefix: '/admin/compute',
+    exact: true,
+    meta: {
+      kicker: 'Compute',
+      title: 'Dashboard',
+      description: 'Resumo da malha — servidores e settings.',
+    },
+  },
+  {
+    prefix: '/admin/xec2',
+    meta: {
+      kicker: 'XEC2',
+      title: 'VMs KVM',
+      description: 'Instâncias KVM, planos, quotas e security groups.',
+    },
+  },
+  {
+    prefix: '/admin/xpostgres',
+    meta: {
+      kicker: 'XPOSTGRES',
+      title: 'PostgreSQL gerido',
+      description: 'Instâncias PostgreSQL 16 na malha (bind wg0/loopback).',
+    },
+  },
+  {
+    prefix: '/admin/xmongodb',
+    meta: {
+      kicker: 'XMONGODB',
+      title: 'MongoDB gerido',
+      description: 'Instâncias Mongo na malha (bind wg0/loopback). Não é o control-plane.',
+    },
+  },
+  {
+    prefix: '/admin/xredis',
+    meta: {
+      kicker: 'XREDIS',
+      title: 'Redis gerido',
+      description: 'Caches Redis na malha.',
+    },
+  },
+  {
+    prefix: '/admin/xmq',
+    meta: {
+      kicker: 'XMQ',
+      title: 'RabbitMQ gerido',
+      description: 'Filas RabbitMQ na malha.',
+    },
+  },
+  {
+    prefix: '/admin/xlb',
+    meta: {
+      kicker: 'XLB',
+      title: 'Load Balancer',
+      description: 'LBs internos na overlay.',
+    },
+  },
+  {
     prefix: '/admin/services',
     meta: {
       kicker: 'Serviços',
-      title: 'Instâncias',
-      description: 'Mongo, Redis, Rabbit e LB no local ou na malha. Bind só wg0/loopback. Sem 27017 do control-plane.',
+      title: 'Instância',
+      description:
+        'Detalhe de Mongo/Redis/Rabbit/LB. Bind só wg0/loopback. Sem 27017 do control-plane.',
     },
   },
   {
     prefix: '/admin/networks',
     meta: {
-      kicker: 'Core VPN',
+      kicker: 'XVPN',
       title: 'Redes',
       description: 'Overlay: infra 10.66.66.0/24, users 10.66.80.0/24, custom no pool /20. Sem legado.',
     },
@@ -221,6 +510,39 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
       kicker: 'Compute',
       title: 'Servidores',
       description: 'Malha: BitLaunch + cadastro manual (nó data). Console xterm e observações no detalhe. Hosts externos só inventário.',
+    },
+  },
+  {
+    prefix: '/admin/xcontainers/settings',
+    meta: {
+      kicker: 'XCONTAINERS',
+      title: 'Configurações',
+      description: 'Quotas, allowlist e service token LLM.',
+    },
+  },
+  {
+    prefix: '/admin/xcontainers/instances',
+    meta: {
+      kicker: 'XCONTAINERS',
+      title: 'Instâncias',
+      description: 'Containers Docker (Ubuntu allowlist) com FQDN nome.container.ihuull.com. CLI xa.',
+    },
+  },
+  {
+    prefix: '/admin/xcontainers',
+    exact: true,
+    meta: {
+      kicker: 'XCONTAINERS',
+      title: 'Dashboard',
+      description: 'Resumo de containers — instâncias e settings.',
+    },
+  },
+  {
+    prefix: '/admin/xcontainers',
+    meta: {
+      kicker: 'XCONTAINERS',
+      title: 'Instâncias',
+      description: 'Containers Docker (Ubuntu allowlist) com FQDN nome.container.ihuull.com. CLI xa.',
     },
   },
   {
@@ -248,17 +570,33 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     },
   },
   {
-    prefix: '/admin/xgroup',
+    prefix: '/admin/xdriver',
     meta: {
-      kicker: 'XGROUP',
-      title: 'Rede social',
-      description: 'Operação do XGROUP. A rede em si vive em /social.',
+      kicker: 'XDRIVER',
+      title: 'Dashboard',
+      description: 'Shares Samba e Drive — só na overlay.',
+    },
+  },
+  {
+    prefix: '/admin/dns/dashboard',
+    meta: {
+      kicker: 'DNS',
+      title: 'Dashboard',
+      description: 'Intranet corp e zonas públicas.',
+    },
+  },
+  {
+    prefix: '/admin/models',
+    meta: {
+      kicker: 'XVPN',
+      title: 'Models',
+      description: 'Catálogo multi-provedor de APIs LLM. Keys só no VPS.',
     },
   },
   {
     prefix: '/admin/settings',
     meta: {
-      kicker: 'Core VPN',
+      kicker: 'XVPN',
       title: 'Gerais',
       description: 'Rede WireGuard (somente leitura), assistente XCODESPACES e TTLs de convite/sessão.',
     },
@@ -266,7 +604,7 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
   {
     prefix: '/admin/backups',
     meta: {
-      kicker: 'Core VPN',
+      kicker: 'XVPN',
       title: 'Backups',
       description: 'Destinos off-site (restic + rclone). Credenciais só no VPS. Dry-run e último job.',
     },
@@ -307,57 +645,13 @@ const ADMIN_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
     prefix: '/admin',
     exact: true,
     meta: {
-      kicker: 'Core VPN',
+      kicker: 'XVPN',
       title: 'Dashboard',
       description: 'Visão geral da VPN em tempo real.',
     },
   },
 ]
 
-const SOCIAL_PAGES: { prefix: string; exact?: boolean; meta: PageMeta }[] = [
-  {
-    prefix: '/xgroup/messages',
-    meta: { kicker: 'XCHAT', title: 'Mensagens', description: 'Messenger (XCHAT Client). A rede social é o XGROUP.' },
-  },
-  {
-    prefix: '/xgroup/groups',
-    meta: { kicker: 'XGROUP', title: 'Grupos', description: 'Espaços do XGROUP. O XCHAT abre no dock, sem sair desta página.' },
-  },
-  {
-    prefix: '/xgroup/u',
-    meta: { kicker: 'XGROUP', title: 'Perfil', description: 'Página do membro no XGROUP.' },
-  },
-  {
-    prefix: '/xgroup/explore',
-    meta: { kicker: 'XGROUP', title: 'Explorar', description: 'Encontre pessoas na VPN e siga.' },
-  },
-  {
-    prefix: '/xgroup',
-    exact: true,
-    meta: { kicker: 'XGROUP', title: 'Início', description: 'O que está acontecendo na VPN.' },
-  },
-  {
-    prefix: '/social/messages',
-    meta: { kicker: 'XCHAT', title: 'Mensagens', description: 'Messenger (XCHAT Client). A rede social é o XGROUP.' },
-  },
-  {
-    prefix: '/social/groups',
-    meta: { kicker: 'XGROUP', title: 'Grupos', description: 'Espaços do XGROUP. O XCHAT abre no dock, sem sair desta página.' },
-  },
-  {
-    prefix: '/social/u',
-    meta: { kicker: 'XGROUP', title: 'Perfil', description: 'Página do membro no XGROUP.' },
-  },
-  {
-    prefix: '/social/explore',
-    meta: { kicker: 'XGROUP', title: 'Explorar', description: 'Encontre pessoas na VPN e siga.' },
-  },
-  {
-    prefix: '/social',
-    exact: true,
-    meta: { kicker: 'XGROUP', title: 'Início', description: 'O que está acontecendo na VPN.' },
-  },
-]
 
 function matchMeta(pathname: string, table: { prefix: string; exact?: boolean; meta: PageMeta }[]): PageMeta | null {
   for (const row of table) {
@@ -371,6 +665,25 @@ function matchMeta(pathname: string, table: { prefix: string; exact?: boolean; m
 }
 
 export function pageMetaForPath(pathname: string, hostname?: string): PageMeta {
+  const host =
+    hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '')
+  // Lazy import avoided: productKind is tiny and host-only.
+  const isPortal =
+    host === 'xportal.ihuull.com' ||
+    host === 'xportal.corp.ihuull.com' ||
+    host === 'xportal.localhost' ||
+    host === 'xportal.corp.localhost'
+
+  if (isPortal) {
+    return (
+      matchMeta(pathname, PORTAL_PAGES) ?? {
+        kicker: 'XPORTAL',
+        title: '',
+        description: '',
+      }
+    )
+  }
+
   if (pathname.includes('/actions/new')) {
     return {
       kicker: 'XGIT',
@@ -385,24 +698,11 @@ export function pageMetaForPath(pathname: string, hostname?: string): PageMeta {
       description: 'Runs e workflows do repositório no XGIT.',
     }
   }
-  const profile = profileUsernameFromPath(pathname, hostname)
-  if (profile) {
-    return { kicker: 'XGROUP', title: profile, description: 'Página do membro no XGROUP.' }
-  }
   if (pathname.startsWith('/admin')) {
     return (
       matchMeta(pathname, ADMIN_PAGES) ?? {
         kicker: 'Administração',
         title: 'Painel',
-        description: '',
-      }
-    )
-  }
-  if (pathname.startsWith('/social') || pathname.startsWith('/xgroup') || pathname.startsWith('/xchat')) {
-    return (
-      matchMeta(pathname, SOCIAL_PAGES) ?? {
-        kicker: 'XGROUP',
-        title: 'XGROUP',
         description: '',
       }
     )

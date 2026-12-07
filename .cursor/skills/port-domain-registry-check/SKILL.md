@@ -1,11 +1,11 @@
 ---
 name: port-domain-registry-check
-description: Verifica se uma nova porta, hostname público ou *.corp colide com o registro do PLAN.md §5 ou com o que já escuta no VPS. Use antes de server block Nginx, systemd, dnsmasq, Mongo, ou app de intranet no host compartilhado com landpages-ops.
+description: Verifica se uma nova porta, hostname público ou *.corp colide com o registro do PLAN.md §5 ou com o que já escuta no VPS. Use antes de server block Nginx, systemd, dnsmasq, Mongo, ou app de intranet no host de produção.
 ---
 
 # Checagem de registro de portas/domínios (XVPN / ihuull)
 
-O VPS `206.189.224.72` hospeda o XVPN e o `landpages-ops`. Há **dois planos de DNS**: público (`xvpn.ihuull.com`, landings) e intranet (`*.corp.ihuull.com` → `10.66.66.1`, só com VPN). Antes de reservar porta, hostname ou server block, confirme que não colide com o documentado nem com o que está rodando.
+O dedicated `66.29.147.100` (`nc-ph-3726`) hospeda o stack XVPN/ihuull. Há **dois planos de DNS**: público (`xvpn.ihuull.com`, landings → `.100`) e intranet (`*.corp.ihuull.com` → `10.66.66.1`, só com VPN). O secundário `.124` não é destino de produto por omissão. Antes de reservar porta, hostname ou server block, confirme que não colide com o documentado nem com o que está rodando.
 
 ## Uso
 
@@ -41,4 +41,4 @@ App desktop/intranet novo: skill `new-intranet-app` (checklist de slug, JWE `aud
   - Mongo: `127.0.0.1:27017` somente — sem ufw
 - **Não criar** A público para `corp` / `*.corp` / `xchat.corp` / `xgroup.corp` / `xdriver.corp` / `xadmin.corp` / `xgit.corp`.
 - Não reutilize `8080` (API), `8081` (FileBrowser), `51820/udp` (WireGuard), `27017` (Mongo), `53` (dnsmasq) para outro serviço.
-- `ldpops.appapisip.com` não é desta plataforma — não tome a porta dele.
+- Portas `8080`, `8081`, `51820`, `27017`, `53` e CIDR overlay são reservados — confira §5 antes de escolher bind.

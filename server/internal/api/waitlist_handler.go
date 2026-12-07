@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"net/mail"
 	"strconv"
@@ -228,6 +229,7 @@ func (a *App) handleProvisionWaitlist(c *gin.Context) {
 	user := store.User{Username: req.Username, PasswordHash: hash, Role: role, Products: products}
 	var invite store.InviteToken
 	now := time.Now()
+	var prospect *store.Client
 
 	err = a.Store.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&user).Error; err != nil {
@@ -247,11 +249,26 @@ func (a *App) handleProvisionWaitlist(c *gin.Context) {
 		}
 		entry.Status = waitlistStatusApproved
 		entry.ReviewedAt = &now
-		return tx.Save(&entry).Error
+		if err := tx.Save(&entry).Error; err != nil {
+			return err
+		}
+		if role == store.RoleMember {
+			c, err := createProspectClientForUser(tx, user, entry.Name)
+			if err != nil {
+				return err
+			}
+			prospect = c
+		}
+		return nil
 	})
 	if err != nil {
 		c.JSON(http.StatusConflict, gin.H{"error": "não foi possível provisionar (username já em uso?)"})
 		return
+	}
+	if prospect != nil && a.UserProvisioner != nil {
+		if err := a.applyOverlayFirewall(c.Request.Context()); err != nil {
+			_ = a.Store.LogAudit(callerUsername(c), "waitlist.overlay_warn", err.Error())
+		}
 	}
 
 	actor, _ := c.Get(auth.ContextUsernameKey)
@@ -263,6 +280,52 @@ func (a *App) handleProvisionWaitlist(c *gin.Context) {
 		Password: password,
 		Invite:   inviteResponse{Token: invite.Token, ExpiresAt: invite.ExpiresAt},
 	})
+}
+
+// createProspectClientForUser creates Client(prospect) + /26 + internal plan + owner membership.
+func createProspectClientForUser(tx *gorm.DB, user store.User, displayName string) (*store.Client, error) {
+	slug := strings.ToLower(strings.ReplaceAll(user.Username, ".", "-"))
+	slug = strings.ReplaceAll(slug, "_", "-")
+	if !store.ValidProjectSlug(slug) {
+		slug = fmt.Sprintf("u%d", user.ID)
+	}
+	name := strings.TrimSpace(displayName)
+	if name == "" {
+		name = user.Username
+	}
+	client := store.Client{
+		Slug:        slug,
+		DisplayName: name,
+		Status:      store.ClientStatusProspect,
+	}
+	if err := tx.Create(&client).Error; err != nil {
+		return nil, err
+	}
+	if _, err := store.EnsureClientOverlayNetwork(tx, &client); err != nil {
+		return nil, err
+	}
+	var plan store.Plan
+	if err := tx.Where("slug = ?", store.InternalPlanSlug).First(&plan).Error; err != nil {
+		return nil, err
+	}
+	sub := store.Subscription{
+		ClientID:  client.ID,
+		PlanID:    plan.ID,
+		Status:    store.SubscriptionActive,
+		StartedAt: time.Now().UTC(),
+	}
+	if err := tx.Create(&sub).Error; err != nil {
+		return nil, err
+	}
+	mem := store.ClientMember{
+		ClientID: client.ID,
+		UserID:   user.ID,
+		Role:     store.ClientMemberOwner,
+	}
+	if err := tx.Create(&mem).Error; err != nil {
+		return nil, err
+	}
+	return &client, nil
 }
 
 func (a *App) reviewWaitlist(c *gin.Context, status string) {

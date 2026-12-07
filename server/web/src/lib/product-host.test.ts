@@ -12,6 +12,7 @@ import {
   ssoHandoffContinueURL,
   ssoLoginURL,
   loginAudience,
+  serialConsoleWsBase,
   ssoLogoutURL,
   codespaceOpenHref,
   codespaceRuntimeURL,
@@ -23,13 +24,12 @@ describe('productKind', () => {
     expect(productKind('xdriver.ihuull.com')).toBe('xdriver')
     expect(productKind('xdriver.corp.ihuull.com')).toBe('xdriver-corp')
     expect(productKind('xvpn.ihuull.com')).toBe('xvpn')
+    expect(productKind('xportal.ihuull.com')).toBe('xportal')
+    expect(productKind('xportal.corp.ihuull.com')).toBe('xportal')
+    expect(productKind('xportal.localhost')).toBe('xportal')
+    expect(productKind('xportal.corp.localhost')).toBe('xportal')
     expect(productKind('xvpn.localhost')).toBe('xvpn')
     expect(productKind('localhost')).toBe('xvpn')
-    expect(productKind('xgroup.ihuull.com')).toBe('xgroup')
-    expect(productKind('xgroup.localhost')).toBe('xgroup')
-    expect(productKind('xgroup.corp.ihuull.com')).toBe('xgroup-corp')
-    expect(productKind('xchat.ihuull.com')).toBe('xchat')
-    expect(productKind('xchat.corp.ihuull.com')).toBe('xchat-corp')
     expect(productKind('corp.ihuull.com')).toBe('corp')
     expect(productKind('xadmin.corp.ihuull.com')).toBe('xadmin-corp')
     expect(productKind('xadmin.corp.localhost')).toBe('xadmin-corp')
@@ -49,16 +49,11 @@ describe('productKind', () => {
     expect(isStoreHost('xdriver.ihuull.com')).toBe(false)
     expect(isStoreHost('marketplace.ihuull.com')).toBe(true)
     expect(isStoreHost('xvpn.ihuull.com')).toBe(false)
-    expect(isStoreHost('xgroup.ihuull.com')).toBe(false)
-    expect(isProductAppHost('xchat.corp.ihuull.com')).toBe(true)
-    expect(isProductAppHost('xgroup.ihuull.com')).toBe(true)
-    expect(isProductAppHost('xgroup.corp.ihuull.com')).toBe(true)
     expect(isProductAppHost('corp.ihuull.com')).toBe(true)
     expect(isProductAppHost('xgit.corp.ihuull.com')).toBe(true)
     expect(isProductAppHost('xcodespaces.corp.ihuull.com')).toBe(true)
     expect(isProductAppHost('xmonitor.corp.ihuull.com')).toBe(true)
     expect(isProductAppHost('xvpn.ihuull.com')).toBe(false)
-    expect(isProductAppHost('xchat.ihuull.com')).toBe(false)
   })
 })
 
@@ -74,16 +69,9 @@ describe('headerProduct', () => {
     expect(headerProduct('xgit.corp.ihuull.com', '/')).toBe('xgit')
     expect(headerProduct('xcodespaces.corp.ihuull.com', '/')).toBe('xcodespaces')
     expect(headerProduct('xmonitor.corp.ihuull.com', '/')).toBe('xmonitor')
-    expect(headerProduct('xvpn.ihuull.com', '/social')).toBe('xgroup')
-    expect(headerProduct('xvpn.ihuull.com', '/social/messages')).toBe('xchat')
-    expect(headerProduct('xvpn.ihuull.com', '/xgroup/groups')).toBe('xgroup')
-    expect(headerProduct('xvpn.ihuull.com', '/xgroup/messages')).toBe('xchat')
     expect(headerProduct('ihuull.com', '/')).toBe('ihuull')
     expect(headerProduct('www.ihuull.com', '/')).toBe('ihuull')
     expect(headerProduct('xauth.ihuull.com', '/login')).toBe('ihuull')
-    expect(headerProduct('xchat.corp.ihuull.com', '/admin')).toBe('xchat')
-    expect(headerProduct('xchat.ihuull.com', '/')).toBe('xchat')
-    expect(headerProduct('xgroup.corp.ihuull.com', '/social')).toBe('xgroup')
     expect(headerProduct('corp.ihuull.com', '/')).toBe('xvpn')
   })
 })
@@ -95,15 +83,27 @@ describe('loginAudience', () => {
     expect(loginAudience('xmonitor.corp.ihuull.com')).toBe('xmonitor')
     expect(loginAudience('xadmin.corp.ihuull.com')).toBe('xadmin')
     expect(loginAudience('xvpn.ihuull.com')).toBe('xvpn')
+    expect(loginAudience('xportal.ihuull.com')).toBe('xportal')
+  })
+})
+
+describe('serialConsoleWsBase', () => {
+  it('public xportal uses xportal corp origin for WS', () => {
+    expect(serialConsoleWsBase('xportal.ihuull.com')).toBe('https://xportal.corp.ihuull.com')
+  })
+
+  it('xportal corp uses its own origin for WS', () => {
+    expect(serialConsoleWsBase('xportal.corp.ihuull.com')).toBe('https://xportal.corp.ihuull.com')
   })
 })
 
 describe('safeReturnURL', () => {
   it('aceita só hosts ihuull conhecidos', () => {
     expect(safeReturnURL('https://marketplace.ihuull.com/')).toBe('https://marketplace.ihuull.com/')
+    expect(safeReturnURL('https://xportal.ihuull.com/xec2')).toBe('https://xportal.corp.ihuull.com/xec2')
+    expect(safeReturnURL('https://xportal.corp.ihuull.com/xec2')).toBe('https://xportal.corp.ihuull.com/xec2')
     expect(safeReturnURL('https://xvpn.ihuull.com/admin')).toBe('https://xadmin.corp.ihuull.com/admin')
     expect(safeReturnURL('https://xadmin.corp.ihuull.com/admin')).toBe('https://xadmin.corp.ihuull.com/admin')
-    expect(safeReturnURL('https://xchat.corp.ihuull.com/social/messages')).toContain('xchat.corp.ihuull.com')
     expect(safeReturnURL('https://evil.example/phish')).toBeNull()
     expect(safeReturnURL('javascript:alert(1)')).toBeNull()
     expect(safeReturnURL('http://xvpn.ihuull.com/admin')).toBeNull()
@@ -111,9 +111,6 @@ describe('safeReturnURL', () => {
   })
 
   it('reescreve o alias legado vpn.ihuull.com e tira /admin de host que não é o console', () => {
-    expect(safeReturnURL('https://vpn.ihuull.com/social')).toBe('https://xvpn.ihuull.com/social')
-    expect(safeReturnURL('https://xchat.corp.ihuull.com/admin')).toBe('https://xadmin.corp.ihuull.com/admin')
-    expect(safeReturnURL('https://xgroup.ihuull.com/admin/users')).toBe('https://xadmin.corp.ihuull.com/admin')
     expect(safeReturnURL('https://marketplace.ihuull.com/admin')).toBe('https://xadmin.corp.ihuull.com/admin')
   })
 })

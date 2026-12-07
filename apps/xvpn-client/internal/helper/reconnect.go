@@ -10,6 +10,11 @@ import (
 // túnel ainda está de pé enquanto desiredConnected == true.
 const monitorInterval = 5 * time.Second
 
+// identityRefreshInterval reconsulta GET /api/me com o túnel up — o admin
+// pode ligar Samba/SFTP no painel sem o cliente ter feito Disconnect
+// (issue #14). Mais largo que monitorInterval para não martelar o hub.
+const identityRefreshInterval = 45 * time.Second
+
 // maxBackoffAttempt limita o crescimento exponencial — a partir daqui o
 // intervalo já bateu o teto (ver backoffDuration).
 const maxBackoffAttempt = 6
@@ -52,12 +57,24 @@ func (h *Helper) stopMonitorLocked() {
 func (h *Helper) monitorLoop(ctx context.Context) {
 	ticker := time.NewTicker(monitorInterval)
 	defer ticker.Stop()
+	identityTicker := time.NewTicker(identityRefreshInterval)
+	defer identityTicker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 			h.checkConnection(ctx)
+		case <-identityTicker.C:
+			h.mu.Lock()
+			want := h.desiredConnected && h.state != nil && !h.reconnecting
+			h.mu.Unlock()
+			if !want {
+				continue
+			}
+			if err := h.refreshIdentity(); err != nil {
+				log.Printf("xvpn-client-helper: identity refresh (periodic) failed: %v", err)
+			}
 		}
 	}
 }
@@ -126,5 +143,8 @@ func (h *Helper) checkConnection(ctx context.Context) {
 	}
 	h.reconnectAttempt = 0
 	applyIntranetHosts(h.state.IntranetHosts)
+	enableWindowsSMBGuestAuth()
 	log.Printf("xvpn-client-helper: túnel reconectado automaticamente")
+	// Fora de h.mu (defer Unlock acima): mesma regra do Connect.
+	go h.refreshIdentityWithRetry()
 }

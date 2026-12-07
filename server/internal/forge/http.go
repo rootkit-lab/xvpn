@@ -2,6 +2,8 @@ package forge
 
 import (
 	"bufio"
+	"bytes"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -34,17 +36,18 @@ func Serve(w http.ResponseWriter, r *http.Request, root, slug, username, pathInf
 	if err != nil {
 		return err
 	}
-	cmd.Env = []string{
+	cmd.Env = append([]string{
 		"PATH=" + os.Getenv("PATH"),
 		"GIT_PROJECT_ROOT=" + filepath.Clean(root),
 		"GIT_HTTP_EXPORT_ALL=1",
+		"GIT_SHARED_REPOSITORY=group",
 		"PATH_INFO=/" + org + "/" + name + ".git" + pathInfo,
 		"REQUEST_METHOD=" + r.Method,
 		"QUERY_STRING=" + r.URL.RawQuery,
 		"CONTENT_TYPE=" + r.Header.Get("Content-Type"),
 		"REMOTE_USER=" + username,
 		"REMOTE_ADDR=" + r.RemoteAddr,
-	}
+	}, cmd.Env...)
 	if cl := r.ContentLength; cl > 0 {
 		cmd.Env = append(cmd.Env, "CONTENT_LENGTH="+strconv.FormatInt(cl, 10))
 	} else if raw := r.Header.Get("Content-Length"); raw != "" {
@@ -55,7 +58,8 @@ func Serve(w http.ResponseWriter, r *http.Request, root, slug, username, pathInf
 	if err != nil {
 		return err
 	}
-	cmd.Stderr = io.Discard
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -63,7 +67,10 @@ func Serve(w http.ResponseWriter, r *http.Request, root, slug, username, pathInf
 		_ = cmd.Wait()
 		return err
 	}
-	return cmd.Wait()
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("git http-backend: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return nil
 }
 
 func writeCGI(w http.ResponseWriter, r io.Reader) error {

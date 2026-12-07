@@ -109,8 +109,9 @@ export function XgitPackagesPage() {
       {items.length === 0 ? (
         slug ? null : (
           <p className="text-sm text-muted-foreground">
-            Nenhum package visível. Os exemplos <code className="text-xs">xcorp/hello-*</code> publicam no
-            boot do servidor.
+            Nenhum package Forge visível. Imagens Docker publicadas em{' '}
+            <code className="text-xs">registry.corp</code> aparecem aqui com kind{' '}
+            <code className="text-xs">container</code> quando o projecto existe no forge.
           </p>
         )
       ) : (
@@ -267,10 +268,16 @@ function PublishForm({ org, slug, onPublished }: { org: string; slug: string; on
 }
 
 function PackageCard({ pkg, showProject }: { pkg: ForgePackage; showProject: boolean }) {
+  const isContainer = pkg.kind === 'container'
+  const Icon = isContainer ? Box : Package
+  const pullRef = isContainer && pkg.latest
+    ? `docker pull registry.corp.ihuull.com/${pkg.project_slug}:${pkg.latest}`
+    : ''
+
   return (
     <li className="watch-complication rounded-[18px] p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Package className="size-4 text-muted-foreground" />
+        <Icon className="size-4 text-muted-foreground" />
         <span className="font-medium">{pkg.name}</span>
         <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{pkg.kind}</span>
         {pkg.latest ? <span className="text-xs text-muted-foreground">{pkg.latest}</span> : null}
@@ -285,30 +292,70 @@ function PackageCard({ pkg, showProject }: { pkg: ForgePackage; showProject: boo
           registry <code>{pkg.registry_url}</code>
         </p>
       ) : null}
+      {pullRef ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <code className="text-xs break-all">{pullRef}</code>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              void navigator.clipboard.writeText(pullRef)
+              toast.success('docker pull copiado')
+            }}
+          >
+            <Copy className="mr-1.5 size-3.5" />
+            Copiar pull
+          </Button>
+        </div>
+      ) : null}
       <ul className="mt-3 flex flex-col gap-1.5">
         {pkg.versions.map((ver) => (
           <li key={ver.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <span>
               <span className="font-mono text-xs">{ver.version}</span>
-              <span className="ml-2 text-muted-foreground">{ver.filename}</span>
-              <span className="ml-2 text-xs text-muted-foreground">{formatBytes(ver.size)}</span>
+              {!isContainer ? (
+                <>
+                  <span className="ml-2 text-muted-foreground">{ver.filename}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">{formatBytes(ver.size)}</span>
+                </>
+              ) : (
+                <span className="ml-2 text-xs text-muted-foreground font-mono">{ver.filename}</span>
+              )}
               {ver.published_by ? (
                 <span className="ml-2 text-xs text-muted-foreground">{ver.published_by}</span>
               ) : null}
-              <span className="ml-2 text-xs text-muted-foreground">{formatRelativeTime(ver.created_at)}</span>
+              {ver.created_at ? (
+                <span className="ml-2 text-xs text-muted-foreground">{formatRelativeTime(ver.created_at)}</span>
+              ) : null}
             </span>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                void api.downloadProjectPackage(pkg.project_slug, ver.id, ver.filename).catch((err) => {
-                  toast.error(err instanceof ApiError ? err.message : 'Falha no download')
-                })
-              }}
-            >
-              <Download className="size-3.5" />
-            </Button>
+            {!isContainer ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  void api.downloadProjectPackage(pkg.project_slug, ver.id, ver.filename).catch((err) => {
+                    toast.error(err instanceof ApiError ? err.message : 'Falha no download')
+                  })
+                }}
+              >
+                <Download className="size-3.5" />
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  const cmd = `docker pull registry.corp.ihuull.com/${pkg.project_slug}:${ver.version}`
+                  void navigator.clipboard.writeText(cmd)
+                  toast.success('docker pull copiado')
+                }}
+              >
+                <Copy className="size-3.5" />
+              </Button>
+            )}
           </li>
         ))}
       </ul>

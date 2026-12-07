@@ -10,6 +10,9 @@ import (
 )
 
 func TestPeerFromConn_MatchesCaller(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("CI/act roda como root — SO_PEERCRED retorna uid 0, recusado por peerFromConn")
+	}
 	sock := filepath.Join(t.TempDir(), "peer.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {

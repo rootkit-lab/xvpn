@@ -83,6 +83,65 @@ func TestCreateLocalRedisAppliesAndHidesPasswordOnGet(t *testing.T) {
 	}
 }
 
+func TestCreateLocalPostgresAppliesAndHidesPasswordOnGet(t *testing.T) {
+	_, router, tok, fp := setupSvcApp(t)
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{Org: "xcorp", Slug: "forge", Name: "Forge"}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("project: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/services", createServiceRequest{
+		Slug: "gitdb", Kind: "postgres", Host: "local", Bind: "wg0", ProjectSlug: "xcorp/forge",
+	}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	var created serviceJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.Password == "" || created.Status != store.SvcReady {
+		t.Fatalf("create: %+v", created)
+	}
+	if created.Kind != store.ServiceKindPostgres {
+		t.Fatalf("kind: %s", created.Kind)
+	}
+	if created.Hostname != "svc-gitdb.corp.ihuull.com" {
+		t.Fatalf("hostname: %s", created.Hostname)
+	}
+	if created.Listen != "10.66.66.1" || created.Port != 5432 {
+		t.Fatalf("listen: %s:%d", created.Listen, created.Port)
+	}
+	if !strings.Contains(created.Endpoint, "postgres://") || !strings.Contains(created.Endpoint, "/xcorp?sslmode=disable") {
+		t.Fatalf("endpoint: %s", created.Endpoint)
+	}
+	joined := strings.Join(fp.calls, "\n")
+	if !strings.Contains(joined, "ApplySvc(") || !strings.Contains(joined, `"kind":"postgres"`) {
+		t.Fatalf("ApplySvc postgres: %v", fp.calls)
+	}
+	if !strings.Contains(joined, `"username":"xcorp"`) || !strings.Contains(joined, `"database":"xcorp"`) {
+		t.Fatalf("postgres defaults in payload: %v", fp.calls)
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/services/gitdb", nil, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get: %d %s", rec.Code, rec.Body.String())
+	}
+	var got serviceJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Password != "" {
+		t.Fatal("GET não deve devolver a senha")
+	}
+	if got.Kind != store.ServiceKindPostgres || got.Port != 5432 {
+		t.Fatalf("describe: %+v", got)
+	}
+	if !strings.Contains(got.Endpoint, "svc-gitdb.corp.ihuull.com") {
+		t.Fatalf("endpoint: %s", got.Endpoint)
+	}
+}
+
 func TestCreateManagedMongoRejectsControlPlanePort(t *testing.T) {
 	_, router, tok, _ := setupSvcApp(t)
 	rec := doJSON(t, router, http.MethodPost, "/api/services", createServiceRequest{

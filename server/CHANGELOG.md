@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.1.3](https://github.com/xcorp/xvpn/compare/xvpn-server-v0.1.2...xvpn-server-v0.1.3) (2026-08-26)
+
+
+### Bug Fixes
+
+* **xgit:** expose merged state on GraphQL pull request nodes ([8511047](https://github.com/xcorp/xvpn/commit/8511047c0edd3d6edc84372d827bcebb47028091))
+
+## [0.1.2](https://github.com/xcorp/xvpn/compare/xvpn-server-0.1.1...xvpn-server-v0.1.2) (2026-08-26)
+
+
+### Features
+
+* **xgit:** paginação da lista Actions (69.7) ([ca1c1af](https://github.com/xcorp/xvpn/commit/ca1c1af6ac24c08870911811b19cf494e3c88901))
+
+## [0.1.1](https://github.com/xcorp/xvpn/compare/xvpn-server-v0.1.0...xvpn-server-v0.1.1) (2026-08-25)
+
+
+### Features
+
+* **xgit:** Actions job viewer, live logs e fail-fast ([754b003](https://github.com/xcorp/xvpn/commit/754b003a39e7f731f5a07cc05640276268518b78))
+* **xgit:** actions_fork_prs e docs de Codespaces fixos ([e51d92e](https://github.com/xcorp/xvpn/commit/e51d92e2df49d49fcab20ed64e927bd80ded692f))
+* **xgit:** Danger zone — archive, transfer e delete de repos ([56245e9](https://github.com/xcorp/xvpn/commit/56245e93e72eccfdfd628958d4bf88e9d845b9a1))
+* **xgit:** deploy keys por repositório com ACL no git-shell ([dcfcf3d](https://github.com/xcorp/xvpn/commit/dcfcf3d2bb4025651df339371e2ac567fdd7e39b))
+* **xgit:** environments e secrets por ambiente ([c19a53c](https://github.com/xcorp/xvpn/commit/c19a53cc91089a6279b00cd83d7c5da9a6c1a74f))
+* **xgit:** Rulesets MVP — approvals e status checks na proteção ([4f148e0](https://github.com/xcorp/xvpn/commit/4f148e05e36e45a66d56c413de485d10cf411855))
+* **xgit:** webhooks do repo (API, entrega HMAC e Settings UI) ([39f5b1d](https://github.com/xcorp/xvpn/commit/39f5b1dce0e67282bb1fd5ab6b3d6080bdf5f541))
+
+
+### Bug Fixes
+
+* **ci:** desbloqueia pipeline no runner act ([9012115](https://github.com/xcorp/xvpn/commit/90121154d947a8ba63ab22d0cbd06851ae621286))
+* **runner:** GITHUB_REPOSITORY explícito para act no forge ([e30c777](https://github.com/xcorp/xvpn/commit/e30c777ffe06b9b21105adaba25b89ecc67999a3))
+
 ## 0.1.0 (2026-08-19)
 
 

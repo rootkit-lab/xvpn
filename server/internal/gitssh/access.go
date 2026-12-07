@@ -175,6 +175,18 @@ func (a *Access) readableTeamIDs(userID uint) []uint {
 	return out
 }
 
+func (a *Access) openMRNumberForBranch(proj store.Project, branch string) *uint {
+	var mr store.MergeRequest
+	if err := a.DB.Where(
+		"project_id = ? AND source_branch = ? AND status = ?",
+		proj.ID, branch, store.MROpen,
+	).Order("number desc").First(&mr).Error; err != nil {
+		return nil
+	}
+	n := mr.Number
+	return &n
+}
+
 func (a *Access) ProtectedBranchRules(projectID uint) []store.ProtectedBranch {
 	var rows []store.ProtectedBranch
 	_ = a.DB.Where("project_id = ?", projectID).Order("id").Find(&rows).Error

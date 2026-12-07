@@ -6,18 +6,20 @@ import "time"
 type ForgePackageKind string
 
 const (
-	ForgePackageKindGeneric  ForgePackageKind = "generic"
-	ForgePackageKindNPM      ForgePackageKind = "npm"
-	ForgePackageKindPyPI     ForgePackageKind = "pypi"
-	ForgePackageKindMaven    ForgePackageKind = "maven"
-	ForgePackageKindNuGet    ForgePackageKind = "nuget"
-	ForgePackageKindRubyGems ForgePackageKind = "rubygems"
+	ForgePackageKindGeneric   ForgePackageKind = "generic"
+	ForgePackageKindNPM       ForgePackageKind = "npm"
+	ForgePackageKindPyPI      ForgePackageKind = "pypi"
+	ForgePackageKindMaven     ForgePackageKind = "maven"
+	ForgePackageKindNuGet     ForgePackageKind = "nuget"
+	ForgePackageKindRubyGems  ForgePackageKind = "rubygems"
+	ForgePackageKindContainer ForgePackageKind = "container"
 )
 
 func (k ForgePackageKind) Valid() bool {
 	switch k {
 	case ForgePackageKindGeneric, ForgePackageKindNPM, ForgePackageKindPyPI,
-		ForgePackageKindMaven, ForgePackageKindNuGet, ForgePackageKindRubyGems:
+		ForgePackageKindMaven, ForgePackageKindNuGet, ForgePackageKindRubyGems,
+		ForgePackageKindContainer:
 		return true
 	default:
 		return false

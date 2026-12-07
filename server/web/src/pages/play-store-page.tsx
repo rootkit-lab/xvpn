@@ -18,6 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/pagination'
 import { StoreShell } from '@/components/layout/store-shell'
 import { MarketplaceAppIcon } from '@/components/marketplace-app-icon'
+import { MarkdownPreview } from '@/components/markdown-doc'
 
 const PLATFORM_LABELS: Record<MarketplacePlatform, string> = {
   linux: 'Linux',
@@ -225,7 +226,9 @@ export function PlayStoreDetail() {
       {version?.changelog && (
         <section className="watch-complication rounded-[18px] p-5">
           <h2 className="hud-label text-muted-foreground/70">Novidades</h2>
-          <p className="mt-2 text-sm whitespace-pre-wrap">{version.changelog}</p>
+          <div className="mt-2">
+            <MarkdownPreview text={version.changelog} />
+          </div>
         </section>
       )}
 

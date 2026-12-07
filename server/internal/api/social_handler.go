@@ -425,14 +425,17 @@ func (a *App) findOrCreateDM(aID, bID uint) (uint, error) {
 func (a *App) handleSocialListThreads(c *gin.Context) {
 	me := callerUserID(c)
 	p := parsePage(c)
-	q := a.Store.DB.Model(&store.DirectThreadMember{}).Where("user_id = ?", me)
+	q := a.Store.DB.Model(&store.DirectThreadMember{}).
+		Joins("JOIN direct_threads ON direct_threads.id = direct_thread_members.thread_id").
+		Where("direct_thread_members.user_id = ?", me).
+		Where("direct_threads.kind NOT IN ?", []string{store.ThreadKindIssue, store.ThreadKindMR})
 	var total int64
 	if err := q.Count(&total).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
 	var memberships []store.DirectThreadMember
-	if err := p.apply(q.Order("id desc")).Find(&memberships).Error; err != nil {
+	if err := p.apply(q.Order("direct_thread_members.id desc")).Find(&memberships).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}

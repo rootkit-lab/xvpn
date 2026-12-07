@@ -21,6 +21,10 @@ import (
 const (
 	maxDriverUpload = 2 << 30 // 2 GiB
 	maxDriverWrite  = 2 << 20 // 2 MiB — editor de texto
+
+	// sharedHubGlobal é a pasta virtual na raiz do hub Compartilhado;
+	// paths Global/... mapeiam para /srv/xvpn/shared/...
+	sharedHubGlobal = "Global"
 )
 
 func driverHostOK(host string) bool {
@@ -73,6 +77,31 @@ func (a *App) driverResolve(c *gin.Context, user store.User, root, rel string, w
 	return a.driverResolveSlug(c, user, root, rel, c.Query("slug"), write)
 }
 
+// normalizeSharedRel converte o path da API para path em disco sob [shared].
+// isHub=true → raiz virtual do hub (só listagem; sem escrita).
+func normalizeSharedRel(rel string) (diskRel string, isHub bool) {
+	rel = strings.Trim(strings.ReplaceAll(rel, `\`, "/"), "/")
+	if rel == "" {
+		return "", true
+	}
+	if rel == sharedHubGlobal {
+		return "", false
+	}
+	if strings.HasPrefix(rel, sharedHubGlobal+"/") {
+		return strings.TrimPrefix(rel, sharedHubGlobal+"/"), false
+	}
+	return rel, false
+}
+
+func sharedAPIPath(diskRel, name string) string {
+	diskRel = strings.Trim(diskRel, "/")
+	name = strings.Trim(name, "/")
+	if diskRel == "" {
+		return sharedHubGlobal + "/" + name
+	}
+	return sharedHubGlobal + "/" + diskRel + "/" + name
+}
+
 func (a *App) driverResolveSlug(c *gin.Context, user store.User, root, rel, slugHint string, write bool) (full, base string, ok bool) {
 	if isProject, slug := parseDriverProjectRoot(root, slugHint); isProject {
 		return a.driverResolveProject(c, user, slug, rel, write)
@@ -80,6 +109,16 @@ func (a *App) driverResolveSlug(c *gin.Context, user store.User, root, rel, slug
 	if root == "home" && !user.SambaEnabled && !user.SFTPEnabled {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Meu Drive desligado nesta conta"})
 		return "", "", false
+	}
+	if root == "shared" {
+		disk, hub := normalizeSharedRel(rel)
+		if hub {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error": "use a pasta Global para aceder ou gravar no compartilhado",
+			})
+			return "", "", false
+		}
+		rel = disk
 	}
 	roots := a.driverRoots()
 	full, err := roots.Resolve(user.Username, root, rel)
@@ -141,6 +180,32 @@ func (a *App) handleDriverList(c *gin.Context) {
 	}
 	root := c.DefaultQuery("root", "shared")
 	rel := c.Query("path")
+	if root == "shared" {
+		if disk, hub := normalizeSharedRel(rel); hub {
+			a.handleDriverSharedHub(c, user)
+			return
+		} else {
+			full, base, ok := a.driverResolve(c, user, root, rel, false)
+			if !ok {
+				return
+			}
+			ents, err := driver.ListNoFollow(base, full)
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "falha ao listar"})
+				return
+			}
+			apiHadGlobal := strings.HasPrefix(strings.Trim(strings.ReplaceAll(rel, `\`, "/"), "/"), sharedHubGlobal)
+			for i := range ents {
+				if apiHadGlobal {
+					ents[i].Path = sharedAPIPath(disk, ents[i].Name)
+				} else {
+					ents[i].Path = strings.Trim(strings.Trim(disk, "/")+"/"+ents[i].Name, "/")
+				}
+			}
+			c.JSON(http.StatusOK, gin.H{"root": root, "path": rel, "items": ents})
+			return
+		}
+	}
 	full, base, ok := a.driverResolve(c, user, root, rel, false)
 	if !ok {
 		return
@@ -156,6 +221,38 @@ func (a *App) handleDriverList(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"root": root, "path": rel, "items": ents})
 }
 
+func (a *App) handleDriverSharedHub(c *gin.Context, user store.User) {
+	items := []driver.Entry{{
+		Name:    sharedHubGlobal,
+		Path:    sharedHubGlobal,
+		IsDir:   true,
+		Virtual: true,
+	}}
+	if user.SambaEnabled || user.SFTPEnabled {
+		items = append(items, driver.Entry{
+			Name:       "Meu Drive",
+			Path:       "Meu Drive",
+			IsDir:      true,
+			Virtual:    true,
+			TargetRoot: "home",
+		})
+	}
+	for _, proj := range a.visibleProjects(user) {
+		if !proj.FilesEnabled || !a.canAccessProjectFiles(user, proj, false) {
+			continue
+		}
+		repo := a.projectRepo(proj)
+		items = append(items, driver.Entry{
+			Name:       proj.Name,
+			Path:       "project:" + repo,
+			IsDir:      true,
+			Virtual:    true,
+			TargetRoot: "project:" + repo,
+		})
+	}
+	c.JSON(http.StatusOK, gin.H{"root": "shared", "path": "", "items": items, "hub": true})
+}
+
 func (a *App) handleDriverMkdir(c *gin.Context) {
 	var req struct {
 		Root string `json:"root"`
@@ -169,6 +266,17 @@ func (a *App) handleDriverMkdir(c *gin.Context) {
 	if strings.ContainsAny(req.Name, `/\`) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "nome inválido"})
 		return
+	}
+	if req.Root == "shared" {
+		disk, hub := normalizeSharedRel(req.Path)
+		if hub {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "use a pasta Global para criar pastas no compartilhado"})
+			return
+		}
+		if disk == "" && req.Name == sharedHubGlobal {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Global é reservado pelo hub Compartilhado"})
+			return
+		}
 	}
 	var user store.User
 	if err := a.Store.DB.First(&user, callerUserID(c)).Error; err != nil {
@@ -450,6 +558,13 @@ func (a *App) handleDriverDelete(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.Path) == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "caminho inválido"})
 		return
+	}
+	if req.Root == "shared" {
+		disk, hub := normalizeSharedRel(req.Path)
+		if hub || disk == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "não é possível apagar Global"})
+			return
+		}
 	}
 	var user store.User
 	if err := a.Store.DB.First(&user, callerUserID(c)).Error; err != nil {

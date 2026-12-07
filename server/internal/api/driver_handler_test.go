@@ -55,14 +55,34 @@ func TestDriverListRequiresCorpHost(t *testing.T) {
 	}
 	var body struct {
 		Items []struct {
-			Name string `json:"name"`
+			Name       string `json:"name"`
+			TargetRoot string `json:"target_root"`
+			Virtual    bool   `json:"virtual"`
 		} `json:"items"`
+		Hub bool `json:"hub"`
 	}
 	if err := json.Unmarshal(rec2.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if len(body.Items) != 1 || body.Items[0].Name != "readme.txt" {
-		t.Fatalf("lista: %+v", body)
+	if !body.Hub || len(body.Items) < 1 || body.Items[0].Name != "Global" || !body.Items[0].Virtual {
+		t.Fatalf("hub esperado Global virtual, veio %+v", body)
+	}
+
+	rec3 := doJSONHost(t, router, http.MethodGet, "/api/driver/ls?root=shared&path=Global", nil, token, "xdriver.corp.ihuull.com")
+	if rec3.Code != http.StatusOK {
+		t.Fatalf("Global: %d %s", rec3.Code, rec3.Body.String())
+	}
+	var files struct {
+		Items []struct {
+			Name string `json:"name"`
+			Path string `json:"path"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(rec3.Body.Bytes(), &files); err != nil {
+		t.Fatal(err)
+	}
+	if len(files.Items) != 1 || files.Items[0].Name != "readme.txt" || files.Items[0].Path != "Global/readme.txt" {
+		t.Fatalf("ficheiros Global: %+v", files)
 	}
 }
 
@@ -262,5 +282,85 @@ func TestDriverExtractRejectsUnsupported(t *testing.T) {
 	}, token, "xdriver.corp.ihuull.com")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("rar deveria 400, veio %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDriverSharedHubShortcutsAndWriteGate(t *testing.T) {
+	app, _ := newTestApp(t)
+	shared := t.TempDir()
+	app.Config.DriverSharedDir = shared
+	app.Config.DriverHomeRoot = t.TempDir()
+	app.Config.DriverProjectsDir = t.TempDir()
+	createTestUserWithRole(t, app, "admin", "senha-admin-ok", store.RoleSuperAdmin)
+	router := NewRouter(app)
+	adminTok := loginAndGetToken(t, app, router, "admin", "senha-admin-ok")
+	host := "xdriver.corp.ihuull.com"
+
+	var admin store.User
+	if err := app.Store.DB.Where("username = ?", "admin").First(&admin).Error; err != nil {
+		t.Fatal(err)
+	}
+	admin.SambaEnabled = true
+	if err := app.Store.DB.Save(&admin).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{
+		Org: "xcorp", Slug: "hub", Name: "Hub Proj", FilesEnabled: true,
+	}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create project: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSONHost(t, router, http.MethodGet, "/api/driver/ls?root=shared", nil, adminTok, host)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("hub: %d %s", rec.Code, rec.Body.String())
+	}
+	var hub struct {
+		Items []struct {
+			Name       string `json:"name"`
+			TargetRoot string `json:"target_root"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &hub); err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]string{}
+	for _, it := range hub.Items {
+		names[it.Name] = it.TargetRoot
+	}
+	if _, ok := names["Global"]; !ok {
+		t.Fatalf("faltou Global: %+v", hub.Items)
+	}
+	if names["Meu Drive"] != "home" {
+		t.Fatalf("Meu Drive: %+v", hub.Items)
+	}
+	if names["Hub Proj"] != "project:xcorp/hub" {
+		t.Fatalf("project shortcut: %+v", hub.Items)
+	}
+
+	rec = doJSONHost(t, router, http.MethodPost, "/api/driver/mkdir", map[string]string{
+		"root": "shared", "path": "", "name": "nope",
+	}, adminTok, host)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("mkdir hub root deveria 400, veio %d", rec.Code)
+	}
+
+	rec = doJSONHost(t, router, http.MethodPut, "/api/driver/write", map[string]string{
+		"root": "shared", "path": "Global/hello.txt", "content": "hub",
+	}, adminTok, host)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("write Global: %d %s", rec.Code, rec.Body.String())
+	}
+	got, err := os.ReadFile(filepath.Join(shared, "hello.txt"))
+	if err != nil || string(got) != "hub" {
+		t.Fatalf("disco=%q err=%v", got, err)
+	}
+
+	rec = doJSONHost(t, router, http.MethodDelete, "/api/driver/rm", map[string]string{
+		"root": "shared", "path": "Global",
+	}, adminTok, host)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("rm Global deveria 400, veio %d", rec.Code)
 	}
 }

@@ -121,7 +121,7 @@ func (a *App) ensureExampleProject(owner store.User, spec pkgexamples.Spec) (sto
 		teamID = &team.ID
 	}
 	return a.createProject(owner.ID, org, spec.Slug, spec.Title, spec.Description,
-		store.AppVisibilityGlobal, store.AppNetworkVPN, nil, false, teamID)
+		store.AppVisibilityGlobal, store.AppNetworkVPN, nil, false, teamID, "main")
 }
 
 func (a *App) isOwnedSeedExample(proj store.Project, owner store.User, spec pkgexamples.Spec) bool {

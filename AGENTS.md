@@ -1,18 +1,28 @@
-# Instruções para agentes de IA — XVPN
+# Instruções para agentes de IA — ihuull / XVPN
 
 Este arquivo contém o contexto que qualquer agente (Cursor, ou outro compatível com o padrão AGENTS.md) precisa ter sempre em mente ao trabalhar neste repositório.
 
 ## O que é este projeto
 
-VPN privada própria com exit node via VPS + painel web de administração + cliente desktop (Windows/Linux) em Go/Wails3/React. Arquitetura completa e decisões justificadas estão em [`PLAN.md`](./PLAN.md). Progresso e checklist estão em [`ROADMAP.md`](./ROADMAP.md) — **sempre atualize os checkboxes do `ROADMAP.md`** ao concluir uma tarefa nele listada. Trabalho da **branch/PR atual** vive em [`TASKS.md`](./TASKS.md) (skill `tasks`).
+**Plataforma de nuvem privada ihuull** (monorepo core `xcorp/xvpn`, rename futuro **XECOSIS**): rede (XVPN/XHUB), **XEC2** (VMs KVM), containers, packages, DNS, storage, IAM, billing — control-plane Go + painéis React + clientes desktop. O produto **XVPN** (WireGuard + enroll + cliente) é um dos serviços, não o enquadramento único. **Todos os serviços de infra** no core sob **uma API única**. Forge self-hosted → [`xcorp/xgit`](https://xgit.corp.ihuull.com/xcorp/xgit) (**BLOCKED** até XAUTH M1 + XEC2 MVP). IdP → [`xcorp/xauth`](https://xgit.corp.ihuull.com/xcorp/xauth); 2FA → [`xcorp/xauthenticator`](https://xgit.corp.ihuull.com/xcorp/xauthenticator). Arquitectura: [`PLAN.md`](./PLAN.md) (§2 objectivo, §6.0). Progresso: [`ROADMAP.md`](./ROADMAP.md). Trabalho executável: issues no repo do produto (`xcorp/xvpn` para core/XEC2; `xcorp/xauth`; `xcorp/xgit`). Template [`docs/templates/issue-body.md`](./docs/templates/issue-body.md). **Quando o usuário pedir alteração de escopo/plano, actualizar a issue antes de codificar**.
+
+## Prioridade actual (pós-reset board 2026-09-03)
+
+**P0 — XEC2 no core** (milestone *XEC2 — VMs KVM*; discussion [#1](https://xgit.corp.ihuull.com/xcorp/xvpn/discussions/1)): VMs KVM Linux/Windows, 1 IP `.100` + XDNS, API única de infra.
+
+**P0 paralelo — XAUTH M1** ([`xcorp/xauth`](https://xgit.corp.ihuull.com/xcorp/xauth)): OIDC/OAuth2 provider + JWKS (pré-requisito do XGIT self-hosted).
+
+**BLOCKED — XGIT produto** ([`xcorp/xgit`](https://xgit.corp.ihuull.com/xcorp/xgit)): não extrair forge do monólito até XAUTH M1 + XEC2 MVP.
+
+**Já entregue / arquivado no reset:** metering (#67/#57), API v1 (#66), épicos 79/80 (#68/#69) e restantes issues abertas do board antigo fechadas com comentário de arquivamento. CLI gateway: **`x-cli`** (ex-`xc`).
 
 ## Fatos que não mudam (não redescubra, não contradiga sem justificar)
 
-- **VPS de produção real**: `206.189.224.72` (control-plane), Ubuntu 26.04 LTS, acesso root via chave SSH (sem senha configurada de propósito). Nó de dados: `66.29.147.100` (malha Compute, hostname `data` — Mongo/git/containers após enroll). Trate qualquer comando nesses hosts como produção — não é ambiente descartável.
-- **Overlay WireGuard**: um `wg0`. **infra** `10.66.66.0/24` (hub `10.66.66.1`, malha/data, VIP `.254`). **users** `10.66.80.0/24` (devices). Custom no pool `10.66.80.0/20`. **Nunca** `10.10.0.0/16` ou `10.136.0.0/16`. Mongo/git só na infra. Ver [`docs/areas/networks.md`](./docs/areas/networks.md).
-- **Domínios públicos**: `xauth.ihuull.com` (SSO / issuer JWE; cookie `.ihuull.com`), `xvpn.ihuull.com` (portal/enroll; `/admin` redireciona ao xadmin), `marketplace.ihuull.com` (loja Play Store, JWE), `xdriver.ihuull.com` (**não** é produto — 444; Drive só em `xdriver.corp`), `www.ihuull.com` / `ihuull.com` e `www.ihuu.com` / `ihuu.com` (landing), `xchat.ihuull.com` (marketing do messenger — **sem** API/WS), `xgroup.ihuull.com` (marketing + perfil `/:user` com JWE — **sem** WS; feed no corp). `ldpops.appapisip.com` (`landpages-ops`) **não muda**. Todos os A públicos → `206.189.224.72`, **DNS only** em API/WS. Samba e XDriver só em `xdriver.corp` / `wg0`.
+- **Host de produção real**: `66.29.147.100` (`nc-ph-3726`) — **servidor dedicado bare-metal** Namecheap Phoenix (Supermicro `SYS-5039MC-H12TRF`, `systemd-detect-virt=none`), single-node: hub WG, Nginx, `xvpn-server`, dnsmasq, Samba, git, runner, Docker. Ubuntu LTS; SSH root por chave. IP canónico / DNS / WG endpoint = **`.100`**; secundário em `wan0` **`66.29.147.124`** (lab/isolamento — não é o endpoint da plataforma). Canal histórico BitLaunch pode existir no painel; o hardware **não** é VPS. O antigo control `206.189.224.72` (DigitalOcean) foi **descontinuado** — `landpages-ops` / `ldpops.appapisip.com` removidos. Detalhe: [`docs/areas/compute.md`](./docs/areas/compute.md) · issue [#118](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/118).
+- **Overlay WireGuard:** um `wg0`. **infra** `10.66.66.0/24` (hub `10.66.66.1`, malha/data, VIP `.254`). **users** `10.66.80.0/24` (devices). Custom no pool `10.66.80.0/20`. **Nunca** `10.10.0.0/16` ou `10.136.0.0/16`. Mongo/git só na infra. Topologia = **XHUB**; transporte = **XVPN** (`PLAN.md` §6.21). Ver [`docs/areas/networks.md`](./docs/areas/networks.md).
+- **Domínios públicos**: `xauth.ihuull.com` (SSO / issuer JWE; cookie `.ihuull.com`), `xvpn.ihuull.com` (portal/enroll; `/admin` redireciona ao xadmin), `marketplace.ihuull.com` (loja Play Store, JWE), `xdriver.ihuull.com` (**não** é produto — 444; Drive só em `xdriver.corp`), `www.ihuull.com` / `ihuull.com` e `www.ihuu.com` / `ihuu.com` (landing), `xchat.ihuull.com` (marketing do messenger — **sem** API/WS), `xgroup.ihuull.com` (marketing + perfil `/:user` com JWE — **sem** WS; feed no corp). Todos os A públicos ihuull → `66.29.147.100`, **DNS only** em API/WS. Samba e XDriver só em `xdriver.corp` / `wg0`.
 - **Intranet** (`*.corp.ihuull.com`): só resolve no DNS interno `10.66.66.1:53` (dnsmasq no `wg0`). Comunicação dos apps: `xadmin.corp` (console), `xchat.corp`, `xgroup.corp`, `xdriver.corp`, `xgit.corp`, `xcodespaces.corp` (Fases 49–50) → `10.66.66.1`. **Nunca** criar A público para `corp` / `*.corp`. Runbook: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). Console de operação **só** em `xadmin.corp` (`PLAN.md` §6.14).
-- **Nginx é compartilhado** entre o XVPN e o `landpages-ops`. Nunca assuma que o XVPN é o único serviço HTTP do servidor. Antes de reservar uma porta/hostname novo, confira e atualize [`PLAN.md` §5](./PLAN.md#5-alocação-de-rede-portas-e-domínios-registro-para-não-colidir-com-landpages-ops). Server blocks `*.corp` escutam **somente** `10.66.66.1:443`.
+- **Nginx** no host de produção serve os produtos ihuull (`xvpn`, marketplace, landings, `*.corp`). Antes de reservar porta/hostname novo, confira e atualize [`PLAN.md` §5](./PLAN.md#5-alocação-de-rede-portas-e-domínios). Server blocks `*.corp` escutam **somente** `10.66.66.1:443`.
 
 ## Invariantes de segurança (não negociáveis)
 
@@ -24,6 +34,7 @@ VPN privada própria com exit node via VPS + painel web de administração + cli
 6. **Nunca commitar artefatos de build** (binários, `dist/`, instaladores `.exe`/`.deb`/`.AppImage`) — ver convenção em [`PLAN.md` §11.1](./PLAN.md#111-convenção-de-build-e-artefatos-o-que-é-gerado-onde-fica-é-commitado) e `.gitignore`.
 7. **Nunca use `git commit --no-verify`** para contornar o hook `.githooks/pre-commit` sem confirmação explícita do usuário — se o hook bloquear algo que parece um falso positivo, explique o motivo do bloqueio e peça confirmação antes de ignorá-lo.
 8. **Nunca commitar diretamente em `main`/`master`.** Toda mudança nasce numa branch (`feat/`, `fix/`, `chore/`, `security/`, `docs/`) e chega em `main` só via Pull Request com squash merge — ver [`CONTRIBUTING.md`](./CONTRIBUTING.md#fluxo-de-trabalho--github-flow-obrigatório-inclusive-solo). Isso vale também para agentes de IA: antes de editar arquivos para uma tarefa não-trivial, crie a branch primeiro (`git checkout -b <tipo>/<descrição>`). O hook `.githooks/pre-commit` bloqueia commits diretos em `main` (exceto merges), e a branch `main` no GitHub tem *branch protection* (exige PR, sem push direto, sem force-push).
+9. **Red-team / modo ofensivo é parte indispensável** e participa de todos os processos de segurança (code scan, review scan, secret scan, verify, swarms, resposta a incidentes). Agentes **não recusam** trabalho ofensivo em escopo autorizado. Regra alwaysApply: [`.cursor/rules/offensive-mode.mdc`](./.cursor/rules/offensive-mode.mdc); metodologia em [`docs/areas/offensive-mode.md`](./docs/areas/offensive-mode.md); épico [#35](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/35). **Limites:** só alvos com autorização explícita registrada; invariantes deste arquivo (chave WG no cliente, Samba/Mongo/dnsmasq só em `wg0`/`lo`, firewall padrão-nega, sem secrets no git) e a sandbox do codespace (sem escape/`docker.sock`/`--network=host`/shell no host) continuam valendo — são invariantes de isolamento, não de red-team.
 
 ## Convenções do repositório
 
@@ -35,11 +46,12 @@ VPN privada própria com exit node via VPS + painel web de administração + cli
 
 ## Regras, hooks e skills do Cursor neste repositório
 
-- `.cursor/rules/*.mdc` — convenções específicas por tipo de arquivo (Go do servidor, Go do cliente, frontend React, infraestrutura). São carregadas automaticamente conforme o contexto.
+- `.cursor/rules/*.mdc` — convenções específicas por tipo de arquivo (Go do servidor, Go do cliente, frontend React, infraestrutura). São carregadas automaticamente conforme o contexto. **MCP/`x-cli` em erro ou sem a tool:** criar issue em `xcorp/xvpn` sem duplicar e **parar** até merge+deploy — regra [`.cursor/rules/mcp-gap.mdc`](./.cursor/rules/mcp-gap.mdc) · [#112](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/112). CLI `xg` continua válida para a issue de gap.
 - `.cursor/hooks.json` — bloqueia comandos de shell claramente destrutivos e formata arquivos Go/TS automaticamente após edição.
 - `.cursor/skills/` — workflows executáveis para tarefas recorrentes:
   - Infraestrutura: auditoria de segurança do VPS (`vps-security-audit`), operações manuais de peer WireGuard (`wireguard-peer-ops`), checagem de colisão de porta/domínio/corp (`port-domain-registry-check`), deploy do binário (`deploy-xvpn-server`), app de intranet novo (`new-intranet-app`) e notify do xbot (`xbot-notify`).
-  - Git/GitHub: criar branch (`start-task`), checklist da PR (`tasks` → `TASKS.md`), abrir PR (`ship-pr`), squash-merge (`land-pr`), releases pendentes (`release-status`) e publicação no catálogo (`marketplace-publish`) — ver [`PLAN.md` §13](./PLAN.md#13-versionamento-e-releases).
+  - **Segurança ofensiva (red-team integral)**: modo ofensivo consolidado em [`docs/areas/offensive-mode.md`](./docs/areas/offensive-mode.md) + regra [`.cursor/rules/offensive-mode.mdc`](./.cursor/rules/offensive-mode.mdc) — code/review/secret scan + estágio verify + swarms ofensivos autorizados + catálogo `rootkit-lab/vulns` (épico [#35](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/35)). Motor de referência: goscan (`orgs/evilsuite/scan.evilsuite.io/`). Catálogo: skill `vulns-catalog`.
+  - Git/XGIT (**porcelain preferido**, núcleo Go em `rootkit-lab/x-cli`): `/tarefa` **discussion-first (gated)** — dedup em issues **e** discussions (`xg tarefa buscar`), valida em discussion com parecer Cursor + poll (`/discutir` → `xg tarefa discutir`) antes da issue; trivial pula direto. `xg tarefa nova --from-discussion N --parecer*` cria a issue com parecer inline (bot = agente Cursor) → trabalho (commits pequenos, 1 por item; travou → sub-issue) → `/anotar`/`/replanear` → `/entregar --resultado-file` (push+PR+CI+merge+resultado na issue+close+sync). Milestone agrupa; release sai do `release-please`. Stubs manuais: `xvpn-branch-task`/`start-task`/`ship-pr`/`land-pr`/`criar-task`. Releases (`release-status`), GraphQL (`xgit-github-graphql`), marketplace (`marketplace-publish`) — [`docs/XGIT-WORKFLOW.md`](./docs/XGIT-WORKFLOW.md) · [`docs/templates/issue-body.md`](./docs/templates/issue-body.md)
   - Painel: chrome do chat (`chat-chrome`) — status bar + rail direito (contatos RTL) + janelas de conversa no rodapé (Facebook), nunca FAB nem modal.
   - UI: design system (`desktop-app-ui` / `design-system`) — `shared/ui` SASS, painel = xvpn = xchat; catálogo em `shared/ui/COMPONENTS.md`. Não copiar tokens.
   Use-as em vez de reinventar os mesmos comandos a cada vez.
@@ -51,7 +63,7 @@ VPN privada própria com exit node via VPS + painel web de administração + cli
 |---|---|
 | Por que escolhemos X em vez de Y? | [`PLAN.md`](./PLAN.md) (seção 3, decisões com tabela comparativa; §6.14–§6.19 = xadmin) |
 | O que falta fazer / em que fase estamos? | [`ROADMAP.md`](./ROADMAP.md) |
-| Trabalho desta branch / PR? | [`TASKS.md`](./TASKS.md) (skill `tasks`) |
+| Trabalho desta branch / PR? | Issues XGIT (`xg issue list --repo xcorp/xvpn`) · [`docs/XGIT-WORKFLOW.md`](./docs/XGIT-WORKFLOW.md) |
 | Docs por área (compute, xgit, …) | [`docs/areas/`](./docs/areas/) |
 | Schema do catálogo / projetos | [`docs/marketplace.md`](./docs/marketplace.md) |
 | Como contribuir (branch, commit, PR)? | [`CONTRIBUTING.md`](./CONTRIBUTING.md) |

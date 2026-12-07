@@ -201,15 +201,24 @@ func TestOpen_AddsNetworkIDToLegacyDevices(t *testing.T) {
 	if err := migrated.DB.Where("public_key = ?", "legacy-pk").First(&d).Error; err != nil {
 		t.Fatalf("erro lendo device legado: %v", err)
 	}
-	users, err := NetworkByKind(migrated.DB, NetworkKindUsers)
-	if err != nil {
-		t.Fatalf("rede users: %v", err)
+	// SeedLegacyClient enrola humanos (incl. admin) → RehomeDevices põe
+	// o device na overlay do cliente legacy, não em users.
+	var legacy Client
+	if err := migrated.DB.Where("slug = ?", LegacyClientSlug).First(&legacy).Error; err != nil {
+		t.Fatalf("cliente legacy: %v", err)
 	}
-	if d.NetworkID != users.ID {
-		t.Fatalf("esperava rehome para users id=%d, obtido %d ip=%s", users.ID, d.NetworkID, d.AllowedIP)
+	if legacy.NetworkID == nil || *legacy.NetworkID == 0 {
+		t.Fatal("cliente legacy sem network_id")
 	}
-	if !CIDRContainsIP(UsersCIDR, d.AllowedIP) {
-		t.Fatalf("device deveria estar no CIDR users, ip=%s", d.AllowedIP)
+	if d.NetworkID != *legacy.NetworkID {
+		t.Fatalf("esperava rehome para client net id=%d, obtido %d ip=%s", *legacy.NetworkID, d.NetworkID, d.AllowedIP)
+	}
+	var clientNet OverlayNetwork
+	if err := migrated.DB.First(&clientNet, *legacy.NetworkID).Error; err != nil {
+		t.Fatalf("rede do cliente: %v", err)
+	}
+	if !CIDRContainsIP(clientNet.CIDR, d.AllowedIP) {
+		t.Fatalf("device deveria estar no CIDR do cliente %s, ip=%s", clientNet.CIDR, d.AllowedIP)
 	}
 }
 
@@ -255,5 +264,56 @@ func TestOpen_RenamesLegacyOverlayCIDRColumn(t *testing.T) {
 	}
 	if infra.CIDR != InfraCIDR {
 		t.Fatalf("cidr=%q", infra.CIDR)
+	}
+}
+
+// TestOpen_AddsDefaultBranchToLegacyProjects reproduz SQLite de produção
+// sem default_branch (regressão: openSQLite usava finishOpenReadOnly e
+// pulava migrate/AutoMigrate).
+func TestOpen_AddsDefaultBranchToLegacyProjects(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "pre-default-branch.db")
+
+	pre, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("erro na primeira abertura: %v", err)
+	}
+	now := time.Now()
+	if err := pre.DB.Exec(`INSERT INTO projects (organization_id, slug, name, social_group_id, files_enabled, visibility, network, created_at, updated_at)
+		VALUES (1, ?, ?, 1, 0, 'global', 'vpn', ?, ?)`, "hello-js", "hello-js", now, now).Error; err != nil {
+		t.Fatalf("erro inserindo projeto: %v", err)
+	}
+	if err := pre.DB.Exec(`CREATE TABLE projects_legacy AS SELECT id, organization_id, team_id, slug, name, description, app_id, social_group_id, files_enabled, visibility, network, runners, archived_at, created_at, updated_at FROM projects`).Error; err != nil {
+		t.Fatalf("erro clonando projects sem default_branch: %v", err)
+	}
+	if err := pre.DB.Exec("DROP TABLE projects").Error; err != nil {
+		t.Fatalf("erro derrubando projects: %v", err)
+	}
+	if err := pre.DB.Exec("ALTER TABLE projects_legacy RENAME TO projects").Error; err != nil {
+		t.Fatalf("erro renomeando projects legado: %v", err)
+	}
+	sqlDB, err := pre.DB.DB()
+	if err != nil {
+		t.Fatalf("erro obtendo *sql.DB: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("erro fechando conexão de setup: %v", err)
+	}
+
+	migrated, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("erro reabrindo banco legado (default_branch): %v", err)
+	}
+	if !migrated.DB.Migrator().HasColumn(&Project{}, "default_branch") {
+		t.Fatal("esperava coluna default_branch após Open()")
+	}
+	var row Project
+	if err := migrated.DB.Where("slug = ?", "hello-js").First(&row).Error; err != nil {
+		t.Fatalf("erro lendo projeto legado: %v", err)
+	}
+	if row.DefaultBranch != "" {
+		t.Fatalf("esperava default_branch vazio no legado, obtido %q", row.DefaultBranch)
+	}
+	if err := migrated.DB.Model(&row).Update("default_branch", "main").Error; err != nil {
+		t.Fatalf("UPDATE default_branch deve funcionar após migração: %v", err)
 	}
 }

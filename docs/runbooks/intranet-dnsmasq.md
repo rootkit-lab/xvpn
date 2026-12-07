@@ -21,7 +21,16 @@ ss -tulnp | grep ':53'
 # esperado: 10.66.66.1:53  — NUNCA 0.0.0.0:53 nem o IP público
 ```
 
-Não abra 53 no ufw público.
+Não abra 53 no ufw **público** (`Anywhere` / `wan0`). Peers na VPN precisam de regra **só em `wg0`**, no mesmo padrão de Samba/API:
+
+```bash
+ufw allow in on wg0 to any port 53 proto udp comment 'dnsmasq-wg0-only'
+ufw allow in on wg0 to any port 53 proto tcp comment 'dnsmasq-tcp-wg0-only'
+ufw status | grep '53/'
+# esperado: 53/udp on wg0 + 53/tcp on wg0 — nunca 53 em Anywhere
+```
+
+Sem isto, `dig @10.66.66.1` a partir do peer dá timeout e o kernel regista `[UFW BLOCK] … DPT=53` em `wg0`. O helper ainda grava `/etc/hosts` (`# xvpn-intranet`), por isso alguns `*.corp` abrem mesmo com DNS bloqueado — mas qualquer resolução que caia no dnsmasq do túnel falha.
 
 ## 2. Certificado DNS-01
 
@@ -72,4 +81,4 @@ Fonte da verdade da zona. Depois do deploy do `xvpn-server` + `xvpn-user-provisi
 
 Sem apply, o snippet estático deste runbook continua valendo. Depois do primeiro apply, o painel passa a ser a fonte.
 
-Não abra 53 no ufw público.
+Não abra 53 no ufw público; mantenha só `in on wg0` (secção 1).

@@ -1,0 +1,107 @@
+# Build/push da imagem DX do XCODESPACES no host (issue #79).
+#
+# Corre via SSH no hub (mesmo padrão de deploy-xvpn-server): o container act
+# NÃO tem Docker Engine / DinD. O build usa o daemon do host.
+#
+# Auth: ProjectEnv secret XVPN_DEPLOY_SSH_KEY (+ var opcional XVPN_DEPLOY_HOST).
+#
+# Disparo: workflow_dispatch ou push em main nos paths DX.
+# Não reconstrói em todo push do monorepo. Não usa ihuull/codespace como CI.
+name: codespace-image
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag DX (ex. 1.98.2) — local ihuull/codespace:<tag> + registry …:codespace-<tag>
+        required: false
+        default: "1.98.2"
+        type: string
+      no_push:
+        description: "true = só build/tag local, sem docker push"
+        required: false
+        default: "false"
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - server/deploy/codespace/Dockerfile
+      - server/deploy/codespace/build-push.sh
+      - server/deploy/codespace/install-ovsx.sh
+      - server/deploy/codespace/patch-auxiliary-bar.js
+      - server/deploy/codespace/machine-settings.json
+      - server/deploy/codespace/xcs-analyze/**
+      - server/deploy/codespace/xcs-detect/**
+      - shared/vscode-codespace/**
+      - shared/vscode-theme/**
+
+concurrency:
+  group: codespace-image
+  cancel-in-progress: false
+
+jobs:
+  build-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Instala OpenSSH client (act)
+        run: |
+          if command -v ssh >/dev/null 2>&1; then
+            echo "ssh ja disponivel: $(command -v ssh)"
+            exit 0
+          fi
+          SUDO=""
+          if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
+          $SUDO apt-get update -qq
+          $SUDO apt-get install -y --no-install-recommends openssh-client
+      - name: Build DX no host (SSH)
+        env:
+          TAG: ${{ inputs.tag || '1.98.2' }}
+          NO_PUSH: ${{ inputs.no_push || 'false' }}
+          XVPN_DEPLOY_HOST: ${{ vars.XVPN_DEPLOY_HOST }}
+          XVPN_DEPLOY_SSH_KEY: ${{ secrets.XVPN_DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          # Mesmo default que deploy.sh — act não vê ~/.ssh do host (#208).
+          HOST="${XVPN_DEPLOY_HOST:-root@66.29.147.100}"
+          TAG="${TAG:-1.98.2}"
+          NO_PUSH="${NO_PUSH:-false}"
+          echo "=== codespace-image tag=${TAG} no_push=${NO_PUSH} host=${HOST} ==="
+
+          if [ -z "${XVPN_DEPLOY_SSH_KEY:-}" ]; then
+            echo "ERROR: secrets.XVPN_DEPLOY_SSH_KEY is empty." >&2
+            echo "" >&2
+            echo "The act container has no host ~/.ssh. Set ProjectEnv secret" >&2
+            echo "XVPN_DEPLOY_SSH_KEY (OpenSSH private key authorized on the deploy" >&2
+            echo "host) and optionally var XVPN_DEPLOY_HOST (default:" >&2
+            echo "root@66.29.147.100, same as deploy.sh)." >&2
+            echo "" >&2
+            echo "See docs/runbooks/deploy-xvpn-server.md § Action." >&2
+            exit 1
+          fi
+
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s\n' "$XVPN_DEPLOY_SSH_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+
+          ssh -i "$KEY_FILE" -o IdentitiesOnly=yes \
+            -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            "${HOST}" \
+            "TAG=${TAG} NO_PUSH=${NO_PUSH} bash -s" <<'REMOTE'
+          set -euo pipefail
+          SRC=/opt/xvpn/src/xvpn
+          test -d "$SRC/.git"
+          cd "$SRC"
+          git fetch origin main
+          # Em push para main o SHA já está lá; em dispatch puxamos main.
+          git checkout main
+          git pull --ff-only origin main
+          chmod +x server/deploy/codespace/build-push.sh
+          EXTRA=()
+          if [ "${NO_PUSH}" = "true" ]; then EXTRA+=(--no-push); fi
+          # Build longo (Go/Node/Open VSX) — cache de layers no host.
+          ./server/deploy/codespace/build-push.sh "${TAG}" "${EXTRA[@]+"${EXTRA[@]}"}"
+          REMOTE
+          echo "=== codespace-image OK ==="
+          echo "Recreate dos codespaces activos para trocar a layer (restart ≠ recreate)."

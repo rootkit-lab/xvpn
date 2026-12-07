@@ -281,8 +281,7 @@ server {
     location / { try_files /demo-offline.html =503; }
 }
 server {
-    listen %s:443 ssl;
-    http2 on;
+    listen %s:443 ssl http2;
     server_name %s;
     ssl_certificate     /etc/letsencrypt/live/corp.ihuull.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/corp.ihuull.com/privkey.pem;

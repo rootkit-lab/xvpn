@@ -12,6 +12,7 @@ import (
 	"log"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -24,10 +25,18 @@ import (
 	"github.com/rootkit-lab/xvpn/client/internal/tunnel"
 )
 
-// splitTunnelCIDR é a única sub-rede roteada pelo túnel quando a
-// preferência SplitTunnel está ligada — a sub-rede WireGuard é fixa no
-// projeto (ver AGENTS.md), nunca vem do servidor.
-const splitTunnelCIDR = "10.66.66.0/24"
+// splitTunnelCIDRs are the overlay subnets routed through the tunnel when
+// SplitTunnel is on. Fixed in-repo (AGENTS.md / docs/areas/networks.md) —
+// not taken from the server enroll response. Must stay aligned with:
+//
+//	store.InfraCIDR              = 10.66.66.0/24
+//	store.XEC2PrivateSubnetCIDR  = 10.66.96.0/24
+//
+// The client module cannot import server/internal/store; duplicate on purpose.
+var splitTunnelCIDRs = []string{
+	"10.66.66.0/24", // infra (hub, *.corp, Samba, dnsmasq)
+	"10.66.96.0/24", // XEC2 guest overlay
+}
 
 // logBufferLines é quantas linhas recentes de log o helper guarda em
 // memória para a página de diagnóstico (ver logbuffer.go).
@@ -94,6 +103,14 @@ type MTUSetting struct {
 	MTU int `json:"mtu"`
 }
 
+// RefreshServerConfigResponse is returned after Preferências pulls a fresh
+// overlay config without wiping the local private key.
+type RefreshServerConfigResponse struct {
+	AllowedIPs     []string `json:"allowed_ips"`
+	AssignedIP     string   `json:"assigned_ip"`
+	ServerEndpoint string   `json:"server_endpoint"`
+}
+
 // Helper orquestra o motor de túnel, o cliente de API e o estado
 // persistido do dispositivo.
 type Helper struct {
@@ -133,8 +150,9 @@ type Helper struct {
 	// escrever no arquivo de estado real (root-only, em /var/lib). Nulos
 	// — como sempre são em produção — caem no comportamento real, ver
 	// identity() e persistState().
-	fetchIdentity func(context.Context) (*apiclient.MeResult, error)
-	saveState     func(*config.DeviceState) error
+	fetchIdentity     func(context.Context) (*apiclient.MeResult, error)
+	fetchDeviceConfig func(context.Context) (*apiclient.DeviceConfigResult, error)
+	saveState         func(*config.DeviceState) error
 }
 
 // identity consulta o servidor por dentro do túnel (só ali a rota
@@ -144,6 +162,13 @@ func (h *Helper) identity(ctx context.Context) (*apiclient.MeResult, error) {
 		return h.fetchIdentity(ctx)
 	}
 	return apiclient.New(apiclient.TunnelBaseURL).Me(ctx)
+}
+
+func (h *Helper) deviceConfig(ctx context.Context) (*apiclient.DeviceConfigResult, error) {
+	if h.fetchDeviceConfig != nil {
+		return h.fetchDeviceConfig(ctx)
+	}
+	return apiclient.New(apiclient.TunnelBaseURL).RefreshDeviceConfig(ctx)
 }
 
 func (h *Helper) persistState(state *config.DeviceState) error {
@@ -168,9 +193,17 @@ func New() (*Helper, error) {
 	return &Helper{engine: engine, state: state, logs: newRingBuffer(logBufferLines)}, nil
 }
 
-// Run inicia o socket/pipe IPC e bloqueia servindo requisições. Chamado só
-// pelo entrypoint --helper (ver cmd principal em main.go).
+// Run inicia o socket/pipe IPC e bloqueia servindo requisições. Equivale a
+// RunContext(context.Background()) — usado no Linux (systemd) e no Windows
+// em modo consola (dev). No Windows Service, RunPrivileged usa RunContext
+// com cancelamento em Stop/Shutdown.
 func (h *Helper) Run() error {
+	return h.RunContext(context.Background())
+}
+
+// RunContext é como Run, mas fecha o listener quando ctx é cancelado
+// (shutdown gracioso do Windows Service) e tenta Disconnect do túnel.
+func (h *Helper) RunContext(ctx context.Context) error {
 	// A partir daqui, tudo que passar por log.Print* (deste processo)
 	// também fica disponível via get_logs para a página de diagnóstico da
 	// GUI — além de continuar indo pro stderr normal (journalctl no
@@ -183,11 +216,27 @@ func (h *Helper) Run() error {
 	}
 	defer listener.Close()
 
+	go func() {
+		<-ctx.Done()
+		_ = listener.Close()
+	}()
+
 	server := ipc.NewServer()
 	h.registerHandlers(server)
 
 	slog.Info("helper ready", "enrolled", h.state != nil)
-	return server.Serve(listener)
+	serveErr := server.Serve(listener)
+
+	// Parar túnel/kill switch antes de sair — evita sessões WFP órfãs
+	// se o kernel não limpar a tempo (sessão dinâmica já falha-fechado).
+	if _, discErr := h.handleDisconnect(nil); discErr != nil {
+		slog.Warn("disconnect on shutdown", "err", discErr)
+	}
+
+	if ctx.Err() != nil {
+		return nil
+	}
+	return serveErr
 }
 
 func (h *Helper) registerHandlers(server *ipc.Server) {
@@ -200,6 +249,7 @@ func (h *Helper) registerHandlers(server *ipc.Server) {
 	server.Handle(ipc.MethodSetPreferences, h.handleSetPreferences)
 	server.Handle(ipc.MethodGetMTU, h.handleGetMTU)
 	server.Handle(ipc.MethodSetMTU, h.handleSetMTU)
+	server.Handle(ipc.MethodRefreshServerConfig, h.handleRefreshServerConfig)
 	server.Handle(ipc.MethodGetLogs, h.handleGetLogs)
 	server.HandlePeer(ipc.MethodMountSMB, h.handleMountSMB)
 	server.HandlePeer(ipc.MethodUnmountSMB, h.handleUnmountSMB)
@@ -285,9 +335,10 @@ func (h *Helper) buildTunnelConfig() (tunnel.Config, error) {
 
 	allowedIPs := h.state.AllowedIPs
 	if h.state.Preferences.SplitTunnel {
-		// Só a sub-rede da VPN passa pelo túnel — o resto do tráfego do
-		// dispositivo sai direto pela rede local, sem passar pelo VPS.
-		allowedIPs = []string{splitTunnelCIDR}
+		// Only infra + XEC2 overlay go through the tunnel; everything else
+		// exits via the local LAN (no VPS hop). Copy so callers cannot mutate
+		// the package-level slice.
+		allowedIPs = append([]string(nil), splitTunnelCIDRs...)
 	}
 
 	return tunnel.Config{
@@ -325,6 +376,7 @@ func (h *Helper) handleConnect(_ json.RawMessage) (any, error) {
 		return nil, fmt.Errorf("não foi possível conectar: %w", err)
 	}
 	applyIntranetHosts(cachedHosts)
+	enableWindowsSMBGuestAuth()
 	slog.Info("connected", "assigned_ip", assignedIP, "endpoint", endpoint)
 
 	h.mu.Lock()
@@ -332,30 +384,52 @@ func (h *Helper) handleConnect(_ json.RawMessage) (any, error) {
 	h.startMonitor()
 	h.mu.Unlock()
 
-	h.refreshIdentity()
+	// Em background: não atrasar a resposta IPC do Connect (retries podem
+	// levar alguns segundos se a rota ainda estiver fria — issue #14).
+	// A UI faz poll de Status e vê samba_enabled assim que o /api/me ok.
+	go h.refreshIdentityWithRetry()
 	return nil, nil
+}
+
+// identityRetryDelays: 1ª tentativa imediata + backoff curto. Best-effort —
+// esgotar não falha o Connect.
+var identityRetryDelays = []time.Duration{0, time.Second, 2 * time.Second, 4 * time.Second}
+
+// refreshConfigSettle is a short pause after Connect so 10.66.66.1:8080 is
+// reachable before POST /api/me/config. Tests shrink this to zero.
+var refreshConfigSettle = 300 * time.Millisecond
+
+// refreshIdentityWithRetry tenta GET /api/me várias vezes após o túnel subir.
+func (h *Helper) refreshIdentityWithRetry() {
+	for i, wait := range identityRetryDelays {
+		if wait > 0 {
+			time.Sleep(wait)
+		}
+		if err := h.refreshIdentity(); err != nil {
+			slog.Warn("identity refresh failed", "attempt", i+1, "err", err)
+			continue
+		}
+		return
+	}
 }
 
 // refreshIdentity pergunta ao servidor, por dentro do túnel, quem é o dono
 // deste dispositivo e se os acessos a arquivos estão liberados, guardando
-// o resultado no estado persistido. Roda depois de um Connect
-// bem-sucedido, quando a rota já existe — e é best-effort de propósito: o
-// túnel está de pé, então uma falha aqui não pode virar um erro de conexão
-// na cara do usuário. Também é o que resolve dispositivos enrolled antes
-// da Fase 14, que nunca receberam o username.
-func (h *Helper) refreshIdentity() {
+// o resultado no estado persistido. Best-effort: falha não derruba o túnel.
+// Também é chamado periodicamente pelo monitor (flags Samba/SFTP mudam no
+// painel sem reconnect) e após reconexão automática.
+func (h *Helper) refreshIdentity() error {
 	// A chamada HTTP fica fora de h.mu: o mutex nunca é segurado durante
 	// I/O de rede, mesmo padrão do motor de túnel (ver engineMu).
 	me, err := h.identity(context.Background())
 	if err != nil {
-		slog.Warn("identity refresh failed", "err", err)
-		return
+		return err
 	}
 
 	h.mu.Lock()
 	if h.state == nil {
 		h.mu.Unlock()
-		return
+		return nil
 	}
 	hosts := toConfigHosts(me.IntranetHosts)
 	unchanged := h.state.Username == me.Username &&
@@ -378,13 +452,14 @@ func (h *Helper) refreshIdentity() {
 
 	if saveErr != nil {
 		slog.Warn("persisting identity failed", "err", saveErr)
-		return
+		return saveErr
 	}
 	slog.Info("identity refreshed",
 		"username", me.Username,
 		"samba_enabled", me.SambaEnabled,
 		"sftp_enabled", me.SFTPEnabled,
 	)
+	return nil
 }
 
 func (h *Helper) handleDisconnect(_ json.RawMessage) (any, error) {
@@ -543,6 +618,95 @@ func (h *Helper) handleSetMTU(raw json.RawMessage) (any, error) {
 	return MTUSetting{MTU: req.MTU}, nil
 }
 
+// handleRefreshServerConfig pulls AllowedIPs / endpoint / DNS from the
+// control plane over the tunnel and reapplies the WireGuard peer without
+// regenerating keys or consuming a new invite.
+func (h *Helper) handleRefreshServerConfig(_ json.RawMessage) (any, error) {
+	h.mu.Lock()
+	if h.state == nil {
+		h.mu.Unlock()
+		return nil, fmt.Errorf("este dispositivo ainda não fez enrollment")
+	}
+	privateKeyBefore := h.state.PrivateKey
+	h.mu.Unlock()
+
+	h.engineMu.Lock()
+	status, err := h.engine.Status()
+	needConnect := err != nil || !status.Connected
+	h.engineMu.Unlock()
+	if needConnect {
+		if _, err := h.handleConnect(nil); err != nil {
+			return nil, fmt.Errorf("não foi possível ligar a VPN para actualizar a configuração: %w", err)
+		}
+		if refreshConfigSettle > 0 {
+			time.Sleep(refreshConfigSettle)
+		}
+	}
+
+	cfgResult, err := h.deviceConfig(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	if len(cfgResult.AllowedIPs) == 0 {
+		return nil, fmt.Errorf("servidor devolveu AllowedIPs vazio — tente de novo ou use um novo convite")
+	}
+
+	h.mu.Lock()
+	if h.state == nil {
+		h.mu.Unlock()
+		return nil, fmt.Errorf("este dispositivo ainda não fez enrollment")
+	}
+	if h.state.PrivateKey != privateKeyBefore {
+		h.mu.Unlock()
+		return nil, fmt.Errorf("estado do dispositivo mudou durante a actualização — tente de novo")
+	}
+	h.state.AssignedIP = cfgResult.AssignedIP
+	h.state.ServerPublicKey = cfgResult.ServerPublicKey
+	h.state.ServerEndpoint = cfgResult.Endpoint
+	h.state.AllowedIPs = cfgResult.AllowedIPs
+	if cfgResult.PersistentKeepalive > 0 {
+		h.state.PersistentKeepalive = int(cfgResult.PersistentKeepalive.Seconds())
+	}
+	if cfgResult.Username != "" {
+		h.state.Username = cfgResult.Username
+	}
+	h.state.DNS = intranetDNS(cfgResult.DNS)
+	if hosts := toConfigHosts(cfgResult.IntranetHosts); len(hosts) > 0 {
+		h.state.IntranetHosts = hosts
+	}
+	saveErr := h.persistState(h.state)
+	tunnelCfg, cfgErr := h.buildTunnelConfig()
+	allowed := append([]string(nil), h.state.AllowedIPs...)
+	assigned := h.state.AssignedIP
+	endpoint := h.state.ServerEndpoint
+	cachedHosts := h.state.IntranetHosts
+	h.mu.Unlock()
+	if saveErr != nil {
+		return nil, fmt.Errorf("salvando configuração actualizada: %w", saveErr)
+	}
+	if cfgErr != nil {
+		return nil, cfgErr
+	}
+
+	h.engineMu.Lock()
+	defer h.engineMu.Unlock()
+	if err := h.engine.Connect(tunnelCfg); err != nil {
+		return nil, fmt.Errorf("configuração salva, mas falha ao reaplicar o túnel: %w", err)
+	}
+	applyIntranetHosts(cachedHosts)
+
+	slog.Info("server config refreshed",
+		"assigned_ip", assigned,
+		"endpoint", endpoint,
+		"allowed_ips", strings.Join(allowed, ","),
+	)
+	return RefreshServerConfigResponse{
+		AllowedIPs:     allowed,
+		AssignedIP:     assigned,
+		ServerEndpoint: endpoint,
+	}, nil
+}
+
 func (h *Helper) handleGetLogs(_ json.RawMessage) (any, error) {
 	return map[string][]string{"lines": h.logs.Lines()}, nil
 }
@@ -550,8 +714,14 @@ func (h *Helper) handleGetLogs(_ json.RawMessage) (any, error) {
 // intranetDNS garante o resolvedor da wg0 mesmo em devices enrolled
 // antes da Fase 23 (estado sem o campo DNS).
 func intranetDNS(fromServer []string) []string {
-	if len(fromServer) > 0 {
-		return fromServer
+	out := make([]string, 0, len(fromServer))
+	for _, s := range fromServer {
+		if ip := strings.TrimSpace(s); ip != "" {
+			out = append(out, ip)
+		}
+	}
+	if len(out) > 0 {
+		return out
 	}
 	return []string{"10.66.66.1"}
 }

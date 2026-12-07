@@ -20,7 +20,7 @@ import { DataTable, type DataTableColumn } from '@/components/data-table'
 
 export function NetworksPage() {
   const { user } = useAuth()
-  const canWrite = isAdminRole(user?.role) && canWriteAdminProduct(user?.role, user?.products, 'core')
+  const canWrite = isAdminRole(user?.role) && canWriteAdminProduct(user?.role, user?.products, 'hub')
   const fetchNets = useCallback(() => api.listNetworks(), [])
   const { data, loading, reload } = usePollingData(fetchNets, 30_000)
   const nets = data?.items ?? []

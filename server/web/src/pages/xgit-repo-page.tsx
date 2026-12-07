@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { BookOpen, ChevronRight, Clock, Code2, Copy, Download, GitBranch, Lock, Pencil, Scale, Shield, Tag } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, ApiError, type GitLangStat, type GitTreeEntry, type Project } from '@/lib/api'
@@ -23,28 +23,24 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import {
-  GitCard,
-  MembersForm,
-  MembersRead,
-  RulesForm,
-  RulesRead,
-} from '@/pages/project-detail-page'
-import { CodespacesEnvCard } from '@/pages/xgit-codespaces-settings'
+import { GitCard } from '@/pages/project-detail-page'
 import { GitFileIcon } from '@/components/git-file-icon'
 import { MarkdownDoc } from '@/components/markdown-doc'
 import { isMarkdownFile } from '@/lib/git-file'
+import { ForkButton, PinButton, StarButton } from '@/pages/xgit-repo-card'
 
 const TABS = [
   { to: '', label: 'Code', end: true },
   { to: 'issues', label: 'Issues', end: false },
   { to: 'pulls', label: 'Pull requests', end: false },
+  { to: 'discussions', label: 'Discussions', end: false },
   { to: 'agents', label: 'Agents', end: false },
   { to: 'projects', label: 'Projects', end: false },
   { to: 'packages', label: 'Packages', end: false },
   { to: 'wiki', label: 'Wiki', end: false },
   { to: 'security', label: 'Security', end: false },
   { to: 'actions', label: 'Actions', end: false },
+  { to: 'releases', label: 'Releases', end: false },
   { to: 'settings', label: 'Settings', end: false },
 ] as const
 
@@ -52,10 +48,10 @@ export function XgitRepoLayout() {
   const { org = '', slug = '' } = useParams()
   const location = useLocation()
   const fetchProject = useCallback(() => api.getProject(`${org}/${slug}`), [org, slug])
-  const fetchMRs = useCallback(() => api.listMergeRequests(`${org}/${slug}`, 'open'), [org, slug])
+  const fetchMRs = useCallback(() => api.listMergeRequests(`${org}/${slug}`, { status: 'open' }), [org, slug])
   const fetchIssues = useCallback(() => api.listIssues(`${org}/${slug}`, { status: 'open' }), [org, slug])
   const fetchWork = useCallback(() => api.listWorkProjects(`${org}/${slug}`, { status: 'open' }), [org, slug])
-  const { data, loading, error } = usePollingData(fetchProject, 20_000)
+  const { data, loading, error, reload } = usePollingData(fetchProject, 20_000)
   const { data: mrs } = usePollingData(fetchMRs, 20_000)
   const { data: issues } = usePollingData(fetchIssues, 20_000)
   const { data: work } = usePollingData(fetchWork, 20_000)
@@ -69,21 +65,36 @@ export function XgitRepoLayout() {
 
   return (
     <div className="flex flex-col gap-0">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Link to={xgitReposPath()} className="text-primary hover:underline">
-            {data.org || org}
-          </Link>
-          <span className="text-muted-foreground">/</span>
-          <span className="font-semibold">{data.slug}</span>
-          <Badge variant="outline">{data.visibility}</Badge>
-          {data.network === 'vpn' ? (
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <Lock className="size-3" /> vpn
-            </span>
+      <div className="flex flex-wrap items-start justify-between gap-3 pb-3">
+        <div className="min-w-0 flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Link to={xgitReposPath()} className="text-primary hover:underline">
+              {data.org || org}
+            </Link>
+            <span className="text-muted-foreground">/</span>
+            <span className="font-semibold">{data.slug}</span>
+            <Badge variant="outline">{data.visibility}</Badge>
+            {data.network === 'vpn' ? (
+              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                <Lock className="size-3" /> vpn
+              </span>
+            ) : null}
+          </div>
+          {data.is_fork && data.parent ? (
+            <p className="text-xs text-muted-foreground">
+              Fork de{' '}
+              <Link to={xgitPath(data.parent)} className="text-primary hover:underline">
+                {data.parent}
+              </Link>
+            </p>
           ) : null}
+          <p className="text-sm text-muted-foreground">{data.name}</p>
         </div>
-        <p className="text-sm text-muted-foreground">{data.name}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <PinButton project={data} onChanged={() => void reload()} />
+          <ForkButton project={data} />
+          <StarButton project={data} onChanged={() => void reload()} />
+        </div>
       </div>
       <nav className="mb-6 flex flex-wrap gap-1 border-b border-border/60">
         {TABS.map((tab) => (
@@ -100,15 +111,29 @@ export function XgitRepoLayout() {
                   path.startsWith(`${base}/tree/`) ||
                   path.startsWith(`${base}/blob/`) ||
                   path.startsWith(`${base}/edit/`) ||
-                  path.startsWith(`${base}/commits`))
+                  path.startsWith(`${base}/commits`) ||
+                  path.includes('/commit/'))
               const pullsOn =
-                tab.to === 'pulls' && (path.includes('/pulls') || path.includes('/mrs'))
+                tab.to === 'pulls' &&
+                (path.includes('/pulls') || path.includes('/mrs') || path.includes('/compare'))
               const issuesOn =
                 tab.to === 'issues' &&
                 (path.includes('/issues') || path.includes('/milestones') || path.includes('/labels'))
               const projectsOn = tab.to === 'projects' && path.includes('/projects')
+              const releasesOn =
+                tab.to === 'releases' && (path.includes('/releases') || path.includes('/tags'))
               const on =
-                tab.to === '' ? codeOn : tab.to === 'pulls' ? pullsOn : tab.to === 'issues' ? issuesOn : tab.to === 'projects' ? projectsOn : isActive
+                tab.to === ''
+                  ? codeOn
+                  : tab.to === 'pulls'
+                    ? pullsOn
+                    : tab.to === 'issues'
+                      ? issuesOn
+                      : tab.to === 'projects'
+                        ? projectsOn
+                        : tab.to === 'releases'
+                          ? releasesOn
+                          : isActive
               return cn(
                 'border-b-2 px-3 py-2 text-sm',
                 on ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
@@ -137,6 +162,7 @@ export function XgitCodePage() {
   const { org = '', slug = '' } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { user } = useAuth()
   const canWrite = isAdminRole(user?.role) && canWriteAdminProduct(user?.role, user?.products, 'forge')
   const fetchBranches = useCallback(() => api.listProjectBranches(`${org}/${slug}`), [slug])
@@ -148,7 +174,13 @@ export function XgitCodePage() {
   const [csBusy, setCsBusy] = useState(false)
   const fetchSpaces = useCallback(() => api.listCodespaces(`${org}/${slug}`), [org, slug])
   const { data: spaces, reload: reloadSpaces } = usePollingData(fetchSpaces, 20_000)
-  const activeRef = ref || (branches.includes('main') ? 'main' : branches[0] || 'HEAD')
+  const refFromQuery = searchParams.get('ref') || ''
+  const activeRef =
+    ref ||
+    (refFromQuery && branches.includes(refFromQuery) ? refFromQuery : '') ||
+    (branches.includes('main') ? 'main' : branches[0] || 'HEAD')
+  // SHA / tag from Actions “Open in editor” (?ref=) even if not in branch list.
+  const blobRef = ref || refFromQuery || activeRef
 
   const filePath = useMemo(() => {
     const m = location.pathname.match(/\/blob\/(.*)$/)
@@ -160,16 +192,16 @@ export function XgitCodePage() {
   }, [location.pathname])
 
   const fetchTree = useCallback(
-    () => api.listProjectTree(`${org}/${slug}`, activeRef, filePath ? parentPath(filePath) : dirPath),
-    [slug, activeRef, filePath, dirPath],
+    () => api.listProjectTree(`${org}/${slug}`, blobRef, filePath ? parentPath(filePath) : dirPath),
+    [slug, blobRef, filePath, dirPath],
   )
   const fetchBlob = useCallback(
-    () => (filePath ? api.getProjectBlob(`${org}/${slug}`, filePath, activeRef) : Promise.resolve(null)),
-    [slug, filePath, activeRef],
+    () => (filePath ? api.getProjectBlob(`${org}/${slug}`, filePath, blobRef) : Promise.resolve(null)),
+    [slug, filePath, blobRef],
   )
   const fetchCommits = useCallback(
-    () => api.listProjectCommits(`${org}/${slug}`, activeRef, dirPath || filePath),
-    [slug, activeRef, dirPath, filePath],
+    () => api.listProjectCommits(`${org}/${slug}`, blobRef, dirPath || filePath),
+    [slug, blobRef, dirPath, filePath],
   )
   const { data: tree, loading: treeLoading } = usePollingData(fetchTree, 20_000)
   const { data: blob } = usePollingData(fetchBlob, 30_000)
@@ -179,8 +211,8 @@ export function XgitCodePage() {
 
   const readme = (tree?.items ?? []).find((e) => /^readme(\.md)?$/i.test(e.name) && e.type === 'blob')
   const fetchReadme = useCallback(
-    () => (readme && !filePath ? api.getProjectBlob(`${org}/${slug}`, readme.path, activeRef) : Promise.resolve(null)),
-    [slug, readme?.path, activeRef, filePath],
+    () => (readme && !filePath ? api.getProjectBlob(`${org}/${slug}`, readme.path, blobRef) : Promise.resolve(null)),
+    [slug, readme?.path, blobRef, filePath],
   )
   const { data: readmeBlob } = usePollingData(fetchReadme, 30_000)
 
@@ -434,6 +466,8 @@ export function XgitCodePage() {
             ) : isMarkdownFile(filePath) ? (
               <MarkdownDoc
                 text={blob.content}
+                resolve={{ projectSlug: `${org}/${slug}`, ref: blobRef, baseDir: parentPath(filePath) }}
+                showToc
                 trailing={
                   <Button
                     type="button"
@@ -522,7 +556,12 @@ export function XgitCodePage() {
 
         {readmeBlob && !filePath && !readmeBlob.binary ? (
           <div className="watch-complication overflow-hidden rounded-[18px]">
-            <MarkdownDoc text={readmeBlob.content} label="README" />
+            <MarkdownDoc
+              text={readmeBlob.content}
+              label="README"
+              resolve={{ projectSlug: `${org}/${slug}`, ref: blobRef, baseDir: '' }}
+              showToc
+            />
           </div>
         ) : null}
 
@@ -684,12 +723,22 @@ export function XgitCommitsPage() {
             {data.items.map((c) => (
               <li key={c.sha} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{c.subject}</p>
+                  <Link
+                    to={xgitPath(`${org}/${slug}/commit/${c.sha}`)}
+                    className="truncate text-sm font-medium text-primary hover:underline"
+                  >
+                    {c.subject}
+                  </Link>
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {c.author} · {formatRelativeTime(c.date)}
                   </p>
                 </div>
-                <code className="font-mono text-xs text-muted-foreground">{c.sha.slice(0, 7)}</code>
+                <Link
+                  to={xgitPath(`${org}/${slug}/commit/${c.sha}`)}
+                  className="font-mono text-xs text-primary hover:underline"
+                >
+                  {c.sha.slice(0, 7)}
+                </Link>
               </li>
             ))}
           </ul>
@@ -701,51 +750,16 @@ export function XgitCommitsPage() {
 
 export { XgitIssuesPage, XgitIssuePage, XgitPullsPage } from '@/pages/xgit-issues-page'
 export { XgitMrsPage } from '@/pages/xgit-issues-page'
+export { XgitDiscussionsPage, XgitDiscussionPage } from '@/pages/xgit-discussions-page'
 export { XgitIssueNewPage } from '@/pages/xgit-issue-new-page'
+export { XgitDiscussionNewPage } from '@/pages/xgit-discussion-new-page'
 export { XgitMilestonesPage, XgitLabelsPage } from '@/pages/xgit-milestones-page'
 export { XgitProjectsPage, XgitProjectBoardPage } from '@/pages/xgit-projects-page'
 
 export { XgitActionsPage } from '@/pages/xgit-actions-page'
-
-export function XgitRepoSettingsPage() {
-  const { org = '', slug = '' } = useParams()
-  const { user } = useAuth()
-  const canWrite = isAdminRole(user?.role) && canWriteAdminProduct(user?.role, user?.products, 'forge')
-  const fetchProject = useCallback(() => api.getProject(`${org}/${slug}`), [slug])
-  const { data, reload } = usePollingData(fetchProject, 20_000)
-  if (!data) return <Skeleton className="h-32 w-full" />
-  return (
-    <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
-      <aside className="flex flex-col gap-1 text-sm">
-        <p className="hud-label px-2 text-muted-foreground/70">Settings</p>
-        <a href="#general" className="rounded-md bg-muted/40 px-2 py-1.5 hover:bg-muted/60">
-          General
-        </a>
-        <a href="#collaborators" className="px-2 py-1.5 text-muted-foreground hover:text-foreground">
-          Collaborators
-        </a>
-        <a href="#branches" className="px-2 py-1.5 text-muted-foreground hover:text-foreground">
-          Branches
-        </a>
-        <a href="#codespaces" className="px-2 py-1.5 text-muted-foreground hover:text-foreground">
-          Codespaces
-        </a>
-      </aside>
-      <div className="flex flex-col gap-6">
-        <section id="general">{canWrite ? <RulesForm project={data} onSaved={reload} /> : <RulesRead project={data} />}</section>
-        <section id="collaborators">
-          {canWrite ? <MembersForm project={data} onSaved={reload} /> : <MembersRead project={data} />}
-        </section>
-        <section id="branches">
-          <GitCard org={org} slug={slug} username={user?.username ?? ''} canWrite={canWrite} />
-        </section>
-        <section id="codespaces">
-          <CodespacesEnvCard org={org} slug={slug} myRole={data.members?.find((m) => m.user_id === user?.id)?.role} />
-        </section>
-      </div>
-    </div>
-  )
-}
+export { XgitReleasesPage } from '@/pages/xgit-releases-page'
+export { XgitReleaseNewPage } from '@/pages/xgit-release-new-page'
+export { XgitTagsPage } from '@/pages/xgit-tags-page'
 
 function sortTree(items: GitTreeEntry[]) {
   return [...items].sort((a, b) => {

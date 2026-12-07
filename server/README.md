@@ -58,19 +58,28 @@ Ver `internal/config/config.go` para a lista completa e valores padrão. Só dua
 | Variável | Obrigatória | Descrição |
 |---|---|---|
 | `XVPN_JWT_SECRET` | Sim | Chave do JWE (`dir` + A256GCM). `openssl rand -hex 32`. |
-| `XVPN_WG_ENDPOINT` | Sim | `host:porta` público devolvido aos clientes no enrollment (ex.: `206.189.224.72:51820`). |
+| `XVPN_WG_ENDPOINT` | Sim | `host:porta` público devolvido aos clientes no enrollment (ex.: `66.29.147.100:51820`). |
 
 Veja [`deploy/xvpn-server.env.example`](./deploy/xvpn-server.env.example) para o arquivo completo usado em produção.
 
 ## Deploy (produção — VPS)
 
-1. Compilar o painel e o binário: `cd web && npm ci && npm run build && cd .. && go build -o bin/xvpn-server ./cmd/xvpn-server` (no próprio VPS, ou cross-compile local e copiar o binário resultante — o painel já fica embutido nele).
-2. Copiar para `/opt/xvpn/bin/xvpn-server` (dono `xvpn:xvpn`).
-3. Copiar [`deploy/xvpn-server.env.example`](./deploy/xvpn-server.env.example) para `/opt/xvpn/xvpn-server.env`, preencher os valores reais, `chmod 600`.
-4. Garantir que `/etc/wireguard/server.key` (gerado na Fase 1) é legível pelo usuário `xvpn` (`chown xvpn /etc/wireguard/server.key` ou ACL equivalente — nunca `chmod o+r` num arquivo com chave privada).
-5. Instalar a unit: copiar [`deploy/systemd/xvpn-server.service`](./deploy/systemd/xvpn-server.service) para `/etc/systemd/system/`, `systemctl daemon-reload`, `systemctl enable --now xvpn-server`.
-6. Confirmar: `systemctl status xvpn-server`, `curl https://xvpn.ihuull.com/api/status`, `wg show wg0` (deve refletir os peers já cadastrados no banco, se houver).
-7. Instalar o backup: ver [`deploy/xvpn-backup.cron`](./deploy/xvpn-backup.cron) (usa [`deploy/backup.sh`](./deploy/backup.sh), copiado para `/opt/xvpn/bin/backup.sh`).
+**Recomendado:** skill `deploy-xvpn-server` com build remoto (sem upload de ~143 MB):
+
+```bash
+.cursor/skills/deploy-xvpn-server/scripts/deploy.sh --mode remote --only server
+```
+
+Runbook: [`docs/runbooks/deploy-xvpn-server.md`](../docs/runbooks/deploy-xvpn-server.md). Flags: `--only auto|server|provision|git-shell|runner|all`, `--mode local` (fallback com `scp -C` e skip por hash).
+
+Bootstrap manual (primeira vez no VPS):
+
+1. Clone em `/opt/xvpn/src/xvpn` (`git@xgit.corp.ihuull.com:xcorp/xvpn.git`).
+2. [`deploy/xvpn-server.env.example`](./deploy/xvpn-server.env.example) → `/opt/xvpn/xvpn-server.env`, `chmod 600`.
+3. Unit [`deploy/systemd/xvpn-server.service`](./deploy/systemd/xvpn-server.service) → `/etc/systemd/system/`, `systemctl enable --now xvpn-server`.
+4. Backup: [`deploy/xvpn-backup.cron`](./deploy/xvpn-backup.cron) → `/opt/xvpn/bin/backup.sh`.
+
+Confirmar: `systemctl status xvpn-server`, `curl https://xvpn.ihuull.com/api/status`, `wg show wg0`.
 
 O server block do Nginx (`xvpn.ihuull.com` → `127.0.0.1:8080`) está em `deploy/nginx/xvpn.conf`. Landing e `*.corp` são arquivos separados.
 

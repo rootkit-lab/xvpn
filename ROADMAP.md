@@ -4,11 +4,11 @@ Checklist de execução do projeto, fase a fase. Baseado nas decisões arquitetu
 
 Convenção: `[ ]` pendente · `[x]` concluído · `[~]` em andamento/parcial.
 
-> **Status:** Ciclos **v0.2**–**v0.7** (Fases 0–34) em código. **Fases 35–66** na `main` e no VPS. **Fase 67** = redes overlay (infra ≠ users) + cutover do nó `data` + **xmonitor**. Auth: **só JWE**. Fases 0–21 são históricas (hostname era `vpn.officeempresa.com`).
+> **Status:** Ciclos **v0.2**–**v0.7** (Fases 0–34) em código. **Fases 35–69** na `main`. **Fase 68** fechada — single-node dedicated `66.29.147.100` (`nc-ph-3726`); legado `.72` e `landpages-ops` **descontinuados** (sem migração). Classificação hardware/docs: [#118](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/118). **Fase 69** fechada (Actions no XGIT). **Próximo ciclo:** **Fase 70** (v0.8 — distribuição e fechamento MVP). **67.4** Mongo no data = **futuro**. Auth: **só JWE**. Fases 0–21 são históricas (hostname era `vpn.officeempresa.com`).
 >
-> **Único item parcial da Fase 15:** `[~]` E2E Windows real + helper como Windows Service (rota `/32` já corrigida no código — falta máquina/VM).
+> **Único item parcial da Fase 15:** `[~]` E2E Windows real + helper como Windows Service (rota `/32` já corrigida no código — falta máquina/VM; lab KVM no dedicated planeado em #118 → #1).
 >
-> **Aplicar no VPS:** runbooks Cloudflare (A já apontam), intranet-dnsmasq, certs `*.corp` + `marketplace`/`xdriver`, Nginx ihuull, Mongo — **não** ligar `XVPN_MONGO_URI` no mesmo instante que o binário JWE. Arquivos **nunca** no hostname público do XDriver.
+> **Aplicar no host de produção:** runbooks Cloudflare (A já apontam), intranet-dnsmasq, certs `*.corp` + `marketplace`/`xdriver`, Nginx ihuull, Mongo — **não** ligar `XVPN_MONGO_URI` no mesmo instante que o binário JWE. Arquivos **nunca** no hostname público do XDriver.
 >
 > Também: [backlog legado](#backlog-legado-mvp--fora-das-fases-9).
 
@@ -1300,6 +1300,20 @@ xadmin instala e opera **no node local e nos VPS da malha**. Kinds: `mongo`, `re
 
 ---
 
+## Fase 43.x — Mongo Database Access (Atlas-like)
+
+Painel operacional no detalhe `kind=mongo` (`/admin/services/:slug`): Databases + Database Users.
+
+- [x] Store `ServiceMongoDatabase` / `ServiceMongoUser` (sem senha no GET).
+- [x] API list/create DB + create/list/delete users com roles nativos.
+- [x] Auth: produto `managed` **ou** `ProjectMember` developer+; CP `27017` intocável.
+- [x] `svc-apply` `mongo-admin` + bootstrap root/auth no primeiro apply (host local).
+- [x] UI abas Overview / Databases / Database Users + `uri_hint`.
+
+**Critério de saída:** criar DB user `readWrite` na UI; senha once; GET sem senha; `mongosh` com user funciona na VPN; user revogado falha.
+
+---
+
 ## Fase 43.1 — Console XGIT (GitLab-like no xadmin)
 
 O forge deixa de se chamar **Projetos**. A UI no `xadmin.corp` é o **XGIT** — mesma superfície de um GitHub/GitLab (lista, Code, MRs, Actions, Settings), sem instalar GitLab CE. Mapeamento das features: `PLAN.md` §6.15.
@@ -1403,9 +1417,22 @@ A Fase 46 entregou o tracker. A lista ainda é um formulário no mesmo ecrã. O 
 - [x] Aba **Projects** no detalhe do repo (entre Pull requests e Actions). Lista Open/Closed, busca, **New project**.
 - [x] Create project: templates Table, Board (Kanban), Bug tracker. Layout table ou board; colunas padrão Todo / In Progress / Done (Bug: Triage / In Progress / Done).
 - [x] Detalhe `/:slug/projects/:n`: table ou board; item = issue existente, PR ou draft. Mover de coluna. Guest lê; reporter+ cria item; maintainer+ fecha o project.
-- [x] API: filtros extras em `GET .../issues` (`author`, `assignee`, `label`, `mentioned`, `milestone`, `sort`); `GET/POST/PATCH .../milestones`; `GET/POST/PATCH .../work-projects` + `.../items`. Sem Insights, Workflows, Roadmap com datas, sem import GitHub.
+- [x] API: filtros extras em `GET .../issues` (`author`, `assignee`, `label`, `mentioned`, `milestone`, `sort`); `GET/POST/PATCH .../milestones`; `GET/POST/PATCH .../work-projects` + `.../items`. Workflows built-in no board (Fase 46.1 residual, #113): auto-add, assign/branch → In Progress, close/merge → Done, auto-close, archive. Sem Insights (gráficos) nem import GitHub.
 
 **Critério de saída:** em `xgit.corp` o membro cria uma issue pela página New, filtra Assigned to me, cria um Project Kanban e arrasta `#1` para In Progress. Fora da VPN a rota não resolve.
+
+---
+
+## Fase 46.2 — Comentários na issue (sem XCHAT)
+
+Discussão de issue na própria página do forge (estilo Conversation do PR). XCHAT permanece para DM e grupos internos — threads `Kind=issue` não aparecem no messenger.
+
+- [x] `GET/POST /api/projects/:org/:slug/issues/:n/comments` (+ testes; bootstrap da thread excluído da timeline)
+- [x] Timeline + Write/Preview no detalhe da issue; botão XCHAT removido
+- [x] `GET /api/social/threads` oculta threads `Kind=issue` e `Kind=mr`
+- [x] `docs/api.md` + `PLAN.md` § Issues
+
+**Critério de saída:** membro abre `#N`, comenta na página; `xg issue comment N` aparece na timeline; thread da issue não surge como DM no XCHAT.
 
 ---
 
@@ -1422,6 +1449,35 @@ A página de MR hoje é um card (título, branches, merge/close). Precisa da sup
 - [x] Botão **Code** no repo: popover Local (HTTPS/SSH-copy + Download ZIP) — a aba XCODESPACES entra na Fase 49.
 
 **Critério de saída:** abrir um PR mostra diff e commits; comentar uma linha abre o XCHAT; merge respeita protected branch + CI. Sem GitLab.
+
+---
+
+## Fase 47.1 — PR UX (paridade GitHub residual)
+
+A Fase 47 entregou o **esqueleto** (abas Conversation / Commits / Checks / Files, review, sidebar, merge bloqueado por CI). Ainda faltam o fluxo Compare → Create e commits clicáveis — gaps claros vs GitHub.
+
+Backend parcial já existe: `forge.CompareCommits` / `DiffUnified` em `server/internal/forge/compare.go`. Falta UI + rotas + exposição no cliente web.
+
+### P0
+
+- [x] Fluxo Compare → Create PR: botão **New pull request** (não form no rodapé da lista); rota `/:org/:slug/compare` (ou `pulls/new`); seletor base ← compare; lista de commits + diff + “Able to merge” / conflitos; branches recentes; só então form título/descrição (+ sidebar assignees/labels)
+- [x] Página commit `/:org/:slug/commit/:sha` (mensagem, autor, files changed, diff, Browse files → tree nesse SHA)
+- [x] Links clicáveis (mensagem + short SHA) na aba Commits do PR e no histórico `/:org/:slug/commits`
+- [x] Descrição do PR em Markdown + autolink `#n` (issue/PR) e short SHA → commit
+
+### P1
+
+- [x] Timeline: commit rows clicáveis na Conversation (reviews + commits por data); force-push com Compare → futuro
+- [x] Diff stats `+N −M` no header/sidebar; Files changed **por arquivo** (lista + patch)
+- [x] Merge box (conflitos / checks / squash); comentário inline no diff continua via XCHAT (draft = P2)
+- [x] Write/Preview no comentário (como New issue)
+
+### P2
+
+- [x] Lista: search `is:pr is:open`, filtros Author/Label/Assignee/Reviews/Sort; ícone de checks; contagem Open/Closed/Merged estilo GitHub
+- [x] Draft, subscribe, Development (`closes #n` — auto-close issues no merge)
+
+**Critério de saída:** New pull request abre Compare com preview; SHA/mensagem levam à página do commit; descrição renderiza Markdown com autolinks. Sem reabrir o esqueleto da 47.
 
 ---
 
@@ -1716,7 +1772,7 @@ Paralelo: o agente **não** ecoa `# agent:` nem espera o `execFile` terminar par
 - [x] Chat compacto na barra direita + **Sempre** / Auto: `write_file` e `apply_patch` sem Aplicar a cada ficheiro (`ihuull.codespace.autoApply`). Terminal continua a confirmar.
 - [x] Ports: URL `http://demo-*` completa; **Abrir** via Simple Browser / openExternal; **Copiar**. Não usar `cs-*:porta` (HSTS do IDE).
 - [x] Demo DNS: A em `/etc/xvpn/demo.hosts` (`addn-hosts=`). `reload`/SIGHUP não relê `host-record=` — o preview caía no landing em `10.66.66.1:8080`.
-- [x] CI: `client-linux` / `client-windows-crosscompile` só com diff em `apps/xvpn-client/**` (`dorny/paths-filter`).
+- [x] CI: path filters no job `changes` (compat act/XGIT, sem `dorny/paths-filter`): `client` / `chat` / `server` / `web` / `marketplace`; Windows cross-compile só no push da `main`. Residual checks-por-job = Fase 71.
 
 **Critério de saída:** VPN ligada, agente pede Flask → terminal **XCODESPACES** mostra `$ python3 web/flask/app.py` e `Running on 0.0.0.0:8080` em segundos (sem Waiting for shell eterno). Aba **Ports** lista `:8080` → `http://demo-cs-<id>.corp:8080/health` → `{"ok":true}`. PR só codespace: CI ~3 min (sem Wails client).
 
@@ -1858,7 +1914,7 @@ O VPS `66.29.147.100` alivia o control-plane: Mongo, bare git e containers. Entr
 - [x] `POST /api/servers/register` — VPS existente sem BitLaunch; rejeita chave privada SSH; devolve enroll + bootstrap.
 - [x] Seed `data` (`66.29.147.100`) + seed projeto `xcorp/xvpn` (restricted/vpn).
 - [x] UI Compute: formulário “Cadastrar VPS existente”; `provider` na listagem.
-- [x] Docs: `PLAN.md` §6.16, `docs/areas/compute.md` + `xgit.md`, skill `tasks` + `TASKS.md`.
+- [x] Docs: `PLAN.md` §6.16, `docs/areas/compute.md` + `xgit.md`, skill `tasks` + issues XGIT (`docs/XGIT-WORKFLOW.md`).
 - [x] Cutover operacional → **Fase 67**.
 
 **Critério de saída:** xadmin lista `data` pending-enroll; bootstrap no host cria peer `10.66.66.0/24`; `xcorp/xvpn` existe no XGIT. Sem chave SSH no Git/API.
@@ -1874,7 +1930,7 @@ Um `/24` mistura notebook e Mongo. Antes do cutover: redes no xadmin (infra ≠ 
 - [x] **67.3** Migrar git bare + registry no data (Nginx proxy; codespaces Docker ainda no control)
 - [ ] **67.4** Migrar Mongo do CP para o data — **adiado** (prod usa SQLite; sem `mongod`/`XVPN_MONGO_URI`)
 - [x] **67.5** **xmonitor** — `xmonitor.corp.ihuull.com`, repo `xcorp/xmonitor`, checks tipo Nagios (HTTP/WG/disco) — deployado 2026-08-22
-- [ ] **67.6** PLAN §5.3/§6.16, `docs/areas/networks.md`, skills (`data-node-ops` / `new-intranet-app`), AGENTS
+- [x] **67.6** PLAN §5.3/§6.16, `docs/areas/networks.md`, skills (`port-domain-registry-check` / `new-intranet-app`), AGENTS — single-node; Mongo futuro (67.4)
 
 **Critério de saída:** user sem regra não alcança `:27017` no data; data é peer infra; git/containers (e Mongo após 67.4) via Nginx no control; xmonitor na VPN; sem bind público de Mongo/git/Docker.
 
@@ -1884,15 +1940,445 @@ Um `/24` mistura notebook e Mongo. Antes do cutover: redes no xadmin (infra ≠ 
 
 Cancelar o VPS `206.189.224.72`. Consolidar hub WG, Nginx, `xvpn-server`, dnsmasq, Samba, Docker e dados em **um** host. Cloudflare reponta A públicos.
 
-- [ ] **68.1** Preparar `.100` (rsync, pacotes, registry local, sem cutover)
-- [ ] **68.2** Cloudflare — todos os A → `66.29.147.100` (DNS only)
-- [ ] **68.3** Cutover (janela): hub WG, smoke VPN + `*.corp` + públicos
-- [ ] **68.4** Docs (`AGENTS.md`, `PLAN.md`) + cancelar `.72` após validação
-- [ ] **68.5** `landpages-ops` — migrar ou rehospedar antes de apagar control
+- [x] **68.1** Preparar `.100` (rsync, pacotes, registry local, sem cutover)
+- [x] **68.2** Cloudflare — todos os A → `66.29.147.100` (DNS only)
+- [x] **68.3** Cutover (janela): hub WG, smoke VPN + `*.corp` + públicos — 2026-08-23; clientes precisam **reenroll** (`66.29.147.100:51820`)
+- [x] **68.4** Docs (`AGENTS.md`, `PLAN.md`, runbooks) atualizados para host único `66.29.147.100`
+- [x] **68.5** Descontinuar `landpages-ops` — **sem migração**; `ldpops.appapisip.com` removido do stack; cancelar VPS legado `.72`
 
 Runbook: [`docs/runbooks/single-node-migration.md`](./docs/runbooks/single-node-migration.md).
 
 **Critério de saída:** só `66.29.147.100` em produção; clientes usam endpoint `66.29.147.100:51820`; sem NFS entre nós.
+
+---
+
+## Fase 69 — Multi-workflow Actions (paridade GitHub)
+
+O monorepo `xcorp/xvpn` deixa o GitHub-hosted como executor. A aba Actions do XGIT lista e corre os **mesmos** `.github/workflows/*.yml` (`ci`, `marketplace-sync`, `release-client`, `release-chat`, `release-please`, `xbot-notify`).
+
+**Decisões**
+
+- Formato = GitHub Actions YAML. **Sem** `.sh` espelho em `.xgit/workflows/`.
+- Discover só em `.github/workflows/*.yml` (+ legado `.xvpn-ci.sh` se o repo ainda não tiver YAML).
+- Um `CiJob` por workflow cujo `on:` casa (push/MR/tag / `workflow_dispatch`).
+- Execução no peer = **`act`** (nektos/act) — mesmo motor que o act_runner; não reinventar `uses:`/`run:`.
+- `origin` local = `git@xgit.corp.ihuull.com:xcorp/xvpn.git`.
+
+### Checklist
+
+- [x] **69.1** Discover + match `on:` + enqueue N jobs; lista `workflows` na API/UI
+- [x] **69.2** Runner operacional em `data` (single-node `.100`) — clone com `--branch` a partir de `job.Ref`; stderr do `git-http-backend` nos logs
+- [x] **69.3** Secrets e variáveis em Settings do repositório via `ProjectEnv`; claim autenticado entrega env/`act --secret` e `--env`
+- [x] **69.4** REST `/api/v3` **e** GraphQL `POST /api/graphql` (subset release-please) + smoke no runner: `xg actions run release-please` abriu PR `autorelease: pending` (#20). Compat: `Authorization: token`, Git Data API, `GITHUB_REPOSITORY` no act. Ordem/checklist: skill `xgit-github-graphql` · `PLAN.md` §13.7 · `docs/runbooks/xgit-runner.md`.
+- [x] **69.5** `workflow_dispatch` na UI Actions
+- [x] Cliente `xg` com autenticação XAUTH e cobertura operacional de repositórios, PR/MR, tags e Actions
+- [x] **69.6** Push SSH enfileira CI igual ao HTTP (`gitssh` snapshot pós-`receive-pack` + `OpenWriter`); docs no runbook do runner; smoke: push em branch com PR → job na aba Actions
+- [x] **69.7** Paginação da lista de runs na aba Actions (`GET …/jobs?page=&per_page=` + `PaginationBar` na UI; `exclude_in_progress` para secção *Running now*)
+- [x] **69.8** Deploy seletivo: `deploy.sh --mode remote --only` + skip por hash (local); runbook [`docs/runbooks/deploy-xvpn-server.md`](docs/runbooks/deploy-xvpn-server.md)
+
+**Critério de saída:** push em `main` no xgit cria runs (`ci`, …) na aba Actions; o peer corre o YAML com `act`; log no detalhe — sem abrir `github.com/.../actions` e sem ficheiros `.sh` de workflow. Lista de runs escala com paginação (contrato Fase 19.1).
+
+---
+
+## Fase 70 — Distribuição e fechamento MVP (ciclo v0.8)
+
+Infra single-node e forge Actions fechados (Fases 68–69). Este ciclo entrega **binários versionados**, validação **Windows** real e operação contínua. **Mongo no data (67.4)** fica fora — prod continua SQLite até fase futura.
+
+### Checklist
+
+- [x] **70.1** Primeira release `release-please` (`server` / `client` / `chat` saem de `0.0.0`) — artefatos `.deb` / AppImage / NSIS na release do forge; marketplace-sync enxerga o chat/client. **CI publish:** `xg release view|create|upload` (não `gh`); subset REST `/api/v3` só para `release-please`. **Fechado (2026-08-26):** tags `xvpn-server-v0.1.3`, `xvpn-client-v0.1.7`, `xvpn-chat-v0.1.5`; jobs #335/#337 publicaram assets; sync manual + ProjectEnv `XVPN_PUBLISH_TOKEN`/`XVPN_SYNC_URL`; catálogo atualizado (`xchat`, `xvpn-client`)
+- [ ] **70.2** Windows real — enrollment + conexão E2E; kill switch / reconexão / split-tunnel; instalador NSIS limpo em VM; helper como Windows Service — **backlog** (código Service+NSIS+runbook em andamento, issue [#1](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/1); falta smoke em VM — **não é P0 actual**)
+- [x] **70.3** Operação — cancelar VPS `206.189.224.72` no provedor; `vps-security-audit` periódico documentado; waitlist/usuários no painel em uso — runbook [`docs/runbooks/ops-security-audit.md`](./docs/runbooks/ops-security-audit.md); skill audit → `.100`; `.72` inacessível (2026-08-27 — confirmar Destroy no painel DO se ainda facturar)
+- [ ] **70.4** (Opcional — **cancelada** issue #3) Assinatura de código Windows (SmartScreen); Vitest no painel (`use-polling-data`)
+
+**Critério de saída:** usuário baixa cliente/chat do marketplace ou release; Windows validado em hardware/VM; só `66.29.147.100` em produção; auditoria de segurança no runbook de ops.
+
+---
+
+## Fase 71 — Actions checks (paridade GitHub)
+
+A Fase 69 entregou multi-workflow YAML + `act` (1 `CiJob` = 1 ficheiro `.github/workflows/*.yml`). `required_status_checks` no XGIT são **nomes de workflow** (`ci`, `release-please`, …) — não nomes de **jobs** GHA (`server`, `web`, `chat-linux`). Path filters no YAML (`if:`) fazem skip de jobs sem bloquear o merge enquanto o required for só `"ci"`.
+
+Isto **não** é paridade 100% com o GitHub (lá o required check costuma ser o job; skipped required pode exigir agregador / regras).
+
+### 71.0 — Checks por job
+
+**Checklist**
+
+- [x] Persistir status por job GHA (filhos do `CiJob` ou N rows; inferência do log `act` **ou** `act -j <job>`)
+- [x] `mrChecksBlock` / `required_status_checks` aceitam nomes de **job** (além de workflow); Settings UI alinhada
+- [x] Aba Checks do PR lista jobs (não só o run do workflow)
+- [x] Skipped por path filter conta como sucesso para required (ou job agregador estilo GitHub)
+- [ ] (Opcional) Check Runs / commit statuses API para apps externos
+
+**Critério de saída:** poder exigir o job `server` sem exigir o YAML `ci` inteiro; PR com só `server/` alterado passa required checks sem bloquear por jobs skipped (`web`/`chat-linux`). Documentar em `docs/areas/xgit.md`.
+
+### 71.1 — Imagem CI (`registry.corp`)
+
+Primeira imagem de runtime para o `act` — toolchain bakeada; complementa a Fase 60 (infra `registry:2`). **Não** reutilizar `ihuull/codespace`.
+
+**Checklist**
+
+- [ ] `server/deploy/ci/Dockerfile` (Go 1.25 + Node 22 + GTK/WebKit + python3-yaml + task/wails3)
+- [ ] Publish: `registry.corp.ihuull.com/xcorp/xvpn:ci-<tag>` (VPN + `docker login` no host)
+- [ ] `xvpn-runner`: `XVPN_ACT_PLATFORMS` → `act -P`; runbook `docs/runbooks/xgit-runner.md`
+- [ ] `/etc/xvpn/xvpn-runner.env` no control: `XVPN_ACT_PLATFORMS=ubuntu-latest=…`
+- [ ] `.github/workflows/ci.yml`: remover steps redundantes (`apt-get`, `setup-go`, `setup-node`, install task/wails)
+- [ ] Smoke: log act mostra `-P ubuntu-latest=registry.corp…`; job `server` ou `client-linux` mais rápido
+
+**Critério de saída:** `docker pull` da tag na VPN; runner usa imagem corp; CI monorepo não reinstala toolchain a cada job.
+
+### 71.2 — Imagem CI por repositório + concorrência
+
+Cada `<org>/<slug>` pode ter imagem CI própria no `registry.corp`; o runner executa N jobs em paralelo no mesmo peer.
+
+**Checklist**
+
+- [x] `Project.act_platforms` + claim CI devolve `act_platforms` ao runner
+- [x] `xvpn-runner`: platforms do job > `XVPN_ACT_PLATFORMS`; `XVPN_RUNNER_WORKERS` (teto 8)
+- [x] Claim atómico `pending→running` (workers concorrentes)
+- [x] `build-push-repo.sh <org/slug> <tag>` + Dockerfile canário `xcorp/teste`
+- [x] UI Settings → Actions (campo act platforms)
+- [x] Smoke VPS: 2 repos com imagens distintas + `XVPN_RUNNER_WORKERS=2`
+
+**Critério de saída:** repo leve usa imagem própria (log `-P` distinto do monorepo); dois jobs `pending` correm em paralelo; fila→start mais rápida que baseline serial.
+
+### 71.3 — Resiliência CI + rollout imagem por repo
+
+Jobs `running` órfãos após restart do runner; `concurrency: cancel-in-progress` real no enqueue.
+
+**Checklist**
+
+- [x] Reaper periódico + boot (`XVPN_CI_STALE_AFTER`, default `30m`) — `updated_at` sem log append
+- [x] `POST /api/ci/runners/reconcile` + startup reconcile no `xvpn-runner`
+- [x] SIGTERM gracioso no runner (kill act + finish failed)
+- [x] `deploy.sh`: `systemctl stop` + reconcile curl + `start` (não `restart` bruto)
+- [x] `concurrency: cancel-in-progress` no enqueue + bloco no `.github/workflows/ci.yml`
+- [x] Runbook troubleshooting órfão/stale + checklist imagem CI por repo
+- [x] Testes Go (`ci_reconcile_test`, `concurrency_test`)
+
+**Critério de saída:** restart do runner durante CI → job `failed` em ≤ N min sem cancel manual; push novo cancela run anterior da mesma ref; deploy runner não deixa órfãos.
+
+### 71.4 — Action de deploy + manutenção (#58)
+
+Workflow `deploy-xvpn-server.yml` (`workflow_dispatch`); flag Nginx `/maintenance.json`; banner nos shells; finish CI com retry.
+
+**Checklist**
+
+- [x] Workflow `deploy-xvpn-server.yml` (SSH ao hub; job sobrevive ao restart)
+- [x] Flag `/var/www/xvpn-maintenance/maintenance.json` + snippet Nginx
+- [x] `GET /api/status` com `maintenance` + banner `MaintenanceBanner`
+- [x] `deploy.sh` set/clear flag em torno do restart
+- [x] `xvpn-runner` finish com retry/backoff
+- [x] Runbook actualizado
+
+**Critério de saída:** `xg actions run deploy-xvpn-server --input only=server` completa com restart a meio; painel mostra aviso durante a janela.
+
+---
+
+## Fase 72 — XCONTAINERS MVP + CLI `xa`
+
+Containers Ubuntu (allowlist) no host de produção com FQDN `https://<nome>.container.ihuull.com`. Inspirado em GCP (hostname = “IP externo”, HTTPS na 443). **Sem** K8s / Compose multi-serviço.
+
+### 72.0 — Control-plane + helper + UI
+
+**Checklist**
+
+- [x] `PLAN.md` §5 + §6.20; `docs/areas/xcontainers.md`; DNS seed `xcontainers.corp`
+- [x] Modelo `XContainer` + API `/api/xcontainers` (CRUD start/stop) + testes
+- [x] `xvpn-user-provision xc-apply` (Docker + Nginx snippet `127.0.0.1:20000–20063`)
+- [x] UI xadmin `/admin/xcontainers` + produto `containers`
+- [x] Nginx/DNS docs (`*.container`); conf `server/deploy/nginx/containers.conf`
+- [x] Repo CLI `xa` (`orgs/.../xa`): `auth` + `container list|create|delete` (forge remoto TBD)
+- [x] Sem porta no ufw; sem sock/privileged/host-net
+
+**Critério de saída:** create via API/UI grava registo + chama `xc-apply` (fake em teste); docs §5 coerentes; `xa container list` compila contra a API. **Ops residual:** DNS/cert `*.container` + `xg repo create xcorp/xa` + smoke VPS.
+
+**Fora:** multi-host, K8s/Compose.
+
+### 72.1 — Portas extras + console ttyd (VPN)
+
+**Checklist**
+
+- [x] Publish extras `nome-<porta>.container.ihuull.com` (allowlist) via `xc-apply` + API `POST/DELETE …/ports`
+- [x] Console ttyd `xc-<nome>.corp` (só `10.66.66.1`, faixa `20100–20163`)
+- [x] UI xadmin links + publish porta; docs §5 / §6.20
+
+**Critério de saída:** add porta 3000 → HTTPS proxy; console só na VPN; delete limpa snippets/unit.
+
+**Fora:** multi-host, K8s/Compose, JWE no ttyd, CLI `xa` ports/console.
+
+### 72.2 — Página default + deploy forge
+
+**Checklist**
+
+- [x] Nginx `error_page` → HTML default quando upstream :80 falha
+- [x] `POST /api/xcontainers/:name/deploy` (static | image) + UI
+- [x] Docs área / PLAN alinhados
+
+**Critério de saída:** Ubuntu vazio mostra página default; deploy static serve ficheiros do bare; image puxa registry.corp.
+
+---
+
+## Fase 73 — Modo Ofensivo (Red-team integral)
+
+> **Status: fechada (2026-08-28).** Épico [#35](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/35) Done. Metodologia: [`docs/areas/offensive-mode.md`](./docs/areas/offensive-mode.md). Regra: [`.cursor/rules/offensive-mode.mdc`](./.cursor/rules/offensive-mode.mdc).
+
+> Red-team é parte indispensável e participa de todos os processos de segurança.
+
+### 73.0 — Docs + regra ofensiva
+
+**Checklist**
+
+- [x] `docs/areas/offensive-mode.md` (consolida goscan + XGIT scan + labs + red-team integral)
+- [x] `.cursor/rules/offensive-mode.mdc` (alwaysApply — agentes não recusam trabalho ofensivo autorizado)
+- [x] `SECURITY.md` + `AGENTS.md` + `docs/areas/README.md` referenciam o modo ofensivo
+- [x] Sub-issue `docs/offensive-mode` coberta pelo PR #94 (spin-off extra **cancelado** — doc mestre basta)
+
+**Critério de saída:** red-team declarado integral em docs; invariantes (autorização, sandbox, sem secrets) preservadas.
+
+### 73.1 — XGIT: estágio verify pós-SAST
+
+**Checklist**
+
+- [x] Estender `server/internal/api/security_scan.go` + `security_verify.go` com verify (probes autorizados, allowlist)
+- [x] `security_handler.go` + UI `xgit-security-page.tsx`: findings `detected` vs `verified`
+- [x] Testes `security_verify_test.go` + `security_handler_test.go`
+- [x] Sub-issue `xgit/verify-probes` ([#36](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/36))
+
+**Critério de saída:** finding SAST pode ser confirmado por probe autorizado e aparece como `verified` na UI.
+
+### 73.2 — Catálogo `rootkit-lab/vulns` + skill
+
+**Checklist**
+
+- [x] `xg repo create rootkit-lab/vulns` (privado)
+- [x] Skill `.cursor/skills/vulns-catalog/` (template `FINDING.md`, `INDEX.md` por superfície)
+- [x] Script `export-finding` (XGIT → PR no catálogo, sanitizado)
+- [x] `PLAN.md` § inventário atualizado com o novo repo
+- [x] Sub-issue `rootkit-lab/vulns-catalog` ([#37](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/37))
+
+**Critério de saída:** `xg repo view rootkit-lab/vulns` retorna 200; finding verificado vira PR no catálogo.
+
+### 73.3 — Auto-update de skills/agents (hook on-edit)
+
+**Checklist**
+
+- [x] Hook Cursor valida frontmatter (`name`/`description`) ao editar `.cursor/skills/**`/`.cursor/agents/**`
+- [x] Re-sincroniza índices (`COMPONENTS.md`, listagens em `AGENTS.md`); dry-run default
+- [x] Sub-issue `cursor/skills-auto-update` ([#38](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/38))
+
+**Critério de saída:** editar uma skill de teste dispara o hook e reporta drift sem alterar arquivos.
+
+### 73.4 — Swarms ofensivos autorizados (com #20)
+
+**Checklist**
+
+- [x] #20 atualizada: red-team in-scope (autorização + allowlist + audit); sandbox intacta
+- [x] Workflow de swarm ofensivo autorizado como run de agente
+- [x] Findings verificados reportados como comments (#30 ✅) e PRs no catálogo (73.2)
+
+**Critério de saída:** swarm ofensivo autorizado roda isolado; findings fluem para comments + catálogo.
+
+---
+
+**Fora:** ataques não autorizados, escape de codespace, `docker.sock`, `--network=host`, shell no host (invariantes de isolamento, não de red-team).
+
+---
+
+## Fase 74 — XPORTAL & Tenancy (entregue)
+
+> **Status: entregue (2026-08-29).** Épico [#48](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/48). Milestone XGIT `2026-Q4 — XPORTAL & Tenancy` (#2). Filhos #49–#56 fechados.
+>
+> Documentado aqui para fechar o drift PLAN↔ROADMAP (PLAN já citava Fase 74; o ROADMAP saltava 73→76).
+
+### Checklist (histórico)
+
+- [x] Modelos `Client` / `ClientMember` / `Plan` / `Subscription` + entitlements (#49)
+- [x] Overlay `/26` por cliente + isolamento cross-cliente (#50, #56, #59)
+- [x] Host `xportal.ihuull.com` + shell + JWE `aud=xportal` (#51)
+- [x] Produtos por entitlement no XPORTAL (#52)
+- [x] xadmin back office CLIENTES / PLANOS / BILLING (stub) / IAM (#53/#54)
+- [x] `ClientID` em serviços/containers + quotas de plano (#55)
+
+**Critério de saída:** ✅ tenancy em produção; XPORTAL público; redes isoladas; BILLING ainda stub até Fase 75.
+
+---
+
+## Fase 75 — Billing & Self-service
+
+> **Status: aberta.** Épico [#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67). Entrega: [#57](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/57) (reformulada: metering antes da fatura). Milestone `2027-Q2 — Metering & Billing` (#6). Contrato: [`PLAN.md` §6.0](./PLAN.md) · §2.
+
+### 75.0 — Metering (`UsageRecord`)
+
+**Checklist**
+
+- [x] Modelo `UsageRecord` (client, product, metric, quantity, window) + store + API admin/me + `Plan.RateCard`
+- [x] Emissores mínimos: peers VPN + `container.hours` via job diário (Fase 78 / #86); `storage.gb_days` ainda sem fonte de disco
+- [x] Quotas runtime leem `Plan.Entitlements` (não só constantes ad hoc) — `service_accounts` (Fase 77 / #73)
+- [x] Testes: isolamento cross-cliente; agregação por janela
+- [x] Job diário / emissores automáticos (ainda manual via `POST /api/admin/usage`)
+
+### 75.1 — Invoices manuais
+
+**Checklist**
+
+- [x] `Invoice` + numeração `INV-YYYY-NNNN` + estados draft/issued/paid/void/overdue
+- [x] Geração a partir de agregação de `UsageRecord` (rate card no `Plan`); `Subscription` ligada se activa
+- [x] Campo `external_ref` (preparação gateway)
+- [x] API admin + `/api/me/invoices`; UI xadmin BILLING + XPORTAL Faturas
+- [x] Sem gateway Stripe/PIX nesta fase
+- [x] Issue [#57](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/57)
+
+**Critério de saída:** operador emite fatura com base em uso/plano; cliente vê só as suas; mark-paid/void com auditoria.
+
+**Fora:** gateway de pagamento; NF-e; dunning automático.
+
+---
+
+## Fase 76 — XHUB (plano de redes separado do XVPN)
+
+> **Status: entregue (2026-08-30).** Épico [#60](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/60). Milestone XGIT `2027-Q1 — XHUB (redes)` (#4). Contrato: [`PLAN.md` §6.21](./PLAN.md) · [`docs/areas/networks.md`](./docs/areas/networks.md).
+>
+> Mesmo binário `xvpn-server`. Sem processo XHUB separado, sem multi-hub, sem segundo listen WG nesta fase.
+
+### 76.0 — Contrato docs
+
+**Checklist**
+
+- [x] `PLAN.md` §6.21 (XHUB vs XVPN vs IAM) + sidebar §6.14 target
+- [x] `docs/areas/networks.md` ownership XHUB
+- [x] Entrada Fase 76 neste ROADMAP
+- [x] Nota de prioridade em `AGENTS.md`
+- [x] Issue [#61](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/61) mergeada (`Closes #61`)
+
+**Critério de saída:** leitor novo distingue topologia (XHUB), transporte (XVPN) e autorização (IAM); código de produto ainda não mudou.
+
+### 76.1 — Produto `hub` no xadmin
+
+**Checklist**
+
+- [x] `ProductHub = "hub"` + Valid/AllProducts
+- [x] Nav **XHUB → Redes**; fora do grupo XVPN/`core`
+- [x] `RequireProduct(hub)` nas mutações `/networks*`
+- [x] IAM UI + `docs/api.md` listam `hub`
+- [x] Testes scope 403/200
+- [x] Migração: admins com `core` explícito ganham `hub` (`EnsureHubProductForCoreAdmins`)
+- [x] Issue [#62](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/62) mergeada
+
+**Critério de saída:** admin só-`core` não escreve redes; admin com `hub` gere `/admin/networks`.
+
+### 76.2 — Fronteira de domínio (XVPN só consome)
+
+**Checklist**
+
+- [x] Enroll / `HomeNetworkForUser` / `ClientAllowedIPs` / exit consomem overlay
+- [x] Handlers de redes = superfície XHUB (ownership documentado; pacote `internal/xhub` doc)
+- [x] Testes regressão overlay + cross-cliente + enroll (incl. member → /26 do Client)
+- [x] Issue [#63](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/63)
+
+**Critério de saída:** criar `Client` aloca `/26` + seed rules; device enroll ok; nenhum handler WG inventa CIDR de tenancy.
+
+### 76.3 — IAM fino (redes e regras)
+
+**Checklist**
+
+- [x] System rules imutáveis via API
+- [x] Política cross-cliente documentada + enforced (só `super_admin`)
+- [x] Auditoria nas mutações (create + delete rule/member)
+- [x] Testes 403 / imutabilidade
+- [x] Issue [#64](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/64)
+
+**Critério de saída:** member e admin sem `hub` → 403; system rules (`corp`, `samba`, `cli-*-ops`, …) não apagáveis; audit presente.
+
+---
+
+**Fora da Fase 76:** daemon/repo XHUB separado; multi-hub; entitlements “N redes” no XPORTAL; rename `core` → `xvpn` (dívida documentada).
+
+---
+
+## Fase 77 — Fundação de plataforma (API / IDs / service accounts)
+
+> **Status: P0 — épico [#66](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/66).** Contrato: [`PLAN.md` §6.0](./PLAN.md). Docs de carta: [#65](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/65).>
+> Sem isto, cada cliente externo e cada CLI/SDK encarece o refactor.
+
+### Checklist
+
+- [x] Prefixo estável `/api/v1` (ou mapeamento documentado) + OpenAPI mínimo — [#70](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/70) + [#77](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/77) (`docs/api-v1.yaml`)
+- [x] Resource IDs opacos por tipo (`sa-…`, `key-…`, `net-…`, …) + tags _(IDs #70; tags `sa`/`net` #72/#78)_
+- [x] List/filter/paginação uniforme (padrão 69.7 alargado) — [#75](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/75) (`service-accounts`); [#78](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/78) (`networks`)
+- [x] `ServiceAccount` / `ApiKey` + rate limit por credencial; `xg`/`xa` podem autenticar sem JWE humano _(SA/ApiKey #70; rate limit #72; `xg auth --token` #74; forge ACL SA ainda pendente)_
+- [x] Quotas derivadas de `Plan.Entitlements` (tetos de host continuam como safety) — [#73](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/73) (`service_accounts` + host safety 100)
+- [x] Audit por `ClientID` / actor máquina — [#76](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/76)
+- [x] Testes: 401/403 SA; isolamento; paginação _(paginação SA #75; audit #76; networks ApiKey #78; isolamento forge SA ainda pendente)_
+
+**Critério de saída:** ~~criar um container ou rede via API v1 com API key; listar com cursor/page; quota do plano aplicada.~~ **Cumprido** via [#78](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/78) (`POST/GET /api/v1/networks` + ApiKey `networks`) + quotas #73 + paginação #75.
+
+**Fora:** Terraform provider completo; multi-região; fatiar binário.
+
+---
+
+## Fase 78 — Metering contínuo & rate card
+
+> **Status: entregue (código em #86).** Extensão da Fase 75: pipeline de uso estável, rate card no `Plan`, relatórios no XPORTAL. Depende de 75.0 + 77 (IDs/tenant). Épico [#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67).
+### Checklist
+
+- [x] Rate card (preço por métrica) no `Plan` ou tabela associada
+- [x] Job/agregador diário de `UsageRecord`
+- [x] Relatório de uso no XPORTAL (read-only)
+- [x] Ligação fatura ↔ linhas de uso (`InvoiceLine.usage_ids` + `external_ref` preenchível)
+
+**Critério de saída:** fatura mensal reproduzível a partir de usage; sem gateway ainda.
+
+---
+
+## Fase 79 — Data plane multi-node + isolamento de tenant
+
+> **Bloqueador para vender compute.** Épico [#68](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/68). Control-plane (API, IAM, DNS, hub WG) deixa de partilhar o mesmo kernel que workloads de tenant pagantes. Vocabulário `região=br-1`. Revoga “VPN = domínio de confiança única” para storage/console (§2.1).
+### Checklist
+
+- [ ] Nó(s) data plane na malha (Compute) + scheduler “onde corre o container”
+- [ ] XCONTAINERS / codespaces deixam de defaultar ao host do control-plane (ou documentam exception só-internal)
+- [ ] Isolamento: Samba/XDriver/ttyd sem guest cross-tenant; auth por identidade de cliente
+- [ ] Processo de abuso (exit node) documentado
+- [ ] Smoke: escape de container no data **não** alcança Mongo control-plane `127.0.0.1:27017` do hub
+
+**Critério de saída:** workload de cliente A num peer mesh; cliente B não lê storage/console de A; hub `.100` sem containers de tenant externos por omissão.
+
+**Fora:** multi-região geográfica; K8s.
+
+---
+
+## Fase 80 — Object storage, confiabilidade e legal
+
+> Lacunas P1 para paridade cloud: S3-like, restore vendável, ToS/LGPD. Épico [#69](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/69). Liga a [#19](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/19).
+### Checklist
+
+- [ ] Object storage S3-compatível (API + disco/malha) — blobs marketplace/artifacts podem migrar depois
+- [ ] Backup off-site (#19) + **restore drill** documentado e executado
+- [ ] Status page / SLO mínimos
+- [ ] ToS + privacidade/LGPD + DPA rascunho + processo de abuso ligado à Fase 79
+
+**Critério de saída:** `PUT`/`GET` object via API autenticada; restore de Mongo+git ensaiado; docs legais publicados no XPORTAL ou landing.
+
+---
+
+## Fase 81 — XEC2 (VMs KVM no core sob API única)
+
+> **Status: MVP Entregue (PRs #176–#180 no core `xcorp/xvpn`).** Milestone *XEC2 — VMs KVM*.
+> VMs KVM (Linux/Windows) com paridade EC2 por fases, 1 IP público `.100` e domínios via XDNS.
+
+### Checklist
+
+- [x] Camada de dados XEC2 (`server/internal/store/xec2.go`): modelo `XEC2Instance`, máquina de estados de ciclo de vida (`pending`, `running`, `stopping`, `stopped`, `terminating`, `terminated`, `error`) e AutoMigrate — PR #176
+- [x] Catálogo de planos `ec2.nano`…`ec2.large` e enforcement de quotas do host bare metal `nc-ph-3726` (12 vCPU, 62 GiB RAM, 800 GB disco) — PR #176
+- [x] Endpoints HTTP autenticados na API única do core (`/api/v1/xec2/instances`, `/plans`, `start`, `stop`, `reboot`, `terminate`) com isolamento multi-tenant — PR #177
+- [x] Catálogo de imagens AMI (`ami-ubuntu-2404`, `ami-ubuntu-2204`, `ami-win-2022`) com validação estrita de Windows exigindo plano ≥ `ec2.small` (4 GiB) — PR #178
+- [x] Security groups com arquitetura default-deny e regra de RDP (3389) restrita ao overlay VPN (`10.66.0.0/16`) + Pares de chave SSH OpenSSH — PR #178
+- [x] XDNS Attach/Detach público (`.100`/SNI) e VPN (`*.corp` / `*.corp.ihuull.com`) com integrador de registros `corpdns`/`dnsmasq` — PR #179
+- [x] Driver libvirt/KVM com renderizador de XML de domínio Q35, VNC isolado estritamente em `127.0.0.1`, runner mockável e runbook do spike de isolamento (`docs/runbooks/xec2-kvm-spike.md`) — PR #180
+
+**Critério de saída:** CRUD e lifecycle de instâncias via API única `/api/v1/xec2/`, catálogo de planos/AMIs/SGs/chaves, attach DNS e driver KVM funcional com 100% de testes unitários passando. **Cumprido**.
 
 ---
 
@@ -1915,7 +2401,11 @@ Runbook: [`docs/runbooks/single-node-migration.md`](./docs/runbooks/single-node-
 - **Parte XV (58–64):** org `<org>/<slug>` (sem fallback) → registries + Actions publish → containers → Pages/Wiki → Security and quality → aba Agents → `xcs-detect`. Não misturar Harbor (60) com Maven (59) nem BitLaunch com git na mesma PR.
 - **Parte XVI (65):** camadas IAM ≠ ACL no xadmin. Sem reescrever `HasProduct(forge)` nos handlers de git/CI nesta fase.
 - **Parte XVII (66):** nó `data` na malha + `xcorp/xvpn` no forge. Cutover → Fase 67.
-- **Parte XVIII (67):** redes overlay (67.1) **antes** do cutover. Depois data na infra (git/Docker/Mongo) + xmonitor. Control fica hub WG/Nginx/`xvpn-server`/Samba/landpages.
-- Trabalho → branch → PR → squash (`CONTRIBUTING.md`). Atualize checkboxes **na mesma PR**.
+- **Parte XVIII (67):** redes overlay (67.1) **antes** do cutover. Depois data na infra (git/Docker; Mongo futuro) + xmonitor. Control = hub WG/Nginx/`xvpn-server`/Samba no `.100`.
+- **Parte XIX (68–69):** single-node (68) e Actions multi-workflow no XGIT (69) — `xcorp/xvpn` deixa de depender do GitHub Actions.
+- **Parte XX (70–71):** v0.8 — releases, Windows real, ops (70); imagem CI `registry.corp` (71.1); depois Actions checks por job (71.0). Residual PR UX = Fase 47.1 (não misturar com 70). Mongo overlay (67.4) = futuro.
+- **Parte XXI (72–73):** XCONTAINERS (72) + Modo Ofensivo (73). Épico #35.
+- **Parte XXII (74–76):** XPORTAL/tenancy (74 entregue) → Billing (75) → XHUB (76).
+- **Parte XXIII (77–80):** plataforma cloud — fundação API (77 P0 [#66](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/66)) → metering (78 [#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67)) → data plane (79 [#68](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/68)) → storage/legal (80 [#69](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/69)). Carta [#65](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/65).- Trabalho → branch → PR → squash (`CONTRIBUTING.md`). Atualize checkboxes **na mesma PR**.
 - Mudança de arquitetura → atualizar `PLAN.md` na mesma branch.
 

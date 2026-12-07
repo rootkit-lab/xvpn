@@ -97,3 +97,37 @@ func (a *App) handlePutWikiPage(c *gin.Context) {
 	file, _ := forge.WikiPageFile(c.Param("page"))
 	c.JSON(http.StatusOK, gin.H{"page": forge.WikiPageTitle(file), "sha": res.SHA})
 }
+
+func (a *App) handleDeleteWikiPage(c *gin.Context) {
+	proj, user, ok := a.loadProjectBySlug(c)
+	if !ok {
+		return
+	}
+	if !a.canGitPush(user, proj) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "sem permissão para editar a wiki"})
+		return
+	}
+	page := c.Param("page")
+	msg := strings.TrimSpace(c.Query("message"))
+	if msg == "" {
+		msg = "wiki: delete " + page
+	}
+	res, err := forge.DeleteWiki(a.gitDir(), a.projectRepo(proj), page, msg, user.Username, user.Username+"@corp.ihuull.com")
+	if err != nil {
+		switch {
+		case errors.Is(err, forge.ErrInvalidSlug):
+			c.JSON(http.StatusBadRequest, gin.H{"error": "página inválida"})
+		case errors.Is(err, forge.ErrEmptyRepo):
+			c.JSON(http.StatusNotFound, gin.H{"error": "repositório sem git"})
+		default:
+			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+		}
+		return
+	}
+	file, _ := forge.WikiPageFile(page)
+	out := gin.H{"page": forge.WikiPageTitle(file), "deleted": true}
+	if res != nil {
+		out["sha"] = res.SHA
+	}
+	c.JSON(http.StatusOK, out)
+}

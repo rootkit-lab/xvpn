@@ -91,7 +91,7 @@ function CreateProjectForm({ onCreated }: { onCreated: () => void }) {
       <CardHeader>
         <CardTitle className="text-base">Novo projeto</CardTitle>
         <CardDescription>
-          Um slug, um grupo no XGROUP, bare em xgit.corp e MRs. Membros e regras ficam no detalhe.
+          Um slug, bare em xgit.corp e MRs. Membros e regras ficam no detalhe.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -102,14 +102,14 @@ function CreateProjectForm({ onCreated }: { onCreated: () => void }) {
               id="proj-slug"
               value={slug}
               onChange={(e) => setSlug(e.target.value.toLowerCase())}
-              placeholder="xchat"
+              placeholder="my-app"
               required
               pattern="[a-z0-9][a-z0-9-]{0,18}[a-z0-9]"
             />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="proj-name">Nome</Label>
-            <Input id="proj-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="XCHAT" />
+            <Input id="proj-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="My app" />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="proj-desc">Descrição</Label>

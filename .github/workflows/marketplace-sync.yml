@@ -22,8 +22,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Instala PyYAML
-        run: pip install --user pyyaml
+        run: |
+          # act/xvpn-runner containers often run as root without sudo.
+          if python3 -c 'import yaml' 2>/dev/null; then
+            echo "PyYAML já disponível"
+            exit 0
+          fi
+          SUDO=""
+          if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
+          $SUDO apt-get update -qq
+          $SUDO apt-get install -y python3-yaml
       - name: Monta payload
+        env:
+          XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}
         run: |
           python3 .github/scripts/marketplace-sync-payload.py \
             --commit "${GITHUB_SHA}" \
@@ -32,7 +43,7 @@ jobs:
       - name: POST /api/marketplace/sync
         env:
           XVPN_PUBLISH_TOKEN: ${{ secrets.XVPN_PUBLISH_TOKEN }}
-          XVPN_SYNC_URL: ${{ secrets.XVPN_SYNC_URL }}
+          XVPN_SYNC_URL: ${{ env.XVPN_SYNC_URL }}
         run: |
           if [ -z "${XVPN_PUBLISH_TOKEN}" ] || [ -z "${XVPN_SYNC_URL}" ]; then
             echo "XVPN_PUBLISH_TOKEN / XVPN_SYNC_URL não configurados — sync ignorado"

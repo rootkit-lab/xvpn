@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/rootkit-lab/xvpn/server/internal/forge"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 )
 
@@ -155,7 +156,7 @@ func TestEnsureProjectForAppOnSync(t *testing.T) {
 	market := store.App{
 		Slug: "xchat", Name: "XCHAT", Visibility: store.AppVisibilityGlobal,
 		Network: store.AppNetworkVPN, Kind: store.AppKindDesktop,
-		Source: store.AppSourceBuild, SourcePath: "apps/xvpn-chat",
+		Source: store.AppSourceBuild, SourcePath: "apps/xvpn-client",
 	}
 	if err := app.Store.DB.Create(&market).Error; err != nil {
 		t.Fatal(err)
@@ -325,6 +326,121 @@ func TestOrgMemberSeesGlobalNotRestricted(t *testing.T) {
 	}
 	if len(listed.Items) != 1 || listed.Items[0].Slug != "open" {
 		t.Fatalf("lista deveria só o global: %+v", listed.Items)
+	}
+}
+
+func TestProjectArchiveDeleteTransfer(t *testing.T) {
+	app, _ := newTestApp(t)
+	app.Config.GitDir = t.TempDir()
+	app.Config.DriverProjectsDir = t.TempDir()
+	createTestUserWithRole(t, app, "admin", "senha-admin-ok", store.RoleSuperAdmin)
+	router := NewRouter(app)
+	tok := loginAndGetToken(t, app, router, "admin", "senha-admin-ok")
+
+	dest := store.ForgeOrganization{Slug: "acme", Name: "Acme"}
+	if err := app.Store.DB.Create(&dest).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{
+		Org: "xcorp", Slug: "danger", Name: "Danger", FilesEnabled: true,
+	}, tok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	if err := forge.InitBare(app.Config.GitDir, "xcorp/danger"); err != nil {
+		t.Fatal(err)
+	}
+
+	var proj store.Project
+	if err := app.Store.DB.Where("slug = ?", "danger").First(&proj).Error; err != nil {
+		t.Fatal(err)
+	}
+	_ = app.Store.DB.Create(&store.ProjectEnv{ProjectID: proj.ID, Name: "TOKEN", Value: "x"}).Error
+	_ = app.Store.DB.Create(&store.ProjectWebhook{
+		ProjectID: proj.ID, URL: "https://example.com/hook", Events: []string{"push"}, Active: true,
+	}).Error
+
+	archived := true
+	rec = doJSON(t, router, http.MethodPatch, "/api/projects/xcorp/danger", updateProjectRequest{Archived: &archived}, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("archive: %d %s", rec.Code, rec.Body.String())
+	}
+	var archivedResp projectResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &archivedResp); err != nil {
+		t.Fatal(err)
+	}
+	if archivedResp.ArchivedAt == nil {
+		t.Fatal("esperava archived_at")
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects?scope=all", nil, tok)
+	var listed struct {
+		Items []projectResponse `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range listed.Items {
+		if it.Slug == "danger" {
+			t.Fatal("arquivado não deve aparecer na lista")
+		}
+	}
+
+	unarchived := false
+	rec = doJSON(t, router, http.MethodPatch, "/api/projects/xcorp/danger", updateProjectRequest{Archived: &unarchived}, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("unarchive: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/danger/transfer", transferProjectRequest{Org: "acme"}, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("transfer: %d %s", rec.Code, rec.Body.String())
+	}
+	var transferred projectResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &transferred); err != nil {
+		t.Fatal(err)
+	}
+	if transferred.Org != "acme" || transferred.Slug != "danger" {
+		t.Fatalf("transfer resp: %+v", transferred)
+	}
+	if !forge.Exists(app.Config.GitDir, "acme/danger") {
+		t.Fatal("bare deveria estar em acme/danger")
+	}
+	if forge.Exists(app.Config.GitDir, "xcorp/danger") {
+		t.Fatal("bare antigo deveria ter sumido")
+	}
+	if _, err := os.Stat(filepath.Join(app.Config.DriverProjectsDir, "acme", "danger")); err != nil {
+		t.Fatalf("files dir transfer: %v", err)
+	}
+
+	rec = doJSON(t, router, http.MethodDelete, "/api/projects/acme/danger", deleteProjectRequest{Confirm: "wrong"}, tok)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("confirm errado deveria 400, veio %d", rec.Code)
+	}
+	rec = doJSON(t, router, http.MethodDelete, "/api/projects/acme/danger", deleteProjectRequest{Confirm: "danger"}, tok)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body.String())
+	}
+	if forge.Exists(app.Config.GitDir, "acme/danger") {
+		t.Fatal("bare deveria ter sido removido")
+	}
+	var nEnv, nHook, nMember int64
+	_ = app.Store.DB.Model(&store.ProjectEnv{}).Where("project_id = ?", proj.ID).Count(&nEnv).Error
+	_ = app.Store.DB.Model(&store.ProjectWebhook{}).Where("project_id = ?", proj.ID).Count(&nHook).Error
+	_ = app.Store.DB.Model(&store.ProjectMember{}).Where("project_id = ?", proj.ID).Count(&nMember).Error
+	if nEnv != 0 || nHook != 0 || nMember != 0 {
+		t.Fatalf("metadados órfãos: env=%d hook=%d member=%d", nEnv, nHook, nMember)
+	}
+	var gone store.Project
+	if err := app.Store.DB.First(&gone, proj.ID).Error; err == nil {
+		t.Fatal("projeto deveria ter sido apagado")
+	}
+
+	var audits []store.AuditLog
+	_ = app.Store.DB.Where("action IN ?", []string{"project.archive", "project.unarchive", "project.transfer", "project.delete"}).Find(&audits).Error
+	if len(audits) < 4 {
+		t.Fatalf("audit incompleto: %d", len(audits))
 	}
 }
 

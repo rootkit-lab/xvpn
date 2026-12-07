@@ -12,9 +12,10 @@ import (
 )
 
 type fakeBackupEngine struct {
-	lastDry bool
-	lastInc backup.Include
-	err     error
+	lastDry     bool
+	lastInc     backup.Include
+	lastRestore bool
+	err         error
 }
 
 func (f *fakeBackupEngine) Backup(_ context.Context, _ backup.Dest, inc backup.Include, _ string, dryRun bool) (backup.Result, error) {
@@ -24,6 +25,15 @@ func (f *fakeBackupEngine) Backup(_ context.Context, _ backup.Dest, inc backup.I
 		return backup.Result{}, f.err
 	}
 	return backup.Result{SnapshotID: "snap1", Bytes: 42}, nil
+}
+
+func (f *fakeBackupEngine) Restore(_ context.Context, _ backup.Dest, snapshotID, _ string, dryRun bool) (backup.Result, error) {
+	f.lastRestore = true
+	f.lastDry = dryRun
+	if f.err != nil {
+		return backup.Result{}, f.err
+	}
+	return backup.Result{SnapshotID: snapshotID, Bytes: 1}, nil
 }
 
 func TestBackupSettingsAndDestination(t *testing.T) {
@@ -108,5 +118,55 @@ func TestBackupSettingsAndDestination(t *testing.T) {
 	}
 	if eng.lastInc.Mongo || eng.lastInc.MongoURI != "" {
 		t.Fatalf("xdriver não pode incluir mongo: %+v", eng.lastInc)
+	}
+
+	app.Config.DriverSharedDir = t.TempDir()
+	rec = doJSON(t, router, http.MethodPost, "/api/backups/destinations", upsertBackupDestRequest{
+		Name: "shared-bk", Kind: store.BackupKindShared, Path: "nightly",
+	}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("shared dest: %d %s", rec.Code, rec.Body.String())
+	}
+	var sh backupDestJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &sh); err != nil {
+		t.Fatal(err)
+	}
+	if sh.Offsite {
+		t.Fatal("shared não é off-site")
+	}
+	rec = doJSON(t, router, http.MethodPost, "/api/backups/destinations/"+itoa(sh.ID)+"/run", runBackupRequest{DryRun: true}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("shared run: %d %s", rec.Code, rec.Body.String())
+	}
+	if eng.lastInc.Mongo {
+		t.Fatal("shared sem CopySharedMongo não inclui mongo")
+	}
+
+	on := true
+	rec = doJSON(t, router, http.MethodPatch, "/api/backups/settings", patchBackupSettingsRequest{
+		CopySharedMongo: &on, IncludeHost: &on, AutoVPNEnabled: &on,
+	}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch #19 settings: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/backups/status", nil, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/backups/destinations", upsertBackupDestRequest{
+		Name: "host-cfg", Kind: store.BackupKindHost, Path: "stack",
+	}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("host dest: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/backups/jobs/"+itoa(job.ID)+"/restore", restoreBackupRequest{DryRun: true}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("restore dry-run: %d %s", rec.Code, rec.Body.String())
+	}
+	if !eng.lastRestore || !eng.lastDry {
+		t.Fatal("esperava restore dry-run")
 	}
 }

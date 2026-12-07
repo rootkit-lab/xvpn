@@ -1,12 +1,16 @@
-# XVPN — Plano Técnico Completo
+# ihuull — Plano da plataforma (monorepo `xcorp/xvpn`)
 
-> Rede privada própria (estilo "VPN pessoal com exit node"), painel web de administração e cliente desktop (Windows/Linux) construído em Go + Wails3 + React/Tailwind/shadcn, hospedado no seu VPS Ubuntu.
+> **Plataforma de nuvem privada** (estilo AWS em hardware próprio): rede (XVPN/XHUB), compute, containers, forge, packages, DNS, storage, IAM e billing — monólito modular `xvpn-server` + clientes desktop. O produto **XVPN** (túnel WireGuard + enroll) é **um** dos serviços; não é mais o enquadramento do plano.
 >
-> **Estado atual (v0.7+):** portal/enroll em `https://xvpn.ihuull.com`. **xadmin** (Fases 35+) é o gerenciador geral **só na intranet** (`xadmin.corp.ihuull.com`); `/admin` público deixa de servir o painel. Landing `www.ihuull.com` / `ihuu.com`; Marketplace em `marketplace.ihuull.com` (schema em [`docs/marketplace.md`](./docs/marketplace.md)); Drive só em `xdriver.corp.ihuull.com`. XGROUP: perfil `xgroup.ihuull.com/<user>`, feed no corp. Apps desktop na intranet `*.corp.ihuull.com`. Auth **só JWE**. Mongo do control-plane em `127.0.0.1:27017` quando `XVPN_MONGO_URI` está set; senão SQLite (testes/CI). `ldpops.appapisip.com` não muda. Runbook DNS: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). API: [`docs/api.md`](./docs/api.md). Alvo: §6.14–§6.19.
+> **Estado atual (v0.8+):** single-node **dedicated** Namecheap Phoenix `66.29.147.100` (`nc-ph-3726`, bare metal — [#118](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/118)). Portal/enroll `https://xvpn.ihuull.com`. Console **xadmin** só em `xadmin.corp.ihuull.com`. XPORTAL `xportal.ihuull.com`. Marketplace `marketplace.ihuull.com`. Auth **só JWE** (`xauth.ihuull.com` — produto IdP em [`xcorp/xauth`](https://xgit.corp.ihuull.com/xcorp/xauth); 2FA em [`xcorp/xauthenticator`](https://xgit.corp.ihuull.com/xcorp/xauthenticator)). Tenancy `Client`/`Plan`/`Subscription` em produção (#48–#56). Fundação API v1 (#66) **entregue**.
+>
+> **Decisão 2026-09-03 (split de produtos):** todos os **serviços de infra** (XEC2, XCONTAINERS, managed DBs, DNS, …) ficam no **core** sob **uma API única**. **XEC2 MVP entregue no core** (milestone *XEC2 — VMs KVM*, PRs #176–#180: planos `ec2.nano`..`large`, quotas host `nc-ph-3726`, lifecycle HTTP, AMIs, SGs default-deny, XDNS attach, driver libvirt/KVM). IdP universal **XAUTH M1/M2/M3 entregue** (repo [`xcorp/xauth`](https://xgit.corp.ihuull.com/xcorp/xauth), PRs #1–#4: OIDC/JWKS rotacionável, auth code flow, federação LDAP/SAML, runbook migração JWE). Forge self-hosted → repo [`xcorp/xgit`](https://xgit.corp.ihuull.com/xcorp/xgit) (**DESBLOQUEADO**, PR #1 auth plugável). Rename futuro do monorepo: **XVPN → XECOSIS**. CLI gateway MCP: **`x-cli`** (ex-`xc`). Runbook DNS: [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). API: [`docs/api.md`](./docs/api.md).
 
 ---
 
-## 1. Diagnóstico do ambiente real (levantado via SSH em `206.189.224.72`)
+## 1. Diagnóstico do ambiente real (levantado via SSH em `206.189.224.72` — **apêndice histórico**)
+
+> **Apêndice.** O control legado DigitalOcean (`206.189.224.72`) e o `landpages-ops` foram **descontinuados** após o cutover single-node (Fase 68). A produção é só o dedicated `66.29.147.100` (`nc-ph-3726`). Esta seção permanece como registro do levantamento inicial — **não** define objectivo nem escala actuais (ver §2).
 
 Antes de desenhar qualquer arquitetura, inspecionei o servidor para não propor nada genérico ou que colida com o que já existe. Fatos relevantes:
 
@@ -27,27 +31,52 @@ Essa última linha muda uma decisão importante: eu ia sugerir **Caddy** (TLS au
 
 ---
 
-## 2. Objetivo real por trás do pedido
+## 2. Objectivo da plataforma
 
-Traduzindo o pedido em requisitos concretos:
+Construir e operar uma **nuvem privada multi-produto** (concorrente conceptual da AWS em escala própria), onde:
 
-**Funcionais**
-1. Você (e futuramente outras pessoas) deve conseguir "entrar" numa rede privada cujo nó central é o VPS, e sair para a internet com o IP público do VPS (full-tunnel, não apenas split-tunnel de LAN).
-2. Acesso a diretórios do VPS como unidade de rede nativa (Samba) **e** também via navegador (painel tipo "meus arquivos").
-3. Cliente desktop (Windows e Linux) que instala, configura e conecta/desconecta a VPN com um clique.
-4. Painel web no VPS para administração: adicionar/remover usuários e dispositivos, e espaço para funcionalidades futuras.
+1. **Clientes** (`Client` + `ClientMember`) compram ou recebem um **plano** (`Plan`/`Subscription`) com entitlements (VPN, containers, Mongo, forge, …).
+2. **Operadores** (`User.Role` + `User.Products`) gerem a plataforma no **xadmin** (back office + infra).
+3. **Produtos** (XVPN, XHUB, XGIT, XCONTAINERS, Compute, DNS, XDRIVER, …) partilham o mesmo control-plane, IAM, DNS e rede overlay — sem reinventar auth/tenancy por app.
+4. A superfície pública de máquina (CLI `xg`/`xa`, futuros SDK/Terraform) fala **API versionada**, não só o console humano.
 
-**Não funcionais (o que você descreveu como "rápido, estável e seguro")**
-- **Rápido**: implica WireGuard (não OpenVPN/IPSec — ver comparação em §3.1), rodando em kernel space quando possível.
-- **Estável**: reconexão automática, keepalive para NAT, serviço gerenciado por `systemd`, não depender de sessões de terminal.
-- **Seguro**: chave privada nunca sai do dispositivo do cliente, Samba/compartilhamento **nunca exposto na internet pública** (só dentro do túnel), firewall padrão-nega, hardening de SSH, TLS no painel.
+**Funcionais (herdados do MVP VPN — ainda válidos como produto XVPN)**
+1. Entrar numa rede privada com exit no hub; full-tunnel ou split conforme política.
+2. Ficheiros via Samba + XDRIVER só no overlay.
+3. Cliente desktop (Windows/Linux) enroll + connect com um clique.
+4. Console de operação na intranet (`xadmin.corp`).
 
-**Premissas confirmadas com você:**
-- Escala: uso pessoal, 1–3 dispositivos (mas o desenho já deixa margem para crescer sem retrabalho).
-- Você tem domínio próprio para apontar ao VPS (TLS via Let's Encrypt).
-- Prioridade: ir direto para a arquitetura "produto completo" no cliente (engine WireGuard embarcada + helper privilegiado + kill switch), não uma versão descartável.
-- Compartilhamento: **ambos** — unidade de rede (Samba) e painel web de arquivos.
-- Convivência com outra aplicação Go (`landpages-ops`) atrás do mesmo Nginx, em domínio separado.
+**Não funcionais (plataforma)**
+- **Rápido / estável / seguro** no transporte: WireGuard em kernel quando possível; kill switch; systemd.
+- **Isolamento de tenant:** rede `/26` por cliente + deny cross-cliente (já); runtime e storage por tenant (alvo — data plane separado).
+- **API-first:** `/api/v1` estável, resource IDs opacos, service accounts — console e CLI são clientes da API.
+- **Medição e cobrança:** `UsageRecord` → fatura; sem gateway na primeira leva, mas sem fatura inventada sem uso.
+- **Confiabilidade vendável:** backup off-site, restore drill, status — single-node deixa de ser “aceitável por uso pessoal”.
+
+### 2.1 Premissas revogadas (2026-08-29)
+
+Estas frases estavam no plano original e **deixam de ser verdade**. Mantidas aqui para agentes não as reintroduzirem:
+
+| Premissa antiga | Por que caiu |
+|---|---|
+| Escala: uso pessoal, 1–3 dispositivos | Tenancy multi-cliente (#48–#56); produto comercial / XPORTAL |
+| “VPS ponto único de falha — aceitável para uso pessoal” (§10) | Cliente externo → risco contratual; precisa data plane + restore |
+| “Exit node / ToS do provedor — risco baixo porque sou eu” (§10) | Exit partilhado com tenants → processo de abuso obrigatório |
+| “A VPN é domínio de confiança única” (Samba guest / ttyd sem JWE) (§6.9) | Compatível com uso interno; **incompatível** com tenant não confiável |
+| “Serviços no mesmo host — sem segundo VPS” como arquitectura (§6.16) | Control plane ≠ data plane passa a ser requisito para vender compute |
+
+### 2.2 Premissas actuais
+
+- Domínios ihuull / `*.corp` + TLS (Certbot / DNS-01) — mantidos.
+- Monólito modular `xvpn-server` (§6.13) — **mantido** como **core** (rename futuro **XECOSIS**); produtos com ciclo próprio saem para repos dedicados (`xcorp/xauth`, `xcorp/xgit`).
+- **API única de infra no core:** XEC2, XCONTAINERS, managed services (Mongo/Redis/…), DNS e metering partilham a mesma superfície `/api/v1` — não um API server por produto de infra.
+- **XEC2 no core** (não repo próprio): VMs KVM Linux/Windows; 1 IP público `.100` + XDNS (público/vpn); discussion [#1](https://xgit.corp.ihuull.com/xcorp/xvpn/discussions/1).
+- **XAUTH** = IdP OIDC (`xcorp/xauth`); **xauthenticator** = 2FA/TOTP (produto separado).
+- **XGIT** = forge self-hosted (`xcorp/xgit`); runtime ainda no monólito até extração; bloqueado até XAUTH M1 + XEC2 MVP.
+- Binário/cliente/helper privilegiado do XVPN — mantidos como produto de rede.
+- Nginx multi-*server block* — mantido (`landpages-ops` descontinuado).
+- Invariantes AGENTS.md (chave WG no cliente; Samba/Mongo/dnsmasq só overlay/`lo`; firewall padrão-nega; sem secrets no Git) — **não negociáveis**.
+- CLI gateway (MCP/código): binário **`x-cli`** (renomeado de `xc`); `xcontainer` / `xcorp` / `xc-*.corp` não são o binário.
 
 ---
 
@@ -98,8 +127,7 @@ Isso resolve o maior problema de UX de VPNs "amadoras": o usuário não digita s
 
 ### 3.3 Reverse proxy e TLS: Nginx (não Caddy)
 
-Como definido em §1, o Nginx será compartilhado entre o XVPN e o `landpages-ops`. Cada aplicação recebe:
-- Seu próprio *server block* (`/etc/nginx/sites-available/xvpn.conf` para `xvpn.ihuull.com`, landing em `ihuull-landing.conf`, intranet em `xvpn-corp.conf`; `ldpops.appapisip.com` é do landpages-ops);
+Como definido em §1 (histórico), o Nginx é **reverse proxy compartilhado** com um *server block* por produto/domínio ihuull (`xvpn.conf`, `ihuull-landing.conf`, `xvpn-corp.conf`, …).
 - Seu próprio certificado (via **Certbot**: HTTP-01 nos hostnames públicos, DNS-01 para `*.corp.ihuull.com`);
 - Seu próprio backend em `127.0.0.1:<porta>` — **nunca exposto diretamente na internet**, só via proxy.
 
@@ -125,7 +153,7 @@ Ponto que muita implementação amadora erra: **a chave privada do WireGuard do 
 
 A Fase 49 entregou o equivalente ao **github.dev**: Monaco no browser sobre um *worktree* do forge, sem runtime. Isso não é o Codespaces do GitHub. Lá o Create provisiona um ambiente, **clona** o repositório, sobe o VS Code remoto e o terminal roda **dentro** desse ambiente — dá para `go test`, instalar toolchain, usar LSP e o Git do próprio VS Code.
 
-Reabrir a decisão “sem VM/Docker/shell” da Fase 49 é consciente: o bloqueio certo era **bash no host de produção** (Fase 13 / §6.9), não “nunca haver um interpretador em lugar nenhum”. O VPS tem 4 vCPU / ~8 GB RAM e já divide a máquina com Nginx, Mongo, Samba e `landpages-ops` — KVM por codespace é inviável. O análogo honesto do Codespaces neste hardware é **um container Docker por workspace**, com teto de concorrência e cgroup.
+Reabrir a decisão “sem VM/Docker/shell” da Fase 49 é consciente: o bloqueio certo era **bash no host de produção** (Fase 13 / §6.9), não “nunca haver um interpretador em lugar nenhum”. O VPS tem recursos folgados e já divide a máquina com Nginx, Mongo (futuro), Samba e containers — KVM por codespace é inviável. O análogo honesto do Codespaces neste hardware é **um container Docker por workspace**, com teto de concorrência e cgroup.
 
 | Abordagem | Prós | Contras | Decisão |
 |---|---|---|---|
@@ -181,14 +209,14 @@ Tema do workbench = tokens `$dark` de `shared/ui/scss/_color-system.scss` (não 
 
 ```mermaid
 graph TB
-    subgraph VPS["VPS Ubuntu 26.04 — 206.189.224.72"]
+    subgraph HOST["Dedicated Ubuntu — nc-ph-3726 / 66.29.147.100"]
         NG[Nginx :80/:443<br/>reverse proxy compartilhado]
         API[xvpn-server API<br/>Go — 127.0.0.1:8080]
         WEB[Painel Admin<br/>React+Tailwind+shadcn<br/>embutido no binário Go]
         WG[Interface wg0<br/>10.66.66.1/24<br/>wgctrl-go]
         SMB[Samba smbd<br/>bind: wg0 only]
         DB[(SQLite<br/>usuários/peers)]
-        OTHER[landpages-ops-web<br/>ldpops.appapisip.com]
+        OTHER[produtos ihuull<br/>landings · marketplace]
         NG --> API
         NG --> OTHER
         API --> WG
@@ -200,34 +228,37 @@ graph TB
     Client1 -->|"2. WireGuard UDP 51820<br/>túnel estabelecido"| WG
     Client1 -->|"3. SMB/XDriver via túnel (10.66.66.1)"| SMB
     Client1 -->|"3. SMB/XDriver via túnel (10.66.66.1)"| API
-    Client1 -->|"4. Internet (saindo com IP público do VPS)"| Internet((Internet))
+    Client1 -->|"4. Internet (saindo com IP público do hub)"| Internet((Internet))
 ```
 
 ---
 
-## 5. Alocação de rede, portas e domínios (registro para não colidir com `landpages-ops`)
+## 5. Alocação de rede, portas e domínios
 
-Fonte da verdade de portas, hostnames e bind. Qualquer serviço novo no VPS **entra nesta tabela antes** de ser configurado. Runbook Cloudflare (o que criar / o que **não** criar): [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). Skill: `port-domain-registry-check`.
+Fonte da verdade de portas, hostnames e bind. Qualquer serviço novo no host de produção **entra nesta tabela antes** de ser configurado. Runbook Cloudflare (o que criar / o que **não** criar): [`docs/runbooks/cloudflare-dns.md`](./docs/runbooks/cloudflare-dns.md). Skill: `port-domain-registry-check`.
 
-**Dois planos de DNS, de propósito.** Hostnames públicos resolvem para `206.189.224.72` e saem da VPN (rota `/32` do cliente — §6.9). Comunicação de app no desktop resolve para `10.66.66.1` via DNS interno (`*.corp.ihuull.com`). Sem isso, HTTPS/WSS do chat “pelo domínio público” nunca entra no túnel.
+**IPs públicos no dedicated (`wan0`):** canónico **`66.29.147.100`** (DNS A, `XVPN_WG_ENDPOINT`, Nginx de plataforma). Secundário **`66.29.147.124`** — isolamento/lab (ex. guest KVM Windows); **não** apontar registos de produto nem o endpoint WG para `.124` sem decisão explícita em §5. Ver [`docs/areas/compute.md`](./docs/areas/compute.md).
 
-`ldpops.appapisip.com` **não muda**. Hostnames de produto são só ihuull / ihuu / `*.corp`.
+**Dois planos de DNS, de propósito.** Hostnames públicos resolvem para `66.29.147.100` e saem da VPN (rota `/32` do cliente — §6.9). Comunicação de app no desktop resolve para `10.66.66.1` via DNS interno (`*.corp.ihuull.com`). Sem isso, HTTPS/WSS do chat “pelo domínio público” nunca entra no túnel.
+
+Hostnames de produto: ihuull / ihuu / `*.corp`.
 
 ### 5.1 Hostnames públicos (internet)
 
 | Recurso | Valor | Observação |
 |---|---|---|
-| Landing ihuull | `www.ihuull.com`, `ihuull.com` | A → `206.189.224.72`. Proxy Cloudflare: DNS only (ou laranja só se for HTML estático, sem API/WS) |
+| Landing ihuull | `www.ihuull.com`, `ihuull.com` | A → `66.29.147.100`. Proxy Cloudflare: DNS only (ou laranja só se for HTML estático, sem API/WS) |
 | Landing curta | `www.ihuu.com`, `ihuu.com` | Mesmo root Nginx da landing. Sem este A o hostname não existe |
-| Portal / enroll / JWE | `xvpn.ihuull.com` | **DNS only** (laranja quebra WS longo). Backend `127.0.0.1:8080`. Home = portal de produto (status VPN, download, atalhos). `/admin` **não** é o painel (Fase 35: redirect para `xadmin.corp`). `/my` redireciona para `/` |
+| Portal / enroll / JWE | `xvpn.ihuull.com` | **DNS only** (laranja quebra WS longo). Backend `127.0.0.1:8080`. Home = portal de **produto** XVPN (status VPN, download, enroll). `/admin` **não** é o painel (Fase 35: redirect para `xadmin.corp`). `/my` redireciona para `/` (legado — conta do cliente migra para XPORTAL, #48/#51) |
+| XPORTAL (cliente) | `xportal.ihuull.com` | **DNS only**. Mesmo backend `127.0.0.1:8080`. Portal do **cliente** (dashboard, produtos do plano, conta, faturas). JWE `aud=xportal`. Absorve home + `/my/*` + hub de apps. Sem porta nova no ufw. Compute/XEC2 serial console: preferir `xportal.corp.ihuull.com` com VPN (#201). Épico #48 · Fase 74 |
 | Marketplace (Play Store) | `marketplace.ihuull.com` | **DNS only**. Mesmo backend `127.0.0.1:8080`. UI própria (vitrine + detalhe + instalar). JWE — download nunca anônimo. `/my/marketplace` redireciona para cá. Catálogo e ACL no **xadmin** (telas separadas). Schema: [`docs/marketplace.md`](./docs/marketplace.md) |
 | XDriver | `xdriver.corp.ihuull.com` | Só VPN. Sem landing pública. `xdriver.ihuull.com` fecha a conexão (444). `/my/files` aponta para o corp |
 | Marketing xchat | `xchat.ihuull.com` | Landing “conecte a VPN / abra o app”. **Não** é o WebSocket nem a API do messenger |
 | Marketing xgroup | `xgroup.ihuull.com` | Landing + perfil amigável `/:username` (JWE). **Sem WS.** Feed/explorar/grupos continuam em `xgroup.corp` / `/social`. Nginx: `server/deploy/nginx/xgroup.conf` |
-| SSO | `xauth.ihuull.com` | **DNS only**. A → `206.189.224.72`. Backend `127.0.0.1:8080`. Login único; cookie `Domain=.ihuull.com` (Secure, HttpOnly, SameSite=Lax). Sem WS. Nginx: `server/deploy/nginx/xauth.conf`. Enroll continua em `xvpn.ihuull.com` |
-| landpages-ops | `ldpops.appapisip.com` | **Não muda.** Outra app Go no mesmo Nginx |
+| SSO | `xauth.ihuull.com` | **DNS only**. A → `66.29.147.100`. Backend `127.0.0.1:8080`. Login único; cookie `Domain=.ihuull.com` (Secure, HttpOnly, SameSite=Lax). Sem WS. Nginx: `server/deploy/nginx/xauth.conf`. Enroll continua em `xvpn.ihuull.com` |
+| XCONTAINERS (público) | `*.container.ihuull.com` | **DNS only**. A wildcard `*.container` → `66.29.147.100`. Cert DNS-01 `*.container.ihuull.com`. Nginx SNI → `127.0.0.1:20000–20095` (primary `:80` + extras `nome-PORT`). Sem porta no ufw. Fase 72 |
 
-**Não criar** A/AAAA públicos para `corp.ihuull.com`, `*.corp.ihuull.com`, `xchat.corp`, `xgroup.corp`, `xdriver.corp`, `xgit.corp`, `xcodespaces.corp`, `xmonitor.corp`, `cs-*.corp`, `demo-*.corp`. Wildcard `*.ihuull.com` casa `corp.ihuull.com` (um rótulo) — se o wildcard A existir, crie `corp` **sem** A (TXT `intranet-only`) para o nome não resolver fora do túnel. Wildcard **não** cobre `xchat.corp.ihuull.com` (dois rótulos). `cs-<id>.corp.ihuull.com` casa o cert `*.corp.ihuull.com`; **não** usar `<id>.xcodespaces.corp.ihuull.com` (dois rótulos — o wildcard `*.corp` não cobre).
+**Não criar** A/AAAA públicos para `corp.ihuull.com`, `*.corp.ihuull.com`, `xchat.corp`, `xgroup.corp`, `xdriver.corp`, `xgit.corp`, `xcodespaces.corp`, `xmonitor.corp`, `xcontainers.corp`, `xportal.corp`, `cs-*.corp`, `demo-*.corp`. Wildcard `*.ihuull.com` casa `corp.ihuull.com` (um rótulo) — se o wildcard A existir, crie `corp` **sem** A (TXT `intranet-only`) para o nome não resolver fora do túnel. Wildcard **não** cobre `xchat.corp.ihuull.com` (dois rótulos). `nome.container.ihuull.com` **não** casa `*.ihuull.com` — precisa `A *.container`. `cs-<id>.corp.ihuull.com` casa o cert `*.corp.ihuull.com`; **não** usar `<id>.xcodespaces.corp.ihuull.com` (dois rótulos — o wildcard `*.corp` não cobre).
 
 ### 5.2 Hostnames de intranet (`*.corp` — só com VPN)
 
@@ -236,12 +267,14 @@ Resolvem **somente** no DNS interno (`10.66.66.1:53`). Nginx: `listen 10.66.66.1
 | Recurso | Hostname | Backend | Observação |
 |---|---|---|---|
 | Apex corp | `corp.ihuull.com` | `10.66.66.1:443` | Índice da intranet. `/admin` → `xadmin.corp` |
-| xadmin (console) | `xadmin.corp.ihuull.com` | `127.0.0.1:8080` (`/admin/*`) | Gerenciador geral. **Só VPN.** JWE `aud=xadmin`. Sem A público. §6.14 |
+| xadmin (console) | `xadmin.corp.ihuull.com` | `127.0.0.1:8080` (`/admin/*`) | Painel geral: **infra** + **back office** (Clientes, Planos, Billing) + IAM. **Só VPN.** JWE `aud=xadmin`. Sem A público. §6.14 · #48 |
 | xgit (forge) | `xgit.corp.ihuull.com` | `127.0.0.1:8080` (smart HTTP git + packages) | Repos `<org>/<slug>` (Fase 58). Packages em `/api/packages/:org/:slug/{npm,pypi,maven,nuget,rubygems,generic}` (45.1–45.3 + 59). Container registry = `registry.corp` (60). Blobs em `/opt/xvpn/data/packages`. **Só VPN** (`RequirePackagesHost`). Sem A público. Sem URL plana `/<slug>`. Fase 40 + 58 |
 | registry (containers) | `registry.corp.ihuull.com` | `127.0.0.1:5000` (`registry:2`) via Nginx `10.66.66.1:443` | Hostname de protocolo (sem app desktop, sem `aud` marketplace). Auth JWE → `/api/registry/token`. Scope `repository:<org>/<slug>:pull\|push`. **Só VPN.** Sem A público. Sem ufw. Sem `docker.sock` no codespace. Fase 60 |
 | pages (estático) | `pages.corp.ihuull.com` | disco `/opt/xvpn/data/pages` via Nginx `10.66.66.1:443` (ou `127.0.0.1:8080`) | Path `/<org>/<slug>/`. **Não** `<org>.pages.corp` (dois rótulos). Só VPN. Sem A público. Sem ufw. Fase 61 |
 | xcodespaces (IDE) | `xcodespaces.corp.ihuull.com` | `127.0.0.1:8080` (`/api/xcodespaces/*` + SPA) | Catálogo + editor rápido (Monaco, Fase 49). **Só VPN.** Sem A público. Sem landing pública |
 | xmonitor (ops) | `xmonitor.corp.ihuull.com` | `127.0.0.1:8080` (`/api/xmonitor/*` + SPA) | Dashboard de saúde da malha (HTTP corp, WG, registry/git no data). JWE `aud=xmonitor`. **Só VPN.** viewer+ na UI. Fase 67.5 |
+| xportal (cliente VPN) | `xportal.corp.ihuull.com` | `127.0.0.1:8080` (XPORTAL SPA + `/api/me/*`) | Mesmo produto que `xportal.ihuull.com`; host corp para XEC2 serial WS (#201). JWE `aud=xportal`. **Só VPN.** Sem A público |
+| xcontainers (console) | `xcontainers.corp.ihuull.com` | `127.0.0.1:8080` (API `/api/xcontainers/*`; UI também em xadmin) | Catálogo ops. **Só VPN.** Produto `containers`. Sem A público. Fase 72 |
 | codespace VS Code | `cs-<id>.corp.ihuull.com` | `127.0.0.1:19000–19007` (openvscode-server no container) | Um host por codespace em execução. Catch-all `*.corp` + cert `*.corp.ihuull.com`. **Só VPN.** Sem A público. Fase 50 |
 | codespace demo / ports | `demo-<nome>.corp.ihuull.com` | VIP `10.66.66.254` no `wg0` → DNAT para o IP docker0 do container (`:*` TCP/UDP) | Um rótulo (cert `*.corp`). **Não** `demo.cs-<id>.corp` (dois rótulos). Só origem `10.66.66.0/24`. Sem A público. Sem ufw. O botão Ports da Microsoft **não** entra (túnel internet). Fase 56 |
 | xchat (API + WS) | `xchat.corp.ihuull.com` | `127.0.0.1:8080` (`/api/ws`, `/api/social/*`) | Messenger em `/` e `/social/messages`. **Sem `/admin`.** DNS canônico: dnsmasq `10.66.66.1:53`. Client: split-horizon + `/etc/hosts` |
@@ -253,15 +286,14 @@ Resolvem **somente** no DNS interno (`10.66.66.1:53`). Nginx: `listen 10.66.66.1
 | Recurso | Valor | Observação |
 |---|---|---|
 | Overlay **infra** | `10.66.66.0/24` | Hub `10.66.66.1`; malha/data/runners; **`.254` VIP codespace**. Kind `infra`. Sem exit/NAT. Não apagável |
-| Overlay **users** | `10.66.80.0/24` | Device enroll. Kind `users`, `exit=true`. Não apagável. Sem peer de usuário em `10.66.66.x` |
-| Pool custom | `10.66.80.0/20` | `/24`–`/28` em `10.66.81.0`–`10.66.95.0`. Sem overlap, sem `10.10`/`10.136`. UI `/admin/networks` |
-| Listen WG | um `wg0` | Porta `51820/udp`. Sem `wg1`. FORWARD default-deny entre CIDRs; seed 443/53 + Samba 445. Sem 27017 |
+| Overlay **users** | `10.66.80.0/24` | Device enroll legado. Kind `users`, `exit=true`. Não apagável. Sem peer de usuário em `10.66.66.x`. Clientes comerciais → rede **/26** dedicada (abaixo) |
+| Pool custom / **cliente** | `10.66.80.0/20` | `/24`–`/28` em `10.66.81.0`–`10.66.95.192`. **Tenancy (#48/#50):** uma `OverlayNetwork` **/26 por cliente** (~60 fatias); deny cross-cliente; `infra → cliente` liberado para ops. Sem overlap, sem `10.10`/`10.136`. UI `/admin/networks` — ownership **XHUB** (§6.21), escopo IAM `hub` |
+| Listen WG | um `wg0` | Porta `51820/udp`. Sem `wg1`. FORWARD default-deny entre CIDRs; seed `users`→`infra` 443/53 + Samba 445. **Redes de cliente: sem regra 445** (Samba/XDriver só users/infra legadas — #48/#56). Sem 27017 |
 | ~~`10.10.0.0/24`~~ | **Evitar** | Já roteada no `eth0` |
 | ~~`10.136.0.0/16`~~ | **Evitar** | Já usada pelo `eth1` (VPC DigitalOcean) |
 | Porta WireGuard | `51820/udp` | Público — único ponto de entrada da VPN |
 | Painel/API (loopback) | `127.0.0.1:8080` → `https://xvpn.ihuull.com` | Nunca exposto direto |
 | API no túnel (Fase 14) | `10.66.66.1:8080` | Mesma porta, outra interface. Bind só `wg0`. `/api/me` exige `RemoteIP()` em qualquer CIDR overlay |
-| `landpages-ops-web` | ex. `127.0.0.1:3000` → `https://ldpops.appapisip.com` | **Não usar** `8080`/`8081`/`51820`/`27017`/`53` nem `10.66.66.0/24` |
 | Samba (SMB) | `10.66.66.1:445` | Bind **somente** `wg0`. `nmbd`/139 desabilitado |
 | ~~FileBrowser / :8081~~ | **retirado** | XDriver nativo no `xvpn-server`. Porta 8081 livre — não reusar sem linha nova |
 | Marketplace (blobs) | Disco `/opt/xvpn/data/marketplace/` · download via `127.0.0.1:8080` em `marketplace.ihuull.com` (e xadmin) | Sem porta nova. JWE. Nunca anônimo na internet |
@@ -271,6 +303,7 @@ Resolvem **somente** no DNS interno (`10.66.66.1:53`). Nginx: `listen 10.66.66.1
 | XCODESPACES (editor rápido) | Disco `/opt/xvpn/data/codespaces/<user>/<slug>/<id>/` | Worktree do forge. Só VPN. Fora do bare. Sem shell no host. Fase 49 |
 | XCODESPACES (runtime) | Docker + volume `/opt/xvpn/data/codespaces/<user>/<slug>/<id>/workspace` → `/home/workspace/project` · openvscode-server `127.0.0.1:19000–19007` | Clone ≠ HOME do IDE. Shell **só** no container. Sem `docker.sock` no container. Sem `--network=host`. Sem porta no ufw. Egress git/LLM: `--add-host` `*.corp`→`10.66.66.1`; Nginx `xgit`/`xcodespaces`/`cs-*` também `allow 172.17.0.0/16` (docker0). Sem allow em xadmin/xchat. Fases 50–51 |
 | XCODESPACES (demo ports) | VIP `10.66.66.254/32` em `wg0` · dnsmasq `demo-<nome>.corp` → `.254` · iptables DNAT `10.66.66.0/24`→IP do container | `:*` no VIP, não em `10.66.66.1`. Processo no container precisa escutar `0.0.0.0` (não só `127.0.0.1`). Helper `cs-apply`. Fase 56 |
+| XCONTAINERS (runtime) | Docker + volume `/opt/xvpn/data/xcontainers/<nome>` · publish `127.0.0.1:20000–20095` → `:80` + extras · ttyd `127.0.0.1:20100–20163` · Nginx `/etc/nginx/xvpn-containers.d/` + `/etc/nginx/xvpn-containers-ttyd.d/` | FQDN `nome.container` / `nome-PORT.container`; console `xc-nome.corp` (só VPN). Quotas: 3/user · 50/`super_admin` · 64 global. Sem sock/privileged/host-net. Sem porta no ufw. Helper `xc-apply`. Fase 72 |
 | Forge (arquivos de projeto) | Disco `/opt/xvpn/data/projects/<slug>` · XDRIVER `root=project:<slug>` | Só VPN. Sem FileBrowser. Samba `[project-*]` fica para depois. Fase 37 |
 | Serviços gerenciados | Mongo/Redis/Rabbit/LB no host alvo · bind **só `wg0`** (ou `127.0.0.1` se local-only) | xadmin orquestra (§6.18). **Não** é o Mongo `127.0.0.1:27017` do control-plane. Sem 6379/5672/27017 na `eth0` |
 | WebSocket xchat | `wss://xchat.corp.ihuull.com/api/ws` → `127.0.0.1:8080` | Upgrade **só** neste path. Auth no primeiro frame. App desktop não abre listener |
@@ -291,18 +324,88 @@ Não é o app desktop quem “inventa” o IP do `*.corp`. A zona vive no **dnsm
 
 Hardcode de IP no app **não** substitui (1)+(2). `/etc/hosts` sozinho também não — é fallback para o browser.
 
-> Quem for configurar o `landpages-ops` (ou um app novo do marketplace) checa esta tabela **e** o runbook Cloudflare antes de escolher porta ou hostname. App de intranet novo: skill `new-intranet-app`. Registro corp novo: xadmin → DNS intranet + apply. Seed: incluir `xadmin`, `xgit` e `xcodespaces` → `10.66.66.1`.
+> Quem for configurar um app novo do marketplace checa esta tabela **e** o runbook Cloudflare antes de escolher porta ou hostname. App de intranet novo: skill `new-intranet-app`. Registro corp novo: xadmin → DNS intranet + apply. Seed: incluir `xadmin`, `xgit` e `xcodespaces` → `10.66.66.1`.
 
 ---
 
 ## 6. Especificação do Servidor (`xvpn-server`)
+
+### 6.0 Contrato da plataforma (Fase 77+)
+
+**Problema:** o monólito cresceu produto a produto (§6.1–§6.21) com auth JWE humana, IDs `uint` GORM e quotas ad hoc. Isso basta para operação interna; **não** basta para API pública, clientes externos nem CLI/SDK/Terraform.
+
+**Decisão:** todo produto novo ou API estabilizada obedece a este contrato. XHUB (§6.21) é a primeira instância do padrão “ownership de produto + IAM”; a fundação abaixo é transversal.
+
+```mermaid
+flowchart TB
+  subgraph clients [Clientes da API]
+    Console[xadmin_XPORTAL]
+    CLI[xg_xa]
+    SDK[SDK_Terraform_futuro]
+  end
+  subgraph cp [Control plane — xvpn-server]
+    APIv1["/api/v1"]
+    IAM[IAM_roles_products]
+    Ent[Plan_entitlements]
+    Meter[UsageRecord]
+  end
+  subgraph dp [Data plane — alvo]
+    Nodes[MeshServer_região]
+    Workloads[containers_services]
+  end
+  Console --> APIv1
+  CLI --> APIv1
+  SDK --> APIv1
+  APIv1 --> IAM
+  APIv1 --> Ent
+  APIv1 --> Meter
+  APIv1 --> Nodes
+  Nodes --> Workloads
+```
+
+| Peça | Regra |
+|---|---|
+| **Produto** | Slug IAM (`User.Products`) + host(s) §5 + doc em `docs/areas/` (ou secção §6.x). Ownership explícito: quem cria recurso vs quem consome. |
+| **IAM ≠ entitlement ≠ ACL** | Inalterado — §6.7. `User.Products` nunca é plano comercial. |
+| **Resource ID** | Opaco estável por tipo (`xc-…`, `net-…`, `svc-…`, `cli-…`) além do `uint` interno. Tags chave/valor. List/filter/paginação uniforme. |
+| **Auth de máquina** | `ServiceAccount` / `ApiKey` (bearer ou HMAC) + rate limit por credencial. JWE humano continua para SSO/console. `xg`/`xa` migram para SA. |
+| **API versionada** | Superfície estável sob `/api/v1/…` (ou prefixo documentado). Rotas legacy `/api/…` permanecem até migrar. OpenAPI gerado/publicado. |
+| **Quotas** | Derivadas do `Plan.Entitlements` do `Client` — não constantes soltas no código (excepto tetos de segurança do host). |
+| **Metering** | `UsageRecord` (cliente, produto, métrica, quantidade, janela) alimenta billing (#57 / #67). |
+| **Região / zona** | Vocabulário: `br-1` (região lógica). Hoje = single-node `.100`. Data plane multi-node = Fase 79. |
+| **Control ≠ data plane** | Control-plane (API, IAM, DNS, hub WG) **não** deve partilhar o mesmo kernel de workloads de tenant pagantes. Estado actual: partilha — dívida explícita §2.1. |
+
+**Mapa produto → análogo AWS (inventário, não roadmap):**
+
+| Produto ihuull | Análogo | § / doc |
+|---|---|---|
+| XVPN (transporte) + XHUB | Client VPN + VPC | §6.21 · `networks.md` |
+| **XEC2** (KVM no core) | EC2 | discussion #1 · milestone *XEC2* |
+| XNODE (inventário de hosts; ex-Compute/BitLaunch) | Ops inventory | §6.16 · `compute.md` |
+| XCONTAINERS | App Runner / Cloud Run | §6.20 · `xcontainers.md` |
+| XCODESPACES | Cloud9 (feature nativa do XGIT) | §3.6 / §6.15 |
+| XGIT + Actions (`xcorp/xgit`) | CodeCommit + CodeBuild / GitLab | §6.15 · `xgit.md` · **BLOCKED** |
+| registry + Packages | ECR + CodeArtifact | §6.15 |
+| XMONGODB / XREDIS / XMQ / XLB | DocumentDB / ElastiCache / MQ / ELB | §6.18 |
+| XDRIVER + Samba | EFS / WorkDocs | §6.4 / §6.9 |
+| DNS (XDNS) | Route 53 | §6.17 |
+| XMONITOR | CloudWatch (parcial) | — |
+| Marketplace | Marketplace | §6.8 |
+| **XAUTH** (`xcorp/xauth`) + IAM | Cognito + IAM | §6.7 / §6.13 · OIDC alvo |
+| xauthenticator | Authenticator app (2FA) | repo separado |
+| XPORTAL + Plan | Billing console / Orgs | #48 |
+| Models (LLM) | Bedrock | — |
+
+**P0 actual (pós-reset board 2026-09-03):** **XEC2 MVP entregue no core** (milestone *XEC2 — VMs KVM*, PRs #176–#180); **XAUTH M1/M2/M3 entregue** (`xcorp/xauth`, PRs #1–#4). **XGIT DESBLOQUEADO:** auth plugável entregue (`xcorp/xgit` PR #1); extração e data layer em andamento. Fundação API v1 (#66) e metering (#67/#57) já entregues.
+
+**Fora desta secção:** fatiar o binário agora; multi-região geográfica; K8s.
 
 ### 6.1 Control-plane (Go)
 - Framework HTTP: **Gin** (`v1.10.1`, fixado deliberadamente — a `v1.12.x` exige Go ≥1.25 e traz um grafo de dependências bem mais pesado por causa de suporte a HTTP/3, desnecessário para uma API administrativa pequena).
 - ORM/DB: **MongoDB** em produção (`127.0.0.1:27017`, user `xvpn`, `XVPN_MONGO_URI`) com cache GORM em memória para os handlers; **SQLite** permanece em testes/CI quando a URI está vazia. Blobs de arquivo continuam no disco. Backup: `mongodump` (`server/deploy/backup.sh`).
 - Autenticação: **só JWE** (`go-jose`, `dir` + `A256GCM`) com issuer `https://xvpn.ihuull.com` e `aud` por app (`xvpn`, `xchat`, `xgroup`, `xdriver`). JWT HMAC é rejeitado. Senha: Argon2id (OWASP 2024: 64 MB, t=3, p=2). Desktop: token só em memória. xbot usa `XVPN_XBOT_TOKEN`, nunca JWE de humano.
 - Integração WireGuard: **`golang.zx2c4.com/wireguard/wgctrl`** cuida só da parte "WireGuard" (chave privada, porta, peers) — ela **não** cria a interface de rede nem atribui IP. Para isso (equivalente a `ip link add wg0 type wireguard` + `ip addr add`), o control-plane usa `github.com/vishvananda/netlink` diretamente, mantendo o princípio de "nunca faça shell-out" (`go-backend.mdc`) também nessa parte. `EnsureInterface` é idempotente: cria a interface só se ela ainda não existir (ex.: primeira vez) e sempre reconfigura chave/porta/endereço, sem depender de estado prévio. Peers são adicionados/removidos **dinamicamente em memória**, sem reiniciar a interface nem escrever/reler arquivos `.conf`. No boot do serviço, `ReconcilePeers` sincroniza o conjunto de peers do kernel com o que está no banco (`ReplacePeers: true`), garantindo consistência mesmo após um restart do serviço. O pacote `wireguard-tools` (comando `wg`, usado só para operação manual/depuração via as skills do Cursor) precisa ser instalado à parte — o módulo de kernel por si só não traz o CLI.
-- Capacidades: o binário roda como usuário de sistema dedicado `xvpn` (mesmo padrão do `landpages-ops`), mas com `AmbientCapabilities=CAP_NET_ADMIN` no `systemd` — **não precisa rodar como root completo** para manipular a interface WireGuard. A unit usa `ProtectSystem=true` + `PrivateTmp`; após a Fase 13, `NoNewPrivileges=false` e `ProtectHome=false` são **obrigatórios** para o caminho `sudo → xvpn-user-provision` (`ProtectSystem=strict` quebra o lock do `useradd` em `/etc/.pwd.lock`) — ver `SECURITY.md` e `server/deploy/systemd/xvpn-server.service`.
+- Capacidades: o binário roda como usuário de sistema dedicado `xvpn`, com `AmbientCapabilities=CAP_NET_ADMIN` no `systemd` — **não precisa rodar como root completo** para manipular a interface WireGuard. A unit usa `ProtectSystem=true` + `PrivateTmp`; após a Fase 13, `NoNewPrivileges=false` e `ProtectHome=false` são **obrigatórios** para o caminho `sudo → xvpn-user-provision` (`ProtectSystem=strict` quebra o lock do `useradd` em `/etc/.pwd.lock`) — ver `SECURITY.md` e `server/deploy/systemd/xvpn-server.service`.
 - NAT/roteamento: `sysctl net.ipv4.ip_forward=1` (persistente via `/etc/sysctl.d/`); MASQUERADE de `10.66.66.0/24` saindo por `eth0` implementado via a seção `*nat`/`POSTROUTING` nativa do `/etc/ufw/before.rules` (evita duas ferramentas de firewall concorrentes). **Importante**: a chain `FORWARD` do `ufw` é `deny` por padrão — além do NAT, é preciso uma regra explícita `ufw route allow in on wg0 out on eth0` (least-privilege: só libera encaminhamento partindo de `wg0`, não um `DEFAULT_FORWARD_POLICY=ACCEPT` genérico) para o tráfego não ser descartado antes de chegar ao NAT.
 - Bootstrap do primeiro admin: se a tabela de usuários estiver vazia no boot, um usuário `admin` é criado automaticamente — com `XVPN_ADMIN_USERNAME`/`XVPN_ADMIN_PASSWORD` se definidos no ambiente, ou com uma senha aleatória gerada e logada **uma única vez** no journal (`journalctl -u xvpn-server`). Evita ter que semear o banco manualmente ou hardcodar uma senha padrão conhecida.
 
@@ -321,7 +424,7 @@ Hardcode de IP no app **não** substitui (1)+(2). `/etc/hosts` sozinho também n
 | `PATCH /api/dns` / `POST /api/dns/records` / `POST /api/dns/apply` | Admin+ com escopo `core` (Fase 35+: `dns`). Apply recarrega dnsmasq via provisioner. Zona pública (§6.17) é outra API |
 
 ### 6.3 Painel Web (React + Tailwind + shadcn/ui)
-Páginas (Fase 35+ no host `xadmin.corp`): **Login**, **Dashboard**, **Usuários**, **Dispositivos**, **Compartilhamentos**, **Gerais**, **DNS** (intranet + público), **Marketplace** (Catálogo ≠ ACL), **XGIT** (repositórios + settings), **Compute**, **Serviços**, **Backups**, **Auditoria**. O `AdminShell` vive só em `xadmin.corp`; `xvpn.ihuull.com/admin` redireciona. Telas de forge/compute/serviços/backups entram nas Fases 36–44; Issues/PRs/editor/XCODESPACES nas 46–51.
+Páginas (Fase 35+ no host `xadmin.corp`): **Login**, **Dashboard**, **Usuários**, **Dispositivos**, **Compartilhamentos**, **Configurações** (Core: Gerais/Models/Backups/Assistente), **DNS** (intranet + público + settings), **Marketplace** (Catálogo ≠ ACL), **XGIT** (repositórios + settings), **Compute**, **Serviços**, **XCONTAINERS** (instâncias + settings), **Auditoria**. O `AdminShell` vive só em `xadmin.corp`; `xvpn.ihuull.com/admin` redireciona. Telas de forge/compute/serviços/backups entram nas Fases 36–44; Issues/PRs/editor/XCODESPACES nas 46–51.
 
 **Visual:** o mesmo design system dos apps desktop (`shared/ui`, SASS) — inclusive a landing `/`. Preto profundo, `watch-face`, cards `watch-complication`, `icon-well`, `field-glass`, Outfit, acento `--safe` / `power-safe`. Não há paleta navy/Workspace nem marketing paralela. Ver [§6.12](#612-design-system-e-color-system).
 
@@ -367,19 +470,22 @@ Nenhuma porta/domínio novo: tudo dentro do mesmo binário/processo `xvpn-server
 - Claim `role` no JWT; middleware por rota (403 se insuficiente).
 - Bootstrap do primeiro usuário continua sendo `super_admin`.
 - “Aprovar waitlist e provisionar” orquestra `POST /users` + invite — não inventa segundo caminho de credencial.
-- **Escopo de produto (Fase 33 + 35):** `User.Products` (`core` / `marketplace` / `xgroup` / `xdriver` / `forge` / `compute` / `dns` / `managed`). `super_admin` ignora a lista. `admin` com lista vazia permanece irrestrito (matriz da Fase 10). Com lista explícita, `RequireProduct` bloqueia a escrita da seção ausente — um admin da loja não revoga peers. IAM (criar/convidar/listar) não é produto; `DELETE /users` exige `core` (chama `RemovePeer`); reset/edição de conta com escopo maior que o do ator é 403 (`CoversAccount`). Fonte única do console: **`xadmin.corp.ihuull.com`** (Fase 35). Sem `admin.marketplace` público.
+- **Escopo de produto (Fase 33 + 35 + 76.1):** `User.Products` (`core` / `hub` / `marketplace` / `xgroup` / `xdriver` / `forge` / `compute` / `dns` / `managed` / `containers` / `business`). `super_admin` ignora a lista. `admin` com lista vazia permanece irrestrito (matriz da Fase 10). Com lista explícita, `RequireProduct` bloqueia a escrita da seção ausente — um admin da loja não revoga peers; redes overlay exigem `hub` (XHUB). IAM (criar/convidar/listar) não é produto; `DELETE /users` exige `core` (chama `RemovePeer`); reset/edição de conta com escopo maior que o do ator é 403 (`CoversAccount`). Fonte única do console: **`xadmin.corp.ihuull.com`** (Fase 35). Sem `admin.marketplace` público.
 
-**Camadas (IAM ≠ ACL) — não misturar:**
+**Camadas (IAM ≠ scopes ≠ entitlements ≠ ACL) — não misturar (#48):**
 
-| Camada | Pergunta | Mecanismo | Onde no xadmin |
+| Camada | Pergunta | Mecanismo | Onde |
 |---|---|---|---|
-| IAM | Esta pessoa existe e qual o poder de plataforma? | `User.Role` (`super_admin` / `admin` / `viewer` / `member`) | `/admin/users`, `/admin/rbac`, `/admin/audit` |
-| Escopo de produto | Este operador escreve *esta seção* do console? | `User.Products` + `RequireProduct` / `HasProduct` | sidebar filtrada; 403 na escrita |
+| IAM | Esta pessoa existe e qual o poder de plataforma? | `User.Role` (`super_admin` / `admin` / `viewer` / `member`) | xadmin → IAM |
+| Escopo de operador (**scopes**) | Este operador escreve *esta seção* do console? | `User.Products` + `RequireProduct` / `HasProduct` | sidebar filtrada; 403 na escrita |
+| **Entitlements de plano** | Este **cliente** tem direito a este produto/limite? | `Plan` + `Subscription` + `Client` / `ClientMember` | XPORTAL; quotas; #49 |
 | ACL do catálogo | Esta pessoa vê/baixa o app X? | `App.visibility` + `AppAccess` | Marketplace → **ACL da loja** |
 | ACL org / time / repo | Esta pessoa lê/escreve `org/slug`? | `OrgMember` / `OrgTeamMember` / `ProjectMember` + `visibility` | XGIT → membros do repo/org |
-| Rede / JWE | Esta sessão vale neste host? | `aud` + VPN (`*.corp`) | nenhum (infra) |
+| Rede / JWE | Esta sessão vale neste host? | `aud` + VPN (`*.corp`) / rede `/26` do cliente | nenhum (infra) |
 
-XADMIN é o plano de controle: cria identidade e escreve política. XGIT, loja, XDRIVER, XGROUP e codespace **consomem** a política — nenhum inventa `super_admin`. `AppAccess` do slug `xgit` **não** concede clone; `ProjectMember` **não** concede download de um `.deb` `restricted`. `viewer+` no console vê todos os repos (operação); o waffle **Seus apps** só libera XGIT com membership ou ACL do app. `HasProduct(forge)` é o override do operador no xadmin — admin com `products: []` é forge-admin de todos os repos. `member` nunca usa o console.
+`User.Products` é **sempre** scope de operador — **nunca** entitlement de plano. `Role=member` é identidade de acesso; a conta comercial é `Client` (+ `ClientMember`). `super_admin` ignora limites de plano e vê todos os clientes.
+
+XADMIN é o plano de controle: cria identidade, escreve política e opera o **back office** (Clientes / Planos / Billing). XPORTAL é a superfície do cliente. XGIT, loja, XDRIVER, XGROUP e codespace **consomem** a política — nenhum inventa `super_admin`. `AppAccess` do slug `xgit` **não** concede clone; `ProjectMember` **não** concede download de um `.deb` `restricted`. `viewer+` no console vê todos os repos (operação); o waffle **Seus apps** só libera XGIT com membership ou ACL do app. `HasProduct(forge)` é o override do operador no xadmin — admin com `products: []` é forge-admin de todos os repos. `member` nunca usa o console.
 
 **Três produtos de UI (SPA único, chrome de sistema compartilhado) — Fase 19 (layout) + Fase 30 (visual ihuull):**
 
@@ -391,7 +497,7 @@ Sidebar, header e status bar são **do sistema** (fixos no viewport). O `main` s
 | Login | `/my/login` | mesmo JWE; entra autenticado | `/admin/login` |
 | Shell | `UserShell` / MyShell | `SocialShell` | `AdminShell` |
 | Destino pós-login | `member` → `/` (portal) | atalho no waffle | `viewer+` → `xadmin.corp` `/admin` |
-| Conteúdo | dispositivos, Marketplace, conta (senha/SSH). XDriver só no waffle se Samba/SFTP ativo | **rede social:** perfis, follow, grupos (páginas). Chat não é o produto — ver §6.11 | **Core VPN** · **Marketplace** (Catálogo ≠ ACL) · **XGIT** · **Compute** · **DNS** · **Serviços** · **XGroup** · **XDriver** · **IAM**. Navegação filtrada pelo escopo `products` |
+| Conteúdo | dispositivos, Marketplace, conta (senha/SSH). XDriver só no waffle se Samba/SFTP ativo | **rede social:** perfis, follow, grupos (páginas). Chat não é o produto — ver §6.11 | **XVPN** · **XHUB** · **DNS** · **XGIT** · **Compute** · **XMONGODB/XREDIS/XMQ/XLB** · **XCONTAINERS** · **Marketplace** (Catálogo ≠ ACL) · **XGROUP** · **XDRIVER** · **IAM**. Navegação filtrada pelo escopo `products` |
 | Autosserviço | `GET/DELETE /api/me/devices`, `PUT /api/me/ssh-public-key`, `PATCH /api/me/password` | perfil social próprio | reset de senha de *outros* via `POST /api/users/:id/reset-password` |
 
 Páginas do membro (`/my`): em `xvpn.ihuull.com` o índice `/my` redireciona para o portal `/`; dispositivos ficam em `/my/devices`. Marketplace (catálogo — o cliente VPN também vive aqui; `/my/download` redireciona), conta (senha + chave SSH). XDriver (`/my/files`) não fica no nav — só no waffle de apps, e só se Samba ou SFTP estiver ligado. XGIT no waffle **Seus apps** só se o usuário participa de um projeto ou tem ACL do app `xgit`; a UI do membro é `xgit.corp`, não o xadmin. Perfil **social** editável vive em `https://xgroup.ihuull.com/<username>` (produto **xgroup**); `/social/u/:username` redireciona. Não mistura com SSH/cota. Chat autenticado: **contatos** no rail direito (lista RTL), **conversas abertas** em janelas no rodapé (estilo Facebook, sem overlay), gatilho na status bar do `SystemChrome` (Fase 20).
@@ -427,7 +533,7 @@ Social e o app `xvpn-chat`: [§6.11](#611-xvpn-social-e-xvpn-chat). Design syste
 **Implementado na Fase 11** (ver `ROADMAP.md` para o checklist e achados completos):
 
 - **Storage content-addressed** (`server/internal/marketplace/storage.go`): cada asset é salvo em `<XVPN_MARKETPLACE_DIR>/blobs/<2 primeiros chars do sha256>/<sha256 completo>` — o hash é calculado no servidor a partir do próprio upload (`io.TeeReader` + `sha256`), nunca informado pelo cliente. Dois assets idênticos (mesmo conteúdo, nomes/versões diferentes) apontam pro mesmo arquivo em disco (deduplicação automática); remover uma versão/app só apaga o blob físico se nenhuma outra `AppAsset` ainda referenciar aquele hash (`removeOrphanBlobs`).
-- **Limite de tamanho por arquivo**: `MaxAssetSize` = 2 GiB (`server/internal/marketplace/storage.go`), aplicado em duas camadas — `http.MaxBytesReader` na request inteira (rejeita cedo, antes de gravar em disco) e `io.LimitReader`+contagem no `Put` (defesa em profundidade caso o `Content-Length` minta). VPS de produção tem ~150 GB livres (ago/2026) — folga confortável para o catálogo atual, mas sem quota por usuário/app nesta fase (ver Fase 12).
+- **Limite de tamanho por arquivo**: `MaxAssetSize` = 2 GiB (`server/internal/marketplace/storage.go`), aplicado em duas camadas — `http.MaxBytesReader` na request inteira (rejeita cedo, antes de gravar em disco) e `io.LimitReader`+contagem no `Put` (defesa em profundidade caso o `Content-Length` minta). Host de produção tem ~150 GB livres (ago/2026) — folga confortável para o catálogo atual, mas sem quota por usuário/app nesta fase (ver Fase 12).
 - **Configuração**: `XVPN_MARKETPLACE_DIR` (`internal/config/config.go`), obrigatória em produção com caminho absoluto dentro de `ReadWritePaths` do systemd (mesmo motivo do `XVPN_DB_PATH`, ver achado da Fase 2) — produção usa `/opt/xvpn/data/marketplace` (`server/deploy/xvpn-server.env.example`).
 - **Backup dos blobs**: como o conteúdo nunca muda depois de escrito (só é criado ou apagado), `server/deploy/backup.sh` passou a espelhar `XVPN_MARKETPLACE_DIR` para `$XVPN_BACKUP_DIR/marketplace/` via `rsync -a --delete` (incremental, sem gzip — os assets já costumam ser binários compactados) na mesma rotina diária que já fazia o `.backup` do `xvpn.db`. Mesma limitação de sempre: é uma cópia no mesmo disco da VPS, protege contra bug/exclusão acidental na aplicação, não contra falha física do disco (backup off-site fica fora do escopo desta fase).
 - **API**: na Fase 11 havia CRUD de app/versão/asset em `adminOnly`; a **Fase 16 removeu a publicação manual** — permanece `PUT /marketplace/apps/:id/access` (ACL operacional), `GET /marketplace/apps`, `GET /marketplace/assets/:id/download` e `POST /marketplace/sync` (token de CI / `super_admin`, ver §6.10). Modelo: `App` (com `Slug`/`Source`/`SourcePath`/`ArchivedAt`/`Network`) → `AppVersion` → `AppAsset`; `AppAccess` só para apps `restricted`. `visibility` (quem) ≠ `network` (onde): `network: vpn` só lista/baixa de `*.corp` ou com peer na VPN; a loja pública (`marketplace.ihuull.com`) sem túnel omite esses apps.
@@ -444,7 +550,7 @@ Social e o app `xvpn-chat`: [§6.11](#611-xvpn-social-e-xvpn-chat). Design syste
 
 | Opção considerada | Decisão |
 |---|---|
-| Shell completo (bash) via SSH | **Rejeitado** — acesso real de terminal à VPS de produção é risco demais para essa conveniência |
+| Shell completo (bash) via SSH | **Rejeitado** — acesso real de terminal ao host de produção é risco demais para essa conveniência |
 | FTP tradicional (vsftpd) | **Rejeitado** — exigiria porta pública nova (`21/tcp` + faixa passiva) e é texto puro sem TLS extra |
 | **SFTP apenas** (`ForceCommand internal-sftp`, sem shell) reaproveitando a porta `22/tcp` já existente | **Escolhido** — sem porta nova, sem shell, só transferência de arquivo |
 
@@ -582,6 +688,8 @@ Um endpoint idempotente substitui os três passos manuais de hoje.
 | `release-client.yml` | tag `xvpn-client-v*` | Builda Linux + Windows, publica na GitHub Release e chama o sync |
 | `release-chat.yml` | tag `xvpn-chat-v*` **ou** `workflow_dispatch` (input `tag`) | Idem para o chat. O release-please cria a tag com `GITHUB_TOKEN`, o que **não** dispara o `on: push: tags` — depois de mergear a PR `chore(main): release xvpn-chat`, rode o dispatch com a tag. Sem `.deb`/`.exe` na Release o sync **pula** o app |
 | `marketplace-sync.yml` | push na `main` + `workflow_dispatch` | Envia o full sync, com o diff (`created`/`updated`/`unchanged`/`archived`) visível no log |
+| `deploy-xvpn-server.yml` | `workflow_dispatch` (`only`, `force`) | Deploy produção (Fase 71.4): SSH ao hub, flag `/maintenance.json`, banner nos shells; job act sobrevive ao restart do `xvpn-server` |
+| `cursor-review.yml` | `pull_request` | Review Cursor CLI no checkout do runner + comentário `xg pr comment`. Cloud Agents da Cursor **não** clonam o XGIT. Sem `CURSOR_API_KEY` no ProjectEnv o job faz skip verde — um `CiJob` failed bloqueia merge. Issue [#114](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/114) |
 
 O `workflow_dispatch` do `marketplace-sync.yml` é deliberado: quando o catálogo divergir do diretório por qualquer motivo (servidor fora do ar durante um merge, por exemplo), a correção é re-rodar o sync, não editar o banco à mão.
 
@@ -611,7 +719,7 @@ Chat e presença são bidirecionais e de baixa latência. Alternativas rejeitada
 |---|---|
 | Polling HTTP | atraso, carga inútil em 19.3+; o painel já sofre com `usePollingData` em listas |
 | SSE | só servidor→cliente; typing/ack/envio exigiria HTTP paralelo |
-| MQTT / NATS | processo e porta a mais no VPS compartilhado com `landpages-ops`; overkill para 1–15 usuários |
+| MQTT / NATS | processo e porta a mais no VPS; overkill para 1–15 usuários |
 
 Hub **in-process** no `xvpn-server` (um node). Endpoint único `GET /api/ws` (upgrade), autenticado no **primeiro frame** JSON `{"type":"auth","token":"<jwe>"}`. Token na query string é proibido: cai no access log do Nginx.
 
@@ -714,6 +822,7 @@ Logo: o chrome de sistema (`ProductHeader`) mostra só o mark do produto + nome 
 | `xadmin` | XADMIN / Console | XADMIN Console | `xadmin.corp` |
 | `xgit` | XGIT / Forge | XGIT Forge | `xgit.corp` — waffle se `ProjectMember` ou ACL do app |
 | `xcodespaces` | XCODESPACES / IDE | XCODESPACES IDE | `xcodespaces.corp` — waffle se `ProjectMember` ou ACL do app. Fases 49–50 |
+| `xcontainers` | XCONTAINERS / Compute | XCONTAINERS Compute | `xcontainers.corp` + UI xadmin; FQDN público `*.container`. Fase 72 |
 | `ihuull` | ihuull / plataforma | ihuull | landing da marca |
 
 Fonte: `shared/ui/react/products.ts`. Header autenticado: waffle de apps **sempre** + ícone Settings (prefs **deste** app) + pílula da conta (username + papel). Conta (perfil/senha) fica no menu da pílula, não no Settings. Scrollbar canônica em `shared/ui/scss/_utilities.scss` (`ihuull-scrollbar`) — não reinventar por SPA.
@@ -728,16 +837,28 @@ Fonte: `shared/ui/react/products.ts`. Header autenticado: waffle de apps **sempr
 
 **Decisão:** produto `xadmin`, host `xadmin.corp.ihuull.com`, Nginx `listen 10.66.66.1:443` + `allow 10.66.66.0/24; deny all`. JWE `aud=xadmin`. Cookie `.ihuull.com` (xauth já cobre `*.corp`). Sem A público. Sem binário novo.
 
-Sidebar (escopos entre parênteses):
+Sidebar (escopos entre parênteses) — padrão **Dashboard · recursos · Configurações** por produto. Grupos (#48/#54):
 
-- Core VPN (`core`) — dashboard, devices, waitlist, gerais. DNS **sai** daqui.
-- Marketplace (`marketplace`) — **Catálogo** e **ACL** (duas rotas).
-- XGIT (`forge`) — §6.15. No xadmin: **todos** os repositórios + configurações. O app de sistema mora em `xgit.corp` (waffle **Seus apps**). Tile só com `ProjectMember` ou ACL do app `xgit` no Marketplace — papel viewer+ não libera o app.
-- Compute (`compute`) — §6.16.
-- DNS (`dns`) — intranet (dnsmasq) + público (Route 53-like).
-- Serviços (`managed`) — §6.18.
-- Settings — gerais + backups externos (§6.19).
-- XGROUP / XDRIVER / IAM — iguais à Fase 33.
+**INFRA**
+- XVPN (`core`) — Dashboard · Dispositivos · **Configurações** (tabs: Gerais · Models · Backups · Assistente). Redirects `/admin/models` e `/admin/backups` → tabs. Transporte WG (peers, enroll, exit). **Sem** Lista de espera (foi para CLIENTES). **Sem** Redes (XHUB).
+- XHUB (`hub`) — **Redes** (`/admin/networks`: CIDRs, membership, `NetworkRule`). Escopo IAM `hub` (Fase 76.1).
+- DNS (`dns`) — Dashboard · Intranet · Zonas · Configurações.
+- XGIT (`forge`) — Dashboard · Repositórios (`/admin/xgit/repos`) · Configurações. App de sistema em `xgit.corp`.
+- Compute (`compute`) — Dashboard · Servidores · Configurações. Inclui **XEC2** (VMs KVM) e **XVDI** (estações `/admin/xvdi/workspaces` · Images — golden `ami-xvdi-*`; API `/api/v1/xvdi`).
+- XMONGODB / XREDIS / XMQ / XLB (`managed`) — cada um com Dashboard · Instâncias · Configurações. Detalhe runtime em `/admin/services/:slug`.
+- XCONTAINERS (`containers`) — Dashboard · Instâncias · Configurações (quotas/allowlist/service token LLM). Env por instância ≠ settings do produto.
+- Marketplace (`marketplace`) — Catálogo · **ACL da loja** (ACL ≠ IAM).
+- XGROUP / XDRIVER — Dashboard · recurso · Configurações.
+
+**NEGÓCIO** (scope `business`)
+- CLIENTES — Dashboard · Clientes · Lista de espera · Configurações. Waitlist aprovada provisiona `Client(prospect)`.
+- PLANOS — Dashboard · Planos · Configurações.
+- BILLING — Dashboard · Faturas · Configurações (stub até 2027-Q1 / #57).
+
+**PLATAFORMA**
+- **IAM** (sem product) — Dashboard · Usuários · Papéis · Auditoria · Configurações. Plataforma; não misturar com ACL de catálogo/repo.
+
+Regra: **Configurações = política do produto**; lista/ops = recursos; runtime (env/portas) no detalhe da instância. **IAM ≠ scopes ≠ entitlements ≠ ACL** (§6.7). Não centralizar BitLaunch/CF/Forge dentro de XCONTAINERS.
 
 Mark em `shared/ui/brand/`. Skill `new-intranet-app` + linha no §5 **antes** do Nginx.
 
@@ -772,11 +893,11 @@ Um projeto = um par `<org>/<slug>` (Fase 58). Pode espelhar um `App.Slug` do mar
 
 **Console XGIT (Fase 43.1 + 58).** Dois hosts: **xadmin** lista **todos** os repos (`GET /api/projects?scope=all`, viewer+) em `/admin/xgit` e configura o forge; **xgit.corp** é a home do usuário (Overview, Repositórios, Packages, Stars) e o detalhe Code / Issues / Pull requests / Projects / Packages / Actions / Wiki (61) / Security (62) / Agents (63) / Settings. Lista do membro: `scope=mine`. App no catálogo (`slug=xgit`, restricted, vpn): ACL em Marketplace. Waffle **Seus apps** se `ProjectMember` **ou** `AppAccess` **ou** `OrgMember`. `member` no xadmin é redirecionado a `xgit.corp`. Discussão de MR/issue abre o XCHAT no chrome. `/admin/projects*` redireciona. Sem GitLab CE.
 
-**Issues (Fase 46).** `Issue` first-class no Mongo (número por projeto, labels, assignees, open/closed). Aba no detalhe do repo. Thread XCHAT (`Kind=issue`). XGROUP só anuncia (link de volta). Guest lê; reporter+ cria.
+**Issues (Fase 46).** `Issue` first-class no Mongo (número por projeto, labels, assignees, open/closed). Aba no detalhe do repo. Comentários na página da issue (`GET/POST …/issues/:n/comments`); threads `Kind=issue` não aparecem no messenger XCHAT. XGROUP só anuncia (link de volta). Guest lê; reporter+ cria/comenta.
 
 **Issues GitHub-like + Projects (Fase 46.1).** Superfície da lista no estilo GitHub: sidebar (Assigned/Created/Mentioned), `New issue` numa rota própria (`/:slug/issues/new`) com Write/Preview e sidebar (assignees, labels, milestone). `Milestone` first-class. **Projects** é outro modelo (`WorkProject` + `WorkItem`) — não colide com o `Project` do forge (o repo). Aba no repo; layouts table/board; templates Kanban / Table / Bug tracker. Item = issue, PR ou draft. Sem Insights/Workflows/Roadmap com datas nesta fase. Sem import do GitHub Projects.
 
-**Pull requests GitHub-like (Fase 47).** A Fase 41 entrega o modelo + merge. Esta fase entrega a superfície: Conversation / Commits / Files changed, checks da CI no header, review Approve/Request changes, popover **Code** (aba Local). API `mrs` pode permanecer; o rótulo da UI é Pull requests.
+**Pull requests GitHub-like (Fase 47 + 47.1).** A Fase 41 entrega o modelo + merge. A 47 entrega o esqueleto: Conversation / Commits / Files changed, checks da CI no header, review Approve/Request changes, popover **Code** (aba Local). API `mrs` pode permanecer; o rótulo da UI é Pull requests. **Residual (47.1):** fluxo Compare → Create PR (`/:org/:slug/compare`), página `commit/:sha` + links clicáveis, descrição Markdown + autolinks — ver `ROADMAP.md` Fase 47.1. Backend parcial: `forge.CompareCommits` / `DiffUnified`.
 
 **Editor web (Fase 48).** Monaco no blob. Salvar = diálogo de commit no servidor (autor = JWE). Branch protegida + papel sem push direto → criar branch e abrir PR (mesmo fluxo do GitHub). `PUT /api/projects/:slug/contents`. Limite ~2 MiB; binário não edita.
 
@@ -796,23 +917,31 @@ Um projeto = um par `<org>/<slug>` (Fase 58). Pode espelhar um `App.Slug` do mar
 
 **XCODESPACES — demo ports (Fase 56).** O painel Ports do OpenVSCode (“Forward a Port” para a internet) **não** é o produto. Preview na intranet: hostname `demo-<nome>.corp.ihuull.com` (um rótulo; cert `*.corp`) aponta para o VIP `10.66.66.254` no `wg0`. O helper grava o A em `/etc/xvpn/demo.hosts` (`addn-hosts=` no `xvpn-corp.conf`). `systemctl reload` só manda SIGHUP: o dnsmasq 2.92 relê addn-hosts, **não** `host-record=` em `/etc/dnsmasq.d/` — por isso o preview voltava ao landing em `.1:8080` após cada Start. `address=/demo-…/` também perde para o catch-all `address=/corp.ihuull.com/10.66.66.1`. Arquivo `.hosts` **não** pode viver em `/etc/dnsmasq.d/` (Ubuntu lê tudo como config e o start falha). DNAT TCP/UDP `:*` do VIP para o IP docker0, só origem `10.66.66.0/24`; 80/443 no VIP ficam no nginx offline. Não é DNAT em `10.66.66.1`. Processo no container escuta `0.0.0.0`. Sem A público, sem ufw, sem `--network=host`. §3.6 / §5.
 
-**XCODESPACES — canário Flask (Fase 57).** Repo playground **`teste`** no XGIT (owner **`rootkit`**) inclui `web/flask/app.py` + `scripts/demo-flask.sh` escutando **`0.0.0.0:8080`**. Imagem bakeia `python3-flask` + `iproute2`. Terminal: spawn no PTY ao vivo. Aba **Ports** em `viewsContainers.panel` (não no Explorer); URL `demo-*` completa; Abrir via `window.open` no clique. Chat na auxiliary bar. CI: jobs Wails do cliente só com diff em `apps/xvpn-client/**`. §3.6.
+**XCODESPACES — canário Flask (Fase 57).** Repo playground **`teste`** no XGIT (owner **`rootkit`**) inclui `web/flask/app.py` + `scripts/demo-flask.sh` escutando **`0.0.0.0:8080`**. Imagem bakeia `python3-flask` + `iproute2`. Terminal: spawn no PTY ao vivo. Aba **Ports** em `viewsContainers.panel` (não no Explorer); URL `demo-*` completa; Abrir via `window.open` no clique. Chat na auxiliary bar. CI monorepo: path filters por módulo (`server` / `web` / `chat` / `client` / `marketplace`) no job `changes` do `ci.yml` (Windows cross-compile só no push da `main`). §3.6.
 
 **Smart HTTP (Fase 40 + 58).** Pacote `git` no VPS (`git-http-backend`). `git clone https://xgit.corp.ihuull.com/<org>/<slug>` só com VPN (Nginx `10.66.66.1:443` + `allow 10.66.66.0/24`). Git CLI: Basic com usuário + senha da conta (ou JWE). Guest/reporter clonam; developer faz push; `main`/`master` (e outros padrões) exigem maintainer+ ou escopo `forge`. Path plano `/<slug>` **não** existe. Fora da VPN o nome não resolve (sem A público) e o Nginx recusa. Sem porta 9418/`git://`.
 
 **Merge requests (Fase 41).** MR no Mongo; UI no xadmin (`/admin/xgit/:slug/mrs/:iid`). Abrir cria uma thread XCHAT (`DirectThread.Kind=mr`, sem colidir com DM 1:1) e um post no XGROUP do projeto (comentários = issue). Merge no servidor (`git worktree` + `--no-ff`) respeita protected branch: developer abre; maintainer+ (ou `forge`) mergeia em `main`/`master`. Sem GitLab. Chat no chrome (status bar + rail + popouts), sem FAB/modal.
 
-**CI (Fase 42).** Push (receive-pack) e merge de MR enfileiram um `CiJob`. O agent `xvpn-runner` (binário separado, systemd no peer `role=runner`) reclama o job em `http://10.66.66.1:8080/api/ci/*` — só VPN (`RequireVPN`); Nginx público (127.0.0.1) cai. Token do runner gerado no detalhe do MeshServer, uma vez. Clone no agent com Basic `runner:<token>` (só fetch). O claim inclui `packages_token` só se o `.xvpn-ci.sh` menciona `XVPN_PACKAGES_TOKEN` e o actor existe: JWE `aud=packages` + `repo=<org>/<slug>`, TTL 2h, rejeitado fora desse registry. Sem fallback para owner. O runner exporta o env — o script nunca interpola o token (Fase 59). Script: `.xvpn-ci.sh` no repo (senão `echo ok`). Log/artifact em `/opt/xvpn/data/projects/<slug>/ci/<n>/` (XDRIVER). Sem porta nova. Sem job no PID do `xvpn-server`.
+**CI (Fase 42).** Push (receive-pack) e merge de MR enfileiram `CiJob`s. O agent `xvpn-runner` (binário separado, systemd no peer `role=runner`) reclama o job em `http://10.66.66.1:8080/api/ci/*` — só VPN (`RequireVPN`); Nginx público (127.0.0.1) cai. Token do runner gerado no detalhe do MeshServer, uma vez. Clone no agent com Basic `runner:<token>` (só fetch). O claim inclui `packages_token` só se o script/YAML menciona `XVPN_PACKAGES_TOKEN` e o actor existe: JWE `aud=packages` + `repo=<org>/<slug>`, TTL 2h, rejeitado fora desse registry — vale também para **`registry.corp`** (pull/push de imagens de app; handler em `registry_handler.go`). Sem fallback para owner. O runner exporta o env — o script nunca interpola o token (Fase 59). Log/artifact em `/opt/xvpn/data/projects/<org>/<slug>/ci/<n>/` (XDRIVER). Sem porta nova. Sem job no PID do `xvpn-server`.
 
-**Actions (Fase 42.1).** UI no XGIT no estilo GitHub Actions (sidebar de workflows, lista de runs, detalhe com grafo). Workflow único `ci`. Abrir MR como developer (sem `forge`) cria o run em `awaiting_approval`; maintainer+ **Approve and run** → `pending`. Runner não reclama run aguardando aprovação. Re-run cria um run novo. Sem YAML multi-job, sem caches/métricas.
+**Actions (Fase 42.1 + 69.7).** UI no XGIT no estilo GitHub Actions (sidebar de workflows, lista de runs, detalhe com grafo). Abrir MR como developer (sem `forge`) cria o run em `awaiting_approval`; maintainer+ **Approve and run** → `pending`. Runner não reclama run aguardando aprovação. Re-run cria um run novo. Sem caches/métricas. **69.7 `[x]`:** `GET /api/projects/:org/:slug/jobs` usa contrato paginado (`page`/`per_page`/`total`, default 25, máx. 100) + `exclude_in_progress` para histórico sem duplicar *Running now*; UI com `PaginationBar` e `?page=` na URL; filtros (workflow/status/branch/event) preservados.
 
-**New workflow (Fase 42.2 + 59).** `/:org/:slug/actions/new?category=deployment` é a galeria do GitHub Actions (categorias + cards). `GET /api/ci/workflow-templates` e `POST /api/projects/:org/:slug/workflows` gravam `.xvpn-ci.sh`. Categoria **Publish a package**: npm / PyPI / Maven / NuGet / RubyGems contra `xgit.corp` (JWE no runner, nunca no script). Continua um job `ci`. Sem YAML multi-workflow.
+**New workflow (Fase 42.2 + 59).** `/:org/:slug/actions/new?category=deployment` é a galeria do GitHub Actions (categorias + cards). `GET /api/ci/workflow-templates` e `POST /api/projects/:org/:slug/workflows` gravam YAML em `.github/workflows/` (Fase 69) ou legado `.xvpn-ci.sh`. Categoria **Publish a package**: npm / PyPI / Maven / NuGet / RubyGems contra `xgit.corp` (JWE no runner, nunca no script).
+
+**Multi-workflow Actions (Fase 69 + 71).** Paridade de **execução** com o GitHub Actions do monorepo. Workflows = **só** `.github/workflows/*.yml` (mesmo YAML; sem `.sh` paralelo). Em push/MR/tag o forge descobre os ficheiros, casa o `on:` e enfileira um `CiJob` por workflow. O peer `xvpn-runner` executa com **[`nektos/act`](https://github.com/nektos/act)** (o mesmo motor do act_runner Gitea/Forgejo) — `uses:`, `run:`, `services:`, matrix no subset suportado pelo act. Claim devolve `workflow_path` (ex. `.github/workflows/ci.yml`) + evento. Sem portar pipelines para shell. Secrets = env/`--secret` do peer (`ProjectEnv`), não GitHub Secrets. `release-please` continua a action oficial no YAML; o forge só precisa de token/API equivalentes no runner (69.4). **Gap vs GitHub (Fase 71.0):** `required_status_checks` hoje são nomes de **workflow** (1 status por YAML); no GitHub costumam ser nomes de **job**. Path filters no `ci.yml` (job `changes`) aceleram PRs sem mudar esse modelo. Paridade de checks por job = `ROADMAP.md` Fase 71.0.
+
+**XCODESPACES — publish DX (issue #79).** Imagem `ihuull/codespace:<ver>` no host + `registry.corp.ihuull.com/xcorp/xvpn:codespace-<ver>` via `server/deploy/codespace/build-push.sh` ou Action `codespace-image` (SSH no host; sem DinD). Distinto de `ci-*`. Recreate ≠ restart. Runbook: `docs/runbooks/codespaces.md`.
+
+**CI base image (Fase 71.1).** Imagem slim em `registry.corp.ihuull.com/xcorp/xvpn:ci-<tag>` — **não** reutilizar `ihuull/codespace` (OpenVSCode + extensões). Dockerfile canónico: `server/deploy/ci/Dockerfile`. Conteúdo espelha `.github/workflows/ci.yml`: Ubuntu LTS compatível com `act`, Go 1.25, Node 22, `build-essential`, GTK/WebKit (client/chat Wails), `python3-yaml`, `task@v3.52.0` e `wails3` bakeados no `PATH`. O runner mapeia `ubuntu-latest` via env `XVPN_ACT_PLATFORMS=ubuntu-latest=registry.corp.ihuull.com/xcorp/xvpn:ci-<tag>` → `act -P …`. **Auth em dois níveis:** (1) **pull da base no host** — `docker login registry.corp` persistente no peer (PAT de serviço/operador; não por job); (2) **push/pull de imagens de app no workflow** — `XVPN_PACKAGES_TOKEN` (mesmo JWE `aud=packages`). Sem DinD nos jobs YAML (`docker build` dentro do container `act` fora de escopo 71.1); primeiro publish = build no host do runner (runbook `docs/runbooks/xgit-runner.md`). Sem `docker.sock` em codespaces (§3.6 inalterado).
+
+**CI por repositório (Fase 71.2).** Cada project pode definir `act_platforms` (Settings → Actions): lista `runs-on=imagem` devolvida no claim CI e preferida pelo `xvpn-runner` sobre o fallback global. Build genérico: `server/deploy/ci/build-push-repo.sh <org/slug> <tag>` (Dockerfile em `.github/ci/` ou `server/deploy/ci/`). Concorrência: `XVPN_RUNNER_WORKERS` (default 1, teto 8) no peer — claim atómico `pending→running`.
 
 **Packages (Fases 45 + 59).** Registry no estilo [GitHub Packages](https://docs.github.com/en/packages): o artefacto vive **ao lado do código** no `<org>/<slug>`. Auth = JWE (o PAT do GitHub). Maven: `https://xgit.corp.ihuull.com/api/packages/<org>/<slug>/maven` (`settings.xml` + `mvn deploy`, SNAPSHOT ok). npm: `…/npm/`. PyPI Simple: `…/pypi/simple/`. NuGet: `…/nuget/index.json`. RubyGems: `…/rubygems/`. Generic: upload multipart. Containers em `registry.corp.ihuull.com` (`registry:2`, Fase 60). UI da aba Packages: empty state “Get started” com um card por registry (como o GitHub).
 
 **Pages e Wiki (Fase 61).** Pages = blob estático em `pages.corp.ihuull.com/<org>/<slug>/` (disco `/opt/xvpn/data/pages`, Nginx só wg0). Fonte: `docs/`/`public/` do default branch ou artifact CI (`POST /api/projects/:org/:slug/pages`). Wiki = `refs/xgit/wiki` no bare (`GET/PUT /api/projects/:org/:slug/wiki/:page`, Home.md = `#1`). Sem FileBrowser, sem segundo social, sem `<org>.pages.corp`.
 
-**Security and quality (Fase 62).** Aba `/:org/:slug/security`: Findings (deps / code / secret) + Reporting. Policy = `SECURITY.md`. Private report = issue `restricted` ao maintainer. `SecAlert` no Mongo. CI parse (`npm audit`, `govulncheck`, `gosec`). Secret scan no receive-pack (rejeita chave privada). Sem SaaS.
+**Security and quality (Fase 62).** Aba `/:org/:slug/security`: Findings (deps / code / secret) + Reporting. Policy = `SECURITY.md`. Private report = issue `restricted` ao maintainer. `SecAlert` no Mongo. CI parse (`npm audit`, `govulncheck`, `gosec`). Secret scan no receive-pack (rejeita chave privada). Sem SaaS. **Catálogo de findings verificados:** forge `rootkit-lab/vulns` (Fase 73.2); skill `vulns-catalog`; export JSON → PR sanitizado.
 
 **Agents (Fase 63).** Aba no repo (entre Pull requests e Actions): sessões do agente ihuull — Created by me, Needs attention, Active/Completed. Não é Copilot. A sessão vive no codespace (Fases 52–55); o XGIT só lista e abre.
 
@@ -820,22 +949,23 @@ Um projeto = um par `<org>/<slug>` (Fase 58). Pode espelhar um `App.Slug` do mar
 
 **Serviços gerenciados (Fase 43).** `ServiceInstance` no xadmin (`/admin/services`, produto `managed`). Local: `xvpn-user-provision svc-apply` (JSON stdin) instala pacote/unit com bind só `10.66.66.1` ou `127.0.0.1`. Malha: `xvpn-svc-agent` (root no peer `mesh`/`runner`) polla `GET /api/svc/desired` em `10.66.66.1:8080` — `RequireVPN` + token do host. DNS `svc-<slug>.corp.ihuull.com` no apply. Mongo gerenciado usa porta ≠ 27017. Redis/Rabbit **não** reabrem o hub do XCHAT (§6.11). LB só intranet (sem porta pública nova no §5). `deploy-xvpn-server` não instala o agent.
 
-### 6.16 Compute (BitLaunch + malha XVPN)
+### 6.16 Compute (malha XVPN + BitLaunch opcional)
 
-O VPS `206.189.224.72` já está no BitLaunch. O xadmin lista, rotula e provisiona.
+Produção: **dedicated bare-metal** Namecheap Phoenix `66.29.147.100` (`nc-ph-3726`, Supermicro `SYS-5039MC-H12TRF`, `systemd-detect-virt=none`). O xadmin lista, rotula e provisiona. BitLaunch continua como **API de create/destroy de VPS** quando houver conta activa; o nó de produção **não** depende dela para existir (pode aparecer `used=0` na API enquanto o metal segue online — reconciliar inventário; [#118](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/118)).
 
-**Dois nós de produção (Fase 66):**
+**Produção (single-node dedicated):**
 
 | Nó | IP | Papel | Função |
 |---|---|---|---|
-| Control | `206.189.224.72` (`10.66.66.1`) | `control` | WireGuard, Nginx, `xvpn-server`, enroll, landpages-ops |
-| Data | `66.29.147.100` (peer em `10.66.66.0/24` após enroll) | `mesh` manual | Mongo, git bare, containers — alivia RAM/CPU do control |
+| `control` | `66.29.147.100` (`10.66.66.1`) | `control` + `runner` | WireGuard hub, Nginx, `xvpn-server`, enroll, dnsmasq, Samba, git bare, Docker, `xvpn-runner` |
 
-Cadastro do data: **Compute → Cadastrar VPS existente** (`POST /api/servers/register`), não BitLaunch e **não** inventário no XGIT. Bootstrap no host via SSH do laptop; chave privada SSH e WireGuard **nunca** no control-plane. Cutover de Mongo/git/Docker é fase operacional posterior (backends ainda resolvem em `*.corp` → `.1`; Nginx faz proxy ao peer quando migrar). Bind de serviços no data: só `wg0` / loopback.
+O registro mesh `data` no SQLite permanece (hostname `data`); serviços rodam no mesmo host — sem segundo nó de produção.
 
-- API [BitLaunch](https://developers.bitlaunch.io/) (`POST /servers`, options, destroy, rebuild). Contas (e-mail + token) em **Compute → Configurações** (`/admin/compute/settings`). Token só no banco do VPS, nunca no Git, nunca inteiro no GET. `XVPN_BITLAUNCH_TOKEN` só semeia a primeira conta se o banco estiver vazio.
+Cadastro manual: **Compute → Cadastrar VPS existente** (`POST /api/servers/register`), não BitLaunch e **não** inventário no XGIT. Bootstrap no host via SSH do laptop; chave privada SSH e WireGuard **nunca** no control-plane. Bind de serviços: só `wg0` / loopback.
+
+- API [BitLaunch](https://developers.bitlaunch.io/) (`POST /servers`, options, destroy, rebuild) — opcional para nós novos. Contas em **Compute → Configurações**. Token só no banco do host, nunca no Git, nunca inteiro no GET. `XVPN_BITLAUNCH_TOKEN` só semeia a primeira conta se o banco estiver vazio.
 - Modelo: `MeshServer` + `BitLaunchAccount` + `ServerGroup` + `ServerAccess`. UI em `/admin/servers` e `/admin/compute/settings` (`xadmin.corp`). Create (BitLaunch) / register (manual) / import usam o fluxo correspondente. Campo `provider`: `local` \| `manual` \| `bitlaunch`.
-- Detalhe do servidor: console tipo xterm (info + observações). **Não** é shell SSH — §3 rejeitou bash remoto na VPS.
+- Detalhe do servidor: console tipo xterm (info + observações). **Não** é shell SSH — §3 rejeitou bash remoto no host de produção.
 - Hosts com app própria ficam `role=external` (inventário só): hoje `server-cripto-prod` e `65.38.120.203`. Sem enroll, cloud-init, destroy, rebuild ou A `*.corp`. A malha XVPN: control + peers mesh (incl. `data`).
 - Conta BitLaunch: `GET /user` (saldo = USD×1000) e recarga `POST /transactions` (`amountUsd` + `cryptoSymbol` BTC/LTC/ETH). Token nunca no GET.
 - Após create/register: no BitLaunch o cloud-init instala WireGuard; no manual o operador cola o bootstrap. Em ambos a chave é gerada **no host novo**, só a pública em `POST /api/servers/enroll` (público, rate-limit, em `xvpn.ihuull.com` — o host ainda não tem `wg0`). Peer mesh recebe IP na rede **infra** (`10.66.66.0/24`). Notebooks/devices vão para **users** (`10.66.80.0/24`). **Nunca** `10.10.0.0/16` nem `10.136.0.0/16`. Sem porta nova no §5. Doc: [`docs/areas/networks.md`](./docs/areas/networks.md).
@@ -848,7 +978,7 @@ Cadastro do data: **Compute → Cadastrar VPS existente** (`POST /api/servers/re
 
 **Para que serve.** Sem isso, cada hostname novo (landing, app, domínio de cliente) exige editar o Cloudflare à mão e **não** existe na VPN. O xadmin vira o Route 53 do stack: adicionar um domínio, ver os **nameservers para apontar no registrador**, criar A/CNAME/TXT, e — se quiser — o mesmo FQDN resolver em `10.66.66.1` dentro do túnel.
 
-**Como os nameservers “próprios” funcionam (v1).** Autoridade **pública** continua na Cloudflare (já tem as zonas e o token DNS-01). Ao cadastrar um domínio, o painel cria a zona e mostra os NS da conta (`*.ns.cloudflare.com`). Esses NS **são** os nameservers do stack: o dono do domínio aponta o registrador para eles. Não abrimos `:53` na `eth0` do node de controle (invariante §5 / AGENTS.md). `ns1.ihuull.com` vanity ou PowerDNS num VPS dedicado = fase posterior (porta 53 pública no §5 + host novo). `ldpops.appapisip.com` **não entra**.
+**Como os nameservers “próprios” funcionam (v1).** Autoridade **pública** continua na Cloudflare (já tem as zonas e o token DNS-01). Ao cadastrar um domínio, o painel cria a zona e mostra os NS da conta (`*.ns.cloudflare.com`). Esses NS **são** os nameservers do stack: o dono do domínio aponta o registrador para eles. Não abrimos `:53` na `eth0` do node de controle (invariante §5 / AGENTS.md). `ns1.ihuull.com` vanity ou PowerDNS num VPS dedicado = fase posterior (porta 53 pública no §5 + host novo).
 
 **Dois planos, de propósito:**
 
@@ -864,7 +994,9 @@ O xadmin **orquestra** bancos e filas no **node local** (este VPS) **e** nos ser
 - Kinds iniciais: `mongo`, `redis`, `rabbitmq`, `lb`. Extensível (postgres, minio…).
 - `ServiceInstance`: kind, projeto dono, host (`local` ou peer), bind **só `wg0`** (ou `127.0.0.1` se o consumidor for o próprio host), DNS `svc-<slug>.corp.ihuull.com`.
 - Local: `sudo xvpn-user-provision svc-apply` (mesmo sudoers da Fase 13). Malha: `xvpn-svc-agent` + token em Compute → detalhe do peer (`role=mesh` ou `runner`).
+- Mongo gerenciado: imagem Docker **`mongo:7`** (rede `xvpn-apps`, publish só `wg0`/loopback). Ubuntu 24.04 **não** tem apt `mongodb`. Container `xvpn-svc-<slug>-mongo`.
 - Mongo do **control-plane** (`127.0.0.1:27017`) é outra instância — a UI de serviços não o edita nem o publica. Gerenciado default `27018`.
+- **Database Access (Atlas-like):** no detalhe `kind=mongo`, abas Databases + Database Users. Roles nativos (`read` / `readWrite` / `dbAdmin`). Autorização: produto `managed` **ou** `ProjectMember` developer+ no projeto dono. Senha só na criação (nunca no GET). Apply via `svc-apply` action `mongo-admin` + `mongosh` no host (MVP: só `host=local`). Auth root bootstrapped no primeiro apply.
 - **Redis/Rabbit gerenciados ≠ hub do XCHAT.** §6.11 rejeitou broker para o messenger (hub in-process). Isso **não reabre**. Estes serviços são para *outros* projetos (cache, fila, dados).
 - Sem 27017 / 6379 / 5672 na `eth0` / ufw público. Bind validado: só `127.0.0.1` ou `10.66.66.0/24`.
 - LB: Nginx isolado na unit `xvpn-svc-<slug>`; porta pública nova só com linha no §5.
@@ -886,6 +1018,57 @@ Settings do xadmin configura destinos. Motor: **restic** (dedup, snapshots, OSS)
 | **XDRIVER** | Cópia extra no share | **Não** substitui off-site |
 
 O que entra no job (opt-in): Mongo control-plane, blobs do marketplace, git do forge, mídia social. UI: destinos, retenção, dry-run, último resultado. Sem SDK proprietário do Drive — só rclone. Tokens nunca no Git.
+
+### 6.20 XCONTAINERS (Docker + FQDN público)
+
+**Problema:** Compute/Servers inventaria VPS; XCODESPACES é IDE. Falta “minha instância Ubuntu” com URL estável num único IP.
+
+**Decisão:** produto `containers` (escopo admin) + API `/api/xcontainers` + UI `/admin/xcontainers` (Instâncias) + `/admin/xcontainers/settings` (política). Runtime = **um container Docker por nome** no host `control`. FQDN `https://<nome>.container.ihuull.com` via Cloudflare `A *.container` + Nginx SNI → `127.0.0.1:20000–20095` (faixa §5). Quotas: 3 por user · 50 para `super_admin` · 64 global. Helper `xc-apply` (mesmo padrão `cs-apply`). CLI **`xa`** em repo separado (`xcorp/xa`).
+
+| Item | Regra |
+|---|---|
+| Imagens | allowlist: `ubuntu:24.04`, `ubuntu:22.04`, `nginx:alpine` |
+| Publish | só `127.0.0.1`; sem ufw novo; sem `--network=host` / `--privileged` / `docker.sock` |
+| Tetos | 3/user · 50/`super_admin` · 64 global |
+| Portas extras | `nome-3000.container…` (um rótulo); allowlist 3000/3001/5000/8000/8080/8443; máx. 2; **não** `host:porta` na eth0 |
+| Console | ttyd em `xc-<nome>.corp.ihuull.com` (Nginx `10.66.66.1`, allow overlay); binário `/opt/xvpn/bin/ttyd` |
+| Página default | Nginx `error_page 502/503/504` → `/var/www/xcontainers-default/index.html` quando `:80` não responde |
+| Deploy forge | `static` (git archive do bare → `nginx:alpine`) ou `image` (`registry.corp…/org/slug:tag`); UI selecciona projecto |
+| Settings | singleton `XContainerSettings` (service token LLM); env/portas na instância |
+| Fora de escopo | K8s, Compose multi-serviço livre, SSH público, multi-host |
+
+Doc: [`docs/areas/xcontainers.md`](./docs/areas/xcontainers.md). Nginx ref: `server/deploy/nginx/containers.conf`.
+
+### 6.21 XHUB (plano de redes — separado do transporte XVPN)
+
+**Problema:** overlay (`OverlayNetwork`, `NetworkRule`, alocação `/26`, `overlay-apply`) vive no mesmo produto IAM `core` que peers/dispositivos. O produto “VPN” mistura topologia L3 com transporte WireGuard.
+
+**Decisão (Fase 76 — épico [#60](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/60)):** três papéis explícitos, **mesmo** binário `xvpn-server` (sem daemon/repo XHUB separado nesta leva; sem segundo listen WG / multi-hub):
+
+```mermaid
+flowchart LR
+  IAM[IAM_xadmin] -->|"autoriza"| XHUB[XHUB_topologia]
+  XHUB -->|"CIDR_AllowedIPs_rules"| XVPN[XVPN_transporte]
+  XVPN -->|"wg0_peers_exit"| Kernel[kernel_nft_WG]
+```
+
+| Papel | Dono | Responsabilidade |
+|---|---|---|
+| **IAM** | xadmin (scopes `User.Products`, roles) | Quem pode criar/editar redes, membership e regras. Sem produto “policy” separado. |
+| **XHUB** | produto IAM `hub` (UI **XHUB**) | Topologia: CIDRs `infra`/`users`/`cli-*`, membership, `NetworkRule`, apply nft FORWARD. Fonte da verdade de home network. |
+| **XVPN** | produto IAM `core` (UI **XVPN**; rename slug→`xvpn` = follow-up) | Transporte: peers WG, enroll, `AllowedIPs`/exit **consomem** o overlay; não inventam CIDR de tenancy. |
+
+**Estado actual vs target**
+
+| | Actual (pré-76.1) | Target (pós-76.1+) |
+|---|---|---|
+| Escopo IAM Redes | `core` | `hub` (`ProductHub`) — **entregue 76.1** |
+| Sidebar | XVPN → Redes · Dispositivos · Config | XVPN → Dispositivos · Config; **XHUB → Redes** |
+| Código overlay | `store/overlay.go` + `networks_handler.go` | mesma superfície; ownership documentado / fronteira enroll (§76.2) |
+
+**Invariantes (não mudam com XHUB):** chave privada WG só no cliente; Samba/Mongo/dnsmasq só overlay/`lo`; FORWARD default-deny; cross-cliente drop; um `51820/udp`. **Allow API cross-cliente** (duas redes com `ClientID` distintos): só `super_admin` (#64). Doc operacional: [`docs/areas/networks.md`](./docs/areas/networks.md). Issues: [#61](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/61) contrato · [#62](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/62) produto · [#63](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/63) fronteira · [#64](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/64) IAM fino.
+
+**Fora desta leva:** processo/serviço XHUB separado; multi-hub; entitlements de plano “N redes” no XPORTAL.
 
 ---
 
@@ -940,9 +1123,9 @@ sequenceDiagram
 
 ---
 
-## 9. Correção de segurança imediata recomendada (independente do resto do projeto)
+## 9. Correção de segurança imediata (apêndice histórico — Fase 0)
 
-**Aplicada na Fase 0 (ver `ROADMAP.md`).** Antes mesmo de começar a construir o XVPN, valia corrigir a ambiguidade do SSH encontrada em §1, já que ela afetava a segurança do servidor **hoje**:
+**Aplicada na Fase 0 (ver `ROADMAP.md`).** Antes de construir o XVPN, corrigiu-se a ambiguidade do SSH encontrada no diagnóstico §1:
 
 ```bash
 # Verificar o efetivo:
@@ -964,12 +1147,16 @@ Isso era de baixo risco (a chave já estava configurada, então não havia risco
 
 | Risco | Impacto | Mitigação |
 |---|---|---|
-| Wails v3 ainda em **beta** (não é v2, que é a versão estável) | Possíveis breaking changes entre versões beta | Fixar a versão exata no `go.mod`/`package.json`; acompanhar changelog antes de atualizar; a API "desktop" já é considerada estável pelo próprio time do Wails |
-| Driver `wintun` no Windows sem certificado de assinatura EV | Windows SmartScreen/antivírus pode alertar na instalação | Aceitável para uso pessoal/piloto; se for distribuir para terceiros no futuro, avaliar certificado de assinatura de código |
-| VPS é ponto único de falha (1 servidor) | Se o VPS cair, toda a VPN e os arquivos ficam inacessíveis | Aceitável para o escopo atual (uso pessoal); backups do `xvpn.db` e documentação de restauração mitigam o pior caso |
-| Termos de uso do provedor VPS quanto a atuar como "saída de internet" (proxy/exit) | Uso indevido por terceiros poderia gerar reclamações de abuso ao provedor | Como é uso pessoal (1–3 dispositivos, você mesmo), risco é baixo; ainda assim, vale checar a ToS da DigitalOcean/provedor atual |
-| Cliente atrás de CGNAT/firewall corporativo restritivo pode bloquear UDP | Falha de conexão em certas redes | WireGuard usa só UDP; documentar isso como limitação conhecida; porta pode ser trocada de `51820` para uma menos filtrada (ex. `443/udp`) se necessário no futuro |
-| Samba tem histórico de vulnerabilidades quando exposto à internet | Risco alto **se mal configurado** | Mitigado por design (§3.4): bind exclusivo em `wg0`, nunca no firewall público |
+| Wails v3 ainda em **beta** | Breaking changes no cliente desktop | Fixar versão no `go.mod`/`package.json`; changelog antes de bump |
+| Driver `wintun` sem assinatura EV | SmartScreen no Windows | Piloto interno OK; certificado se distribuição externa (70.4 cancelada) |
+| **Single-node = SPOF** | Queda do `.100` derruba VPN, forge, containers, DNS | Deixa de ser “aceitável”; data plane multi-node (Fase 79) + backup off-site (#19) + restore drill |
+| **Exit node partilhado** | Abuso / reclamação no provedor VPS | Processo de abuso + ToS; rate/ACL por cliente; revogar peer rápido |
+| **Trust-domain VPN** (Samba guest, ttyd sem JWE) | Tenant malicioso lê shares / consoles de outros | Isolamento de tenant (Fase 79); revogar “VPN = auth” para storage/console |
+| Workloads no **mesmo kernel** do control-plane | Escape de container = plataforma inteira | Control ≠ data plane (Fase 79); tetos cgroup; sem `docker.sock` no codespace |
+| Cliente atrás de CGNAT/firewall bloqueia UDP | Sem túnel | Documentar; futuro `443/udp` se necessário |
+| Samba exposto à internet | RCE histórico | Bind só `wg0` (§3.4) — invariante |
+| Fatura sem **metering** | Cobrança inventada / reescrever billing | `UsageRecord` antes de gateway (#57 reformulada) |
+| Auth só JWE humano | CLI/SDK/Terraform frágeis | Service accounts + `/api/v1` (Fase 77) |
 
 ---
 
@@ -1058,6 +1245,12 @@ Convenções de nomenclatura de pasta usadas de propósito, para ficar previsív
 | **42. CI** | Runners peers + artifacts XDRIVER | Job não roda no PID do xvpn-server |
 | **42.1 Actions GitHub-like** | lista/detalhe/aprovação no XGIT | MR de developer espera Approve and run |
 | **42.2 New workflow** | galeria `actions/new?category=` | Configure grava `.xvpn-ci.sh` |
+| **69.7 Actions paginação** | `GET …/jobs?page=` + `PaginationBar` na lista | `[x]` contrato paginado + Running now separado |
+| **69. Multi-workflow Actions** | `.github/workflows/*.yml` + `act` no peer runner | mesmo YAML do GitHub; sem `.sh` |
+| **71.0 Actions checks** | required checks = nomes de **job** GHA (além de workflow) | residual vs GitHub; ver ROADMAP 71.0 |
+| **71.1 CI runner image** | `xcorp/xvpn:ci-*` em `registry.corp` + `XVPN_ACT_PLATFORMS` | §6.15; complementa Fase 60 |
+| **71.2 CI per repo** | `act_platforms` por project + `XVPN_RUNNER_WORKERS` | §6.15; complementa 71.1 |
+| **47.1 PR UX residual** | Compare → Create, `commit/:sha`, Markdown autolink | esqueleto 47 já `[x]` |
 | **43. Serviços orquestrados** | mongo/redis/rabbit/lb no local e na malha | Bind só wg0; control-plane Mongo intocado |
 | **44. Backups externos** | restic+rclone no Settings | Destino off-site configurável |
 | **45.1–45.2 Packages** | npm + generic + PyPI no `xgit.corp` | Sem Harbor; só VPN |
@@ -1083,7 +1276,7 @@ Convenções de nomenclatura de pasta usadas de propósito, para ficar previsív
 | **56. Demo ports** | `demo-<nome>.corp` → VIP `.254` → DNAT `:*` no container | só VPN; não é o Ports da Microsoft |
 | **57. Canário Flask** | repo `teste` + Flask + PTY ao vivo + Ports `/proc` | smoke-test demo-*; CI client condicional |
 
-Estimativa de esforço (uma pessoa, dedicação parcial): 6–10 semanas para o conjunto completo (fases 0–8). As fases 2–4 são as mais longas. Fases 35–57 são o ciclo xadmin + UX do forge; **58–64** são org `<org>/<slug>`, registries, Pages/Wiki, Security, Agents e detect. Detalhe no `ROADMAP.md`.
+Estimativa de esforço (uma pessoa, dedicação parcial): 6–10 semanas para o conjunto completo (fases 0–8). As fases 2–4 são as mais longas. Fases 35–57 são o ciclo xadmin + UX do forge; **58–64** são org `<org>/<slug>`, registries, Pages/Wiki, Security, Agents e detect; **69** fecha Actions multi-workflow no XGIT (origem canónica deixa de ser o GitHub). Detalhe no `ROADMAP.md`.
 
 ---
 
@@ -1131,6 +1324,37 @@ O `CHANGELOG.md` na raiz do monorepo **não** é substituído pelos changelogs p
 
 ---
 
+### 13.6 Actions secrets e variáveis (Fase 69.3)
+
+No Settings de cada repositório, Maintainer+ administra entradas `ProjectEnv` para workflows. Secrets são write-only na UI; variáveis não secretas podem ser exibidas a quem tem permissão de leitura. O claim autenticado entrega secrets via `act --secret` e variáveis via `act --env`; nomes reservados e valores inválidos são rejeitados, e os valores não entram em logs, auditoria ou no Git. O endpoint legado de Codespaces permanece compatível.
+
+### 13.7 Releases e tags no XGIT (Fase 69.4) — **feito**
+
+**Estado:** tags nativas + **REST** GitHub v3 em `/api/v3` (alias `/repos/...`) + **GraphQL** + Git Data API. Smoke `release-please` no runner **OK** (PR `autorelease: pending`).
+
+| Camada | Path | Status |
+|---|---|---|
+| Tags leves | `POST /api/projects/:org/:slug/tags` | feito |
+| REST Octokit | `/api/v3/repos/...` | feito |
+| GraphQL Octokit | `POST /api/graphql` (e `/graphql`) | **feito + smoke release-please OK** |
+
+**Subset GraphQL mínimo** (espelhar queries de `googleapis/release-please` `src/github-api.ts`):
+
+1. `repository(owner, name) { defaultBranchRef { name } }`
+2. `ref(qualifiedName) { target { ... on Commit { history { nodes { oid message associatedPullRequests { nodes { number title baseRefName headRefName labels { nodes { name } } } } } } } } }`
+3. `pullRequests(baseRefName, states, orderBy) { nodes { number title body mergeCommit { oid } files { nodes { path } } labels { nodes { name } } } pageInfo }`
+4. Histórico de releases/tags o suficiente para “commits since last release”
+
+**Não** implementar o schema GraphQL inteiro do GitHub — só o que o release-please chama. Critério de saída: workflow `release-please.yml` via `act` abre/atualiza PR `autorelease: pending` em `xgit.corp`.
+
+### 13.8 `workflow_dispatch` (Fase 69.5)
+
+A sidebar de Actions oferece execução manual para workflows YAML que declaram `workflow_dispatch`. O endpoint `POST /api/projects/:org/:slug/actions/:workflow/dispatch` aceita `{ref}`, exige developer+ e cria um `CiJob` com evento `workflow_dispatch`; o runner executa o mesmo YAML via `act`.
+
+### 13.9 Cliente oficial XGIT
+
+O tooling `xg` (equivalente operacional ao `gh` **no forge**, não no GitHub.com) tem origem canônica e única em `rootkit-lab/x-cli` (`cmd/xg`, épico #183); o espelho `server/cmd/xg` foi removido (#184) e a CI (`release-client.yml`, `cursor-pr-review.py`) usa o `xg` assado na imagem `registry.corp.ihuull.com/xcorp/xvpn:ci-*` (permanente = self-update via service account, #184). `xg auth login` autentica pelo XAUTH e grava o JWE apenas em `~/.config/xg/token` com modo `0600`; `XGIT_TOKEN` é override de automação. Comandos: `xg auth status`, `xg repo view`, `xg pr list|create|merge`, `xg tag create`, **`xg release view|create|upload`**, `xg actions list|view|run|log|cancel|approve|rerun`; `xg push`/`xg pull` delegam ao Git. Workflows de release (`release-client.yml`, `release-chat.yml`) publicam assets com **`xg release`**, não com `gh` — o subset REST `/api/v3` permanece só para `release-please`/Octokit. Agentes devem usar XGIT por padrão e não abrir PRs ou merges no GitHub.
+
 ## 14. Estado e próximos passos
 
 **MVP (Fases 0–8) concluído (2026-08-13).** Produção: VPS, WireGuard, control-plane + painel, cliente Linux, empacotamento, Samba/FileBrowser só em `wg0`, logs/métricas.
@@ -1164,8 +1388,9 @@ O `CHANGELOG.md` na raiz do monorepo **não** é substituído pelos changelogs p
 | Persistência | Mongo control-plane `127.0.0.1:27017` se `XVPN_MONGO_URI`; senão SQLite (testes/CI). Serviços gerenciados são outras instâncias (§6.18) |
 | Forge (58–64) | Path `<org>/<slug>` (org seed `xcorp`). Packages (npm/PyPI/Maven/NuGet/gem) em `xgit.corp`; containers em `registry.corp` (`127.0.0.1:5000`); Pages via Go em `pages.corp/<org>/<slug>/`; Wiki / Security / Agents no repo. Deployado no VPS |
 | IAM / ACL | Quatro camadas em §6.7. XADMIN gerencia identidade e política; apps consomem |
-| landpages-ops | `ldpops.appapisip.com` — não muda |
 
 **Fase 30 — design system:** `shared/ui` (SASS) é a fonte de tokens; painel web, xvpn e xchat importam o mesmo color system. Catálogo em `shared/ui/COMPONENTS.md`.
 
-Aplicar no VPS pelos runbooks (Cloudflare, dnsmasq, Mongo) **sem** ligar Mongo no mesmo instante que o binário JWE. Fluxo: branch → PR → squash (`CONTRIBUTING.md`). Backlog (Windows real, `LICENSE`) permanece no `ROADMAP.md`.
+**Reformulação plataforma (2026-08-29):** §2 objectivo + premissas revogadas; §6.0 contrato (`/api/v1`, resource IDs, service accounts, quotas, metering, região, control≠data); §10 riscos multi-tenant. ROADMAP Fases **74** (XPORTAL — entregue via #48–#56), **75** (Billing), **77** (fundação API [#66](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/66)), **78** (metering [#67](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/67)), **79** (data plane [#68](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/68)), **80** (object storage / legal [#69](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/69)). XHUB = Fase **76**. Carta docs: [#65](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/65). P0 seguinte: **77**.
+
+Aplicar no VPS pelos runbooks (Cloudflare, dnsmasq, Mongo) **sem** ligar Mongo no mesmo instante que o binário JWE. Fluxo: branch → PR → squash (`CONTRIBUTING.md`). Backlog (Windows E2E #1) permanece no `ROADMAP.md` — não é P0 de plataforma.

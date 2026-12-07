@@ -33,6 +33,11 @@ type Entry struct {
 	IsDir   bool   `json:"is_dir"`
 	Size    int64  `json:"size"`
 	ModTime int64  `json:"mod_time"`
+	// TargetRoot, se preenchido, é um atalho de hub: a UI muda o root
+	// em vez de navegar path dentro de shared (ex.: home, project:org/slug).
+	TargetRoot string `json:"target_root,omitempty"`
+	// Virtual marca pastas/atalhos do hub que não existem no disco de [shared].
+	Virtual bool `json:"virtual,omitempty"`
 }
 
 func validUsername(name string) bool {

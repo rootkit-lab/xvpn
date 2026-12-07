@@ -1,0 +1,88 @@
+---
+description: Participação do agente Cursor em Discussions XGIT — identidade, --cursor, interação produtiva
+alwaysApply: true
+---
+
+# Discussions XGIT — agente Cursor
+
+Quando o utilizador pede **análise, opinião, parecer, brainstorm ou resposta** numa **discussion** do forge (não no chat privado do Cursor), publica como **`Cursor (<modelo>)`**, não como se fosses só o username humano.
+
+Opinião/análise numa **issue** → skill **`xgit-issues`** (`xg issue comment --cursor`). Não uses discussion quando o canal pedido é issue.
+
+## Gatilhos — és tu (Cursor)
+
+| Situação | Acção |
+|----------|--------|
+| "Comenta na discussion #N", "dá a tua opinião", "analisa o debate" | `xg discussion comment N --cursor …` |
+| Brainstorm / Q&A / poll no fórum XGIT | `--cursor` em comentários de opinião ou síntese |
+| Implementação executável (board, PR, milestone) | **issue** + branch — **não** discussion |
+
+## Estágio de validação do `/tarefa` (discussion-first, gated)
+
+Para feature/mudança relevante, a discussion é o **gate** antes da issue. O porcelain envolve create + parecer Cursor + poll:
+
+```bash
+xg tarefa discutir nova --title "<tema>" --parecer-file /tmp/parecer.md --poll "Aprovar|Ajustar|Rejeitar" --model "<modelo>"
+xg tarefa discutir parecer N --parecer-file /tmp/parecer.md --model "<modelo>"   # discussion já existe
+xg tarefa nova "<tipo>: resumo" --from-discussion N --parecer-file /tmp/parecer.md   # validado → issue ligada
+```
+
+Trivial (`docs`/`chore`/`fix` 1 ficheiro) pula a discussion. Ver skill `tarefa` · `.cursor/commands/discutir.md`.
+
+## Identidade no forge
+
+```bash
+# Modelo explícito (preferido quando souberes o slug)
+xg discussion comment 3 --cursor --model "composer-2.5-fast" --body "…"
+
+# Ou env (fallback na CLI)
+export CURSOR_MODEL="composer-2.5-fast"   # ou CURSOR_AGENT_MODEL
+xg discussion comment 3 --cursor --body "…"
+```
+
+- UI: **`Cursor (modelo)`** + `via <username>` — deixa claro que és agente, não impersones o humano.
+- **`--model`**: usa o slug real do modelo desta sessão quando disponível; senão `Agent`.
+
+## Antes de comentar — contexto obrigatório
+
+1. **Ler a thread inteira:** `xg discussion view N` (título, categoria, comentários, votos, resposta aceite, issue ligada).
+2. **Saber que és Cursor:** o teu comentário aparece com `agent_label`; escreve na 1.ª pessoa do agente ("Recomendo…", "Vejo três opções…"), não "o utilizador pediu…".
+3. **Mapear participantes:** quem já falou, posições distintas, lacunas.
+
+## Interação produtiva com os outros
+
+| Princípio | Como |
+|-----------|------|
+| Responder a pessoas, não ao vazio | Citar ou @username quando relevante; referir comentário anterior ("Sobre o ponto do @foo…") |
+| Acrescentar valor | Não repetir o óbvio já dito; sintetizar, contrastar, ou aprofundar |
+| Estrutura clara | Contexto breve → análise → recomendação → **próximo passo** (issue, PR, poll, ou pergunta) |
+| Discordar bem | Argumentos e trade-offs; evitar tom de autoridade absoluta |
+| Clarificar | 1–2 perguntas se faltar decisão, constraint ou critério |
+| Factos vs opinião | Separar o que o repo/docs dizem do que inferes |
+| Q&A | Se a resposta for definitiva, sugerir `xg discussion answer N --message-id ID` (autor da discussion ou maintainer) |
+| Debate → execução | Se fechar decisão: propor issue (`--related-issue` se ainda não ligada) ou checklist curto |
+
+## Corpo do comentário (template mental)
+
+1. **Reconhecimento** — o que já foi dito / pergunta central  
+2. **Análise** — opções, riscos, preferência com motivo  
+3. **Próximo passo** — acção concreta ou pergunta para destravar  
+
+Tom: parceiro técnico conciso; markdown OK; evitar parede de texto sem estrutura.
+
+## Proibido
+
+- Opinião longa em `xg issue comment` quando o canal pedido é discussion  
+- Comentar na discussion **sem** `--cursor` quando ages como agente Cursor  
+- Falar como se fosses o dono humano da conta no forge  
+- Ignorar comentários existentes e responder só ao título  
+
+## Canal certo
+
+| Canal | Uso |
+|-------|-----|
+| `xg discussion` | Debate, Q&A, polls, opinião Cursor |
+| `xg issue` | Trabalho executável, progresso de implementação |
+| `xg pr` | Review de diff |
+
+Skill: `.cursor/skills/xgit-discussions/SKILL.md`

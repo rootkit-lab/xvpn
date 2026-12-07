@@ -45,11 +45,16 @@ Passo a passo:
    - `security/<descrição-curta>` — mudanças relacionadas a hardening/segurança
    - `docs/<descrição-curta>` — documentação pura (sem mudança de código/infra)
 4. Faça commits pequenos e coerentes nessa branch (ver convenção de commits abaixo).
-5. Atualize o [`ROADMAP.md`](./ROADMAP.md) marcando os checkboxes concluídos **na mesma branch/PR**, não depois. Mantenha o [`TASKS.md`](./TASKS.md) da branch alinhado (skill `tasks`).
+5. Atualize o [`ROADMAP.md`](./ROADMAP.md) marcando os checkboxes concluídos **na mesma branch/PR**, não depois. Mantenha a **issue XGIT** alinhada via `xg issue comment` (skill `tasks` / `xvpn-branch-task`). Ver [`docs/XGIT-WORKFLOW.md`](./docs/XGIT-WORKFLOW.md).
 6. Se a mudança alterar uma decisão de arquitetura documentada no [`PLAN.md`](./PLAN.md), atualize o `PLAN.md` também, na mesma branch (e `docs/areas/` se for área específica).
-7. Envie a branch (`git push -u origin <branch>`) e abra um Pull Request (`gh pr create` ou pela interface do GitHub) — mesmo trabalhando sozinho. O PR é onde você revisa o próprio diff completo antes de consolidar; é isso, não a aprovação de terceiros, que dá o valor em uso solo.
-8. Faça o merge do PR via **squash merge** (`gh pr merge --squash --delete-branch`, ou o botão equivalente no GitHub) — mantém a `main` com histórico linear, um commit por PR.
-9. Sincronize sua `main` local (`git checkout main && git pull --ff-only`) e remova a branch local (`git branch -d <branch>`).
+7. Envie a branch (`git push -u origin <branch>`) e abra um Pull Request via **`xg pr create`** (forge XGIT) — body com `Closes #N`. Skill `ship-pr`. Mesmo trabalhando sozinho, o PR é o checkpoint do diff completo.
+8. Faça o merge do PR via **squash merge** (`xg pr merge --squash --delete-branch`, skill `land-pr`).
+9. Feche a issue (`xg issue close N`) e sincronize a `main` local (`git checkout main && git pull --ff-only`).
+
+> **Atalho ágil (preferido):** os passos 1–9 colapsam em dois comandos, sem furar a proteção da `main`:
+> `/tarefa <o que fazer>` (faixa + dedup abertas/fechadas + issue + branch, via `xg tarefa`) e, ao terminar,
+> `/entregar "<tipo>: título" "Closes #N …"` (push + PR + espera CI + squash-merge + fecha issue + sync, via `xg entregar`).
+> A `main` continua protegida: `/entregar` cria o PR e mergeia por squash — não commita direto. Skills `tarefa` / `entregar`.
 
 ### Por que PR mesmo trabalhando sozinho?
 
@@ -90,10 +95,12 @@ O que isso muda no seu dia a dia:
 
 Este projeto tem [Agent Skills](https://docs.cursor.com/) (`.cursor/skills/`) que automatizam os passos acima — prefira usá-las a repetir os comandos manualmente:
 
-- **`start-task`** — cria uma branch a partir de `main` atualizada, seguindo a convenção de nome acima.
-- **`tasks`** — cria/atualiza `TASKS.md` amarrado à branch/PR (checklist da tarefa atual).
-- **`ship-pr`** — dá push, mostra o checklist abaixo como lembrete, e abre o PR (validando que o título segue Conventional Commits).
-- **`release-status`** — mostra as PRs de release pendentes do `release-please` e o changelog de cada uma.
+- **`xvpn-branch-task`** — cria issue XGIT + branch antes de codificar (command `/criar-task`).
+- **`start-task`** — cria branch a partir de `main` actualizada (se a issue já existir).
+- **`tasks`** — consulta/actualiza issue XGIT da branch/PR (progresso, critério de aceite).
+- **`ship-pr`** — push, checklist pré-PR, abre PR no XGIT (`Closes #N`).
+- **`land-pr`** — squash-merge no XGIT e sincroniza clone local.
+- **`release-status`** — PRs de release pendentes do `release-please`.
 
 ## Antes de abrir PR / finalizar uma tarefa
 
@@ -101,9 +108,10 @@ Este projeto tem [Agent Skills](https://docs.cursor.com/) (`.cursor/skills/`) qu
 - [ ] Lint/format do frontend (`eslint`/`prettier`) limpos quando aplicável
 - [ ] Nenhum segredo (chave privada, token, senha) commitado — confira `git diff` antes do commit (o hook `.githooks/pre-commit` bloqueia os casos mais óbvios, mas não é infalível)
 - [ ] Nenhum artefato de build (binário, `dist/`, instalador) commitado — ver convenção em [`PLAN.md` §11.1](./PLAN.md#111-convenção-de-build-e-artefatos-o-que-é-gerado-onde-fica-é-commitado)
-- [ ] Nenhuma porta/serviço novo exposto publicamente sem estar registrado em [`PLAN.md` §5](./PLAN.md#5-alocação-de-rede-portas-e-domínios-registro-para-não-colidir-com-landpages-ops)
+- [ ] Nenhuma porta/serviço novo exposto publicamente sem estar registrado em [`PLAN.md` §5](./PLAN.md#5-alocação-de-rede-portas-e-domínios)
 - [ ] Checkboxes relevantes do `ROADMAP.md` atualizados
 - [ ] Se mexeu em Samba/FileBrowser/firewall no VPS: rodar a skill `vps-security-audit` para confirmar que nada ficou exposto por engano
+- [ ] **Issue XGIT** actualizada (`xg issue comment`) e body do PR com `Closes #N`
 - [ ] **Título do PR segue Conventional Commits** — ele vira o commit final na `main` (squash merge) e é o que o `release-please` usa para determinar a próxima versão do componente
 
 ## Testando localmente

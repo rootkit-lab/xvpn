@@ -1,0 +1,94 @@
+# Deploy production xvpn-server via Action (Fase 71.4 / issue #58).
+#
+# O job corre no container act do runner: o restart do systemd xvpn-server
+# no host NÃO mata este job. O finish do CiJob tem retry no xvpn-runner.
+#
+# Pré-requisitos: ver docs/runbooks/deploy-xvpn-server.md § Action.
+# Auth SSH: ProjectEnv secret XVPN_DEPLOY_SSH_KEY (+ var opcional XVPN_DEPLOY_HOST).
+name: deploy-xvpn-server
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Componentes (server|runner|all|auto|…)
+        required: false
+        default: server
+        type: string
+      force:
+        description: "true para --force (modo local); ignore no remote"
+        required: false
+        default: "false"
+        type: string
+
+concurrency:
+  group: deploy-xvpn-server
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Instala OpenSSH client (act)
+        run: |
+          # Container act do xvpn-runner muitas vezes nao traz ssh(1).
+          if command -v ssh >/dev/null 2>&1; then
+            echo "ssh ja disponivel: $(command -v ssh)"
+            exit 0
+          fi
+          SUDO=""
+          if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
+          $SUDO apt-get update -qq
+          $SUDO apt-get install -y --no-install-recommends openssh-client
+      - name: Deploy remoto (sobrevive ao restart do host API)
+        env:
+          ONLY: ${{ inputs.only }}
+          FORCE: ${{ inputs.force }}
+          XVPN_DEPLOY_HOST: ${{ vars.XVPN_DEPLOY_HOST }}
+          XVPN_DEPLOY_SSH_KEY: ${{ secrets.XVPN_DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          # Mesmo default que deploy.sh — NÃO usar 127.0.0.1: o container act
+          # não partilha ~/.ssh do host nem network host (issue #208 / job #1791).
+          HOST="${XVPN_DEPLOY_HOST:-root@66.29.147.100}"
+          ONLY="${ONLY:-server}"
+          echo "=== deploy Action only=${ONLY} host=${HOST} ==="
+
+          if [ -z "${XVPN_DEPLOY_SSH_KEY:-}" ]; then
+            echo "ERROR: secrets.XVPN_DEPLOY_SSH_KEY is empty." >&2
+            echo "" >&2
+            echo "The act container has no host ~/.ssh. Set ProjectEnv secret" >&2
+            echo "XVPN_DEPLOY_SSH_KEY (OpenSSH private key authorized on the deploy" >&2
+            echo "host) and optionally var XVPN_DEPLOY_HOST (default:" >&2
+            echo "root@66.29.147.100, same as deploy.sh)." >&2
+            echo "" >&2
+            echo "See docs/runbooks/deploy-xvpn-server.md § Action." >&2
+            exit 1
+          fi
+
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          # Preserve newlines in the PEM/OpenSSH key from ProjectEnv.
+          printf '%s\n' "$XVPN_DEPLOY_SSH_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+
+          FORCE_FLAG=""
+          if [ "${FORCE:-false}" = "true" ]; then FORCE_FLAG="--force"; fi
+          # SSH para o hub — o container act não partilha PID/systemd com o host.
+          # O script no host faz: maintenance on → build/swap/restart → health → maintenance off.
+          ssh -i "$KEY_FILE" -o IdentitiesOnly=yes \
+            -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            "${HOST}" \
+            "ONLY=${ONLY} FORCE_FLAG='${FORCE_FLAG}' bash -s" <<'REMOTE'
+          set -euo pipefail
+          SRC=/opt/xvpn/src/xvpn
+          test -d "$SRC/.git"
+          cd "$SRC"
+          git fetch origin main
+          git checkout main
+          git pull --ff-only origin main
+          # shellcheck disable=SC2086
+          .cursor/skills/deploy-xvpn-server/scripts/deploy.sh \
+            --mode remote --only "${ONLY}" ${FORCE_FLAG}
+          REMOTE
+          echo "=== deploy Action OK ==="

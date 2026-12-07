@@ -107,3 +107,70 @@ func TestWorkProjectKanbanLifecycle(t *testing.T) {
 		t.Fatalf("guest item: %d", rec.Code)
 	}
 }
+
+func TestWorkProjectLargeBoardAuthorsBatched(t *testing.T) {
+	app, router, adminTok := setupGitApp(t)
+	reporter := createTestUserWithRole(t, app, "rep80", "senha-rep-ok-1", store.RoleMember)
+	repTok := loginAndGetToken(t, app, router, "rep80", "senha-rep-ok-1")
+
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{Org: "xcorp", Slug: "board80", Name: "Board80"}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	var created projectResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	rec = doJSON(t, router, http.MethodPut, "/api/projects/xcorp/board80/members", setProjectMembersRequest{
+		Members: []projectMemberIn{
+			{UserID: created.Members[0].UserID, Role: store.ProjectRoleOwner},
+			{UserID: reporter.ID, Role: store.ProjectRoleReporter},
+		},
+	}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("members: %d", rec.Code)
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/board80/work-projects", createWorkProjectRequest{
+		Title: "Backlog", Template: "kanban",
+	}, repTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("board: %d %s", rec.Code, rec.Body.String())
+	}
+
+	const n = 80
+	for i := 0; i < n; i++ {
+		rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/board80/work-projects/1/items", createWorkItemRequest{
+			Title:  "card",
+			Column: "Todo",
+		}, repTok)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("item %d: %d %s", i, rec.Code, rec.Body.String())
+		}
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/projects/xcorp/board80/work-projects/1", nil, repTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("view: %d %s", rec.Code, rec.Body.String())
+	}
+	var wp workProjectJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &wp); err != nil {
+		t.Fatal(err)
+	}
+	if len(wp.Items) != n {
+		t.Fatalf("items=%d want %d", len(wp.Items), n)
+	}
+	for i, it := range wp.Items {
+		if it.Author != "rep80" {
+			t.Fatalf("item[%d] author=%q want rep80", i, it.Author)
+		}
+	}
+
+	col := "In Progress"
+	rec = doJSON(t, router, http.MethodPatch, "/api/projects/xcorp/board80/work-projects/1/items/1", patchWorkItemRequest{
+		Column: &col,
+	}, repTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("move: %d %s", rec.Code, rec.Body.String())
+	}
+}

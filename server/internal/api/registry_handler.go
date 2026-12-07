@@ -1,6 +1,7 @@
 package api
 
 import (
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -149,15 +150,23 @@ func (a *App) handleRegistryAuth(c *gin.Context) {
 	}
 	repo := parseRegistryV2Repo(uri)
 	write := method != http.MethodGet && method != http.MethodHead
-	if !a.registryAllowRepo(c, user, repo, write) {
+	allow := a.registryAllowRepo(c, user, repo, write)
+	if !allow {
+		slog.Info("registry.auth deny",
+			"user", user.Username, "repo", repo, "method", method, "write", write, "uri", uri)
+		// Decisão de ACL — status 403 (não 401). 401 aqui confundia diagnóstico (#185).
 		c.AbortWithStatus(http.StatusForbidden)
 		return
 	}
 	if from := parseRegistryMountFrom(uri); from != "" {
 		if !a.registryAllowRepo(c, user, from, false) {
+			slog.Info("registry.auth deny mount",
+				"user", user.Username, "repo", repo, "from", from, "method", method, "uri", uri)
 			c.AbortWithStatus(http.StatusForbidden)
 			return
 		}
 	}
+	slog.Debug("registry.auth allow",
+		"user", user.Username, "repo", repo, "method", method, "write", write)
 	c.Status(http.StatusOK)
 }

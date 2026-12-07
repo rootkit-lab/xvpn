@@ -42,10 +42,28 @@ func backfillInitialRoles(db *gorm.DB) error {
 // LogAudit grava uma entrada de auditoria. Erros de auditoria são logados
 // pelo chamador, mas nunca devem interromper a operação principal.
 func (s *Store) LogAudit(actor, action, detail string) error {
+	return s.LogAuditEntry(AuditEntry{Actor: actor, Action: action, Detail: detail})
+}
+
+// AuditEntry is a structured audit row (Fase 77 — ClientID + machine actor).
+type AuditEntry struct {
+	Actor    string
+	Action   string
+	Detail   string
+	ClientID *uint
+	AuthKind string
+	ActorID  string
+}
+
+// LogAuditEntry persists a structured audit entry.
+func (s *Store) LogAuditEntry(e AuditEntry) error {
 	return s.DB.Create(&AuditLog{
-		Actor:     actor,
-		Action:    action,
-		Detail:    detail,
+		Actor:     e.Actor,
+		Action:    e.Action,
+		Detail:    e.Detail,
+		ClientID:  e.ClientID,
+		AuthKind:  e.AuthKind,
+		ActorID:   e.ActorID,
 		CreatedAt: time.Now(),
 	}).Error
 }

@@ -104,6 +104,30 @@ func (c *Client) run(ctx context.Context, subcmd, username, stdin string, extraA
 	return nil
 }
 
+// ApplyXEC2SSHInject runs virt-customize ssh-inject as root (libguestfs — issue #147).
+func (c *Client) ApplyXEC2SSHInject(ctx context.Context, payload string) error {
+	if c.binaryPath == "" {
+		return ErrBinaryMissing
+	}
+	args := []string{"-n", c.binaryPath, "xec2-ssh-inject"}
+	out, err := c.executor(ctx, "sudo", args, payload)
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			msg := strings.TrimSpace(string(out))
+			if msg == "" {
+				msg = fmt.Sprintf("xvpn-user-provision xec2-ssh-inject falhou (exit %d)", exitErr.ExitCode())
+			}
+			return fmt.Errorf("%s: %w", msg, err)
+		}
+		if strings.Contains(err.Error(), "no such file") || strings.Contains(strings.ToLower(err.Error()), "not found") {
+			return ErrBinaryMissing
+		}
+		return fmt.Errorf("executando sudo: %w", err)
+	}
+	return nil
+}
+
 // Create provisiona a conta Unix (sem habilitar SFTP/Samba). Idempotente.
 func (c *Client) Create(ctx context.Context, username string) error {
 	return c.run(ctx, "create", username, "")
@@ -192,8 +216,31 @@ func (c *Client) ApplyCodespace(ctx context.Context, payload string) error {
 	return nil
 }
 
-// ApplySvc aplica ou para um serviço gerenciado (Fase 43). payload é
-// o JSON validado pelo painel (provision.SvcSpec).
+// ApplyXContainer cria/liga/para/apaga instância XCONTAINERS (Fase 72).
+func (c *Client) ApplyXContainer(ctx context.Context, payload string) error {
+	if c.binaryPath == "" {
+		return ErrBinaryMissing
+	}
+	args := []string{"-n", c.binaryPath, "xc-apply"}
+	out, err := c.executor(ctx, "sudo", args, payload)
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			msg := strings.TrimSpace(string(out))
+			if msg == "" {
+				msg = fmt.Sprintf("xvpn-user-provision xc-apply falhou (exit %d)", exitErr.ExitCode())
+			}
+			return fmt.Errorf("%s: %w", msg, err)
+		}
+		if strings.Contains(err.Error(), "no such file") || strings.Contains(strings.ToLower(err.Error()), "not found") {
+			return ErrBinaryMissing
+		}
+		return fmt.Errorf("executando sudo: %w", err)
+	}
+	return nil
+}
+
+// ApplyOverlay aplica FORWARD overlay (Fase redes).
 func (c *Client) ApplyOverlay(ctx context.Context, payload string) error {
 	if c.binaryPath == "" {
 		return ErrBinaryMissing
@@ -217,9 +264,62 @@ func (c *Client) ApplyOverlay(ctx context.Context, payload string) error {
 	return nil
 }
 
-func (c *Client) ApplySvc(ctx context.Context, payload string) error {
+// ApplyXEC2SG applies nft FORWARD filters for XEC2 security groups (issue #154).
+func (c *Client) ApplyXEC2SG(ctx context.Context, payload string) error {
 	if c.binaryPath == "" {
 		return ErrBinaryMissing
+	}
+	args := []string{"-n", c.binaryPath, "xec2-sg-apply"}
+	out, err := c.executor(ctx, "sudo", args, payload)
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			msg := strings.TrimSpace(string(out))
+			if msg == "" {
+				msg = fmt.Sprintf("xvpn-user-provision xec2-sg-apply falhou (exit %d)", exitErr.ExitCode())
+			}
+			return fmt.Errorf("%s: %w", msg, err)
+		}
+		if strings.Contains(err.Error(), "no such file") || strings.Contains(strings.ToLower(err.Error()), "not found") {
+			return ErrBinaryMissing
+		}
+		return fmt.Errorf("executando sudo: %w", err)
+	}
+	return nil
+}
+
+// ApplyXEC2Egress applies MASQUERADE for XEC2 guests → wan0 (issue #160).
+func (c *Client) ApplyXEC2Egress(ctx context.Context) error {
+	if c.binaryPath == "" {
+		return ErrBinaryMissing
+	}
+	args := []string{"-n", c.binaryPath, "xec2-egress-apply"}
+	out, err := c.executor(ctx, "sudo", args, "")
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			msg := strings.TrimSpace(string(out))
+			if msg == "" {
+				msg = fmt.Sprintf("xvpn-user-provision xec2-egress-apply falhou (exit %d)", exitErr.ExitCode())
+			}
+			return fmt.Errorf("%s: %w", msg, err)
+		}
+		if strings.Contains(err.Error(), "no such file") || strings.Contains(strings.ToLower(err.Error()), "not found") {
+			return ErrBinaryMissing
+		}
+		return fmt.Errorf("executando sudo: %w", err)
+	}
+	return nil
+}
+
+func (c *Client) ApplySvc(ctx context.Context, payload string) error {
+	_, err := c.ApplySvcOut(ctx, payload)
+	return err
+}
+
+func (c *Client) ApplySvcOut(ctx context.Context, payload string) (string, error) {
+	if c.binaryPath == "" {
+		return "", ErrBinaryMissing
 	}
 	args := []string{"-n", c.binaryPath, "svc-apply"}
 	out, err := c.executor(ctx, "sudo", args, payload)
@@ -230,14 +330,14 @@ func (c *Client) ApplySvc(ctx context.Context, payload string) error {
 			if msg == "" {
 				msg = fmt.Sprintf("xvpn-user-provision svc-apply falhou (exit %d)", exitErr.ExitCode())
 			}
-			return fmt.Errorf("%s: %w", msg, err)
+			return "", fmt.Errorf("%s: %w", msg, err)
 		}
 		if strings.Contains(err.Error(), "no such file") || strings.Contains(strings.ToLower(err.Error()), "not found") {
-			return ErrBinaryMissing
+			return "", ErrBinaryMissing
 		}
-		return fmt.Errorf("executando sudo: %w", err)
+		return "", fmt.Errorf("executando sudo: %w", err)
 	}
-	return nil
+	return strings.TrimSpace(string(out)), nil
 }
 
 // ApplyGitSSHKeys reescreve o authorized_keys do usuário Unix git

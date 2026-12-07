@@ -31,7 +31,8 @@ func allModels() []any {
 	return []any{
 		&User{}, &Device{}, &ForgeSSHKey{}, &InviteToken{}, &AuditLog{}, &WaitlistEntry{},
 		&App{}, &AppVersion{}, &AppAsset{}, &AppAccess{},
-		&PanelSettings{}, &ForgeSettings{}, &CodespaceSettings{},
+		&PanelSettings{}, &ForgeSettings{}, &CodespaceSettings{}, &XContainerSettings{},
+		&LLMProvider{}, &LLMModel{},
 		&DNSSettings{}, &DNSRecord{},
 		&CloudflareAccount{}, &PublicZone{}, &PublicRecord{},
 		&SocialProfile{}, &Follow{}, &SocialGroup{}, &SocialGroupMember{},
@@ -39,14 +40,26 @@ func allModels() []any {
 		&SocialAttachment{}, &Story{}, &StoryView{},
 		&SocialPost{}, &SocialPostStar{}, &SocialPostComment{},
 		&ForgeOrganization{}, &OrgMember{}, &OrgTeam{}, &OrgTeamMember{},
-		&Project{}, &ProjectMember{}, &ProjectStar{}, &ProtectedBranch{}, &ProjectEnv{}, &MergeRequest{}, &MergeRequestReview{}, &Issue{}, &Milestone{}, &WorkProject{}, &WorkItem{}, &CodeSpace{}, &CiJob{},
+		&Project{}, &ProjectMember{}, &ProjectStar{}, &ProjectPin{}, &UserAchievement{}, &ProtectedBranch{}, &ProjectEnv{}, &ProjectEnvironment{}, &ProjectWebhook{}, &WebhookDelivery{}, &ProjectDeployKey{}, &MergeRequest{}, &MergeRequestReview{}, &MergeRequestReviewReaction{}, &Issue{}, &IssueAttachment{}, &ProjectLabel{}, &Discussion{}, &DiscussionAttachment{}, &DiscussionVote{}, &DiscussionCommentVote{}, &DiscussionPollOption{}, &DiscussionPollVote{}, &Milestone{}, &ProjectRelease{}, &ProjectReleaseAsset{}, &WorkProject{}, &WorkItem{}, &CodeSpace{}, &CiJob{}, &CiAnnotation{},
+		&AgentSwarm{}, &AgentSwarmMember{}, &AgentSwarmRun{},
+		&IssueAgentRun{},
 		&SecAlert{},
+		&ProjectSecTarget{},
 		&ForgePackage{}, &ForgePackageVersion{},
 		&MeshServer{}, &ServerGroup{}, &ServerAccess{}, &BitLaunchAccount{},
-		&ServiceInstance{},
+		&ServiceInstance{}, &ServiceMongoDatabase{}, &ServiceMongoUser{},
+		&XContainer{},
+		&XEC2Instance{},
+		&XEC2Image{},
+		&XEC2SecurityGroup{}, &XEC2SecurityRule{}, &XEC2KeyPair{},
+		&XVDIWorkspace{},
 		&OverlayNetwork{}, &NetworkMember{}, &NetworkRule{},
 		&BackupSettings{}, &BackupDestination{}, &BackupJob{},
 		&MonitorCheck{}, &MonitorNodeMetric{},
+		&Client{}, &ClientMember{}, &Plan{}, &Subscription{},
+		&ServiceAccount{}, &ApiKey{}, &ResourceTag{},
+		&ObjectMeta{},
+		&UsageRecord{}, &Invoice{}, &InvoiceSequence{},
 	}
 }
 
@@ -66,13 +79,27 @@ func Open(path string) (*Store, error) {
 	return openSQLite(path, false)
 }
 
-// OpenReadOnly abre o banco sem semear nem escrever — usado por
-// xvpn-git-shell (usuário git só precisa ler ACL/repos).
+// OpenReadOnly abre o banco sem semear nem escrever — ferramentas read-only.
 func OpenReadOnly(path string) (*Store, error) {
 	if uri := os.Getenv("XVPN_MONGO_URI"); uri != "" {
 		return OpenMongo(uri, path)
 	}
 	return openSQLite(path, true)
+}
+
+// OpenWriter abre SQLite para escrita pontual (ex.: xvpn-git-shell enfileira CI).
+// Não executa seeds — o xvpn-server é responsável por migrar/semear.
+func OpenWriter(path string) (*Store, error) {
+	if uri := os.Getenv("XVPN_MONGO_URI"); uri != "" {
+		return OpenMongo(uri, path)
+	}
+	db, err := gorm.Open(sqlite.Open(path), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Warn),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("abrindo banco %q: %w", path, err)
+	}
+	return finishOpenReadOnly(db)
 }
 
 func openSQLite(path string, readOnly bool) (*Store, error) {
@@ -86,12 +113,12 @@ func openSQLite(path string, readOnly bool) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("abrindo banco %q: %w", path, err)
 	}
-	st, err := finishOpenReadOnly(db)
+	if readOnly {
+		return finishOpenReadOnly(db)
+	}
+	st, err := finishOpen(db)
 	if err != nil {
 		return nil, err
-	}
-	if readOnly {
-		return st, nil
 	}
 	if err := SeedIntranetDNS(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando DNS da intranet: %w", err)
@@ -105,11 +132,29 @@ func openSQLite(path string, readOnly bool) (*Store, error) {
 	if err := SeedXcodespacesApp(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando app XCODESPACES: %w", err)
 	}
+	if err := SeedXcontainersApp(st.DB); err != nil {
+		return nil, fmt.Errorf("semeando app XCONTAINERS: %w", err)
+	}
 	if err := SeedBackupSettings(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando backups: %w", err)
 	}
 	if err := SeedOverlayNetworks(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando redes overlay: %w", err)
+	}
+	if err := EnsureHubProductForCoreAdmins(st.DB); err != nil {
+		return nil, fmt.Errorf("migrando escopo hub para admins core: %w", err)
+	}
+	if err := SeedPlans(st.DB); err != nil {
+		return nil, fmt.Errorf("semeando planos: %w", err)
+	}
+	if err := SeedLegacyClient(st.DB); err != nil {
+		return nil, fmt.Errorf("semeando cliente legado: %w", err)
+	}
+	if err := BackfillResourceClientIDs(st.DB); err != nil {
+		return nil, fmt.Errorf("backfill client_id recursos: %w", err)
+	}
+	if err := RehomeDevices(st.DB); err != nil {
+		return nil, fmt.Errorf("rehome devices pós-tenancy: %w", err)
 	}
 	return st, nil
 }
@@ -168,11 +213,29 @@ func OpenMongo(uri, sqlitePath string) (*Store, error) {
 	if err := SeedXcodespacesApp(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando app XCODESPACES: %w", err)
 	}
+	if err := SeedXcontainersApp(st.DB); err != nil {
+		return nil, fmt.Errorf("semeando app XCONTAINERS: %w", err)
+	}
 	if err := SeedBackupSettings(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando backups: %w", err)
 	}
 	if err := SeedOverlayNetworks(st.DB); err != nil {
 		return nil, fmt.Errorf("semeando redes overlay: %w", err)
+	}
+	if err := EnsureHubProductForCoreAdmins(st.DB); err != nil {
+		return nil, fmt.Errorf("migrando escopo hub para admins core: %w", err)
+	}
+	if err := SeedPlans(st.DB); err != nil {
+		return nil, fmt.Errorf("semeando planos: %w", err)
+	}
+	if err := SeedLegacyClient(st.DB); err != nil {
+		return nil, fmt.Errorf("semeando cliente legado: %w", err)
+	}
+	if err := BackfillResourceClientIDs(st.DB); err != nil {
+		return nil, fmt.Errorf("backfill client_id recursos: %w", err)
+	}
+	if err := RehomeDevices(st.DB); err != nil {
+		return nil, fmt.Errorf("rehome devices pós-tenancy: %w", err)
 	}
 	return st, nil
 }
@@ -195,6 +258,15 @@ func finishOpen(db *gorm.DB) (*Store, error) {
 	}
 	if err := migrateOverlayNetworkCIDRColumn(db); err != nil {
 		return nil, fmt.Errorf("migrando overlay_networks.cidr: %w", err)
+	}
+	if err := migrateMergeRequestMetadataColumns(db); err != nil {
+		return nil, fmt.Errorf("migrando merge_requests metadata: %w", err)
+	}
+	if err := migrateProjectDefaultBranchColumn(db); err != nil {
+		return nil, fmt.Errorf("migrando projects.default_branch: %w", err)
+	}
+	if err := migrateIssueParentColumn(db); err != nil {
+		return nil, fmt.Errorf("migrando issues.parent_issue_number: %w", err)
 	}
 	if err := db.AutoMigrate(allModels()...); err != nil {
 		return nil, fmt.Errorf("migrando schema: %w", err)

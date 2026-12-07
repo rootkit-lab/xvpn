@@ -32,10 +32,11 @@ func TestReconcileUnixAccounts_AppliesEnabledState(t *testing.T) {
 	if err := app.ReconcileUnixAccounts(context.Background()); err != nil {
 		t.Fatalf("reconcile falhou: %v", err)
 	}
-	// Espera: EnableSFTP(alice) e EnableSamba(bob). Carol não é tocada.
+	// Espera: EnableSFTP(alice), EnableSamba(bob) e sync forge keys no fim.
 	wantCalls := map[string]bool{
 		"EnableSFTP(alice,ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 alice)": true,
-		"EnableSamba(bob)": true,
+		"EnableSamba(bob)":  true,
+		"ApplyGitSSHKeys()": true,
 	}
 	if len(fp.calls) != len(wantCalls) {
 		t.Fatalf("esperava %d calls, obtido %d: %v", len(wantCalls), len(fp.calls), fp.calls)
@@ -55,8 +56,8 @@ func TestReconcileUnixAccounts_SkipsDisabledUsers(t *testing.T) {
 	if err := app.ReconcileUnixAccounts(context.Background()); err != nil {
 		t.Fatalf("reconcile falhou: %v", err)
 	}
-	if len(fp.calls) != 0 {
-		t.Errorf("esperava 0 calls (usuário sem acesso), obtido %v", fp.calls)
+	if len(fp.calls) != 1 || fp.calls[0] != "ApplyGitSSHKeys()" {
+		t.Errorf("esperava só sync forge keys (usuário sem acesso), obtido %v", fp.calls)
 	}
 }
 
@@ -106,13 +107,16 @@ func TestReconcileUnixAccounts_BothEnabledTriesBoth(t *testing.T) {
 	if err := app.ReconcileUnixAccounts(context.Background()); err != nil {
 		t.Fatalf("reconcile falhou: %v", err)
 	}
-	if len(fp.calls) != 2 {
-		t.Fatalf("esperava 2 calls (SFTP + Samba), obtido %d: %v", len(fp.calls), fp.calls)
+	if len(fp.calls) != 3 {
+		t.Fatalf("esperava 3 calls (SFTP + Samba + forge keys), obtido %d: %v", len(fp.calls), fp.calls)
 	}
 	if fp.calls[0] != "EnableSFTP(alice,ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 alice)" {
 		t.Errorf("call[0] = %q, esperava EnableSFTP", fp.calls[0])
 	}
 	if fp.calls[1] != "EnableSamba(alice)" {
 		t.Errorf("call[1] = %q, esperava EnableSamba", fp.calls[1])
+	}
+	if fp.calls[2] != "ApplyGitSSHKeys()" {
+		t.Errorf("call[2] = %q, esperava ApplyGitSSHKeys", fp.calls[2])
 	}
 }

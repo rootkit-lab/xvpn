@@ -1,30 +1,17 @@
-import { type FormEvent, type ReactNode, useCallback, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { type FormEvent, useCallback, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import {
-  Bold,
-  Code,
-  Heading,
-  Italic,
-  Link as LinkIcon,
-  List,
-  ListChecks,
-  ListOrdered,
-  Paperclip,
-  Quote,
-} from 'lucide-react'
 import { api, ApiError, type ProjectRole } from '@/lib/api'
 import { usePollingData } from '@/hooks/use-polling-data'
 import { useAuth } from '@/lib/auth-context'
 import { canWriteAdminProduct, isAdminRole } from '@/lib/roles'
 import { xgitPath } from '@/lib/xgit'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
-import { cn } from '@/lib/utils'
-import { MarkdownPreview } from '@/components/markdown-doc'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { XgitLabelPill } from '@/components/xgit-label-pill'
+import { ForgeMarkdownComposer } from '@/components/forge-markdown-composer'
 
 const ROLE_RANK: Record<ProjectRole, number> = {
   guest: 0,
@@ -34,22 +21,14 @@ const ROLE_RANK: Record<ProjectRole, number> = {
   owner: 4,
 }
 
-function insertAround(el: HTMLTextAreaElement, before: string, after = '', placeholder = 'texto') {
-  const start = el.selectionStart
-  const end = el.selectionEnd
-  const selected = el.value.slice(start, end) || placeholder
-  const next = el.value.slice(0, start) + before + selected + after + el.value.slice(end)
-  const cursor = start + before.length + selected.length + after.length
-  return { next, cursor }
-}
-
 export function XgitIssueNewPage() {
   const { org = '', slug = '' } = useParams()
+  const [searchParams] = useSearchParams()
+  const parentID = Number(searchParams.get('parent') || 0)
   const navigate = useNavigate()
   const { user } = useAuth()
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
-  const [tab, setTab] = useState<'write' | 'preview'>('write')
   const [assignees, setAssignees] = useState<string[]>([])
   const [labels, setLabels] = useState<string[]>([])
   const [labelDraft, setLabelDraft] = useState('')
@@ -65,20 +44,6 @@ export function XgitIssueNewPage() {
   const canCreate =
     (isAdminRole(user?.role) && canWriteAdminProduct(user?.role, user?.products, 'forge')) ||
     (myRole != null && ROLE_RANK[myRole] >= ROLE_RANK.reporter)
-
-  function applyWrap(before: string, after = '', placeholder?: string) {
-    const el = document.getElementById('issue-body-editor') as HTMLTextAreaElement | null
-    if (!el) {
-      setBody((b) => b + before + (placeholder ?? '') + after)
-      return
-    }
-    const { next, cursor } = insertAround(el, before, after, placeholder)
-    setBody(next)
-    requestAnimationFrame(() => {
-      el.focus()
-      el.setSelectionRange(cursor, cursor)
-    })
-  }
 
   function toggleAssignee(name: string) {
     setAssignees((cur) => (cur.includes(name) ? cur.filter((n) => n !== name) : [...cur, name]))
@@ -102,6 +67,7 @@ export function XgitIssueNewPage() {
         labels: labels.length ? labels : undefined,
         assignees: assignees.length ? assignees : undefined,
         milestone: milestone || undefined,
+        parent_id: Number.isFinite(parentID) && parentID > 0 ? parentID : undefined,
       })
       toast.success(`Issue #${issue.number} aberta`)
       navigate(xgitPath(`${org}/${slug}/issues/${issue.number}`))
@@ -128,6 +94,9 @@ export function XgitIssueNewPage() {
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-2">
           <h2 className="font-display text-xl font-semibold">Create new issue</h2>
+          {Number.isFinite(parentID) && parentID > 0 ? (
+            <Badge variant="outline">Sub-issue of #{parentID}</Badge>
+          ) : null}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="new-issue-title">Add a title *</Label>
@@ -143,45 +112,18 @@ export function XgitIssueNewPage() {
         </div>
         <div className="space-y-2">
           <Label>Add a description</Label>
-          <div className="watch-complication overflow-hidden rounded-[18px]">
-            <div className="flex flex-wrap items-center gap-1 border-b border-border/60 px-2 py-1">
-              <Button type="button" size="sm" variant={tab === 'write' ? 'default' : 'ghost'} onClick={() => setTab('write')}>
-                Write
-              </Button>
-              <Button type="button" size="sm" variant={tab === 'preview' ? 'default' : 'ghost'} onClick={() => setTab('preview')}>
-                Preview
-              </Button>
-              <div className="ml-auto flex flex-wrap gap-0.5">
-                <IconBtn label="Heading" onClick={() => applyWrap('## ', '', 'Heading')}><Heading className="size-3.5" /></IconBtn>
-                <IconBtn label="Bold" onClick={() => applyWrap('**', '**')}><Bold className="size-3.5" /></IconBtn>
-                <IconBtn label="Italic" onClick={() => applyWrap('*', '*')}><Italic className="size-3.5" /></IconBtn>
-                <IconBtn label="Quote" onClick={() => applyWrap('> ', '')}><Quote className="size-3.5" /></IconBtn>
-                <IconBtn label="Code" onClick={() => applyWrap('`', '`')}><Code className="size-3.5" /></IconBtn>
-                <IconBtn label="Link" onClick={() => applyWrap('[', '](url)', 'link')}><LinkIcon className="size-3.5" /></IconBtn>
-                <IconBtn label="List" onClick={() => applyWrap('- ', '')}><List className="size-3.5" /></IconBtn>
-                <IconBtn label="Numbered" onClick={() => applyWrap('1. ', '')}><ListOrdered className="size-3.5" /></IconBtn>
-                <IconBtn label="Checklist" onClick={() => applyWrap('- [ ] ', '')}><ListChecks className="size-3.5" /></IconBtn>
-              </div>
-            </div>
-            {tab === 'write' ? (
-              <Textarea
-                id="issue-body-editor"
-                className="min-h-48 rounded-none border-0"
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                placeholder="Type your description here..."
-                rows={10}
-              />
-            ) : (
-              <div className="min-h-48 p-4">
-                <MarkdownPreview text={body} />
-              </div>
-            )}
-            <p className="flex items-center gap-2 border-t border-border/60 px-3 py-2 text-xs text-muted-foreground">
-              <Paperclip className="size-3.5" />
-              Markdown no corpo. Anexos ficam no XDRIVER do projeto.
-            </p>
-          </div>
+          <ForgeMarkdownComposer
+            org={org}
+            slug={slug}
+            value={body}
+            onChange={setBody}
+            editorId="issue-body-editor"
+            placeholder="Type your description here..."
+            rows={10}
+            minHeight="min-h-48"
+            members={project?.members ?? []}
+            showFooter
+          />
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button type="button" variant="ghost" onClick={() => navigate(xgitPath(`${org}/${slug}/issues`))}>
@@ -245,8 +187,13 @@ export function XgitIssueNewPage() {
           {(labelData?.items ?? []).length > 0 ? (
             <div className="mt-2 flex flex-wrap gap-1">
               {labelData?.items.map((lb) => (
-                <button key={lb} type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => addLabel(lb)}>
-                  {lb}
+                <button
+                  key={lb.name}
+                  type="button"
+                  className="hover:opacity-90"
+                  onClick={() => addLabel(lb.name)}
+                >
+                  <XgitLabelPill label={lb} />
                 </button>
               ))}
             </div>
@@ -269,19 +216,5 @@ export function XgitIssueNewPage() {
         </div>
       </aside>
     </form>
-  )
-}
-
-function IconBtn({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      onClick={onClick}
-      className={cn('rounded-md p-1.5 text-muted-foreground hover:bg-muted/40 hover:text-foreground')}
-    >
-      {children}
-    </button>
   )
 }

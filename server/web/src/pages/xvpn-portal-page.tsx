@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, ExternalLink, HardDrive, Laptop, Shield, Store, UserRound } from 'lucide-react'
+import { Download, ExternalLink, HardDrive, Laptop, Shield, Store } from 'lucide-react'
 import { ProductHeader } from '@xvpn/ui/react/product-header'
 import { useAuth } from '@/lib/auth-context'
 import { api } from '@/lib/api'
@@ -9,9 +9,7 @@ import { isViewerUpRole } from '@/lib/roles'
 import {
   MARKETPLACE_ORIGIN,
   XADMIN_CORP_ORIGIN,
-  XCHAT_CORP_ORIGIN,
   XDRIVER_CORP_ORIGIN,
-  XGROUP_CORP_ORIGIN,
   ssoLoginURL,
 } from '@/lib/product-host'
 import { AccountMenu } from '@/components/layout/account-menu'
@@ -32,18 +30,6 @@ const SHORTCUTS = [
     label: 'XDRIVER',
     description: 'Arquivos — só com a VPN',
     icon: HardDrive,
-  },
-  {
-    href: XCHAT_CORP_ORIGIN,
-    label: 'XCHAT',
-    description: 'Messenger na VPN',
-    icon: Laptop,
-  },
-  {
-    href: XGROUP_CORP_ORIGIN,
-    label: 'XGROUP',
-    description: 'Rede social na VPN',
-    icon: UserRound,
   },
 ] as const
 

@@ -11,7 +11,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/rootkit-lab/xvpn/server/internal/forge"
-	"github.com/rootkit-lab/xvpn/server/internal/store"
 )
 
 type putContentsRequest struct {
@@ -109,16 +108,14 @@ func (a *App) handlePutContents(c *gin.Context) {
 		openPR = *req.OpenPR || mustPR
 	}
 	if openPR && res.Branch != targetBranch {
-		mr, err := a.insertMergeRequest(proj, user, msg, req.Description, res.Branch, targetBranch)
-		if err == nil {
-			out.MergeRequestNumber = &mr.Number
-			if sha, err := forge.RevParse(a.gitDir(), a.projectRepo(proj), res.Branch); err == nil {
-				n := mr.Number
-				st := store.CiAwaitingApproval
-				if a.canApproveCi(user, proj) {
-					st = store.CiPending
-				}
-				a.enqueueCiJobAs(proj, ciTriggerMR, "refs/heads/"+res.Branch, sha, &n, user.Username, st)
+		if existing, ok := a.findOpenMR(proj, res.Branch, targetBranch); ok {
+			out.MergeRequestNumber = &existing.Number
+			a.enqueueCIForOpenPR(proj, user, existing)
+		} else {
+			mr, err := a.insertMergeRequest(proj, user, msg, req.Description, res.Branch, targetBranch)
+			if err == nil {
+				out.MergeRequestNumber = &mr.Number
+				a.enqueueCIForOpenPR(proj, user, mr)
 			}
 		}
 	}
@@ -132,14 +129,32 @@ func (a *App) handleGetArchive(c *gin.Context) {
 		return
 	}
 	ref := strings.TrimSpace(c.DefaultQuery("ref", "HEAD"))
-	body, err := forge.ArchiveZIP(a.gitDir(), a.projectRepo(proj), ref)
+	format := strings.ToLower(strings.TrimSpace(c.DefaultQuery("format", "zip")))
+	var (
+		body        []byte
+		err         error
+		filename    string
+		contentType string
+	)
+	switch format {
+	case "tar.gz", "tgz":
+		body, err = forge.ArchiveTarGZ(a.gitDir(), a.projectRepo(proj), ref)
+		filename = proj.Slug + ".tar.gz"
+		contentType = "application/gzip"
+	case "zip", "":
+		body, err = forge.ArchiveZIP(a.gitDir(), a.projectRepo(proj), ref)
+		filename = proj.Slug + ".zip"
+		contentType = "application/zip"
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "format inválido (use zip ou tar.gz)"})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "archive indisponível"})
 		return
 	}
-	name := proj.Slug + ".zip"
-	c.Header("Content-Disposition", `attachment; filename="`+name+`"`)
-	c.Data(http.StatusOK, "application/zip", body)
+	c.Header("Content-Disposition", `attachment; filename="`+filename+`"`)
+	c.Data(http.StatusOK, contentType, body)
 }
 
 func defaultHead(heads []string) string {

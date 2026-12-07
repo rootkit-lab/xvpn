@@ -10,7 +10,7 @@ const DUMP_KINDS = new Set(["run_terminal", "grep", "analyze_project", "job_stat
 function artifactDir(root) {
   const cursor = path.join(root || "", ".cursor", "agent");
   try {
-    fs.mkdirSync(cursor, { recursive: true });
+    fs.mkdirSync(cursor, { recursive: true, mode: 0o755 });
     return { dir: cursor, rel: Boolean(root) };
   } catch (_) {
     const tmp = "/tmp/xcs-agent";
@@ -34,16 +34,47 @@ function writeArtifact(root, kind, title, body) {
   const text = String(body || "");
   const preview = previewOf(text);
   if (!shouldDump(kind, text)) {
+    appendAgentEvent(root, { kind: String(kind || "tool"), title: String(title || kind), text: preview });
     return { path: "", preview: text.slice(0, 320) };
   }
   const { dir, rel } = artifactDir(root);
   const id = Date.now().toString(16) + "-" + String(kind || "tool").replace(/[^a-z0-9_-]/gi, "");
   const file = path.join(dir, id + ".log");
   fs.writeFileSync(file, "# " + String(title || kind) + "\n\n" + text.slice(0, BODY_CAP), "utf8");
+  appendAgentEvent(root, {
+    kind: String(kind || "tool"),
+    name: String(kind || "tool"),
+    title: String(title || kind),
+    text: preview,
+  });
   if (rel && root) {
     return { path: path.relative(root, file).replace(/\\/g, "/"), preview };
   }
   return { path: file, preview };
+}
+
+function appendAgentEvent(root, evt) {
+  if (!root) {
+    return;
+  }
+  const { dir, rel } = artifactDir(root);
+  if (!rel) {
+    return;
+  }
+  const line =
+    JSON.stringify({
+      ts: new Date().toISOString(),
+      kind: evt && evt.kind ? evt.kind : "status",
+      title: evt && evt.title ? evt.title : "",
+      text: evt && evt.text ? String(evt.text).slice(0, PREVIEW_CAP) : "",
+      name: evt && evt.name ? evt.name : "",
+      phase: evt && evt.phase ? evt.phase : "",
+    }) + "\n";
+  try {
+    fs.appendFileSync(path.join(dir, "events.jsonl"), line, "utf8");
+  } catch (_) {
+    /* best-effort */
+  }
 }
 
 function fileDelta(name, args, before) {
@@ -66,4 +97,4 @@ function fileDelta(name, args, before) {
   return null;
 }
 
-module.exports = { artifactDir, writeArtifact, fileDelta, shouldDump, BODY_CAP, PREVIEW_CAP };
+module.exports = { artifactDir, writeArtifact, appendAgentEvent, fileDelta, shouldDump, BODY_CAP, PREVIEW_CAP };

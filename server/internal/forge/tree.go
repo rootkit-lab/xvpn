@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -52,6 +53,14 @@ func resolveRev(root, slug, ref string) (string, error) {
 	if ref == "HEAD" {
 		return RevParseHEAD(root, slug)
 	}
+	// OID completo/parcial antes de ValidBranchName: SHAs hex passam no
+	// padrão de branch e falhavam RevParse→ErrBranchMissing sem cair no raw
+	// (quebrava ci.Discover(sha) e dispatch de workflows).
+	if len(ref) >= 7 && len(ref) <= 40 && isHex(ref) {
+		if sha, err := RevParseRaw(root, slug, ref); err == nil {
+			return sha, nil
+		}
+	}
 	if ValidBranchName(ref) {
 		if sha, err := RevParse(root, slug, ref); err == nil {
 			return sha, nil
@@ -60,9 +69,6 @@ func resolveRev(root, slug, ref string) (string, error) {
 			return sha, nil
 		}
 		return "", ErrBranchMissing
-	}
-	if len(ref) >= 7 && len(ref) <= 40 && isHex(ref) {
-		return RevParseRaw(root, slug, ref)
 	}
 	return "", ErrInvalidBranch
 }
@@ -118,6 +124,107 @@ func RevParseRaw(root, slug, rev string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+func revParseObject(root, slug, rev string) (string, error) {
+	if !Exists(root, slug) {
+		return "", ErrEmptyRepo
+	}
+	dir, err := RepoPath(root, slug)
+	if err != nil {
+		return "", err
+	}
+	bin, err := LookGit()
+	if err != nil {
+		return "", err
+	}
+	out, err := gitCmd(bin, "--git-dir="+dir, "rev-parse", "--verify", rev).Output()
+	if err != nil {
+		return "", ErrBranchMissing
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// GitCommit é o objeto commit do Git Data API (GET /git/commits/:sha).
+type GitCommit struct {
+	SHA       string
+	TreeSHA   string
+	Parents   []string
+	Message   string
+	Author    string
+	Email     string
+	Authored  string // ISO8601 se possível
+	Committer string
+	CEmail    string
+	Committed string
+}
+
+// ReadGitCommit lê um commit via cat-file.
+func ReadGitCommit(root, slug, commitSHA string) (*GitCommit, error) {
+	full, err := RevParseRaw(root, slug, strings.TrimSpace(commitSHA))
+	if err != nil {
+		return nil, err
+	}
+	dir, err := RepoPath(root, slug)
+	if err != nil {
+		return nil, err
+	}
+	bin, err := LookGit()
+	if err != nil {
+		return nil, err
+	}
+	out, err := gitCmd(bin, "--git-dir="+dir, "cat-file", "-p", full).Output()
+	if err != nil {
+		return nil, ErrEmptyRepo
+	}
+	gc := &GitCommit{SHA: full}
+	body := false
+	var msg strings.Builder
+	for _, line := range strings.Split(string(out), "\n") {
+		if body {
+			msg.WriteString(line)
+			msg.WriteByte('\n')
+			continue
+		}
+		if line == "" {
+			body = true
+			continue
+		}
+		switch {
+		case strings.HasPrefix(line, "tree "):
+			gc.TreeSHA = strings.TrimSpace(strings.TrimPrefix(line, "tree "))
+		case strings.HasPrefix(line, "parent "):
+			gc.Parents = append(gc.Parents, strings.TrimSpace(strings.TrimPrefix(line, "parent ")))
+		case strings.HasPrefix(line, "author "):
+			gc.Author, gc.Email, gc.Authored = parseIdentLine(strings.TrimPrefix(line, "author "))
+		case strings.HasPrefix(line, "committer "):
+			gc.Committer, gc.CEmail, gc.Committed = parseIdentLine(strings.TrimPrefix(line, "committer "))
+		}
+	}
+	gc.Message = strings.TrimRight(msg.String(), "\n")
+	if gc.TreeSHA == "" {
+		return nil, ErrEmptyRepo
+	}
+	return gc, nil
+}
+
+func parseIdentLine(s string) (name, email, when string) {
+	// Name <email> unix +tz
+	lt := strings.LastIndex(s, "<")
+	gt := strings.LastIndex(s, ">")
+	if lt < 0 || gt < lt {
+		return strings.TrimSpace(s), "", ""
+	}
+	name = strings.TrimSpace(s[:lt])
+	email = strings.TrimSpace(s[lt+1 : gt])
+	rest := strings.TrimSpace(s[gt+1:])
+	fields := strings.Fields(rest)
+	if len(fields) >= 1 {
+		if sec, err := strconv.ParseInt(fields[0], 10, 64); err == nil {
+			when = time.Unix(sec, 0).UTC().Format(time.RFC3339)
+		}
+	}
+	return name, email, when
+}
+
 // ListTree lista o diretório em ref:path.
 func ListTree(root, slug, ref, path string) ([]TreeEntry, error) {
 	if !validTreePath(path) {
@@ -161,6 +268,50 @@ func ListTree(root, slug, ref, path string) ([]TreeEntry, error) {
 		return items, nil
 	}
 	return items, nil
+}
+
+// ListGitTree lista a árvore GitHub-compat (GET /git/trees/:sha).
+// treeish pode ser branch, tag, commit ou OID de tree; recursive=true → ls-tree -r.
+func ListGitTree(root, slug, treeish string, recursive bool) (sha string, items []TreeEntry, err error) {
+	treeish = strings.TrimSpace(treeish)
+	sha, err = resolveRev(root, slug, treeish)
+	if err != nil {
+		// tree OID puro (não commit) — usado após GET /git/commits
+		sha, err = revParseObject(root, slug, treeish)
+		if err != nil {
+			return "", nil, err
+		}
+	}
+	dir, err := RepoPath(root, slug)
+	if err != nil {
+		return "", nil, err
+	}
+	bin, err := LookGit()
+	if err != nil {
+		return "", nil, err
+	}
+	args := []string{"--git-dir=" + dir, "ls-tree", "-l"}
+	if recursive {
+		args = append(args, "-r")
+	}
+	args = append(args, sha)
+	out, err := gitCmd(bin, args...).Output()
+	if err != nil {
+		return "", nil, ErrEmptyRepo
+	}
+	lines := strings.Split(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n")
+	items = make([]TreeEntry, 0, len(lines))
+	for _, line := range lines {
+		line = strings.TrimRight(line, "\n")
+		if line == "" {
+			continue
+		}
+		ent, ok := parseLsTree(line, "")
+		if ok {
+			items = append(items, ent)
+		}
+	}
+	return sha, items, nil
 }
 
 func annotateLastCommits(bin, dir, sha string, items []TreeEntry) error {
@@ -243,6 +394,34 @@ func parseLsTree(line, parent string) (TreeEntry, bool) {
 	}, true
 }
 
+// ReadBlobBySHA devolve o conteúdo bruto de um blob (máx maxBlobBytes).
+func ReadBlobBySHA(root, slug, blobSHA string) ([]byte, error) {
+	blobSHA = strings.TrimSpace(blobSHA)
+	if len(blobSHA) < 7 || len(blobSHA) > 40 || !isHex(blobSHA) {
+		return nil, ErrInvalidSlug
+	}
+	dir, err := RepoPath(root, slug)
+	if err != nil {
+		return nil, err
+	}
+	bin, err := LookGit()
+	if err != nil {
+		return nil, err
+	}
+	out, err := gitCmd(bin, "--git-dir="+dir, "cat-file", "-t", blobSHA).Output()
+	if err != nil || strings.TrimSpace(string(out)) != "blob" {
+		return nil, ErrEmptyRepo
+	}
+	data, err := gitCmd(bin, "--git-dir="+dir, "cat-file", "-p", blobSHA).Output()
+	if err != nil {
+		return nil, ErrEmptyRepo
+	}
+	if len(data) > maxBlobBytes {
+		return nil, fmt.Errorf("blob too large")
+	}
+	return data, nil
+}
+
 // ReadBlob devolve o conteúdo de um arquivo (texto; binário vira flag).
 func ReadBlob(root, slug, ref, path string) (content string, binary bool, err error) {
 	if !validTreePath(path) || strings.Trim(path, "/") == "" {
@@ -278,6 +457,39 @@ func ReadBlob(root, slug, ref, path string) (content string, binary bool, err er
 		return "", true, nil
 	}
 	return string(raw), false, nil
+}
+
+// ReadBlobBytes devolve bytes brutos (texto ou binário) para raw/media.
+func ReadBlobBytes(root, slug, ref, path string) ([]byte, error) {
+	if !validTreePath(path) || strings.Trim(path, "/") == "" {
+		return nil, ErrInvalidSlug
+	}
+	sha, err := resolveRev(root, slug, ref)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := RepoPath(root, slug)
+	if err != nil {
+		return nil, err
+	}
+	bin, err := LookGit()
+	if err != nil {
+		return nil, err
+	}
+	rel := strings.Trim(path, "/")
+	szOut, err := gitCmd(bin, "--git-dir="+dir, "cat-file", "-s", sha+":"+rel).Output()
+	if err != nil {
+		return nil, fmt.Errorf("arquivo não encontrado")
+	}
+	sz, _ := strconv.ParseInt(strings.TrimSpace(string(szOut)), 10, 64)
+	if sz > maxBlobBytes {
+		return nil, fmt.Errorf("blob too large")
+	}
+	raw, err := gitCmd(bin, "--git-dir="+dir, "show", sha+":"+rel).Output()
+	if err != nil {
+		return nil, fmt.Errorf("arquivo não encontrado")
+	}
+	return raw, nil
 }
 
 // ListCommits lista até n commits de ref (opcionalmente num path).
@@ -393,6 +605,8 @@ var langByExt = map[string]string{
 	".sh": "Shell", ".bash": "Shell", ".md": "Markdown", ".yml": "YAML",
 	".yaml": "YAML", ".json": "JSON", ".py": "Python", ".rs": "Rust",
 	".html": "HTML", ".nsi": "NSIS", ".svelte": "Svelte",
+	".c": "C", ".h": "C",
+	".cc": "C++", ".cpp": "C++", ".cxx": "C++", ".hpp": "C++", ".hh": "C++",
 }
 
 // LanguageStats soma bytes por extensão no tree recursivo.

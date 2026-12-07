@@ -18,7 +18,6 @@ import (
 	"github.com/rootkit-lab/xvpn/server/internal/bitlaunch"
 	"github.com/rootkit-lab/xvpn/server/internal/corpdns"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
-	"github.com/rootkit-lab/xvpn/server/internal/wireguard"
 )
 
 const (
@@ -716,7 +715,7 @@ func (a *App) handleMeshServerEnroll(c *gin.Context) {
 		return
 	}
 	_ = store.EnsureDeviceMember(a.Store.DB, infraNet.ID, dev.ID, ownerID)
-	if err := a.WG.AddPeer(wireguard.PeerSpec{PublicKey: dev.PublicKey, AllowedIP: dev.AllowedIP}); err != nil {
+	if err := a.WG.AddPeer(devicePeerSpec(dev)); err != nil {
 		_ = a.Store.DB.Delete(&dev).Error
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
@@ -735,12 +734,16 @@ func (a *App) handleMeshServerEnroll(c *gin.Context) {
 	_ = a.pushIntranetDNS(context.Background())
 	_ = a.Store.LogAudit("mesh-enroll", "compute.enroll", match.Hostname)
 
+	allowed, err := store.ClientAllowedIPs(a.Store.DB, dev)
+	if err != nil {
+		allowed = infraNet.CIDR + ", " + store.XEC2PrivateSubnetCIDR
+	}
 	c.JSON(http.StatusCreated, gin.H{
 		"assigned_ip":       assigned,
 		"server_public_key": a.ServerPublicKey,
 		"endpoint":          a.Config.WireGuardEndpoint,
 		"dns":               []string{store.ControlPlaneIP},
-		"allowed_ips":       infraNet.CIDR,
+		"allowed_ips":       allowed,
 		"hostname":          match.Hostname + ".corp.ihuull.com",
 	})
 }

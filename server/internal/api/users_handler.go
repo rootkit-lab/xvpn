@@ -16,7 +16,6 @@ import (
 
 	"github.com/rootkit-lab/xvpn/server/internal/auth"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
-	"github.com/rootkit-lab/xvpn/server/internal/wireguard"
 )
 
 type userResponse struct {
@@ -109,7 +108,7 @@ func callerProducts(c *gin.Context) []store.Product {
 
 func writeProductAssignError(c *gin.Context, err error) {
 	if errors.Is(err, store.ErrInvalidProduct) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "produto inválido (use core, marketplace, xgroup, xdriver, forge, compute, dns ou managed)"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "produto inválido (use core, hub, marketplace, xgroup, xdriver, forge, compute, dns, managed, containers ou business)"})
 		return
 	}
 	c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
@@ -757,7 +756,7 @@ func actorString(actor any) string {
 // reconciliar sozinho (ver ROADMAP.md Fase 9).
 func (a *App) compensateRestorePeers(removed []store.Device, action string, userID uint64) {
 	for _, d := range removed {
-		if err := a.WG.AddPeer(wireguard.PeerSpec{PublicKey: d.PublicKey, AllowedIP: d.AllowedIP}); err != nil {
+		if err := a.WG.AddPeer(devicePeerSpec(d)); err != nil {
 			slog.Error("falha ao compensar remoção de peers", "action", action, "user_id", userID, "device_id", d.ID, "err", err)
 		}
 	}

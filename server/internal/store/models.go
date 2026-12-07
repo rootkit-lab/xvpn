@@ -56,6 +56,9 @@ func (r Role) CanManage(target Role) bool {
 // (users/devices/waitlist/marketplace) — ver tabela em PLAN.md §6.7.
 var AdminRoles = []Role{RoleSuperAdmin, RoleAdmin}
 
+// SuperAdminRoles restringe operações de destruição / backup completo (#19).
+var SuperAdminRoles = []Role{RoleSuperAdmin}
+
 // ViewerUpRoles são os papéis com acesso de leitura ao painel administrativo
 // (inclui os de escrita, que também podem ler).
 var ViewerUpRoles = []Role{RoleSuperAdmin, RoleAdmin, RoleViewer}
@@ -135,7 +138,12 @@ type Device struct {
 	NetworkID uint `gorm:"index;default:0"`
 	// AllowedIP é o /32 na NetworkID, ex.: "10.66.80.5/32".
 	AllowedIP string `gorm:"uniqueIndex;not null"`
-	CreatedAt time.Time
+	// PreviousAllowedIP is the /32 before RehomeDevices moved the peer.
+	// WireGuard must keep accepting it until the client refreshes config —
+	// otherwise handshake works and all tunneled traffic (including
+	// internet exit) is dropped as a source-IP mismatch.
+	PreviousAllowedIP string `gorm:"not null;default:''"`
+	CreatedAt         time.Time
 
 	// SSHPublicKey é a chave pública SSH que este dispositivo registrou
 	// sozinho ao conectar (Fase 14 — PLAN.md §6.9). Por dispositivo, e não
@@ -173,6 +181,9 @@ type AuditLog struct {
 	Actor     string `gorm:"not null"`
 	Action    string `gorm:"not null"`
 	Detail    string
+	ClientID  *uint  `gorm:"index"`         // tenant (PLAN §6.0 / Fase 77)
+	AuthKind  string `gorm:"size:16;index"` // jwe | apikey | ""
+	ActorID   string `gorm:"size:64;index"` // user id decimal or sa-/key- public id
 	CreatedAt time.Time
 }
 
@@ -437,12 +448,13 @@ type SocialGroupMember struct {
 }
 
 const (
-	ThreadKindDM    = "dm"
-	ThreadKindMR    = "mr"
-	ThreadKindIssue = "issue"
+	ThreadKindDM         = "dm"
+	ThreadKindMR         = "mr"
+	ThreadKindIssue      = "issue"
+	ThreadKindDiscussion = "discussion"
 )
 
-// DirectThread é uma conversa 1:1 (Kind=dm), thread de MR (Kind=mr) ou de issue (Kind=issue).
+// DirectThread é uma conversa 1:1 (Kind=dm), thread de MR (Kind=mr), issue (Kind=issue) ou discussion (Kind=discussion).
 // findOrCreateDM só casa Kind=dm — senão um MR/issue com 2 membros vira a DM deles.
 type DirectThread struct {
 	ID        uint   `gorm:"primaryKey"`
@@ -467,6 +479,7 @@ type Message struct {
 	AuthorID     uint   `gorm:"not null;index"`
 	Kind         string `gorm:"not null;default:text"`
 	Body         string `gorm:"type:text;not null;default:''"`
+	AgentLabel   string `gorm:"default:''"` // ex.: "Cursor (composer-2.5-fast)"
 	AttachmentID *uint
 	CreatedAt    time.Time
 }

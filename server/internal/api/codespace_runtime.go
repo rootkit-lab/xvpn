@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -211,17 +213,49 @@ func (a *App) allocateCodespacePort() (int, error) {
 		taken[p] = struct{}{}
 	}
 	for p := provision.CodespacePortMin; p <= provision.CodespacePortMax; p++ {
-		if _, ok := taken[p]; !ok {
-			return p, nil
+		if _, ok := taken[p]; ok {
+			continue
 		}
+		if !codespacePortBindable(p) {
+			continue
+		}
+		return p, nil
 	}
 	return 0, fmt.Errorf("sem porta livre")
+}
+
+// codespacePortBindable probes 127.0.0.1:p so orphan Docker/proxy holding the
+// port (DB desync — #105) is skipped even when code_spaces has no running row.
+func codespacePortBindable(port int) bool {
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return false
+	}
+	_ = ln.Close()
+	return true
 }
 
 func (a *App) runningCodespaceCount() int64 {
 	var n int64
 	_ = a.Store.DB.Model(&store.CodeSpace{}).Where("status = ?", store.CodespaceRunning).Count(&n)
 	return n
+}
+
+// gcOrphanCodespaces asks cs-apply to remove Docker containers labeled
+// xvpn.codespace whose public id is not in code_spaces. Best-effort.
+func (a *App) gcOrphanCodespaces(ctx context.Context) {
+	if a == nil || a.UserProvisioner == nil || a.Store == nil {
+		return
+	}
+	var ids []string
+	_ = a.Store.DB.Model(&store.CodeSpace{}).Pluck("public_id", &ids)
+	raw, err := json.Marshal(provision.CsSpec{Action: "gc", KeepIDs: ids})
+	if err != nil {
+		return
+	}
+	if err := a.UserProvisioner.ApplyCodespace(ctx, string(raw)); err != nil {
+		slog.Warn("codespace gc falhou", "err", err)
+	}
 }
 
 func (a *App) maybeIdleStop(cs *store.CodeSpace) {
@@ -231,7 +265,7 @@ func (a *App) maybeIdleStop(cs *store.CodeSpace) {
 	if cs.LastActiveAt == nil || time.Since(*cs.LastActiveAt) < codespaceIdle {
 		return
 	}
-	_ = a.applyCodespace(context.Background(), cs, "stop", 0, "", "")
+	_ = a.applyCodespace(context.Background(), cs, "stop", 0, "", "", nil)
 	cs.Status = store.CodespaceStopped
 	cs.HostPort = 0
 	cs.GitTokenHash = ""
@@ -242,7 +276,7 @@ func (a *App) remoteWorkspace(cs store.CodeSpace) string {
 	return filepath.Join(a.codespacesDir(), filepath.FromSlash(cs.RelPath), "workspace")
 }
 
-func (a *App) applyCodespace(ctx context.Context, cs *store.CodeSpace, action string, port int, token, cloneURL string) error {
+func (a *App) applyCodespace(ctx context.Context, cs *store.CodeSpace, action string, port int, token, cloneURL string, bootstrap *provision.CsAgentBootstrap) error {
 	if a.UserProvisioner == nil {
 		return errCodespaceProvision
 	}
@@ -290,13 +324,48 @@ func (a *App) applyCodespace(ctx context.Context, cs *store.CodeSpace, action st
 	}
 	if action == "create" {
 		spec.Env = a.codespaceRuntimeEnvs(cs.ProjectID)
+		spec.AgentBootstrap = bootstrap
 	}
 	spec.DemoName = cs.DemoName
 	raw, err := json.Marshal(spec)
 	if err != nil {
 		return err
 	}
-	return a.UserProvisioner.ApplyCodespace(ctx, string(raw))
+	if err := a.UserProvisioner.ApplyCodespace(ctx, string(raw)); err != nil {
+		slog.Error("codespace apply falhou", "action", action, "id", cs.PublicID, "err", err)
+		return err
+	}
+	return nil
 }
 
 var errCodespaceProvision = fmt.Errorf("provisionador de codespace indisponível")
+
+// codespacePublicError maps cs-apply failures to a short UI message without
+// leaking tokens, absolute paths, or full docker stderr.
+func codespacePublicError(err error) string {
+	if err == nil {
+		return "não foi possível iniciar o codespace"
+	}
+	if errors.Is(err, errCodespaceProvision) {
+		return "provisionador de codespace indisponível"
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "unable to find image") ||
+		strings.Contains(msg, "pull access denied") ||
+		strings.Contains(msg, "ihuull/codespace"):
+		return "imagem ihuull/codespace em falta no host — ./server/deploy/codespace/build-push.sh (docs/runbooks/codespaces.md)"
+	case strings.Contains(msg, "nginx") || strings.Contains(msg, "unknown directive"):
+		return "falha ao aplicar nginx demo do codespace"
+	case strings.Contains(msg, "clone_url"):
+		return "clone_url do codespace inválida"
+	case strings.Contains(msg, "bare"):
+		return "repositório bare inacessível"
+	case strings.Contains(msg, "porta fora") || strings.Contains(msg, "sem porta"):
+		return "sem porta livre para codespace"
+	case strings.Contains(msg, "docker não encontrado"):
+		return "docker indisponível no host"
+	default:
+		return "não foi possível iniciar o codespace"
+	}
+}

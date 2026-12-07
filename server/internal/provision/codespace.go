@@ -34,9 +34,10 @@ var (
 )
 
 var allowedCodespaceImages = map[string]struct{}{
-	"ihuull/codespace":         {},
-	"gitpod/openvscode-server": {},
-	"codercom/code-server":     {},
+	"ihuull/codespace":                    {},
+	"gitpod/openvscode-server":            {},
+	"codercom/code-server":                {},
+	"registry.corp.ihuull.com/xcorp/xvpn": {}, // só tags codespace-* (issue #79)
 }
 
 // CsSpec é o JSON do subcomando cs-apply (stdin).
@@ -56,6 +57,18 @@ type CsSpec struct {
 	ConnectionToken string            `json:"connection_token,omitempty"`
 	Env             map[string]string `json:"env,omitempty"`
 	DemoName        string            `json:"demo_name,omitempty"`
+	// KeepIDs (action=gc): public_ids que devem permanecer; resto com label xvpn.codespace é removido.
+	KeepIDs []string `json:"keep_ids,omitempty"`
+	// AgentBootstrap (swarm start): extensão consome bootstrap.json no workspace.
+	AgentBootstrap *CsAgentBootstrap `json:"agent_bootstrap,omitempty"`
+}
+
+// CsAgentBootstrap pede à extensão XCODESPACES que corra o agente ao arrancar (#108).
+type CsAgentBootstrap struct {
+	Prompt   string `json:"prompt"`
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
+	Mode     string `json:"mode,omitempty"`
 }
 
 // CsRunner isola git/docker para ApplyCodespace ser testável sem root.
@@ -71,6 +84,7 @@ type CsRunner interface {
 	FileExists(path string) (bool, error)
 	ReadFile(path string) ([]byte, error)
 	ChownRecursive(path string, uid, gid int) error
+	Chmod(path string, perm os.FileMode) error
 }
 
 type osCsRunner struct{}
@@ -182,6 +196,10 @@ func (osCsRunner) ChownRecursive(path string, uid, gid int) error {
 	})
 }
 
+func (osCsRunner) Chmod(path string, perm os.FileMode) error {
+	return os.Chmod(path, perm)
+}
+
 // ParseCsSpec valida o JSON antes de qualquer syscall.
 func ParseCsSpec(raw []byte, codespacesRoot, gitRoot string) (CsSpec, error) {
 	if codespacesRoot == "" {
@@ -214,9 +232,30 @@ func ParseCsSpec(raw []byte, codespacesRoot, gitRoot string) (CsSpec, error) {
 		spec.DemoName = n
 	}
 	switch spec.Action {
+	case "gc":
+		keep := make([]string, 0, len(spec.KeepIDs))
+		seen := map[string]struct{}{}
+		for _, id := range spec.KeepIDs {
+			id = strings.ToLower(strings.TrimSpace(id))
+			if id == "" {
+				continue
+			}
+			if !codespaceIDRe.MatchString(id) {
+				return CsSpec{}, fmt.Errorf("keep_id inválido")
+			}
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			seen[id] = struct{}{}
+			keep = append(keep, id)
+		}
+		spec.KeepIDs = keep
+		spec.ID = ""
+		spec.Workspace = ""
+		return spec, nil
 	case "create", "start", "stop", "rm", "demo":
 	default:
-		return CsSpec{}, fmt.Errorf("action deve ser create, start, stop, rm ou demo")
+		return CsSpec{}, fmt.Errorf("action deve ser create, start, stop, rm, demo ou gc")
 	}
 	if !codespaceIDRe.MatchString(spec.ID) {
 		return CsSpec{}, fmt.Errorf("id inválido")
@@ -335,6 +374,10 @@ func validateCodespaceImage(image string) error {
 	if !codespaceTagRe.MatchString(tag) {
 		return fmt.Errorf("tag inválida")
 	}
+	// registry.corp/xcorp/xvpn:ci-* é imagem CI do act — nunca runtime DX.
+	if repo == "registry.corp.ihuull.com/xcorp/xvpn" && !strings.HasPrefix(tag, "codespace-") {
+		return fmt.Errorf("imagem fora da allowlist")
+	}
 	return nil
 }
 
@@ -425,9 +468,43 @@ func ApplyCodespace(r CsRunner, stdin io.Reader, codespacesRoot, gitRoot string)
 		return nil
 	case "demo":
 		return applyDemoForward(r, spec)
+	case "gc":
+		return csGC(r, spec)
 	default:
 		return fmt.Errorf("action inválida")
 	}
+}
+
+// csGC remove containers com label xvpn.codespace cujo id não está em KeepIDs
+// (órfãos após delete DB falhado ou wipe parcial — issue #105/#106).
+func csGC(r CsRunner, spec CsSpec) error {
+	keep := map[string]struct{}{}
+	for _, id := range spec.KeepIDs {
+		keep[id] = struct{}{}
+	}
+	out, err := r.DockerOutput("ps", "-aq", "--filter", "label=xvpn.codespace")
+	if err != nil {
+		return err
+	}
+	for _, line := range strings.Split(out, "\n") {
+		cid := strings.TrimSpace(line)
+		if cid == "" {
+			continue
+		}
+		label, err := r.DockerOutput("inspect", "-f", `{{index .Config.Labels "xvpn.codespace"}}`, cid)
+		if err != nil {
+			continue
+		}
+		id := strings.ToLower(strings.TrimSpace(label))
+		if !codespaceIDRe.MatchString(id) {
+			continue
+		}
+		if _, ok := keep[id]; ok {
+			continue
+		}
+		_ = r.Docker("rm", "-f", cid)
+	}
+	return nil
 }
 
 func csCreate(r CsRunner, spec CsSpec) error {
@@ -466,14 +543,36 @@ func csCreate(r CsRunner, spec CsSpec) error {
 	if err := writeRuntimeEnvFile(r, spec.Workspace, spec.Env); err != nil {
 		return err
 	}
+	if err := writeAgentBootstrapFile(r, spec.Workspace, spec.AgentBootstrap); err != nil {
+		return err
+	}
+	_ = r.MkdirAll(filepath.Join(spec.Workspace, ".cache"), 0o755)
 	if err := r.ChownRecursive(spec.Workspace, 1000, 1000); err != nil {
+		return err
+	}
+	if err := ensureAgentEventsHostPath(r, spec.Workspace); err != nil {
 		return err
 	}
 	args := dockerRunArgs(spec)
 	if err := r.Docker(args...); err != nil {
 		return err
 	}
-	return applyDemoForward(r, spec)
+	if err := applyDemoForward(r, spec); err != nil {
+		_ = r.Docker("rm", "-f", containerName(spec.ID))
+		return err
+	}
+	return runHeadlessAgentBootstrap(r, spec)
+}
+
+func runHeadlessAgentBootstrap(r CsRunner, spec CsSpec) error {
+	if spec.AgentBootstrap == nil {
+		return nil
+	}
+	cname := containerName(spec.ID)
+	if _, err := r.DockerOutput("exec", cname, "test", "-f", codespaceHeadlessBootstrap); err != nil {
+		return nil
+	}
+	return r.Docker("exec", "-d", cname, "node", codespaceHeadlessBootstrap, codespaceProjectDir)
 }
 
 func csWriteGitCreds(r CsRunner, spec CsSpec) error {
@@ -501,9 +600,10 @@ func csWriteGitIdentity(r CsRunner, spec CsSpec) error {
 }
 
 const (
-	openvscodeServerBin  = "/home/.openvscode-server/bin/openvscode-server"
-	codespaceProjectDir  = "/home/workspace/project"
-	codespaceMachineDest = "/home/.openvscode-server/data/Machine/settings.json"
+	openvscodeServerBin        = "/home/.openvscode-server/bin/openvscode-server"
+	codespaceProjectDir        = "/home/workspace/project"
+	codespaceMachineDest       = "/home/.openvscode-server/data/Machine/settings.json"
+	codespaceHeadlessBootstrap = "/home/.openvscode-server/extensions/ihuull.codespace-0.1.0/headless-bootstrap.js"
 )
 
 func machineSettingsHostPath(workspace string) string {
@@ -512,6 +612,61 @@ func machineSettingsHostPath(workspace string) string {
 
 func runtimeEnvHostPath(workspace string) string {
 	return filepath.Join(filepath.Dir(workspace), "runtime.env")
+}
+
+func writeAgentBootstrapFile(r CsRunner, workspace string, boot *CsAgentBootstrap) error {
+	if boot == nil {
+		return nil
+	}
+	prompt := strings.TrimSpace(boot.Prompt)
+	if prompt == "" {
+		return nil
+	}
+	dir := filepath.Join(workspace, ".cursor", "agent")
+	if err := r.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	mode := strings.TrimSpace(boot.Mode)
+	if mode == "" {
+		mode = "agent"
+	}
+	payload := map[string]any{
+		"v":        1,
+		"prompt":   prompt,
+		"mode":     mode,
+		"consumed": false,
+	}
+	if p := strings.TrimSpace(boot.Provider); p != "" {
+		payload["provider"] = p
+	}
+	if m := strings.TrimSpace(boot.Model); m != "" {
+		payload["model"] = m
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	return r.WriteFile(filepath.Join(dir, "bootstrap.json"), string(raw)+"\n", 0o644)
+}
+
+// ensureAgentEventsHostPath deixa .cursor/agent legível pelo xvpn-server (user xvpn) via o+rx.
+func ensureAgentEventsHostPath(r CsRunner, workspace string) error {
+	ws, err := filepath.Abs(filepath.Clean(workspace))
+	if err != nil {
+		return err
+	}
+	idDir := filepath.Dir(ws)
+	slugDir := filepath.Dir(idDir)
+	for _, p := range []string{slugDir, idDir, ws, filepath.Join(ws, ".cursor")} {
+		if err := r.Chmod(p, 0o711); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	agent := filepath.Join(ws, ".cursor", "agent")
+	if err := r.MkdirAll(agent, 0o755); err != nil {
+		return err
+	}
+	return r.Chmod(agent, 0o755)
 }
 
 func writeRuntimeEnvFile(r CsRunner, workspace string, env map[string]string) error {
@@ -581,7 +736,11 @@ func dockerRunArgs(spec CsSpec) []string {
 }
 
 func openvscodeNeedsEntrypoint(image string) bool {
-	return strings.HasPrefix(image, "gitpod/openvscode-server") || strings.HasPrefix(image, "ihuull/codespace")
+	if strings.HasPrefix(image, "gitpod/openvscode-server") || strings.HasPrefix(image, "ihuull/codespace") {
+		return true
+	}
+	repo, tag, ok := strings.Cut(image, ":")
+	return ok && repo == "registry.corp.ihuull.com/xcorp/xvpn" && strings.HasPrefix(tag, "codespace-")
 }
 
 func defaultCodespaceSettings() map[string]any {

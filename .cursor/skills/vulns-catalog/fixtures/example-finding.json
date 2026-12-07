@@ -1,0 +1,12 @@
+{
+  "id": "example-1",
+  "project": "xcorp/xvpn",
+  "title": "gosec: SQL injection candidate",
+  "severity": "high",
+  "tool": "gosec",
+  "verification": "verified",
+  "surface": "http",
+  "summary": "SAST flagged SQLi pattern; HTTP probe on authorized lab host returned expected error signature (sanitized fixture).",
+  "evidence_sanitized": "GET /api/health returned 500 with sql syntax message in body (lab only).",
+  "verified_at": "2026-08-28T04:00:00Z"
+}

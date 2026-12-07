@@ -1,6 +1,10 @@
 package store
 
-import "errors"
+import (
+	"errors"
+
+	"gorm.io/gorm"
+)
 
 // Product é um produto da plataforma ao qual um admin pode ser limitado
 // (Fases 33–35 — PLAN.md §6.13–§6.14). super_admin ignora a lista. Admin com lista
@@ -10,6 +14,7 @@ type Product string
 
 const (
 	ProductCore        Product = "core"
+	ProductHub         Product = "hub" // XHUB — overlay networks (Fase 76.1)
 	ProductMarketplace Product = "marketplace"
 	ProductXGroup      Product = "xgroup"
 	ProductXDriver     Product = "xdriver"
@@ -17,20 +22,25 @@ const (
 	ProductCompute     Product = "compute"
 	ProductDNS         Product = "dns"
 	ProductManaged     Product = "managed"
+	ProductContainers  Product = "containers"
+	// ProductBusiness is the commercial back office (CLIENTES / PLANOS / BILLING / waitlist).
+	ProductBusiness Product = "business"
 )
 
-// AllProducts é o conjunto canônico de escopos. IAM (users/roles/audit)
+// AllProducts é o conjunto canónico de escopos. IAM (users/roles/audit)
 // não é produto — viewer+ continua vendo essa seção.
 var AllProducts = []Product{
-	ProductCore, ProductMarketplace, ProductXGroup, ProductXDriver,
-	ProductForge, ProductCompute, ProductDNS, ProductManaged,
+	ProductCore, ProductHub, ProductMarketplace, ProductXGroup, ProductXDriver,
+	ProductForge, ProductCompute, ProductDNS, ProductManaged, ProductContainers,
+	ProductBusiness,
 }
 
 // Valid reporta se p é um escopo de produto conhecido.
 func (p Product) Valid() bool {
 	switch p {
-	case ProductCore, ProductMarketplace, ProductXGroup, ProductXDriver,
-		ProductForge, ProductCompute, ProductDNS, ProductManaged:
+	case ProductCore, ProductHub, ProductMarketplace, ProductXGroup, ProductXDriver,
+		ProductForge, ProductCompute, ProductDNS, ProductManaged, ProductContainers,
+		ProductBusiness:
 		return true
 	default:
 		return false
@@ -156,4 +166,38 @@ func ResolveAssignedProducts(actorRole Role, actorStored, requested []Product, t
 		return normalized, nil
 	}
 	return normalized, nil
+}
+
+// EnsureHubProductForCoreAdmins appends ProductHub to scoped admins that
+// already have ProductCore. Redes moved from core → hub (Fase 76.1); without
+// this, operators who only had core would lose network write access.
+// Unrestricted admins (empty products) are unchanged. Idempotent.
+func EnsureHubProductForCoreAdmins(db *gorm.DB) error {
+	var users []User
+	if err := db.Where("role = ?", RoleAdmin).Find(&users).Error; err != nil {
+		return err
+	}
+	for i := range users {
+		u := &users[i]
+		if len(u.Products) == 0 {
+			continue
+		}
+		hasCore, hasHub := false, false
+		for _, p := range u.Products {
+			switch p {
+			case ProductCore:
+				hasCore = true
+			case ProductHub:
+				hasHub = true
+			}
+		}
+		if !hasCore || hasHub {
+			continue
+		}
+		next := append(append([]Product(nil), u.Products...), ProductHub)
+		if err := db.Model(u).Select("Products").Updates(User{Products: next}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }

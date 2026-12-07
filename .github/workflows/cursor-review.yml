@@ -1,0 +1,66 @@
+# Review Cursor CLI em PR aberto (issue #114).
+# Job sempre verde: no XGIT um CiJob failed bloqueia merge (sem ruleset).
+# Sem CURSOR_API_KEY no ProjectEnv → skip. Cloud Agents da Cursor não clonam o XGIT.
+name: cursor-review
+
+concurrency:
+  group: cursor-review-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GOMAXPROCS: "2"
+      GOGC: "50"
+      XGIT_URL: https://xgit.corp.ihuull.com
+      XGIT_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Skip sem CURSOR_API_KEY
+        id: gate
+        env:
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+        run: |
+          if [ -z "${CURSOR_API_KEY}" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "CURSOR_API_KEY ausente — skip (job verde)."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-go@v5
+        if: steps.gate.outputs.skip != 'true'
+        with:
+          go-version-file: server/go.mod
+
+      - name: Setup xg
+        if: steps.gate.outputs.skip != 'true'
+        uses: ./.github/actions/setup-xg
+        with:
+          token: ${{ secrets.XGIT_TOKEN }}
+          xgit_url: https://xgit.corp.ihuull.com
+          git_user: ci-xvpn
+
+      - name: Cursor CLI review → xg pr comment
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}
+          CURSOR_MODEL: composer-2.5
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set +e
+          python3 .github/scripts/cursor-pr-review.py
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "cursor-pr-review.py exit $status — forço verde para não bloquear merge."
+          fi
+          exit 0

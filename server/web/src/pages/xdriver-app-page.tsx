@@ -79,8 +79,11 @@ export function XDriverAppPage() {
   const folder = crumbs[crumbs.length - 1]
   useDocumentTitleOverride(folder ? `${folder} · ${currentLabel}` : currentLabel)
   const homeOff = root === 'home' && !user?.samba_enabled && !user?.sftp_enabled
+  const atSharedHub = root === 'shared' && !path
+  const writeBlocked = homeOff || atSharedHub
   const selectedItem = data?.items.find((e) => e.path === selected)
-  const canDownload = Boolean(selectedItem && !selectedItem.is_dir)
+  const canDownload = Boolean(selectedItem && !selectedItem.is_dir && !selectedItem.virtual)
+  const canDelete = Boolean(selectedItem && !selectedItem.virtual && !atSharedHub)
 
   function openRoot(next: DriverRoot) {
     setRoot(next)
@@ -95,6 +98,10 @@ export function XDriverAppPage() {
   }
 
   function openItem(item: DriverEntry) {
+    if (item.target_root) {
+      openRoot(item.target_root)
+      return
+    }
     const kind = driverFileKind(item.name, item.is_dir)
     const mode = driverOpenMode(kind)
     if (mode === 'folder') {
@@ -202,7 +209,7 @@ export function XDriverAppPage() {
   function onDrop(e: DragEvent) {
     e.preventDefault()
     setDragOver(false)
-    if (homeOff || busy) return
+    if (writeBlocked || busy) return
     void onUpload(e.dataTransfer.files)
   }
 
@@ -279,13 +286,13 @@ export function XDriverAppPage() {
             onKeyDown={(e) => e.key === 'Enter' && void makeFolder()}
             placeholder="Nova pasta"
             className="max-w-52"
-            disabled={busy || homeOff}
+            disabled={busy || writeBlocked}
           />
-          <Button size="sm" className="rounded-full" disabled={busy || homeOff || !folderName.trim()} onClick={makeFolder}>
+          <Button size="sm" className="rounded-full" disabled={busy || writeBlocked || !folderName.trim()} onClick={makeFolder}>
             <FolderPlus className="size-4" />
             Criar
           </Button>
-          <Button size="sm" className="rounded-full" variant="secondary" disabled={busy || homeOff} onClick={() => fileRef.current?.click()}>
+          <Button size="sm" className="rounded-full" variant="secondary" disabled={busy || writeBlocked} onClick={() => fileRef.current?.click()}>
             <Upload className="size-4" />
             Enviar
           </Button>
@@ -295,7 +302,7 @@ export function XDriverAppPage() {
             <Download className="size-4" />
             Baixar
           </Button>
-          <Button size="sm" variant="outline" className="rounded-full" disabled={!selected || busy} onClick={removeSelected}>
+          <Button size="sm" variant="outline" className="rounded-full" disabled={!canDelete || busy} onClick={removeSelected}>
             <Trash2 className="size-4" />
             Apagar
           </Button>
@@ -303,6 +310,11 @@ export function XDriverAppPage() {
 
         {homeOff && (
           <p className="text-sm text-muted-foreground">Meu Drive está desligado nesta conta. Peça Samba ou SFTP no painel.</p>
+        )}
+        {atSharedHub && (
+          <p className="text-sm text-muted-foreground">
+            Hub Compartilhado: entre em <strong className="font-medium text-foreground">Global</strong> para ficheiros comuns, ou abra Meu Drive / um projecto.
+          </p>
         )}
         {error && <p className="text-sm text-destructive">{error}</p>}
 
@@ -313,7 +325,7 @@ export function XDriverAppPage() {
           )}
           onDragOver={(e) => {
             e.preventDefault()
-            if (!homeOff && !busy) setDragOver(true)
+            if (!writeBlocked && !busy) setDragOver(true)
           }}
           onDragLeave={() => setDragOver(false)}
           onDrop={onDrop}
@@ -399,7 +411,15 @@ function FileTile({
       </span>
       <span className="w-full truncate font-display text-sm font-semibold">{item.name}</span>
       <span className="text-xs text-muted-foreground">
-        {kind === 'folder' ? 'Pasta' : kind === 'archive' ? `Compactado · ${formatBytes(item.size)}` : formatBytes(item.size)}
+        {item.target_root
+          ? 'Atalho'
+          : item.virtual
+            ? 'Hub'
+            : kind === 'folder'
+              ? 'Pasta'
+              : kind === 'archive'
+                ? `Compactado · ${formatBytes(item.size)}`
+                : formatBytes(item.size)}
       </span>
     </button>
   )
@@ -457,16 +477,18 @@ function ContextMenu({
           Baixar
         </MenuBtn>
       )}
-      {kind === 'archive' && (
+      {kind === 'archive' && !item.virtual && (
         <MenuBtn onClick={onExtract} disabled={busy}>
           <Archive className="size-4" />
           {archiveExtractable(item.name) ? 'Extrair aqui' : 'Formato não extraível'}
         </MenuBtn>
       )}
-      <MenuBtn onClick={onDelete} disabled={busy} danger>
-        <Trash2 className="size-4" />
-        Apagar
-      </MenuBtn>
+      {!item.virtual && (
+        <MenuBtn onClick={onDelete} disabled={busy} danger>
+          <Trash2 className="size-4" />
+          Apagar
+        </MenuBtn>
+      )}
     </div>
   )
 }

@@ -43,7 +43,7 @@ Ver checklist completo em [`ROADMAP.md` — Fase 0](./ROADMAP.md#fase-0--hardeni
 - SSH: apenas autenticação por chave (`PasswordAuthentication no`), `PermitRootLogin prohibit-password`.
 - `fail2ban` para proteção contra força bruta em SSH.
 - `unattended-upgrades` para patches de segurança automáticos do SO.
-- Backups regulares do banco de dados (`xvpn.db`) com rotação.
+- Backups full-env (#19): API/UI só `super_admin`; kinds off-site + `shared`/`host`; auto VPN + cron; falha → xbot Sistema. Com `copy_shared_mongo`, mongodump no `[shared]` guest é **risco aceite** (ver `docs/runbooks/backup-restore.md`) — preferir restic cifrado off-site. Nunca incluir chave privada WireGuard do hub no archive.
 
 ### Binário privilegiado `xvpn-user-provision` (Fase 13)
 
@@ -107,6 +107,24 @@ Use a skill `vps-security-audit` (`.cursor/skills/vps-security-audit/`) para rev
 
 **Se a ameaça voltar a ser inaceitável:** reintroduzir `valid users = <username>` + senha Samba por usuário (reabre a superfície de credencial descartada na Fase 5). *Não implementado hoje.*
 
+### Isolamento multi-tenant (Client / overlay /26 — #48/#50/#56)
+
+**Modelo:** cada `Client` comercial recebe uma `OverlayNetwork` dedicada (`/26` no pool `10.66.80.0/20`). O hub aplica `nftables` (`xvpn-overlay`) com **default-drop** entre CIDRs distintos; só regras `NetworkRule` explícitas (sistema) abrem portas do cliente → infra (HTTPS/DNS/API) e infra → cliente (ops).
+
+**Samba / XDriver e redes de cliente:**
+
+- Redes de cliente **não** recebem regra `445/tcp`. Samba continua só no CIDR `users`/`infra` (`10.66.66.0/24` + bind `wg0`), nunca nas `/26` de tenant.
+- XDriver (`xdriver.corp`) continua no hub (`10.66.66.1:443`); acesso a partir de peers de cliente passa pelas allows de overlay (443), **não** por share Samba na rede do tenant.
+- Consequência alinhada à decisão Fase 13: isolamento *entre utilizadores* no Samba (guest) permanece; o isolamento *entre clientes comerciais* é L3/nft + `ClientID` na API — não partilha L2 docker (`xvpn-cli-<slug>`) nem CIDR overlay.
+
+**API:**
+
+- Portal (`/api/me/*`): só recursos com `ClientID` do chamador.
+- Console (`viewerUp` / admin): visão global.
+- `super_admin` não está sujeito a tetos de entitlement.
+
+**Prova automatizada:** golden `server/internal/provision/testdata/overlay_two_clients.nft` (sem `445`, chains `drop` cross-cliente); `ForwardAllowed` + matriz em `tenancy_isolation_test.go`. Verificação host: `nft list ruleset`, `ss -tulnp`, skill `vps-security-audit`.
+
 ## Rotação e revogação de chaves
 
 - **Dispositivo perdido/comprometido**: revogar imediatamente pelo painel (remove o peer do `wg0`). Não é necessário rotacionar a chave do servidor nesse caso — só a chave pública daquele dispositivo específico é invalidada.
@@ -125,3 +143,18 @@ Se houver suspeita real de comprometimento do VPS:
 ## Reportando um problema de segurança
 
 Projeto pessoal/privado no momento — reportar diretamente ao mantenedor. Se/quando o projeto se tornar público, este documento será atualizado com um canal formal (e-mail dedicado ou `SECURITY.md` do GitHub com política de divulgação responsável).
+
+## Red-team / modo ofensivo (integral)
+
+O red-team / modo ofensivo é **parte indispensável** do XVPN/XGIT e participa de **todos** os processos de segurança: code scanning, review scanning, secret scanning, verificação de findings, swarms de agentes e resposta a incidentes. Não é opcional nem "fora de escopo". Metodologia consolidada em [`docs/areas/offensive-mode.md`](./docs/areas/offensive-mode.md); regra Cursor alwaysApply em [`.cursor/rules/offensive-mode.mdc`](./.cursor/rules/offensive-mode.mdc); épico [#35](https://xgit.corp.ihuull.com/xcorp/xvpn/issues/35).
+
+**In-scope:** SAST/secret scan (Fase 62) como base; estágio **verify** ofensivo que confirma candidatos com probes autorizados contra alvos da allowlist; catalogação de findings verificados em `rootkit-lab/vulns`; swarms de agentes com workflows ofensivos autorizados (#20); reprodução de incidentes públicos como exercício autorizado.
+
+**Limites (invariantes — não negociáveis):**
+
+- **Só alvos com autorização explícita registrada.** Red-team integral ≠ ataques não autorizados. O critério é "está autorizado e dentro das invariantes?", não "é sensível?".
+- As invariantes de segurança deste documento (chave WG no cliente, Samba/Mongo/dnsmasq só em `wg0`/`lo`, firewall padrão-nega, sem secrets no git) **continuam valendo** para o red-team.
+- **Sandbox do codespace intacta**: red-team não autoriza escape de codespace, `docker.sock`, `--network=host`, shell no host, nem farm de containers sem cgroup documentado — são invariantes de isolamento, não de red-team.
+- Tokens de agente só do slug do membro; nunca cross-repo.
+
+O red-team também alimenta a resposta a incidentes (§ acima): reproduz e verifica o vetor após contenção, e findings verificados viram entradas auditáveis no catálogo.

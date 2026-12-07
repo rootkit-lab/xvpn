@@ -37,7 +37,7 @@ function suggestUsername(name: string): string {
 
 export function WaitlistPage() {
   const { user: caller } = useAuth()
-  const canReview = isAdminRole(caller?.role) && canWriteAdminProduct(caller?.role, caller?.products, 'core')
+  const canReview = isAdminRole(caller?.role) && canWriteAdminProduct(caller?.role, caller?.products, 'business')
   const [page, setPage] = useState(1)
   const [q, setQ] = useState('')
   const [status, setStatus] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending')

@@ -408,7 +408,9 @@ func (a *App) archiveMissingMarketplaceApps(keep map[string]struct{}) ([]string,
 		if _, ok := keep[app.Slug]; ok {
 			continue
 		}
-		if app.Slug == "xgit" {
+		// xgit = forge embutido; xvpn-client = porta de entrada (network:public) —
+		// nunca arquivar por sync incompleto / release sem assets.
+		if app.Slug == "xgit" || app.Slug == "xvpn-client" {
 			continue
 		}
 		app.ArchivedAt = &now
@@ -424,7 +426,12 @@ func (a *App) assetFetcher() func(context.Context, *marketplace.Store, string, s
 	if a.fetchAsset != nil {
 		return a.fetchAsset
 	}
-	return marketplace.FetchAndPut
+	return func(ctx context.Context, store *marketplace.Store, rawURL, expectedSHA256 string) (marketplace.PutResult, string, error) {
+		if result, name, err := a.tryLocalForgeReleaseAsset(ctx, store, rawURL, expectedSHA256); err == nil {
+			return result, name, nil
+		}
+		return marketplace.FetchAndPut(ctx, store, rawURL, expectedSHA256)
+	}
 }
 
 func sha256Hex(b []byte) string {

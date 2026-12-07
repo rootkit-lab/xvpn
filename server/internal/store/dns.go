@@ -35,8 +35,6 @@ type DNSRecord struct {
 // DefaultIntranetHosts são os A oficiais da zona corp (PLAN.md §5.2).
 var DefaultIntranetHosts = []DNSRecord{
 	{Hostname: "corp.ihuull.com", IPv4: "10.66.66.1", System: true, Enabled: true, Comment: "apex da intranet"},
-	{Hostname: "xchat.corp.ihuull.com", IPv4: "10.66.66.1", System: true, Enabled: true, Comment: "messenger"},
-	{Hostname: "xgroup.corp.ihuull.com", IPv4: "10.66.66.1", System: true, Enabled: true, Comment: "rede social"},
 	{Hostname: "xdriver.corp.ihuull.com", IPv4: "10.66.66.1", System: true, Enabled: true, Comment: "drive nativo"},
 	{Hostname: "xadmin.corp.ihuull.com", IPv4: "10.66.66.1", System: true, Enabled: true, Comment: "console"},
 	{Hostname: "xgit.corp.ihuull.com", IPv4: "10.66.66.1", System: true, Enabled: true, Comment: "forge git"},
@@ -44,6 +42,7 @@ var DefaultIntranetHosts = []DNSRecord{
 	{Hostname: "registry.corp.ihuull.com", IPv4: "10.66.66.1", System: true, Enabled: true, Comment: "container registry"},
 	{Hostname: "pages.corp.ihuull.com", IPv4: "10.66.66.1", System: true, Enabled: true, Comment: "xgit pages"},
 	{Hostname: "xmonitor.corp.ihuull.com", IPv4: "10.66.66.1", System: true, Enabled: true, Comment: "monitoramento da malha"},
+	{Hostname: "xcontainers.corp.ihuull.com", IPv4: "10.66.66.1", System: true, Enabled: true, Comment: "xcontainers console"},
 }
 
 // SeedIntranetDNS cria settings + records oficiais se a tabela estiver vazia.

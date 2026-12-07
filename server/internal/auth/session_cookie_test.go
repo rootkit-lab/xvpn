@@ -93,6 +93,17 @@ func TestTokenFromRequest_BearerWinsOverCookie(t *testing.T) {
 	}
 }
 
+func TestTokenFromRequest_GitHubTokenScheme(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v3/repos/xcorp/xvpn", nil)
+	c.Request.Header.Set("Authorization", "token jwe-from-octokit")
+	if got := TokenFromRequest(c); got != "jwe-from-octokit" {
+		t.Fatalf("Authorization: token (Octokit) deveria ser aceito, got %q", got)
+	}
+}
+
 func TestRequireAuth_StaleBearerFallsBackToCookie(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	tm := NewTokenManager("um-segredo-de-teste-com-pelo-menos-32-bytes", time.Hour)

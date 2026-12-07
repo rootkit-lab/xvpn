@@ -1,8 +1,16 @@
 package store
 
+// Overlay topology (XHUB domain — Fase 76 / PLAN §6.21).
+//
+// This file owns CIDR allocation, OverlayNetwork / NetworkRule / membership, and
+// the helpers XVPN consumes (HomeNetworkForUser, ClientAllowedIPs). Do not invent
+// tenant CIDRs in wireguard/ or device enroll — call these APIs instead.
+// See package xhub and docs/areas/networks.md.
+
 import (
 	"fmt"
 	"net"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -37,13 +45,15 @@ var (
 
 // OverlayNetwork é uma faixa overlay no mesmo wg0 do hub (Fase 67).
 type OverlayNetwork struct {
-	ID     uint   `gorm:"primaryKey"`
-	Slug   string `gorm:"uniqueIndex;not null"`
-	Name   string `gorm:"not null"`
-	Kind   string `gorm:"not null"`
-	CIDR   string `gorm:"column:cidr;uniqueIndex;not null"`
-	System bool   `gorm:"not null;default:false"`
-	Exit   bool   `gorm:"not null;default:false"`
+	ID       uint   `gorm:"primaryKey"`
+	PublicID string `gorm:"uniqueIndex;size:64"`
+	ClientID *uint  `gorm:"index"`
+	Slug     string `gorm:"uniqueIndex;not null"`
+	Name     string `gorm:"not null"`
+	Kind     string `gorm:"not null"`
+	CIDR     string `gorm:"column:cidr;uniqueIndex;not null"`
+	System   bool   `gorm:"not null;default:false"`
+	Exit     bool   `gorm:"not null;default:false"`
 }
 
 // NetworkMember liga user/device/mesh a uma rede (rota + FORWARD implícito).
@@ -200,6 +210,131 @@ func NextCustomCIDR(existing []OverlayNetwork) (string, error) {
 	return "", fmt.Errorf("pool %s esgotado", UsersPoolCIDR)
 }
 
+// NextClientCIDR allocates the next free /26 in 10.66.81.0–10.66.95.192
+// (60 slices). Use NextClientCIDRDense (/28) when the /26 pool is full.
+func NextClientCIDR(existing []OverlayNetwork) (string, error) {
+	return nextClientCIDRWithPrefix(existing, 26)
+}
+
+// NextClientCIDRDense allocates /28 in the same pool (~240 clients).
+func NextClientCIDRDense(existing []OverlayNetwork) (string, error) {
+	return nextClientCIDRWithPrefix(existing, 28)
+}
+
+func nextClientCIDRWithPrefix(existing []OverlayNetwork, prefix int) (string, error) {
+	step := 1 << (32 - prefix) // /26 → 64, /28 → 16
+	for third := 81; third <= 95; third++ {
+		for host := 0; host < 256; host += step {
+			c := fmt.Sprintf("10.66.%d.%d/%d", third, host, prefix)
+			if err := ValidateOverlayCIDR(NetworkKindCustom, c, existing); err != nil {
+				continue
+			}
+			return c, nil
+		}
+	}
+	return "", fmt.Errorf("sem CIDR /%d livre", prefix)
+}
+
+// ClientNetworkSlug returns the overlay slug for a commercial client.
+func ClientNetworkSlug(clientSlug string, clientID uint) string {
+	s := "cli-" + strings.TrimSpace(strings.ToLower(clientSlug))
+	if ValidProjectSlug(s) {
+		return s
+	}
+	return fmt.Sprintf("cli%d", clientID)
+}
+
+// EnsureClientOverlayNetwork allocates a /26 (or /28 fallback), creates
+// system rules (no Samba 445), and sets Client.NetworkID. Idempotent when
+// NetworkID is already set.
+func EnsureClientOverlayNetwork(db *gorm.DB, client *Client) (*OverlayNetwork, error) {
+	if db == nil || client == nil || client.ID == 0 {
+		return nil, fmt.Errorf("cliente inválido")
+	}
+	if client.NetworkID != nil && *client.NetworkID > 0 {
+		var n OverlayNetwork
+		if err := db.First(&n, *client.NetworkID).Error; err != nil {
+			return nil, err
+		}
+		return &n, nil
+	}
+	var existing []OverlayNetwork
+	if err := db.Find(&existing).Error; err != nil {
+		return nil, err
+	}
+	cidr, err := NextClientCIDR(existing)
+	if err != nil {
+		return nil, err
+	}
+	slug := ClientNetworkSlug(client.Slug, client.ID)
+	pid, err := NewPublicID(PrefixNetwork)
+	if err != nil {
+		return nil, err
+	}
+	net := OverlayNetwork{
+		PublicID: pid, ClientID: &client.ID,
+		Slug: slug, Name: "Cliente " + client.DisplayName,
+		Kind: NetworkKindCustom, CIDR: cidr, System: false, Exit: true,
+	}
+	if err := db.Create(&net).Error; err != nil {
+		return nil, err
+	}
+	if err := ensureClientSystemRules(db, net); err != nil {
+		_ = db.Delete(&net).Error
+		return nil, err
+	}
+	id := net.ID
+	if err := db.Model(client).Update("network_id", id).Error; err != nil {
+		_ = db.Where("src_network_id = ? OR dst_network_id = ?", net.ID, net.ID).Delete(&NetworkRule{}).Error
+		_ = db.Delete(&net).Error
+		return nil, err
+	}
+	client.NetworkID = &id
+	return &net, nil
+}
+
+// ensureClientSystemRules: client→infra (443/53/8080) + infra→client (ops).
+// Never opens 445 (Samba) for client nets — decision #48/#50.
+func ensureClientSystemRules(db *gorm.DB, net OverlayNetwork) error {
+	infra, err := NetworkByKind(db, NetworkKindInfra)
+	if err != nil {
+		return err
+	}
+	rules := []NetworkRule{
+		{Slug: net.Slug + "-corp", SrcNetworkID: net.ID, DstNetworkID: infra.ID, Action: NetworkRuleAllow, Proto: "tcp", Ports: "443,53", System: true},
+		{Slug: net.Slug + "-dns", SrcNetworkID: net.ID, DstNetworkID: infra.ID, Action: NetworkRuleAllow, Proto: "udp", Ports: "53", System: true},
+		{Slug: net.Slug + "-tunnel", SrcNetworkID: net.ID, DstNetworkID: infra.ID, Action: NetworkRuleAllow, Proto: "tcp", Ports: "8080", System: true},
+		{Slug: net.Slug + "-ops", SrcNetworkID: infra.ID, DstNetworkID: net.ID, Action: NetworkRuleAllow, Proto: "any", Ports: "", System: true},
+	}
+	for _, spec := range rules {
+		var row NetworkRule
+		err := db.Where("slug = ?", spec.Slug).First(&row).Error
+		if err == nil {
+			continue
+		}
+		if err != gorm.ErrRecordNotFound {
+			return err
+		}
+		if err := db.Create(&spec).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// HomeNetworkForUser is the XHUB→XVPN contract for enroll/home: commercial
+// Client overlay when the user is a ClientMember with NetworkID; else system users.
+func HomeNetworkForUser(db *gorm.DB, userID uint) (OverlayNetwork, error) {
+	client, _, err := ClientForUser(db, userID)
+	if err == nil && client.NetworkID != nil && *client.NetworkID > 0 {
+		var n OverlayNetwork
+		if err := db.First(&n, *client.NetworkID).Error; err == nil {
+			return n, nil
+		}
+	}
+	return NetworkByKind(db, NetworkKindUsers)
+}
+
 func ParseRulePorts(raw string) ([]int, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -233,7 +368,31 @@ func SeedOverlayNetworks(db *gorm.DB) error {
 	if err := ensureSystemRules(db); err != nil {
 		return err
 	}
+	if err := EnsureOverlayPublicIDs(db); err != nil {
+		return err
+	}
 	return RehomeDevices(db)
+}
+
+// EnsureOverlayPublicIDs backfills net-… PublicID on rows that lack one.
+func EnsureOverlayPublicIDs(db *gorm.DB) error {
+	if db == nil {
+		return nil
+	}
+	var rows []OverlayNetwork
+	if err := db.Where("public_id = '' OR public_id IS NULL").Find(&rows).Error; err != nil {
+		return err
+	}
+	for i := range rows {
+		pid, err := NewPublicID(PrefixNetwork)
+		if err != nil {
+			return err
+		}
+		if err := db.Model(&rows[i]).Update("public_id", pid).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func ensureSystemNetworks(db *gorm.DB) error {
@@ -245,12 +404,21 @@ func ensureSystemNetworks(db *gorm.DB) error {
 		var n OverlayNetwork
 		err := db.Where("slug = ?", spec.Slug).First(&n).Error
 		if err == nil {
-			n.Kind = spec.Kind
-			n.CIDR = spec.CIDR
-			n.System = true
-			n.Exit = spec.Exit
-			n.Name = spec.Name
-			if err := db.Save(&n).Error; err != nil {
+			updates := map[string]any{
+				"kind":   spec.Kind,
+				"cidr":   spec.CIDR,
+				"system": true,
+				"exit":   spec.Exit,
+				"name":   spec.Name,
+			}
+			if strings.TrimSpace(n.PublicID) == "" {
+				pid, err := NewPublicID(PrefixNetwork)
+				if err != nil {
+					return err
+				}
+				updates["public_id"] = pid
+			}
+			if err := db.Model(&n).Updates(updates).Error; err != nil {
 				return err
 			}
 			continue
@@ -258,6 +426,11 @@ func ensureSystemNetworks(db *gorm.DB) error {
 		if err != gorm.ErrRecordNotFound {
 			return err
 		}
+		pid, err := NewPublicID(PrefixNetwork)
+		if err != nil {
+			return err
+		}
+		spec.PublicID = pid
 		if err := db.Create(&spec).Error; err != nil {
 			return err
 		}
@@ -297,7 +470,8 @@ func ensureSystemRules(db *gorm.DB) error {
 	return nil
 }
 
-// RehomeDevices põe mesh em infra e o resto em users. Sem IP legado.
+// RehomeDevices põe mesh em infra; devices de ClientMember na rede do
+// cliente; o resto em users. Sem IP legado.
 func RehomeDevices(db *gorm.DB) error {
 	infra, err := NetworkByKind(db, NetworkKindInfra)
 	if err != nil {
@@ -317,6 +491,25 @@ func RehomeDevices(db *gorm.DB) error {
 			meshDev[*s.DeviceID] = struct{}{}
 		}
 	}
+	clientNetByUser := map[uint]OverlayNetwork{}
+	var members []ClientMember
+	if err := db.Find(&members).Error; err != nil {
+		return err
+	}
+	for _, m := range members {
+		var c Client
+		if err := db.First(&c, m.ClientID).Error; err != nil {
+			continue
+		}
+		if c.NetworkID == nil || *c.NetworkID == 0 {
+			continue
+		}
+		var n OverlayNetwork
+		if err := db.First(&n, *c.NetworkID).Error; err != nil {
+			continue
+		}
+		clientNetByUser[m.UserID] = n
+	}
 	var devices []Device
 	if err := db.Find(&devices).Error; err != nil {
 		return err
@@ -329,6 +522,8 @@ func RehomeDevices(db *gorm.DB) error {
 		target := users
 		if _, ok := meshDev[devices[i].ID]; ok {
 			target = infra
+		} else if n, ok := clientNetByUser[devices[i].UserID]; ok {
+			target = n
 		}
 		inTarget := CIDRContainsIP(target.CIDR, devices[i].AllowedIP)
 		if devices[i].NetworkID == target.ID && inTarget {
@@ -344,6 +539,9 @@ func RehomeDevices(db *gorm.DB) error {
 				return err
 			}
 			used = append(used, ip)
+			if oldIP != "" && oldIP != ip {
+				devices[i].PreviousAllowedIP = oldIP
+			}
 			devices[i].AllowedIP = ip
 		}
 		devices[i].NetworkID = target.ID
@@ -411,8 +609,9 @@ func OverlayContainsIP(db *gorm.DB, ip net.IP) bool {
 	return false
 }
 
-// ClientAllowedIPs is the peer AllowedIPs string. Mesh = infra CIDR.
-// User home with exit = full tunnel. No 10.66.66.0/24 default for users.
+// ClientAllowedIPs is the XHUB→XVPN contract for peer AllowedIPs.
+// Mesh (infra) = infra CIDR. User home with exit = full tunnel.
+// Custom client /26 = home CIDR + rule destinations — never a hardcoded tenancy pool.
 func ClientAllowedIPs(db *gorm.DB, device Device) (string, error) {
 	if device.NetworkID == 0 {
 		return "", fmt.Errorf("dispositivo sem rede")
@@ -422,23 +621,32 @@ func ClientAllowedIPs(db *gorm.DB, device Device) (string, error) {
 		return "", err
 	}
 	if home.Kind == NetworkKindInfra {
-		return home.CIDR, nil
+		return joinAllowedCIDRs(map[string]struct{}{home.CIDR: {}, XEC2PrivateSubnetCIDR: {}}), nil
 	}
 	if home.Exit {
 		return "0.0.0.0/0, ::/0", nil
 	}
-	cidrs := map[string]struct{}{home.CIDR: {}}
+	cidrs := map[string]struct{}{home.CIDR: {}, XEC2PrivateSubnetCIDR: {}}
 	if err := addMemberCIDRs(db, device, cidrs); err != nil {
 		return "", err
 	}
 	if err := addRuleDestCIDRs(db, home.ID, cidrs); err != nil {
 		return "", err
 	}
+	return joinAllowedCIDRs(cidrs), nil
+}
+
+func joinAllowedCIDRs(cidrs map[string]struct{}) string {
 	out := make([]string, 0, len(cidrs))
 	for c := range cidrs {
+		c = strings.TrimSpace(c)
+		if c == "" {
+			continue
+		}
 		out = append(out, c)
 	}
-	return strings.Join(out, ", "), nil
+	sort.Strings(out)
+	return strings.Join(out, ", ")
 }
 
 func addMemberCIDRs(db *gorm.DB, device Device, cidrs map[string]struct{}) error {
@@ -484,7 +692,7 @@ func addRuleDestCIDRs(db *gorm.DB, homeID uint, cidrs map[string]struct{}) error
 
 // ForwardAllowed is the hub policy: same net ok; otherwise only an
 // explicit allow rule. Membership is route (AllowedIPs), not FORWARD.
-func ForwardAllowed(rules []NetworkRule, _ [][2]uint, srcID, dstID uint, proto string, port int) bool {
+func ForwardAllowed(rules []NetworkRule, srcID, dstID uint, proto string, port int) bool {
 	if srcID == 0 || dstID == 0 {
 		return false
 	}
@@ -516,58 +724,12 @@ func ForwardAllowed(rules []NetworkRule, _ [][2]uint, srcID, dstID uint, proto s
 	return false
 }
 
-func MembershipPairs(db *gorm.DB) ([][2]uint, error) {
-	var members []NetworkMember
-	if err := db.Find(&members).Error; err != nil {
-		return nil, err
+// DeviceExtraTunnelIPs are stale /32s the hub must still accept after a
+// rehome. Empty when the client already uses AllowedIP.
+func DeviceExtraTunnelIPs(d Device) []string {
+	prev := strings.TrimSpace(d.PreviousAllowedIP)
+	if prev == "" || prev == d.AllowedIP {
+		return nil
 	}
-	var devices []Device
-	if err := db.Find(&devices).Error; err != nil {
-		return nil, err
-	}
-	var mesh []MeshServer
-	if err := db.Find(&mesh).Error; err != nil {
-		return nil, err
-	}
-	homeByDevice := map[uint]uint{}
-	homeByUser := map[uint][]uint{}
-	homeByMesh := map[uint]uint{}
-	for _, d := range devices {
-		if d.NetworkID == 0 {
-			continue
-		}
-		homeByDevice[d.ID] = d.NetworkID
-		homeByUser[d.UserID] = append(homeByUser[d.UserID], d.NetworkID)
-	}
-	for _, s := range mesh {
-		if s.DeviceID != nil {
-			homeByMesh[s.ID] = homeByDevice[*s.DeviceID]
-		}
-	}
-	seen := map[[2]uint]struct{}{}
-	var out [][2]uint
-	add := func(src, dst uint) {
-		if src == 0 || dst == 0 || src == dst {
-			return
-		}
-		p := [2]uint{src, dst}
-		if _, ok := seen[p]; ok {
-			return
-		}
-		seen[p] = struct{}{}
-		out = append(out, p)
-	}
-	for _, m := range members {
-		switch m.SubjectKind {
-		case NetworkSubjectDevice:
-			add(homeByDevice[m.SubjectID], m.NetworkID)
-		case NetworkSubjectUser:
-			for _, hid := range homeByUser[m.SubjectID] {
-				add(hid, m.NetworkID)
-			}
-		case NetworkSubjectMeshServer:
-			add(homeByMesh[m.SubjectID], m.NetworkID)
-		}
-	}
-	return out, nil
+	return []string{prev}
 }

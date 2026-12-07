@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/rootkit-lab/xvpn/server/internal/ops"
 )
 
 func TestHandleStatus_NoAuthRequired(t *testing.T) {
@@ -25,6 +27,30 @@ func TestHandleStatus_NoAuthRequired(t *testing.T) {
 	}
 	if resp.TotalPeers != 0 {
 		t.Fatalf("esperava 0 peers num servidor recém-criado, obtido %d", resp.TotalPeers)
+	}
+	if resp.Maintenance {
+		t.Fatal("maintenance não deveria estar activo sem ficheiro")
+	}
+}
+
+func TestHandleStatus_MaintenanceFlag(t *testing.T) {
+	app, _ := newTestApp(t)
+	path := t.TempDir() + "/maintenance.json"
+	app.Config.MaintenanceFile = path
+	if err := ops.WriteMaintenanceActive(path, "janela de teste"); err != nil {
+		t.Fatal(err)
+	}
+	router := NewRouter(app)
+	rec := doJSON(t, router, http.MethodGet, "/api/status", nil, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("esperado 200, obtido %d", rec.Code)
+	}
+	var resp statusResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if !resp.Maintenance || resp.MaintenanceMessage != "janela de teste" {
+		t.Fatalf("maintenance: %+v", resp)
 	}
 }
 

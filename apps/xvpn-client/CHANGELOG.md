@@ -2,6 +2,25 @@
 
 Changelog do componente `client`, mantido automaticamente pelo [release-please](https://github.com/googleapis/release-please) a partir da Fase 4. Ver [`../CHANGELOG.md`](../CHANGELOG.md) para mudanças "de projeto" que não pertencem a um componente específico.
 
+## [0.1.9](https://github.com/xcorp/xvpn/compare/xvpn-client-v0.1.8...xvpn-client-v0.1.9) (2026-09-03)
+
+
+### Features
+
+* **client:** Preferências refresh de config do servidor sem wipe ([0252049](https://github.com/xcorp/xvpn/commit/0252049e196739a6be6a2edd7d857ed0f51135cc))
+
+
+### Bug Fixes
+
+* **ci:** publish Windows NSIS exe for xvpn-client releases ([ad251ac](https://github.com/xcorp/xvpn/commit/ad251acae9d0059ac6c9078a4c678317d1aa77d5))
+
+## [0.1.8](https://github.com/xcorp/xvpn/compare/xvpn-client-v0.1.7...xvpn-client-v0.1.8) (2026-09-03)
+
+
+### Bug Fixes
+
+* **client:** include XEC2 overlay in split-tunnel AllowedIPs ([cbc9c76](https://github.com/xcorp/xvpn/commit/cbc9c76ceae75514bf15444e51944b40720aafde))
+
 ## [0.1.7](https://github.com/rootkit-lab/xvpn/compare/xvpn-client-v0.1.6...xvpn-client-v0.1.7) (2026-08-19)
 
 

@@ -75,7 +75,7 @@ ficam na raiz porque são plataforma, não produtos de catálogo.
 
 1. Chave privada WireGuard **nunca** sai do dispositivo do cliente.
 2. Samba/FileBrowser só em `wg0` (`10.66.66.1`), nunca em `0.0.0.0`/`eth0`.
-3. Firewall padrão-nega; portas públicas só as de [`PLAN.md` §5](./PLAN.md#5-alocação-de-rede-portas-e-domínios-registro-para-não-colidir-com-landpages-ops).
+3. Firewall padrão-nega; portas públicas só as de [`PLAN.md` §5](./PLAN.md#5-alocação-de-rede-portas-e-domínios).
 4. Sem segredos no Git.
 
 Auditoria rápida do VPS: skill `vps-security-audit` (`.cursor/skills/vps-security-audit/`).

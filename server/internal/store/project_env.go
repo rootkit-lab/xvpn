@@ -15,16 +15,18 @@ const (
 
 var projectEnvNameRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
 
-// ProjectEnv é um ENV do codespace gravado no Settings do repo (Fase 51.5).
+// ProjectEnv é um ENV/secret do repo (Actions / codespaces).
+// EnvironmentID nil = nível do repositório; set = secret só daquele ProjectEnvironment.
 // Não vai para o bare Git, XGROUP nem log de CI.
 type ProjectEnv struct {
-	ID        uint   `gorm:"primaryKey"`
-	ProjectID uint   `gorm:"uniqueIndex:idx_project_env;not null"`
-	Name      string `gorm:"uniqueIndex:idx_project_env;not null;size:64"`
-	Value     string `gorm:"type:text" json:"-"`
-	Secret    bool   `gorm:"not null;default:false"`
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID            uint   `gorm:"primaryKey"`
+	ProjectID     uint   `gorm:"uniqueIndex:idx_project_env;not null"`
+	EnvironmentID *uint  `gorm:"uniqueIndex:idx_project_env"`
+	Name          string `gorm:"uniqueIndex:idx_project_env;not null;size:64"`
+	Value         string `gorm:"type:text" json:"-"`
+	Secret        bool   `gorm:"not null;default:false"`
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 func ValidProjectEnvName(name string) bool {

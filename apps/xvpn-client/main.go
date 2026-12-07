@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"fmt"
 	"log/slog"
 	"os"
 	"strconv"
@@ -12,9 +13,15 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/rootkit-lab/xvpn/client/internal/applog"
+	"github.com/rootkit-lab/xvpn/client/internal/guiprefs"
 	"github.com/rootkit-lab/xvpn/client/internal/helper"
+	"github.com/rootkit-lab/xvpn/client/internal/ipc"
 	"github.com/rootkit-lab/xvpn/client/internal/trayicons"
 )
+
+// Evento Wails → frontend: visibilidade real da janela (GTK não dispara
+// document.visibilitychange ao esconder na bandeja).
+const uiVisibilityEvent = "xvpn:ui-visibility"
 
 // Wails usa o pacote `embed` do Go para embutir os arquivos do frontend
 // (server/web/dist depois de `npm run build`) no binário.
@@ -56,6 +63,20 @@ func main() {
 	// sistema — ver deploy/systemd/xvpn-client-helper.service); sem essa
 	// flag, é a GUI Wails sem privilégio, que só conversa com o helper via
 	// IPC.
+	// Subcomandos headless (sem GUI), falando com o helper por IPC: a golden
+	// image do XVDI faz o enrollment no primeiro boot, onde não há sessão
+	// gráfica para a tela de enrollment da GUI (issue #174).
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "enroll":
+			runEnrollCLI(os.Args[2:])
+			return
+		case "connect":
+			runConnectCLI()
+			return
+		}
+	}
+
 	flags := parseFlags()
 	if flags.helper {
 		runHelper()
@@ -77,20 +98,99 @@ func runDisconnectQuit() {
 	os.Exit(0)
 }
 
-func runHelper() {
-	applog.Setup("xvpn-client-helper")
-	h, err := helper.New()
+// runEnrollCLI faz o enrollment headless pelo helper privilegiado. O par de
+// chaves WireGuard é gerado dentro deste dispositivo (helper → apiclient) e só
+// a chave pública vai para o servidor — o servidor nunca emite a privada.
+func runEnrollCLI(args []string) {
+	applog.Setup("xvpn-client-enroll")
+	if len(args) < 3 {
+		fmt.Fprintln(os.Stderr, "uso: xvpn-client enroll <url-do-servidor> <convite> <nome-do-dispositivo> [mtu]")
+		os.Exit(2)
+	}
+	req := helper.EnrollRequest{ServerBaseURL: args[0], InviteToken: args[1], DeviceName: args[2]}
+	if len(args) > 3 {
+		mtu, err := strconv.Atoi(args[3])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "mtu inválido:", args[3])
+			os.Exit(2)
+		}
+		req.MTU = mtu
+	}
+
+	client, err := ipc.Dial()
 	if err != nil {
-		slog.Error("init failed", "err", err)
+		fmt.Fprintln(os.Stderr, "não foi possível falar com o helper (xvpn-client-helper.service ativo?):", err)
 		os.Exit(1)
 	}
-	if err := h.Run(); err != nil {
+	defer client.Close()
+
+	var resp helper.EnrollResponse
+	if err := client.Call(ipc.MethodEnroll, req, &resp); err != nil {
+		fmt.Fprintln(os.Stderr, "enrollment falhou:", err)
+		os.Exit(1)
+	}
+	fmt.Println("dispositivo enrolado, IP atribuído:", resp.AssignedIP)
+}
+
+// runConnectCLI sobe o túnel de um dispositivo já enrolado (headless).
+func runConnectCLI() {
+	applog.Setup("xvpn-client-connect")
+	client, err := ipc.Dial()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "não foi possível falar com o helper (xvpn-client-helper.service ativo?):", err)
+		os.Exit(1)
+	}
+	defer client.Close()
+
+	if err := client.Call(ipc.MethodConnect, nil, nil); err != nil {
+		fmt.Fprintln(os.Stderr, "conexão falhou:", err)
+		os.Exit(1)
+	}
+	fmt.Println("conectado")
+}
+
+func runHelper() {
+	applog.Setup("xvpn-client-helper")
+	// RunPrivileged: no Windows detecta SCM e corre como Service; no
+	// Linux (e consola Windows) fica em foreground — ver
+	// internal/helper/run_windows.go e deploy/systemd/.
+	if err := helper.RunPrivileged(); err != nil {
 		slog.Error("helper exited", "err", err)
 		os.Exit(1)
 	}
 }
 
+// watchUIVisibility emite xvpn:ui-visibility quando a janela GTK muda de
+// visível/oculta — cobre bandeja, botão fechar e clique no ícone da tray.
+func watchUIVisibility(app *application.App, window application.Window) {
+	const interval = 500 * time.Millisecond
+	var lastVisible bool
+	var hasLast bool
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	emit := func(visible bool) {
+		app.Event.Emit(uiVisibilityEvent, map[string]bool{"visible": visible})
+	}
+	for range ticker.C {
+		visible := window.IsVisible()
+		if hasLast && visible == lastVisible {
+			continue
+		}
+		hasLast = true
+		lastVisible = visible
+		emit(visible)
+	}
+}
+
 func runGUI(managedByRootsec bool) {
+	// Ubuntu 24.04 AppArmor blocks bwrap userns; WebKitGTK then dies with
+	// "Failed to fully launch dbus-proxy" / SIGTRAP (common on XVDI/VMs).
+	if os.Getenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS") == "" {
+		_ = os.Setenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS", "1")
+	}
+	if os.Getenv("WEBKIT_DISABLE_DMABUF_RENDERER") == "" {
+		_ = os.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+	}
 	applog.Setup("xvpn-client-gui")
 	var mainWindow application.Window
 
@@ -128,20 +228,13 @@ func runGUI(managedByRootsec bool) {
 		URL:              "/",
 	})
 	mainWindow = window
+	host.bind(app, window)
 
-	// Sem isto, o botão "x" da janela dispara o handler padrão do Wails
-	// (WindowClosing → destrói a janela de fato, ver
-	// pkg/application/webview_window.go). Nesse ponto "Mostrar XVPN" na
-	// bandeja não tem mais nada pra mostrar — o app parece ter travado.
-	// RegisterHook roda ANTES desse handler padrão (que é um listener via
-	// OnWindowEvent, não um hook — hooks sempre são processados primeiro
-	// e um Cancel() aqui impede o listener padrão de rodar), então
-	// cancelamos o fechamento e só escondemos a janela: fica minimizada
-	// na bandeja, pronta para "Mostrar XVPN" trazer de volta.
-	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		e.Cancel()
-		window.Hide()
-	})
+	// Sem Cancel(), o Wails destrói a janela e a bandeja fica sem alvo.
+	// Preferência GUI (ask/tray/quit_*): ver internal/guiprefs + diálogo no frontend.
+	window.RegisterHook(events.Common.WindowClosing, handleWindowClosing)
+
+	go watchUIVisibility(app, window)
 
 	tray := setupTray(app, window)
 	go monitorTray(tray)
@@ -239,8 +332,15 @@ func setupTray(app *application.App, window application.Window) *trayHandles {
 		}()
 	})
 	menu.AddSeparator()
-	menu.Add("Sair").OnClick(func(_ *application.Context) {
-		app.Quit()
+	menu.Add("Sair…").OnClick(func(_ *application.Context) {
+		// Mesmo fluxo do X: pergunta (ou aplica lembrete) — não mata a
+		// janela à força sem o utilizador escolher bandeja vs desligar.
+		prefs := guiprefs.Load()
+		if prefs.CloseBehavior == guiprefs.CloseAsk || prefs.CloseBehavior == "" {
+			host.emitCloseChoice()
+			return
+		}
+		applyCloseBehavior(prefs.CloseBehavior, false)
 	})
 	tray.SetMenu(menu)
 

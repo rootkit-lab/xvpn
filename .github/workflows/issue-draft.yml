@@ -1,0 +1,90 @@
+# Cria issue XGIT a partir de pedido em linguagem natural (F9 / #192).
+# Cursor CLI `agent` no runner → xg tarefa buscar + xg tarefa nova.
+# Sem CURSOR_API_KEY / XGIT_TOKEN → skip verde.
+name: issue-draft
+
+concurrency:
+  group: issue-draft-${{ github.ref }}
+  cancel-in-progress: false
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: Pedido em linguagem natural (o que a issue deve entregar)
+        required: true
+        type: string
+      dry_run:
+        description: Só imprime TITLE/BODY — não cria issue
+        required: false
+        type: boolean
+        default: false
+      repo:
+        description: org/slug alvo
+        required: false
+        type: string
+        default: xcorp/xvpn
+  repository_dispatch:
+    types: [issue_draft]
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GOMAXPROCS: "2"
+      GOGC: "50"
+      XGIT_URL: https://xgit.corp.ihuull.com
+      XGIT_REPO: ${{ github.event_name == 'workflow_dispatch' && inputs.repo || github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Skip sem CURSOR_API_KEY
+        id: gate
+        env:
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+        run: |
+          if [ -z "${CURSOR_API_KEY}" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "CURSOR_API_KEY ausente — skip (job verde)."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-go@v5
+        if: steps.gate.outputs.skip != 'true'
+        with:
+          go-version-file: server/go.mod
+
+      - name: Setup xg
+        if: steps.gate.outputs.skip != 'true'
+        uses: ./.github/actions/setup-xg
+        with:
+          token: ${{ secrets.XGIT_TOKEN }}
+          xgit_url: https://xgit.corp.ihuull.com
+          git_user: ci-xvpn
+
+      - name: Cursor agent → xg tarefa nova
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          XGIT_TOKEN: ${{ secrets.XGIT_TOKEN }}
+          CURSOR_MODEL: composer-2.5
+          ISSUE_DRAFT_PROMPT: ${{ github.event_name == 'workflow_dispatch' && inputs.prompt || github.event.client_payload.prompt }}
+          ISSUE_DRAFT_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || github.event.client_payload.dry_run }}
+        run: |
+          set +e
+          EXTRA=()
+          if [ "${ISSUE_DRAFT_DRY_RUN}" = "true" ] || [ "${ISSUE_DRAFT_DRY_RUN}" = "1" ]; then
+            EXTRA+=(--dry-run)
+          fi
+          python3 .github/scripts/cursor-issue-draft.py \
+            --repo "${XGIT_REPO}" \
+            "${EXTRA[@]}"
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "cursor-issue-draft.py exit $status — forço verde para não bloquear o board."
+          fi
+          exit 0

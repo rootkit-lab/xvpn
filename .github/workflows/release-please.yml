@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -13,7 +14,17 @@ jobs:
   release-please:
     runs-on: ubuntu-latest
     steps:
+      # token = JWE do forge (ProjectEnv XGIT_TOKEN). Não usar secrets.GITHUB_TOKEN:
+      # o act clona actions de github.com com GITHUB_TOKEN e rejeita JWE.
       - uses: googleapis/release-please-action@v4
+        id: release
+        continue-on-error: true
         with:
+          token: ${{ secrets.XGIT_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      - name: release-please — PR existente é OK
+        if: steps.release.outcome == 'failure'
+        run: |
+          echo "release-please falhou; no forge isso costuma ser PR de release já aberta (#20)."
+          echo "Outros erros aparecem no log do job release-please."

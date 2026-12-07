@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>XCONTAINERS</title>
+  <style>
+    :root { color-scheme: dark light; --fg: #e8eaed; --muted: #9aa0a6; --bg: #0f1115; --accent: #5eead4; }
+    @media (prefers-color-scheme: light) {
+      :root { --fg: #202124; --muted: #5f6368; --bg: #f8f9fa; --accent: #0f766e; }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      background: var(--bg); color: var(--fg); padding: 2rem;
+    }
+    main { max-width: 36rem; }
+    h1 { font-size: 1.5rem; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 0.75rem; }
+    p { margin: 0 0 0.75rem; line-height: 1.5; color: var(--muted); }
+    code { font-family: ui-monospace, monospace; color: var(--accent); font-size: 0.9em; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>XCONTAINERS</h1>
+    <p>O contentor está a correr, mas ainda não há aplicação a escutar na porta <code>80</code>.</p>
+    <p>Abra a consola VPN (<code>xc-&lt;nome&gt;.corp</code>) ou faça <strong>Deploy</strong> a partir de um projecto do forge (estático ou imagem do registry).</p>
+  </main>
+</body>
+</html>

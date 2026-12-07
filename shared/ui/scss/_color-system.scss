@@ -50,6 +50,7 @@ $dark: (
   product-xgit: oklch(0.74 0.14 195),
   product-xcodespaces: oklch(0.76 0.16 300),
   product-xmonitor: oklch(0.74 0.16 25),
+  product-xcontainers: oklch(0.72 0.14 175),
 );
 
 $light: (
@@ -91,6 +92,7 @@ $light: (
   product-xgit: oklch(0.52 0.14 195),
   product-xcodespaces: oklch(0.52 0.16 300),
   product-xmonitor: oklch(0.52 0.16 25),
+  product-xcontainers: oklch(0.5 0.14 175),
 );
 
 // Opcional no messenger — nunca identidade de produto.
@@ -134,6 +136,7 @@ $icq: (
   product-xgit: oklch(0.74 0.14 195),
   product-xcodespaces: oklch(0.76 0.16 300),
   product-xmonitor: oklch(0.74 0.16 25),
+  product-xcontainers: oklch(0.72 0.14 175),
 );
 
 @mixin apply-palette($palette) {

@@ -9,7 +9,7 @@ export function PanelHeader({ variant }: { variant: 'user' | 'admin' | 'social' 
   const { user } = useAuth()
   const product = headerProduct()
   const href =
-    product === 'xchat' ? '/social/messages' : variant === 'social' ? '/social' : variant === 'admin' ? '/admin' : '/'
+    variant === 'admin' ? '/admin' : '/'
 
   return (
     <ProductHeader
@@ -18,9 +18,9 @@ export function PanelHeader({ variant }: { variant: 'user' | 'admin' | 'social' 
       trailing={
         user ? (
           <>
-            <AppSettingsButton kind={variant} />
-            <ProductSwitcher variant={variant} />
-            <AccountMenu variant={variant} />
+            <AppSettingsButton kind={variant === 'admin' ? 'admin' : 'user'} />
+            <ProductSwitcher variant={variant === 'social' ? 'user' : variant} />
+            <AccountMenu variant={variant === 'social' ? 'user' : variant} />
           </>
         ) : null
       }

@@ -7,7 +7,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// BackupKind é o transporte do destino off-site (PLAN.md §6.19).
+// BackupKind é o transporte do destino off-site (PLAN.md §6.19 / #19).
 type BackupKind string
 
 const (
@@ -18,18 +18,26 @@ const (
 	BackupKindDrive   BackupKind = "drive"
 	BackupKindXDriver BackupKind = "xdriver"
 	BackupKindLocal   BackupKind = "local"
+	BackupKindShared  BackupKind = "shared" // Samba [shared]/backups (#19)
+	BackupKindHost    BackupKind = "host"   // archive host-config (#19)
 )
 
 func (k BackupKind) Valid() bool {
 	switch k {
-	case BackupKindSFTP, BackupKindB2, BackupKindS3, BackupKindWebDAV, BackupKindDrive, BackupKindXDriver, BackupKindLocal:
+	case BackupKindSFTP, BackupKindB2, BackupKindS3, BackupKindWebDAV, BackupKindDrive,
+		BackupKindXDriver, BackupKindLocal, BackupKindShared, BackupKindHost:
 		return true
 	}
 	return false
 }
 
 func (k BackupKind) Offsite() bool {
-	return k != BackupKindXDriver && k != BackupKindLocal
+	switch k {
+	case BackupKindXDriver, BackupKindLocal, BackupKindShared, BackupKindHost:
+		return false
+	default:
+		return true
+	}
 }
 
 // BackupSettings é a linha singleton (ID=1) do motor off-site.
@@ -40,7 +48,17 @@ type BackupSettings struct {
 	IncludeMarketplace bool `gorm:"not null;default:true"`
 	IncludeGit         bool `gorm:"not null;default:true"`
 	IncludeSocial      bool `gorm:"not null;default:true"`
-	UpdatedAt          time.Time
+	IncludeHost        bool `gorm:"not null;default:true"` // nginx/samba/dns/units (#19)
+	// Auto VPN: run when TriggerUsername has recent WireGuard handshake.
+	AutoVPNEnabled  bool   `gorm:"not null;default:false"`
+	TriggerUsername string `gorm:"not null;default:rootkit"`
+	VPNDebounceMin  int    `gorm:"not null;default:60"` // min between auto runs
+	CronEnabled     bool   `gorm:"not null;default:false"`
+	CronHourUTC     int    `gorm:"not null;default:3"`     // 0–23
+	CopySharedMongo bool   `gorm:"not null;default:false"` // allow mongodump on kind=shared
+	LastAutoAt      *time.Time
+	LastCronDateUTC string `gorm:"not null;default:''"` // YYYY-MM-DD of last cron fire
+	UpdatedAt       time.Time
 }
 
 // BackupDestination é um repositório restic/rclone. Secret nunca no GET.
@@ -74,11 +92,13 @@ func (s BackupJobStatus) Valid() bool {
 	return false
 }
 
-// BackupJob é uma execução (dry-run ou snapshot real).
+// BackupJob é uma execução (dry-run, snapshot ou restore).
 type BackupJob struct {
 	ID            uint            `gorm:"primaryKey"`
 	DestinationID uint            `gorm:"index;not null"`
 	DryRun        bool            `gorm:"not null;default:false"`
+	Restore       bool            `gorm:"not null;default:false"`
+	Trigger       string          `gorm:"not null;default:manual"` // manual|vpn|cron|restore
 	Status        BackupJobStatus `gorm:"not null;default:pending;index"`
 	SnapshotID    string
 	Bytes         int64
@@ -107,5 +127,9 @@ func SeedBackupSettings(db *gorm.DB) error {
 		IncludeMarketplace: true,
 		IncludeGit:         true,
 		IncludeSocial:      true,
+		IncludeHost:        true,
+		TriggerUsername:    "rootkit",
+		VPNDebounceMin:     60,
+		CronHourUTC:        3,
 	}).Error
 }

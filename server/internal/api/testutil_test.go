@@ -14,6 +14,8 @@ import (
 	"github.com/rootkit-lab/xvpn/server/internal/auth"
 	"github.com/rootkit-lab/xvpn/server/internal/config"
 	"github.com/rootkit-lab/xvpn/server/internal/marketplace"
+	"github.com/rootkit-lab/xvpn/server/internal/objectstore"
+	"github.com/rootkit-lab/xvpn/server/internal/provision"
 	"github.com/rootkit-lab/xvpn/server/internal/store"
 	"github.com/rootkit-lab/xvpn/server/internal/wireguard"
 )
@@ -106,7 +108,8 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 	if err := db.AutoMigrate(
 		&store.User{}, &store.Device{}, &store.ForgeSSHKey{}, &store.InviteToken{}, &store.AuditLog{}, &store.WaitlistEntry{},
 		&store.App{}, &store.AppVersion{}, &store.AppAsset{}, &store.AppAccess{},
-		&store.PanelSettings{}, &store.ForgeSettings{}, &store.CodespaceSettings{},
+		&store.PanelSettings{}, &store.ForgeSettings{}, &store.CodespaceSettings{}, &store.XContainerSettings{},
+		&store.LLMProvider{}, &store.LLMModel{},
 		&store.DNSSettings{}, &store.DNSRecord{},
 		&store.CloudflareAccount{}, &store.PublicZone{}, &store.PublicRecord{},
 		&store.SocialProfile{}, &store.Follow{}, &store.SocialGroup{}, &store.SocialGroupMember{},
@@ -114,13 +117,25 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 		&store.SocialAttachment{}, &store.Story{}, &store.StoryView{},
 		&store.SocialPost{}, &store.SocialPostStar{}, &store.SocialPostComment{},
 		&store.ForgeOrganization{}, &store.OrgMember{}, &store.OrgTeam{}, &store.OrgTeamMember{},
-		&store.Project{}, &store.ProjectMember{}, &store.ProjectStar{}, &store.ProtectedBranch{}, &store.ProjectEnv{}, &store.MergeRequest{}, &store.MergeRequestReview{}, &store.Issue{}, &store.Milestone{}, &store.WorkProject{}, &store.WorkItem{}, &store.CodeSpace{}, &store.CiJob{},
+		&store.Project{}, &store.ProjectMember{}, &store.ProjectStar{}, &store.ProjectPin{}, &store.UserAchievement{}, &store.ProtectedBranch{}, &store.ProjectEnv{}, &store.ProjectEnvironment{}, &store.ProjectWebhook{}, &store.WebhookDelivery{}, &store.ProjectDeployKey{}, &store.MergeRequest{}, &store.MergeRequestReview{}, &store.MergeRequestReviewReaction{}, &store.Issue{}, &store.IssueAttachment{}, &store.ProjectLabel{}, &store.Discussion{}, &store.DiscussionAttachment{}, &store.DiscussionVote{}, &store.DiscussionCommentVote{}, &store.DiscussionPollOption{}, &store.DiscussionPollVote{}, &store.Milestone{}, &store.ProjectRelease{}, &store.ProjectReleaseAsset{}, &store.WorkProject{}, &store.WorkItem{}, &store.CodeSpace{}, &store.CiJob{}, &store.CiAnnotation{},
+		&store.AgentSwarm{}, &store.AgentSwarmMember{}, &store.AgentSwarmRun{},
+		&store.IssueAgentRun{},
 		&store.SecAlert{},
+		&store.ProjectSecTarget{},
 		&store.ForgePackage{}, &store.ForgePackageVersion{},
 		&store.MeshServer{}, &store.ServerGroup{}, &store.ServerAccess{}, &store.BitLaunchAccount{},
-		&store.ServiceInstance{},
+		&store.ServiceInstance{}, &store.ServiceMongoDatabase{}, &store.ServiceMongoUser{},
+		&store.XContainer{},
+		&store.XEC2Instance{},
+		&store.XEC2Image{},
+		&store.XEC2SecurityGroup{}, &store.XEC2SecurityRule{}, &store.XEC2KeyPair{},
+		&store.XVDIWorkspace{},
 		&store.OverlayNetwork{}, &store.NetworkMember{}, &store.NetworkRule{},
 		&store.BackupSettings{}, &store.BackupDestination{}, &store.BackupJob{},
+		&store.Client{}, &store.ClientMember{}, &store.Plan{}, &store.Subscription{},
+		&store.ServiceAccount{}, &store.ApiKey{}, &store.ResourceTag{},
+		&store.ObjectMeta{},
+		&store.UsageRecord{}, &store.Invoice{}, &store.InvoiceSequence{},
 	); err != nil {
 		t.Fatalf("erro migrando schema: %v", err)
 	}
@@ -132,6 +147,12 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 	}
 	if err := store.SeedOverlayNetworks(db); err != nil {
 		t.Fatalf("erro semeando overlay: %v", err)
+	}
+	if err := store.SeedPlans(db); err != nil {
+		t.Fatalf("erro semeando planos: %v", err)
+	}
+	if err := store.SeedLegacyClient(db); err != nil {
+		t.Fatalf("erro semeando cliente legado: %v", err)
 	}
 
 	fakeWG := newFakePeerManager()
@@ -156,15 +177,28 @@ func newTestApp(t *testing.T) (*App, *fakePeerManager) {
 		t.Fatalf("erro criando packages store de teste: %v", err)
 	}
 
+	issueAttStore, err := marketplace.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("erro criando issue attachments store de teste: %v", err)
+	}
+
+	objectsStore, err := objectstore.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("erro criando object store de teste: %v", err)
+	}
+
 	app := &App{
-		Store:           &store.Store{DB: db},
-		WG:              fakeWG,
-		Tokens:          auth.NewTokenManager("segredo-de-teste-com-pelo-menos-32-bytes", time.Hour),
-		Config:          cfg,
-		Marketplace:     marketplaceStore,
-		SocialMedia:     socialStore,
-		Packages:        packagesStore,
-		ServerPublicKey: "test-server-public-key=",
+		Store:            &store.Store{DB: db},
+		WG:               fakeWG,
+		Tokens:           auth.NewTokenManager("segredo-de-teste-com-pelo-menos-32-bytes", time.Hour),
+		Config:           cfg,
+		Marketplace:      marketplaceStore,
+		SocialMedia:      socialStore,
+		IssueAttachments: issueAttStore,
+		Packages:         packagesStore,
+		Objects:          objectsStore,
+		XEC2:             provision.NewXEC2Driver(&provision.FakeRunner{}),
+		ServerPublicKey:  "test-server-public-key=",
 	}
 	return app, fakeWG
 }

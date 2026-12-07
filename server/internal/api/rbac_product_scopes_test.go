@@ -41,11 +41,42 @@ func TestAdminWithMarketplaceScopeCanWriteStoreACL(t *testing.T) {
 	}
 }
 
-func TestAdminWithoutCoreScopeCannotListNetworks(t *testing.T) {
+func TestAdminWithoutHubScopeCannotListNetworks(t *testing.T) {
 	f := setupScopedAdmin(t, []store.Product{store.ProductMarketplace})
 	rec := doJSON(t, f.router, http.MethodGet, "/api/networks", nil, f.token)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("admin só-loja não deveria listar overlay, obtido %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAdminWithOnlyCoreCannotWriteNetworks(t *testing.T) {
+	f := setupScopedAdmin(t, []store.Product{store.ProductCore})
+	rec := doJSON(t, f.router, http.MethodGet, "/api/networks", nil, f.token)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("admin só-core não deveria listar redes (hub), obtido %d: %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, f.router, http.MethodPost, "/api/networks", createNetworkRequest{Slug: "lab-core-denied"}, f.token)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("admin só-core não deveria criar rede, obtido %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAdminWithHubScopeCanListAndCreateNetwork(t *testing.T) {
+	f := setupScopedAdmin(t, []store.Product{store.ProductHub})
+	f.app.UserProvisioner = &fakeUserProvisioner{}
+	rec := doJSON(t, f.router, http.MethodGet, "/api/networks", nil, f.token)
+	if rec.Code == http.StatusForbidden {
+		t.Fatalf("admin com hub foi barrado no GET /networks: %s", rec.Body.String())
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /networks: esperado 200, obtido %d: %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, f.router, http.MethodPost, "/api/networks", createNetworkRequest{Slug: "lab-hub-ok", Name: "Lab"}, f.token)
+	if rec.Code == http.StatusForbidden {
+		t.Fatalf("admin com hub foi barrado no POST /networks: %s", rec.Body.String())
+	}
+	if rec.Code != http.StatusCreated && rec.Code != http.StatusOK {
+		t.Fatalf("POST /networks: esperado 201/200, obtido %d: %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -96,6 +127,26 @@ func TestAdminWithManagedScopeCanCreateService(t *testing.T) {
 	}
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("esperado 201, obtido %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAdminWithoutBusinessScopeCannotListClients(t *testing.T) {
+	f := setupScopedAdmin(t, []store.Product{store.ProductCore})
+	rec := doJSON(t, f.router, http.MethodGet, "/api/admin/clients", nil, f.token)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("admin só-core não deveria listar clients, obtido %d: %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, f.router, http.MethodPost, "/api/waitlist/1/approve", nil, f.token)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("admin só-core não deveria aprovar waitlist, obtido %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAdminWithBusinessScopeCanListClients(t *testing.T) {
+	f := setupScopedAdmin(t, []store.Product{store.ProductBusiness})
+	rec := doJSON(t, f.router, http.MethodGet, "/api/admin/clients", nil, f.token)
+	if rec.Code == http.StatusForbidden {
+		t.Fatalf("admin com business foi barrado em clients: %s", rec.Body.String())
 	}
 }
 

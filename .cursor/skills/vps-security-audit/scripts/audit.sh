@@ -3,7 +3,7 @@
 # Uso: audit.sh [usuario@host]
 set -euo pipefail
 
-HOST="${1:-root@206.189.224.72}"
+HOST="${1:-root@66.29.147.100}"
 
 ssh -o ConnectTimeout=10 "$HOST" bash -s <<'REMOTE'
 export LC_ALL=C

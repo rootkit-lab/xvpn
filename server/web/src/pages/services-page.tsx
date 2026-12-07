@@ -14,18 +14,23 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { DataTable, type DataTableColumn } from '@/components/data-table'
 
-const KINDS: ServiceKind[] = ['redis', 'mongo', 'rabbitmq', 'lb']
+const KINDS: ServiceKind[] = ['redis', 'mongo', 'rabbitmq', 'lb', 'postgres']
 
-export function ServicesPage() {
+export function ServicesPage({ kindFilter }: { kindFilter?: ServiceKind } = {}) {
   const { user } = useAuth()
   const navigate = useNavigate()
   const canWrite = isAdminRole(user?.role) && canWriteAdminProduct(user?.role, user?.products, 'managed')
   const fetchServices = useCallback(() => api.listServices(), [])
   const { data, loading, reload } = usePollingData(fetchServices, 15_000)
+  const rows = (data?.items ?? []).filter((s) => (kindFilter ? s.kind === kindFilter : true))
 
   const columns: DataTableColumn<ManagedService>[] = [
     { key: 'slug', header: 'Slug', cell: (s) => <span className="font-medium">{s.slug}</span> },
-    { key: 'kind', header: 'Kind', cell: (s) => <Badge variant="outline">{s.kind}</Badge> },
+  ]
+  if (!kindFilter) {
+    columns.push({ key: 'kind', header: 'Kind', cell: (s) => <Badge variant="outline">{s.kind}</Badge> })
+  }
+  columns.push(
     {
       key: 'host',
       header: 'Host',
@@ -37,21 +42,21 @@ export function ServicesPage() {
       header: 'Status',
       cell: (s) => <ServiceStatusBadge status={s.status} />,
     },
-  ]
+  )
 
   return (
     <div className="flex flex-col gap-6">
-      {canWrite ? <CreateServiceForm onCreated={reload} /> : null}
+      {canWrite ? <CreateServiceForm onCreated={reload} lockedKind={kindFilter} /> : null}
       <DataTable
         columns={columns}
-        rows={data?.items ?? []}
+        rows={rows}
         rowKey={(s) => s.slug}
         loading={loading || !data}
-        emptyTitle="Nenhum serviço ainda."
+        emptyTitle="Nenhuma instância ainda."
         onRowClick={(s) => navigate(`/admin/services/${s.slug}`)}
         page={1}
         perPage={50}
-        total={data?.items.length ?? 0}
+        total={rows.length}
         onPageChange={() => undefined}
       />
     </div>
@@ -63,11 +68,17 @@ export function ServiceStatusBadge({ status }: { status: ManagedService['status'
   return <Badge variant={variant}>{status}</Badge>
 }
 
-function CreateServiceForm({ onCreated }: { onCreated: () => void }) {
+function CreateServiceForm({
+  onCreated,
+  lockedKind,
+}: {
+  onCreated: () => void
+  lockedKind?: ServiceKind
+}) {
   const fetchServers = useCallback(() => api.listServers(), [])
   const { data: servers } = usePollingData(fetchServers, 60_000)
   const [slug, setSlug] = useState('')
-  const [kind, setKind] = useState<ServiceKind>('redis')
+  const [kind, setKind] = useState<ServiceKind>(lockedKind ?? 'redis')
   const [host, setHost] = useState<ServiceHost>('local')
   const [bind, setBind] = useState<ServiceBind>('wg0')
   const [project, setProject] = useState('')
@@ -113,8 +124,8 @@ function CreateServiceForm({ onCreated }: { onCreated: () => void }) {
       <CardHeader>
         <CardTitle className="text-base">Novo serviço</CardTitle>
         <CardDescription>
-          Bind só em wg0 ou loopback. Mongo do control-plane (127.0.0.1:27017) não entra aqui. Redis/Rabbit não são o
-          hub do XCHAT.
+          Bind só em wg0 ou loopback. Mongo via Docker (`mongo:7`). Redis/Rabbit gerenciados. LB = Load
+          Balancer.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -133,18 +144,22 @@ function CreateServiceForm({ onCreated }: { onCreated: () => void }) {
           </div>
           <div className="space-y-1.5">
             <Label>Kind</Label>
-            <Select value={kind} onValueChange={(v) => setKind(v as ServiceKind)}>
-              <SelectTrigger className="field-glass">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {KINDS.map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {k}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {lockedKind ? (
+              <Input className="field-glass" value={lockedKind} readOnly disabled />
+            ) : (
+              <Select value={kind} onValueChange={(v) => setKind(v as ServiceKind)}>
+                <SelectTrigger className="field-glass">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {KINDS.map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {k}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label>Host</Label>

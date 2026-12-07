@@ -1,0 +1,70 @@
+---
+description: Sincronizar issue XGIT quando o plano ou escopo mudar
+alwaysApply: true
+---
+
+# Issues XGIT — manter actualizadas
+
+Forge: `xcorp/xvpn`. Template: `docs/templates/issue-body.md`.
+
+## Quando o usuário pedir alteração
+
+Se o pedido mudar **objectivo, escopo, UI, riscos ou critérios** — **actualizar a issue antes de codificar**:
+
+```bash
+# Reescrever body completo
+xg issue edit N --body-file /tmp/issue-body.md
+
+# Ou script
+.cursor/skills/tasks/scripts/update-issue.sh body N /tmp/issue-body.md
+```
+
+## Secção "Como melhorar?"
+
+Em **toda** issue (criação e revisões), incluir 1–3 quick wins accionáveis:
+
+```bash
+.cursor/skills/tasks/scripts/update-issue.sh melhorar N "item rápido 1" "item 2"
+```
+
+Permite ao utilizador continuar trabalhando sem replanejar do zero.
+
+## Wireframes (UI / redesign / console)
+
+- Layout **funcional**: ASCII box-drawing (header / sidebar / main / summary) ou mermaid — não rectângulo vazio nem só “N/A”.
+- Secções extra obrigatórias em telas: **Estados** (vazio/loading/erro/preenchido) e **Rotas** afectadas.
+- Checklist: `[ ] Wireframe aprovado pelo utilizador` — agente não implementa a etapa até ok (chat/comentário/checkbox). Excepção: P0 com pedido explícito implementar+deploy (wireframe publicado + review em paralelo).
+- Só backend: `_N/A — sem UI_` na secção Wireframe.
+- Template canónico: `docs/templates/issue-body.md`.
+
+## Progresso vs replaneamento
+
+| Tipo | Comando |
+|------|---------|
+| Início implementação | `update-issue.sh start N --assign rootkit` → board **In Progress** |
+| Progresso / feito | `update-issue.sh comment N "…"` (**obrigatório** por sessão) |
+| Mudança de plano | `update-issue.sh body N …` (edit completo) |
+| Resultado ao concluir | `/entregar --resultado-file` (ou `xg issue comment N`) posta o resultado na issue |
+| Entrega / merge | `update-issue.sh done N --close` → board **Done** |
+
+**Proibido** implementar sem comentário na issue. Board Backlog (#1) deve reflectir estado real (Todo / In Progress / Done).
+
+**Commits pequenos:** 1 commit por item do checklist (evita scope creep). Travou muito? Pedir review e avaliar **sub-issue** (`xg issue create --parent N`) + sub-branch a partir da branch actual.
+
+MCP/`x-cli` em erro ou sem a tool: regra [`mcp-gap.mdc`](./mcp-gap.mdc) — issue neste repo, sem duplicar, esperar deploy.
+
+Não deixar divergência entre chat, código e issue.
+
+## Discussions vs Issues
+
+| Canal | Uso |
+|-------|-----|
+| `xg discussion` | Debate, Q&A, polls, decisões exploratórias |
+| `xg issue` | Trabalho executável: board, milestone, `Closes #N` |
+| `xg pr` | Review de código |
+
+Progresso de implementação → comentário na **issue**. Brainstorm/alinhamento → **discussion** (com `--related-issue N` se ligado a uma issue).
+
+**Discussion-first (gated):** para feature/mudança relevante, validar em discussion **antes** de abrir a issue (`xg tarefa discutir nova|parecer` — parecer do bot Cursor + poll). Ao criar a issue (`xg tarefa nova --from-discussion N --parecer*`), o agente Cursor actua **inline** como bot: label correta (auto pelo tipo) + comentário de parecer para iniciar o PR. Trivial (`docs`/`chore`/`fix` 1 ficheiro) pula a discussion. Ver skill `tarefa` · `.cursor/commands/discutir.md`.
+
+**Opinião/análise do agente Cursor em discussion:** ver regra [`.cursor/rules/xgit-discussions.mdc`](./xgit-discussions.mdc) — identidade `Cursor (<modelo>)`, ler thread antes de responder, interação produtiva com outros participantes. CLI: `xg discussion comment N --cursor [--model NAME] --body "…"` · skill `xgit-discussions`.

@@ -43,10 +43,10 @@ type enrollResponse struct {
 	IntranetHosts []dnsHostJSON `json:"intranet_hosts"`
 }
 
-// handleDeviceEnroll é o único endpoint de escrita que não exige JWT — o
-// cliente ainda não tem sessão, só um código de convite de curto prazo. A
-// chave pública recebida aqui nunca inclui a privada correspondente, que
-// nunca sai do dispositivo (ver AGENTS.md, invariante de segurança).
+// handleDeviceEnroll is the only write endpoint without JWT — the client has
+// only a short-lived invite. The public key never includes the private key
+// (AGENTS.md). IP and AllowedIPs come from XHUB (HomeNetworkForUser /
+// ClientAllowedIPs / allocateInNetwork); this handler does not invent CIDRs.
 // POST /api/devices/enroll
 func (a *App) handleDeviceEnroll(c *gin.Context) {
 	var req enrollRequest
@@ -88,14 +88,14 @@ func (a *App) handleDeviceEnroll(c *gin.Context) {
 		return
 	}
 
-	usersNet, err := store.NetworkByKind(a.Store.DB, store.NetworkKindUsers)
+	usersNet, err := store.HomeNetworkForUser(a.Store.DB, invite.UserID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "rede users ausente"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "rede de enrollment ausente"})
 		return
 	}
 	assignedIP, err := a.allocateInNetwork(usersNet)
 	if err != nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "nenhum IP disponível na rede users"})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "nenhum IP disponível na rede do cliente"})
 		return
 	}
 
@@ -123,7 +123,7 @@ func (a *App) handleDeviceEnroll(c *gin.Context) {
 		return
 	}
 
-	if err := a.WG.AddPeer(wireguard.PeerSpec{PublicKey: device.PublicKey, AllowedIP: device.AllowedIP}); err != nil {
+	if err := a.WG.AddPeer(devicePeerSpec(device)); err != nil {
 		// Reverte tanto o dispositivo quanto o consumo do convite — sem
 		// isso, o convite ficava "queimado" (used_at preenchido) mesmo
 		// com o enrollment tendo falhado, impedindo o cliente de tentar
@@ -290,6 +290,51 @@ func (a *App) handleListMyDevices(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+// deviceConfigResponse rebuilds the enroll payload for an existing device
+// (AllowedIPs / endpoint / DNS). Private key never appears here.
+func (a *App) deviceConfigResponse(device store.Device) (enrollResponse, error) {
+	var owner store.User
+	_ = a.Store.DB.First(&owner, device.UserID)
+	allowed, err := store.ClientAllowedIPs(a.Store.DB, device)
+	if err != nil {
+		return enrollResponse{}, err
+	}
+	return enrollResponse{
+		AssignedIP:          device.AllowedIP,
+		ServerPublicKey:     a.ServerPublicKey,
+		Endpoint:            a.Config.WireGuardEndpoint,
+		AllowedIPs:          allowed,
+		Username:            owner.Username,
+		PersistentKeepalive: 25,
+		APIVersion:          APIVersion,
+		DNS:                 []string{store.ControlPlaneIP},
+		IntranetHosts:       a.enabledIntranetHosts(),
+	}, nil
+}
+
+// handleRefreshMyDeviceConfig re-emits WireGuard AllowedIPs + endpoint
+// after a network rehome (tenancy /26). Client must apply locally; private
+// key never leaves the device. JWT path for the portal.
+// POST /api/me/devices/:id/config
+func (a *App) handleRefreshMyDeviceConfig(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id inválido"})
+		return
+	}
+	var device store.Device
+	if err := a.Store.DB.First(&device, id).Error; err != nil || device.UserID != callerUserID(c) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "dispositivo não encontrado"})
+		return
+	}
+	resp, err := a.deviceConfigResponse(device)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
 // handleDeleteMyDevice revoga um dispositivo do próprio usuário autenticado
 // — 404 (não 403) se o device existe mas pertence a outro usuário, para não
 // confirmar a um usuário comum que aquele ID existe.
@@ -339,7 +384,7 @@ func (a *App) revokeDevice(c *gin.Context, device store.Device, actor string) bo
 		// ReconcilePeers só com o que sobrou no banco (que ainda inclui
 		// este device) e o peer "ressuscitaria" sozinho, sem que o
 		// admin tenha pedido isso (ver ROADMAP.md Fase 9).
-		if addErr := a.WG.AddPeer(wireguard.PeerSpec{PublicKey: device.PublicKey, AllowedIP: device.AllowedIP}); addErr != nil {
+		if addErr := a.WG.AddPeer(devicePeerSpec(device)); addErr != nil {
 			slog.Error("falha ao compensar remoção de peer após erro de banco", "device_id", device.ID, "err", addErr)
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
@@ -366,4 +411,12 @@ func (a *App) revokeDevice(c *gin.Context, device store.Device, actor string) bo
 
 	_ = a.Store.LogAudit(actor, "device.revoke", "device_id="+strconv.FormatUint(uint64(device.ID), 10))
 	return true
+}
+
+func devicePeerSpec(d store.Device) wireguard.PeerSpec {
+	return wireguard.PeerSpec{
+		PublicKey:       d.PublicKey,
+		AllowedIP:       d.AllowedIP,
+		ExtraAllowedIPs: store.DeviceExtraTunnelIPs(d),
+	}
 }

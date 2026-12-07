@@ -22,9 +22,15 @@ type UserProvisioner interface {
 	SetQuota(ctx context.Context, username string, quotaMB uint64) error
 	ApplyDNS(ctx context.Context, payload string) error
 	ApplySvc(ctx context.Context, payload string) error
+	// ApplySvcOut is like ApplySvc but returns stdout (mongo metrics JSON).
+	ApplySvcOut(ctx context.Context, payload string) (string, error)
 	ApplyCodespace(ctx context.Context, payload string) error
+	ApplyXContainer(ctx context.Context, payload string) error
 	ApplyOverlay(ctx context.Context, payload string) error
+	ApplyXEC2SG(ctx context.Context, payload string) error
+	ApplyXEC2Egress(ctx context.Context) error
 	ApplyGitSSHKeys(ctx context.Context, content string) error
+	ApplyXEC2SSHInject(ctx context.Context, payload string) error
 }
 
 // fileAccessRequest é o corpo do PUT /api/users/:id/file-access. Os

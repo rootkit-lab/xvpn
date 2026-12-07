@@ -65,6 +65,53 @@ O padrão (1420) é seguro na maioria das redes, mas atrás de outra VPN, CGNAT 
 
 O servidor sempre inclui `::/0` nas `AllowedIPs` do peer como blackhole anti-vazamento (o túnel só tem endereço/subnet IPv4 — ver `PLAN.md`). Em hosts sem stack IPv6 na interface criada (kernel com `ipv6.disable=1`, ou containers restritos), adicionar essa rota falha; o engine Linux trata isso como best-effort e não derruba a conexão IPv4 — sem IPv6 utilizável já não há vazamento possível de qualquer forma.
 
+## DNS no Linux (split horizon)
+
+O enrollment devolve `dns: ["10.66.66.1"]` (gateway da malha / dnsmasq em `wg0` no servidor). Ao conectar, o helper:
+
+1. Cria a interface **`xvpn0`** (não `wg0` — esse nome é só do servidor).
+2. Executa `resolvectl dns/domain/default-route` em `xvpn0` para split DNS: só `*.corp.ihuull.com` (inclui `*.ec2.corp.ihuull.com`) vai para `10.66.66.1`; o DNS público (Wi‑Fi, `home`, etc.) continua na interface física.
+3. Grava um bloco `# xvpn-intranet` em `/etc/hosts` com os apps oficiais (`xgit.corp`, `xdriver.corp`, …) — necessário porque o Chrome com DNS-over-HTTPS ignora o `resolvectl`.
+
+### O que é normal ver com a VPN ligada
+
+`/etc/resolv.conf` **continua** apontando para o stub do systemd-resolved — isso é esperado, não é falha:
+
+```text
+nameserver 127.0.0.53
+search home
+```
+
+O resolvedor real da intranet fica no **link** `xvpn0`, não no `resolv.conf` global:
+
+```bash
+resolvectl status xvpn0
+# DNS Servers: 10.66.66.1
+# DNS Domain: ~corp.ihuull.com
+
+getent hosts xgit.corp.ihuull.com    # deve devolver 10.66.66.1
+resolvectl query xgit.corp.ihuull.com
+```
+
+| Zona | Resolvedor com VPN ligada | Notas |
+|------|---------------------------|-------|
+| `*.corp.ihuull.com` | `10.66.66.1` via `xvpn0` | Intranet (dnsmasq no hub) |
+| `*.ec2.corp.ihuull.com` | idem | Subdomínio de `corp.ihuull.com`; VMs XEC2 dinâmicas só existem no DNS da malha |
+| `*.container.ihuull.com` | DNS público (ISP/Cloudflare) | Zona pública; **não** passa pelo túnel |
+
+`dig @10.66.66.1 …` só é necessário para depurar o dnsmasq do servidor — o cliente não deve precisar disso no dia a dia.
+
+### Se `*.corp` não resolver
+
+1. Confirme o túnel: `ip link show xvpn0` (UP) e `ping -c1 10.66.66.1`.
+2. Veja se o split DNS aplicou: `resolvectl status xvpn0` — se não houver `DNS Servers: 10.66.66.1`, reconecte depois de instalar o `.deb` (inclui regra polkit em `/etc/polkit-1/rules.d/50-xvpn-resolved.rules`) ou copie [`deploy/polkit/50-xvpn-resolved.rules`](./deploy/polkit/50-xvpn-resolved.rules) na instalação manual.
+3. Logs do helper: `journalctl -u xvpn-client-helper -n 50` — procure `apply dns failed`.
+4. `/etc/hosts`: `grep xvpn-intranet /etc/hosts` — apps estáticos devem resolver mesmo se o `resolvectl` falhar.
+5. Chrome/Chromium: feche por completo após instalar (política `BuiltInDnsClientEnabled: false` no `.deb`) ou use o DNS do sistema.
+
+**nsswitch:** em Ubuntu/Pop!_OS o padrão `hosts: files … dns` consulta `/etc/hosts` antes do DNS — não é preciso alterar `nsswitch.conf` se o bloco `xvpn-intranet` estiver presente.
+
+
 ## Testes
 
 ```bash
@@ -110,7 +157,7 @@ Artefatos gerados em `bin/` (nunca commitados — ver `PLAN.md` §11.1):
 |---|---|---|
 | `.deb` (recomendado no Linux) | `task linux:create:deb` | Instala GUI + unit systemd do helper, cria grupo `xvpn` e usuário `xvpn-client-helper` no `postinstall` |
 | AppImage | `task linux:create:appimage` | Binário portátil da GUI; o helper privilegiado **não** sobe sozinho — use o `.deb` para instalação completa |
-| Instalador Windows (NSIS) | `task windows:create:nsis:installer` | Requer `wintun.dll` embutido (`build/windows/fetch-wintun.ps1` ou download manual) e `makensis` |
+| Instalador Windows (NSIS) | `task windows:create:nsis:installer` | Requer `wintun.dll` embutido (`build/windows/fetch-wintun.ps1` ou download manual) e `makensis`; registra o Windows Service `xvpn-client-helper` (`--helper`) |
 
 A versão vem de `VERSION=…`, senão de `.release-please-manifest.json` (`client`), senão `git describe`, via [`build/scripts/resolve-version.sh`](./build/scripts/resolve-version.sh). Ela é injetada no binário (`-ldflags` → `internal/version`) e no metadado do `.deb` (`XVPN_VERSION`).
 
@@ -130,6 +177,19 @@ xvpn-client
 
 Downloads para usuários finais ficam no portal (`/download`, após login) apontando para [GitHub Releases](https://github.com/rootkit-lab/xvpn/releases).
 
+## Windows Service do helper (Fase 70.2)
+
+O instalador NSIS cria o serviço `xvpn-client-helper` (`sc create … binPath= "…\xvpn-client.exe" --helper`), start automático, conta LocalSystem. A GUI fala com ele via named pipe `\\.\pipe\xvpn-client-helper`. Estado do device: `%ProgramData%\XVPN\device.json`.
+
+Validação E2E em VM: [`docs/runbooks/windows-e2e.md`](../../docs/runbooks/windows-e2e.md).
+
+Dev sem Service (admin):
+
+```powershell
+.\bin\xvpn-client.exe --helper   # terminal 1
+.\bin\xvpn-client.exe            # terminal 2 — GUI
+```
+
 ## Instalação manual do helper (Linux, desenvolvimento)
 
 O helper roda como serviço de sistema, com o mínimo de privilégio necessário (`CAP_NET_ADMIN`, não root) — ver [`deploy/systemd/xvpn-client-helper.service`](./deploy/systemd/xvpn-client-helper.service). Em produção prefira o `.deb` acima; para desenvolvimento sem pacote:
@@ -141,6 +201,11 @@ sudo usermod -aG xvpn "$USER"   # para a GUI (rodando como você) falar com o he
 
 sudo cp bin/xvpn-client /usr/local/bin/xvpn-client
 sudo cp deploy/systemd/xvpn-client-helper.service /etc/systemd/system/
+sudo cp deploy/polkit/50-xvpn-resolved.rules /etc/polkit-1/rules.d/
+# Chrome/Chromium: usar DNS do sistema para *.corp (opcional mas recomendado)
+sudo mkdir -p /etc/opt/chrome/policies/managed /etc/chromium/policies/managed
+sudo cp deploy/chromium/ihuull-corp-dns.json /etc/opt/chrome/policies/managed/
+sudo cp deploy/chromium/ihuull-corp-dns.json /etc/chromium/policies/managed/
 sudo systemctl daemon-reload
 sudo systemctl enable --now xvpn-client-helper
 

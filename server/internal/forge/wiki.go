@@ -222,3 +222,102 @@ func WriteWiki(root, slug, page, content, msg, author, email string) (*CommitFil
 	}
 	return &CommitFileResult{SHA: sha, Branch: "wiki"}, nil
 }
+
+// DeleteWiki remove uma página da ref wiki (plumbing; sem branch).
+func DeleteWiki(root, slug, page, msg, author, email string) (*CommitFileResult, error) {
+	file, err := WikiPageFile(page)
+	if err != nil {
+		return nil, err
+	}
+	msg = strings.TrimSpace(msg)
+	if msg == "" {
+		return nil, ErrEmptyMessage
+	}
+	if !Exists(root, slug) {
+		return nil, ErrEmptyRepo
+	}
+	dir, err := RepoPath(root, slug)
+	if err != nil {
+		return nil, err
+	}
+	bin, err := LookGit()
+	if err != nil {
+		return nil, err
+	}
+
+	entries := map[string]string{}
+	if _, err := wikiRev(root, slug); err == nil {
+		ls, err := gitCmd(bin, "--git-dir="+dir, "ls-tree", WikiRef).Output()
+		if err != nil {
+			return nil, err
+		}
+		for _, line := range strings.Split(string(ls), "\n") {
+			tab := strings.IndexByte(line, '\t')
+			if tab < 0 {
+				continue
+			}
+			meta, name := line[:tab], line[tab+1:]
+			fields := strings.Fields(meta)
+			if len(fields) >= 3 && fields[1] == "blob" {
+				entries[name] = fields[2]
+			}
+		}
+	}
+	if _, ok := entries[file]; !ok {
+		return nil, ErrEmptyRepo
+	}
+	delete(entries, file)
+
+	if len(entries) == 0 {
+		if out, err := gitCmd(bin, "--git-dir="+dir, "update-ref", "-d", WikiRef).CombinedOutput(); err != nil {
+			return nil, fmt.Errorf("%s", strings.TrimSpace(string(out)))
+		}
+		return &CommitFileResult{SHA: "", Branch: "wiki"}, nil
+	}
+
+	names := make([]string, 0, len(entries))
+	for n := range entries {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var treeBuf bytes.Buffer
+	for _, n := range names {
+		fmt.Fprintf(&treeBuf, "100644 blob %s\t%s\n", entries[n], n)
+	}
+	mktree := gitCmd(bin, "--git-dir="+dir, "mktree")
+	mktree.Stdin = &treeBuf
+	treeOut, err := mktree.Output()
+	if err != nil {
+		return nil, err
+	}
+	tree := strings.TrimSpace(string(treeOut))
+
+	name := strings.TrimSpace(author)
+	mail := strings.TrimSpace(email)
+	if name == "" {
+		name = "xgit"
+	}
+	if mail == "" {
+		mail = "xgit@corp.ihuull.com"
+	}
+	args := []string{"--git-dir=" + dir, "commit-tree", tree, "-m", msg}
+	if parent, err := wikiRev(root, slug); err == nil {
+		args = append(args, "-p", parent)
+	}
+	commit := gitCmd(bin, args...)
+	commit.Env = append(commit.Env,
+		"GIT_AUTHOR_NAME="+name,
+		"GIT_AUTHOR_EMAIL="+mail,
+		"GIT_COMMITTER_NAME="+name,
+		"GIT_COMMITTER_EMAIL="+mail,
+	)
+	shaOut, err := commit.Output()
+	if err != nil {
+		return nil, err
+	}
+	sha := strings.TrimSpace(string(shaOut))
+	if out, err := gitCmd(bin, "--git-dir="+dir, "update-ref", WikiRef, sha).CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("%s", strings.TrimSpace(string(out)))
+	}
+	return &CommitFileResult{SHA: sha, Branch: "wiki"}, nil
+}

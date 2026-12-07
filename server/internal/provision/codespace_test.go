@@ -10,20 +10,23 @@ import (
 )
 
 type fakeCsRunner struct {
-	bins      map[string]string
-	git       [][]string
-	docker    [][]string
-	host      [][]string
-	hostFail  map[string]error
-	writes    map[string]string
-	mkdirs    []string
-	inspectIP string
+	bins       map[string]string
+	git        [][]string
+	docker     [][]string
+	host       [][]string
+	hostFail   map[string]error
+	writes     map[string]string
+	mkdirs     []string
+	inspectIP  string
+	psOut      string
+	labelByCID map[string]string
 }
 
 func newFakeCs() *fakeCsRunner {
 	return &fakeCsRunner{
-		bins:   map[string]string{"docker": "/usr/bin/docker", "git": "/usr/bin/git"},
-		writes: map[string]string{},
+		bins:       map[string]string{"docker": "/usr/bin/docker", "git": "/usr/bin/git"},
+		writes:     map[string]string{},
+		labelByCID: map[string]string{},
 	}
 }
 
@@ -47,6 +50,15 @@ func (f *fakeCsRunner) Docker(args ...string) error {
 }
 func (f *fakeCsRunner) DockerOutput(args ...string) (string, error) {
 	f.docker = append(f.docker, append([]string{}, args...))
+	if len(args) >= 1 && args[0] == "ps" {
+		return f.psOut, nil
+	}
+	if len(args) >= 4 && args[0] == "inspect" && f.labelByCID != nil {
+		cid := args[len(args)-1]
+		if lab, ok := f.labelByCID[cid]; ok {
+			return lab, nil
+		}
+	}
 	if f.inspectIP != "" {
 		return f.inspectIP, nil
 	}
@@ -76,6 +88,7 @@ func (f *fakeCsRunner) ReadFile(path string) ([]byte, error) {
 	return nil, os.ErrNotExist
 }
 func (f *fakeCsRunner) ChownRecursive(string, int, int) error { return nil }
+func (f *fakeCsRunner) Chmod(string, os.FileMode) error       { return nil }
 
 func TestParseCsSpec_RejectsUnsafe(t *testing.T) {
 	root := t.TempDir()
@@ -123,6 +136,25 @@ func TestParseDevcontainerImage_Allowlist(t *testing.T) {
 	}
 	if _, err := ParseDevcontainerImage([]byte(`{"image":"gitpod/openvscode-server:1.98.2@sha256:abc"}`)); err == nil {
 		t.Fatal("digest @ recusado")
+	}
+	// DX no registry (#79) — só prefixo codespace-; ci-* fica fora.
+	if _, err := ParseDevcontainerImage([]byte(`{"image":"registry.corp.ihuull.com/xcorp/xvpn:codespace-1.98.2"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseDevcontainerImage([]byte(`{"image":"registry.corp.ihuull.com/xcorp/xvpn:ci-2026-08-27"}`)); err == nil {
+		t.Fatal("ci-* não é imagem DX")
+	}
+}
+
+func TestOpenvscodeNeedsEntrypoint_RegistryDX(t *testing.T) {
+	if !openvscodeNeedsEntrypoint("ihuull/codespace:1.98.2") {
+		t.Fatal("local DX precisa entrypoint")
+	}
+	if !openvscodeNeedsEntrypoint("registry.corp.ihuull.com/xcorp/xvpn:codespace-1.98.2") {
+		t.Fatal("registry DX precisa entrypoint")
+	}
+	if openvscodeNeedsEntrypoint("registry.corp.ihuull.com/xcorp/xvpn:ci-1") {
+		t.Fatal("ci-* não é openvscode DX")
 	}
 }
 
@@ -337,7 +369,11 @@ func TestCodespaceAssistantExtension_HasGenerateCommit(t *testing.T) {
 	if strings.Contains(string(js), `fetch(path,`) {
 		t.Fatal("fetch relativo quebra no Node do extension host")
 	}
-	if !strings.Contains(string(js), "https://cs-") || !strings.Contains(string(js), "xvpn-credentials") {
+	llm, err := os.ReadFile(filepath.Join("..", "..", "..", "shared", "vscode-codespace", "llm-client.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(llm), "https://cs-") || !strings.Contains(string(llm), "xvpn-credentials") {
 		t.Fatal("extensão precisa de origin absoluta e do token Git do codespace")
 	}
 	if !strings.Contains(string(pkg), `"id": "ihuull.agentView"`) {
@@ -528,6 +564,47 @@ func TestApplyCodespace_StartRewritesCreds(t *testing.T) {
 	}
 }
 
+func TestApplyCodespace_CreateWritesAgentBootstrap(t *testing.T) {
+	root := t.TempDir()
+	csRoot := filepath.Join(root, "codespaces")
+	gitRoot := filepath.Join(root, "git")
+	id := "aabbccddeeff"
+	ws := filepath.Join(csRoot, "alice", "lab", id, "workspace")
+	bare := filepath.Join(gitRoot, "xcorp", "lab.git")
+	payload := `{
+		"action":"create","id":"` + id + `","workspace":"` + ws + `",
+		"bare_path":"` + bare + `","branch":"main","port":19003,
+		"clone_url":"https://xgit.corp.ihuull.com/xcorp/lab",
+		"git_user":"codespace-` + id + `","git_token":"tokentokentoken1",
+		"connection_token":"tokentokentoken1",
+		"agent_bootstrap":{"prompt":"scan repo","provider":"glm","model":"glm-4-flash","mode":"agent"}
+	}`
+	f := newFakeCs()
+	if err := ApplyCodespace(f, strings.NewReader(payload), csRoot, gitRoot); err != nil {
+		t.Fatal(err)
+	}
+	bootPath := filepath.Join(ws, ".cursor", "agent", "bootstrap.json")
+	raw, ok := f.writes[bootPath]
+	if !ok {
+		t.Fatalf("bootstrap.json ausente: %v", f.writes)
+	}
+	if !strings.Contains(raw, `"prompt":"scan repo"`) || !strings.Contains(raw, `"consumed":false`) {
+		t.Fatalf("bootstrap inválido: %s", raw)
+	}
+	found := false
+	for _, args := range f.docker {
+		if len(args) >= 5 && args[0] == "exec" && args[1] == "-d" && args[2] == "xvpn-cs-"+id {
+			if args[3] == "node" && args[4] == codespaceHeadlessBootstrap {
+				found = true
+				break
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("headless bootstrap não disparado: %v", f.docker)
+	}
+}
+
 func TestChownRecursive_DoesNotFollowSymlink(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("lchown para outro uid exige root")
@@ -557,5 +634,41 @@ func TestChownRecursive_DoesNotFollowSymlink(t *testing.T) {
 	}
 	if st.Uid == 1000 {
 		t.Fatal("chown seguiu o symlink e alterou o alvo")
+	}
+}
+
+func TestParseCsSpec_GC(t *testing.T) {
+	raw := `{"action":"gc","keep_ids":["aabbccddeeff","AABBCCDDEEFF","", "112233445566"]}`
+	spec, err := ParseCsSpec([]byte(raw), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spec.KeepIDs) != 2 {
+		t.Fatalf("keep=%v", spec.KeepIDs)
+	}
+	if _, err := ParseCsSpec([]byte(`{"action":"gc","keep_ids":["not-hex"]}`), "", ""); err == nil {
+		t.Fatal("deveria rejeitar keep_id inválido")
+	}
+}
+
+func TestApplyCodespace_GCRemovesOrphans(t *testing.T) {
+	f := newFakeCs()
+	f.psOut = "cid-orphan\ncid-keep\n"
+	f.labelByCID = map[string]string{
+		"cid-orphan": "aabbccddeeff",
+		"cid-keep":   "112233445566",
+	}
+	payload := `{"action":"gc","keep_ids":["112233445566"]}`
+	if err := ApplyCodespace(f, strings.NewReader(payload), "", ""); err != nil {
+		t.Fatal(err)
+	}
+	var rms []string
+	for _, args := range f.docker {
+		if len(args) >= 3 && args[0] == "rm" && args[1] == "-f" {
+			rms = append(rms, args[2])
+		}
+	}
+	if len(rms) != 1 || rms[0] != "cid-orphan" {
+		t.Fatalf("rm calls=%v docker=%v", rms, f.docker)
 	}
 }

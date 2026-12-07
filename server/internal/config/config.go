@@ -7,6 +7,8 @@ import (
 	"net"
 	"os"
 	"strconv"
+	"strings"
+	"time"
 )
 
 // Config agrega todas as opções de runtime do servidor.
@@ -88,14 +90,31 @@ type Config struct {
 	// Em produção: /opt/xvpn/data/social (dentro de ReadWritePaths).
 	SocialMediaDir string
 
+	// IssueAttachmentsDir guarda imagens anexadas a issues do XGIT (#80).
+	// Em produção: /opt/xvpn/data/issue-attachments (dentro de ReadWritePaths).
+	IssueAttachmentsDir string
+
 	// PackagesDir guarda blobs do registry do XGIT (Fase 45.1 — npm/generic).
 	// Em produção: /opt/xvpn/data/packages (dentro de ReadWritePaths).
 	// Sem hostname novo: a API vive em xgit.corp.
 	PackagesDir string
 
+	// ObjectsDir is the content-addressed implant artefact store (#87).
+	// Production: /opt/xvpn/data/objects (inside ReadWritePaths).
+	ObjectsDir string
+
+	// ObjectsPrefixQuotaBytes is the soft per-prefix byte ceiling (#87).
+	// Explicit 413 when exceeded. Default 10 GiB.
+	ObjectsPrefixQuotaBytes int64
+
 	// PagesDir é o blob estático do XGIT Pages (Fase 61 —
 	// /opt/xvpn/data/pages/<org>/<slug>/). Servido em pages.corp.
 	PagesDir string
+
+	// MaintenanceFile is the JSON flag for deploy windows (Fase 71.4).
+	// Nginx serves the same path as /maintenance.json when the Go process
+	// is down. Empty disables the check (tests).
+	MaintenanceFile string
 
 	// MongoURI, se definido, torna o Mongo a fonte da verdade (Fase 28).
 	// Bind só 127.0.0.1:27017 em produção. Vazio = SQLite (testes/CI).
@@ -165,6 +184,10 @@ type Config struct {
 	// CloudflareAccount se o banco estiver vazio. Caminho normal:
 	// DNS → Configurações.
 	CloudflareToken string
+
+	// CIStaleAfter é o tempo sem actividade (updated_at) após o qual um
+	// CiJob running é marcado failed pelo reaper (Fase 71.3). Default 30m.
+	CIStaleAfter time.Duration
 }
 
 func getEnv(key, fallback string) string {
@@ -186,43 +209,61 @@ func getEnvInt(key string, fallback int) (int, error) {
 	return v, nil
 }
 
+func getEnvInt64(key string, fallback int64) (int64, error) {
+	raw := os.Getenv(key)
+	if raw == "" {
+		return fallback, nil
+	}
+	v, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s inválido (%q): %w", key, raw, err)
+	}
+	return v, nil
+}
+
 // Load lê a configuração do ambiente. Retorna erro se algo obrigatório
 // estiver ausente ou malformado — falha alto e cedo em vez de subir com
 // configuração inconsistente.
 func Load() (*Config, error) {
 	cfg := &Config{
-		HTTPAddr:                getEnv("XVPN_HTTP_ADDR", "127.0.0.1:8080"),
-		TunnelHTTPAddr:          os.Getenv("XVPN_TUNNEL_HTTP_ADDR"),
-		DBPath:                  getEnv("XVPN_DB_PATH", "xvpn.db"),
-		JWTSecret:               os.Getenv("XVPN_JWT_SECRET"),
-		WireGuardInterface:      getEnv("XVPN_WG_INTERFACE", "wg0"),
-		WireGuardPrivateKeyPath: getEnv("XVPN_WG_PRIVATE_KEY_PATH", "/etc/wireguard/server.key"),
-		WireGuardAddress:        getEnv("XVPN_WG_ADDRESS", "10.66.66.1/24"),
-		WireGuardAllowedSubnet:  getEnv("XVPN_WG_SUBNET", "10.66.66.0/24"),
-		WireGuardEndpoint:       os.Getenv("XVPN_WG_ENDPOINT"),
-		AdminBootstrapUsername:  os.Getenv("XVPN_ADMIN_USERNAME"),
-		AdminBootstrapPassword:  os.Getenv("XVPN_ADMIN_PASSWORD"),
-		MarketplaceDataDir:      getEnv("XVPN_MARKETPLACE_DIR", "marketplace-data"),
-		SocialMediaDir:          getEnv("XVPN_SOCIAL_MEDIA_DIR", "social-media-data"),
-		PackagesDir:             getEnv("XVPN_PACKAGES_DIR", "/opt/xvpn/data/packages"),
-		PagesDir:                getEnv("XVPN_PAGES_DIR", "/opt/xvpn/data/pages"),
-		PublishToken:            os.Getenv("XVPN_PUBLISH_TOKEN"),
-		MongoURI:                os.Getenv("XVPN_MONGO_URI"),
-		XbotToken:               os.Getenv("XVPN_XBOT_TOKEN"),
-		UserProvisionBinaryPath: getEnv("XVPN_USER_PROVISION_BIN", "/opt/xvpn/bin/xvpn-user-provision"),
-		DriverSharedDir:         getEnv("XVPN_DRIVER_SHARED_DIR", "/srv/xvpn/shared"),
-		DriverHomeRoot:          getEnv("XVPN_DRIVER_HOME_ROOT", "/home"),
-		DriverProjectsDir:       getEnv("XVPN_DRIVER_PROJECTS_DIR", "/opt/xvpn/data/projects"),
-		GitDir:                  getEnv("XVPN_GIT_DIR", "/opt/xvpn/data/git"),
+		HTTPAddr:                 getEnv("XVPN_HTTP_ADDR", "127.0.0.1:8080"),
+		TunnelHTTPAddr:           os.Getenv("XVPN_TUNNEL_HTTP_ADDR"),
+		DBPath:                   getEnv("XVPN_DB_PATH", "xvpn.db"),
+		JWTSecret:                os.Getenv("XVPN_JWT_SECRET"),
+		WireGuardInterface:       getEnv("XVPN_WG_INTERFACE", "wg0"),
+		WireGuardPrivateKeyPath:  getEnv("XVPN_WG_PRIVATE_KEY_PATH", "/etc/wireguard/server.key"),
+		WireGuardAddress:         getEnv("XVPN_WG_ADDRESS", "10.66.66.1/24"),
+		WireGuardAllowedSubnet:   getEnv("XVPN_WG_SUBNET", "10.66.66.0/24"),
+		WireGuardEndpoint:        os.Getenv("XVPN_WG_ENDPOINT"),
+		AdminBootstrapUsername:   os.Getenv("XVPN_ADMIN_USERNAME"),
+		AdminBootstrapPassword:   os.Getenv("XVPN_ADMIN_PASSWORD"),
+		MarketplaceDataDir:       getEnv("XVPN_MARKETPLACE_DIR", "marketplace-data"),
+		SocialMediaDir:           getEnv("XVPN_SOCIAL_MEDIA_DIR", "social-media-data"),
+		IssueAttachmentsDir:      getEnv("XVPN_ISSUE_ATTACHMENTS_DIR", "issue-attachments-data"),
+		PackagesDir:              getEnv("XVPN_PACKAGES_DIR", "/opt/xvpn/data/packages"),
+		ObjectsDir:               getEnv("XVPN_OBJECTS_DIR", "/opt/xvpn/data/objects"),
+		PagesDir:                 getEnv("XVPN_PAGES_DIR", "/opt/xvpn/data/pages"),
+		MaintenanceFile:          getEnv("XVPN_MAINTENANCE_FILE", "/var/www/xvpn-maintenance/maintenance.json"),
+		PublishToken:             os.Getenv("XVPN_PUBLISH_TOKEN"),
+		MongoURI:                 os.Getenv("XVPN_MONGO_URI"),
+		XbotToken:                os.Getenv("XVPN_XBOT_TOKEN"),
+		UserProvisionBinaryPath:  getEnv("XVPN_USER_PROVISION_BIN", "/opt/xvpn/bin/xvpn-user-provision"),
+		DriverSharedDir:          getEnv("XVPN_DRIVER_SHARED_DIR", "/srv/xvpn/shared"),
+		DriverHomeRoot:           getEnv("XVPN_DRIVER_HOME_ROOT", "/home"),
+		DriverProjectsDir:        getEnv("XVPN_DRIVER_PROJECTS_DIR", "/opt/xvpn/data/projects"),
+		GitDir:                   getEnv("XVPN_GIT_DIR", "/opt/xvpn/data/git"),
 		GitSSHAuthorizedKeysPath: getEnv("XVPN_GIT_SSH_AUTHORIZED_KEYS", "/home/git/.ssh/authorized_keys"),
-		GitShellPath:            getEnv("XVPN_GIT_SHELL", "/opt/xvpn/bin/xvpn-git-shell"),
-		CodespacesDir:           getEnv("XVPN_CODESPACES_DIR", "/opt/xvpn/data/codespaces"),
-		BackupDir:               getEnv("XVPN_BACKUP_DIR", "/opt/xvpn/data/backups"),
-		BitLaunchToken:          os.Getenv("XVPN_BITLAUNCH_TOKEN"),
-		CloudflareToken:         os.Getenv("XVPN_CLOUDFLARE_TOKEN"),
+		GitShellPath:             getEnv("XVPN_GIT_SHELL", "/opt/xvpn/bin/xvpn-git-shell"),
+		CodespacesDir:            getEnv("XVPN_CODESPACES_DIR", "/opt/xvpn/data/codespaces"),
+		BackupDir:                getEnv("XVPN_BACKUP_DIR", "/opt/xvpn/data/backups"),
+		BitLaunchToken:           os.Getenv("XVPN_BITLAUNCH_TOKEN"),
+		CloudflareToken:          os.Getenv("XVPN_CLOUDFLARE_TOKEN"),
 	}
 
 	var err error
+	if cfg.ObjectsPrefixQuotaBytes, err = getEnvInt64("XVPN_OBJECTS_PREFIX_QUOTA_BYTES", 10<<30); err != nil {
+		return nil, err
+	}
 	if cfg.JWTTokenTTLMinutes, err = getEnvInt("XVPN_JWT_TTL_MINUTES", 12*60); err != nil {
 		return nil, err
 	}
@@ -251,6 +292,15 @@ func Load() (*Config, error) {
 	}
 	if err := validateTunnelHTTPAddr(cfg.TunnelHTTPAddr); err != nil {
 		return nil, err
+	}
+	if raw := strings.TrimSpace(os.Getenv("XVPN_CI_STALE_AFTER")); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d < time.Minute {
+			return nil, fmt.Errorf("XVPN_CI_STALE_AFTER inválido (%q): use duração ≥ 1m (ex.: 30m)", raw)
+		}
+		cfg.CIStaleAfter = d
+	} else {
+		cfg.CIStaleAfter = 30 * time.Minute
 	}
 
 	return cfg, nil

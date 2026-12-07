@@ -208,6 +208,17 @@ func (a *App) handleApplyDNS(c *gin.Context) {
 	c.JSON(http.StatusOK, a.dnsResponse())
 }
 
+func (a *App) xec2CorpDNSRecords() []corpdns.Record {
+	var rows []store.XEC2Instance
+	if a.Store == nil || a.Store.DB == nil {
+		return nil
+	}
+	if err := a.Store.DB.Where("status <> ?", store.XEC2StatusTerminated).Find(&rows).Error; err != nil {
+		return nil
+	}
+	return store.RenderXEC2CorpDNSRecords(rows)
+}
+
 // pushIntranetDNS grava o dnsmasq via provisioner. Sem provisioner (testes)
 // é no-op — o registro já está no banco para o próximo apply.
 func (a *App) pushIntranetDNS(ctx context.Context) error {
@@ -236,6 +247,7 @@ func (a *App) pushIntranetDNS(ctx context.Context) error {
 		payload.Records = append(payload.Records, corpdns.Record{Hostname: r.Hostname, IPv4: r.IPv4})
 	}
 	payload.StackRecords = a.stackIntranetRecords()
+	payload.StackRecords = append(payload.StackRecords, a.xec2CorpDNSRecords()...)
 	payload.SplitSuffixes = a.publicSplitSuffixes()
 	raw, err := json.Marshal(payload)
 	if err != nil {

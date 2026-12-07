@@ -70,6 +70,47 @@ func TestSocialDM_OnlyExistingUsers(t *testing.T) {
 	}
 }
 
+func TestSocialThreads_HideForgeThreads(t *testing.T) {
+	app, router, adminTok := setupGitApp(t)
+	reporter := createTestUserWithRole(t, app, "thr", "senha-thr-ok", store.RoleMember)
+	repTok := loginAndGetToken(t, app, router, "thr", "senha-thr-ok")
+
+	rec := doJSON(t, router, http.MethodPost, "/api/projects", createProjectRequest{Org: "xcorp", Slug: "thr", Name: "Thr"}, adminTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	var created projectResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	rec = doJSON(t, router, http.MethodPut, "/api/projects/xcorp/thr/members", setProjectMembersRequest{
+		Members: []projectMemberIn{
+			{UserID: created.Members[0].UserID, Role: store.ProjectRoleOwner},
+			{UserID: reporter.ID, Role: store.ProjectRoleReporter},
+		},
+	}, adminTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("members: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/projects/xcorp/thr/issues", createIssueRequest{
+		Title: "Forge thread", Body: "body",
+	}, repTok)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("issue: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, router, http.MethodGet, "/api/social/threads", nil, repTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("threads: %d %s", rec.Code, rec.Body.String())
+	}
+	env := decodePage[socialThreadResponse](t, rec.Body.Bytes())
+	items := pageItems[socialThreadResponse](t, env)
+	if env.Total != 0 || len(items) != 0 {
+		t.Fatalf("issue thread não deve aparecer no messenger: total=%d items=%+v", env.Total, items)
+	}
+}
+
 func TestSocialGroup_DoesNotLeakToNonMember(t *testing.T) {
 	app, _ := newTestApp(t)
 	createTestUserWithRole(t, app, "alice", "senha-alice-ok", store.RoleMember)

@@ -1,15 +1,15 @@
 # Runbook Cloudflare — DNS público vs intranet (`*.corp`)
 
-Zonas: `ihuull.com` (plataforma) e, se for sua, `ihuu.com` (landing curta). O VPS é `206.189.224.72`. `ldpops.appapisip.com` **não** é desta zona e **não muda**.
+Zonas: `ihuull.com` (plataforma) e, se for sua, `ihuu.com` (landing curta). Produção: dedicated `66.29.147.100` (`nc-ph-3726`, single-node). O secundário `66.29.147.124` **não** recebe A de produto por omissão.
 
 Dois planos, de propósito:
 
 | Plano | Onde resolve | Para quê |
 |---|---|---|
-| Público | Cloudflare → `206.189.224.72` | Landing, painel, enroll, JWT, download do marketplace |
+| Público | Cloudflare → `66.29.147.100` | Landing, painel, enroll, JWT, download do marketplace |
 | Intranet | dnsmasq em `10.66.66.1:53` (só `wg0`) | API/WS dos apps (`*.corp.ihuull.com`) |
 
-O cliente WireGuard instala rota `/32` do IP público fora do túnel (`PLAN.md` §6.9). Qualquer HTTPS cujo DNS seja `206.189.224.72` **sai da VPN**. Por isso xchat/xgroup/xdriver **não** usam `wss://…ihuull.com` “de verdade” — usam `*.corp.ihuull.com` → `10.66.66.1`.
+O cliente WireGuard instala rota `/32` do IP público fora do túnel (`PLAN.md` §6.9). Qualquer HTTPS cujo DNS seja `66.29.147.100` **sai da VPN**. Por isso xchat/xgroup/xdriver **não** usam `wss://…ihuull.com` “de verdade” — usam `*.corp.ihuull.com` → `10.66.66.1`.
 
 ## Proxy (nuvem)
 
@@ -19,14 +19,16 @@ Manter **DNS only** (nuvem cinza) em tudo que for API, WebSocket ou VPN. Cloudfl
 
 | Tipo | Nome | Conteúdo | Proxy | Para quê |
 |---|---|---|---|---|
-| A | `@` | `206.189.224.72` | DNS only (laranja só se for landing pura) | `ihuull.com` → landing |
-| A | `www` | `206.189.224.72` | igual | landing |
-| A | `xvpn` | `206.189.224.72` | **DNS only** | painel, enroll, JWE |
-| A | `marketplace` | `206.189.224.72` | **DNS only** | loja (Play Store). Download autenticado — laranja quebra? não, mas DNS only por consistência com API |
-| A | `xdriver` | `206.189.224.72` | **DNS only** | Nome residual (wildcard). Nginx **444** — Drive só em `xdriver.corp` |
-| A | `xchat` | `206.189.224.72` | DNS only | **só landing** “conecte a VPN / abra o app” — **não** é o WS |
-| A | `xauth` | `206.189.224.72` | **DNS only** | SSO (login + cookie `.ihuull.com`). Sem WS |
-| A | `xgroup` | `206.189.224.72` | DNS only | **ainda sem A.** Landing marketing; app em `xgroup.corp`. Criar só quando for ligar `server/deploy/nginx/xgroup.conf` |
+| A | `@` | `66.29.147.100` | DNS only (laranja só se for landing pura) | `ihuull.com` → landing |
+| A | `www` | `66.29.147.100` | igual | landing |
+| A | `xvpn` | `66.29.147.100` | **DNS only** | painel, enroll, JWE |
+| A | `xportal` | `66.29.147.100` | **DNS only** | portal do cliente (XPORTAL). Sem WS. #51 |
+| A | `marketplace` | `66.29.147.100` | **DNS only** | loja (Play Store). Download autenticado — laranja quebra? não, mas DNS only por consistência com API |
+| A | `xdriver` | `66.29.147.100` | **DNS only** | Nome residual (wildcard). Nginx **444** — Drive só em `xdriver.corp` |
+| A | `xchat` | `66.29.147.100` | DNS only | **só landing** “conecte a VPN / abra o app” — **não** é o WS |
+| A | `xauth` | `66.29.147.100` | **DNS only** | SSO (login + cookie `.ihuull.com`). Sem WS |
+| A | `xgroup` | `66.29.147.100` | DNS only | **ainda sem A.** Landing marketing; app em `xgroup.corp`. Criar só quando for ligar `server/deploy/nginx/xgroup.conf` |
+| A | `*.container` | `66.29.147.100` | **DNS only** | XCONTAINERS — `nome.container.ihuull.com`. Cert DNS-01 `*.container`. Fase 72 |
 | TXT | `corp` | `intranet-only` | — | Impede que `corp.ihuull.com` herde um A do wildcard. **Nenhum A** neste nome |
 | TXT | `_dmarc` / SPF | (se houver e-mail) | — | opcional |
 
@@ -47,8 +49,8 @@ Certificado `*.corp.ihuull.com`: **DNS-01** com o plugin Cloudflare do Certbot. 
 
 | Tipo | Nome | Conteúdo | Proxy |
 |---|---|---|---|
-| A | `@` | `206.189.224.72` | igual à landing ihuull |
-| A | `www` | `206.189.224.72` | igual |
+| A | `@` | `66.29.147.100` | igual à landing ihuull |
+| A | `www` | `66.29.147.100` | igual |
 
 Nginx: `server_name ihuu.com www.ihuu.com` → mesmo root da landing. Sem o A, o hostname não existe.
 
@@ -75,7 +77,7 @@ dig +short xchat.corp.ihuull.com @10.66.66.1
 
 ## xadmin (Fase 39+)
 
-O dia a dia é o console: **DNS → Configurações** (token) e **DNS → Zonas** (adicionar domínio, ver NS do stack, criar A). Este runbook vira **fallback**. Ao adicionar um domínio, aponte o registrador para os NS que o painel mostrar (Cloudflare). Sem `:53` na `eth0`. `ldpops.appapisip.com` **não** entra. Intranet (`*.corp`) **continua só no dnsmasq**. Record com visão interna (`intranet_ipv4`) também responde em `10.66.66.1`.
+O dia a dia é o console: **DNS → Configurações** (token) e **DNS → Zonas** (adicionar domínio, ver NS do stack, criar A). Este runbook vira **fallback**. Ao adicionar um domínio, aponte o registrador para os NS que o painel mostrar (Cloudflare). Sem `:53` na `eth0`. Intranet (`*.corp`) **continua só no dnsmasq**. Record com visão interna (`intranet_ipv4`) também responde em `10.66.66.1`.
 
 ## Checklist rápido (agente / humano)
 

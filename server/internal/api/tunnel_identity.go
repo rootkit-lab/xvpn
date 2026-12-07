@@ -122,6 +122,24 @@ func (a *App) handleTunnelIdentity(c *gin.Context) {
 	})
 }
 
+// handleTunnelRefreshConfig re-emits AllowedIPs / endpoint / DNS for the
+// peer that opened the tunnel connection (IP auth, no JWT). Desktop
+// Preferências uses this to refresh overlay without wiping keys.
+// POST /api/me/config  (RequireTunnelOrigin)
+func (a *App) handleTunnelRefreshConfig(c *gin.Context) {
+	device, ok := tunnelDevice(c)
+	if !ok {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	resp, err := a.deviceConfigResponse(device)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
 // registerSSHKeyRequest é o corpo de POST /api/me/ssh-key: exatamente uma
 // chave pública, a deste dispositivo.
 type registerSSHKeyRequest struct {

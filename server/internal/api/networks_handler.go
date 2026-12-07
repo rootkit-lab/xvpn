@@ -133,6 +133,12 @@ func (a *App) handleCreateNetwork(c *gin.Context) {
 		Slug: slug, Name: name, Kind: store.NetworkKindCustom,
 		CIDR: cidr, System: false, Exit: req.Exit,
 	}
+	pid, err := store.NewPublicID(store.PrefixNetwork)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	row.PublicID = pid
 	if err := a.Store.DB.Create(&row).Error; err != nil {
 		c.JSON(http.StatusConflict, gin.H{"error": "rede já existe"})
 		return
@@ -292,6 +298,7 @@ func (a *App) handleDeleteNetworkMember(c *gin.Context) {
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
 	}
+	_ = a.Store.LogAudit(callerUsername(c), "network.member.delete", n.Slug)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -330,12 +337,17 @@ func (a *App) handleCreateNetworkRule(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := a.Store.DB.First(&store.OverlayNetwork{}, req.SrcNetworkID).Error; err != nil {
+	var srcNet, dstNet store.OverlayNetwork
+	if err := a.Store.DB.First(&srcNet, req.SrcNetworkID).Error; err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "rede origem inexistente"})
 		return
 	}
-	if err := a.Store.DB.First(&store.OverlayNetwork{}, req.DstNetworkID).Error; err != nil {
+	if err := a.Store.DB.First(&dstNet, req.DstNetworkID).Error; err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "rede destino inexistente"})
+		return
+	}
+	if crossClientOverlayPair(srcNet, dstNet) && callerRole(c) != store.RoleSuperAdmin {
+		c.JSON(http.StatusForbidden, gin.H{"error": "allow cross-cliente só super_admin"})
 		return
 	}
 	row := store.NetworkRule{
@@ -356,6 +368,16 @@ func (a *App) handleCreateNetworkRule(c *gin.Context) {
 	c.JSON(http.StatusCreated, overlayRuleJSON(row))
 }
 
+// crossClientOverlayPair is true when both nets belong to different commercial Clients.
+// Allow between them requires RoleSuperAdmin (Fase 76.3 / #64). hub admin may still
+// open lab↔infra / users↔lab rules.
+func crossClientOverlayPair(src, dst store.OverlayNetwork) bool {
+	if src.ClientID == nil || dst.ClientID == nil {
+		return false
+	}
+	return *src.ClientID != *dst.ClientID
+}
+
 func (a *App) handleDeleteNetworkRule(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("rid"), 10, 64)
 	if err != nil {
@@ -371,6 +393,7 @@ func (a *App) handleDeleteNetworkRule(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "regra de sistema não apaga"})
 		return
 	}
+	slug := row.Slug
 	if err := a.Store.DB.Delete(&row).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
@@ -382,6 +405,7 @@ func (a *App) handleDeleteNetworkRule(c *gin.Context) {
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
 	}
+	_ = a.Store.LogAudit(callerUsername(c), "network.rule.delete", slug)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -434,6 +458,7 @@ func (a *App) addCorpRulesFrom(srcID uint) error {
 }
 
 func (a *App) allocateInNetwork(net store.OverlayNetwork) (string, error) {
+	// XHUB supplies OverlayNetwork.CIDR; AllocateIP only finds a free /32 inside it.
 	var devices []store.Device
 	if err := a.Store.DB.Find(&devices).Error; err != nil {
 		return "", err

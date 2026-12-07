@@ -36,14 +36,12 @@ type DeviceState struct {
 	// Username, SambaEnabled e SFTPEnabled são cache do estado do
 	// servidor, nunca fonte da verdade: o painel pode ligar/desligar os
 	// acessos a qualquer momento. Username é preenchido no enrollment e
-	// os três são atualizados via GET /api/me a cada conexão (o que
-	// resolve também dispositivos enrolled antes da Fase 14, que não têm
-	// o campo). Servem para a UI abrir o share pessoal certo e desabilitar
-	// um botão com a razão visível em vez de deixar o usuário cair num
-	// erro de mount — ver ROADMAP.md Fase 14.
+	// os três são atualizados via GET /api/me a cada conexão (e em poll
+	// periódico com o túnel up — issue #14). Servem para a UI abrir o
+	// share pessoal certo e desabilitar um botão com a razão visível.
 	Username     string `json:"username,omitempty"`
-	SambaEnabled bool   `json:"samba_enabled,omitempty"`
-	SFTPEnabled  bool   `json:"sftp_enabled,omitempty"`
+	SambaEnabled bool   `json:"samba_enabled"`
+	SFTPEnabled  bool   `json:"sftp_enabled"`
 
 	// Preferences controla recursos opcionais da Fase 6 (ROADMAP.md) —
 	// zero value é o comportamento padrão de dispositivos já enrolled
@@ -69,10 +67,11 @@ type Preferences struct {
 	// cair inesperadamente — nunca deixa vazar tráfego fora da VPN em
 	// silêncio (ver .cursor/rules/go-client.mdc).
 	KillSwitch bool `json:"kill_switch"`
-	// SplitTunnel, se true, envia pelo túnel só o tráfego destinado à
-	// sub-rede da VPN (ver splitTunnelCIDR em internal/helper) — todo o
-	// resto sai direto pela rede local. Se false (padrão), túnel
-	// completo: todo tráfego sai pelo VPS.
+	// SplitTunnel, se true, envia pelo túnel só o tráfego destinado às
+	// redes overlay da VPN (ver splitTunnelCIDRs em internal/helper:
+	// infra 10.66.66.0/24 + XEC2 10.66.96.0/24) — todo o resto sai
+	// direto pela rede local. Se false (padrão), túnel completo: todo
+	// tráfego sai pelo VPS.
 	SplitTunnel bool `json:"split_tunnel"`
 	// AutoReconnect, se true, o helper tenta reconectar automaticamente
 	// (com backoff exponencial) quando o túnel cair sem o usuário ter

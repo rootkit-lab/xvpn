@@ -13,6 +13,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/rootkit-lab/xvpn/client/internal/applog"
+	"github.com/rootkit-lab/xvpn/client/internal/guiprefs"
 	"github.com/rootkit-lab/xvpn/client/internal/helper"
 	"github.com/rootkit-lab/xvpn/client/internal/ipc"
 	"github.com/rootkit-lab/xvpn/client/internal/trayicons"
@@ -227,20 +228,11 @@ func runGUI(managedByRootsec bool) {
 		URL:              "/",
 	})
 	mainWindow = window
+	host.bind(app, window)
 
-	// Sem isto, o botão "x" da janela dispara o handler padrão do Wails
-	// (WindowClosing → destrói a janela de fato, ver
-	// pkg/application/webview_window.go). Nesse ponto "Mostrar XVPN" na
-	// bandeja não tem mais nada pra mostrar — o app parece ter travado.
-	// RegisterHook roda ANTES desse handler padrão (que é um listener via
-	// OnWindowEvent, não um hook — hooks sempre são processados primeiro
-	// e um Cancel() aqui impede o listener padrão de rodar), então
-	// cancelamos o fechamento e só escondemos a janela: fica minimizada
-	// na bandeja, pronta para "Mostrar XVPN" trazer de volta.
-	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		e.Cancel()
-		window.Hide()
-	})
+	// Sem Cancel(), o Wails destrói a janela e a bandeja fica sem alvo.
+	// Preferência GUI (ask/tray/quit_*): ver internal/guiprefs + diálogo no frontend.
+	window.RegisterHook(events.Common.WindowClosing, handleWindowClosing)
 
 	go watchUIVisibility(app, window)
 
@@ -340,8 +332,15 @@ func setupTray(app *application.App, window application.Window) *trayHandles {
 		}()
 	})
 	menu.AddSeparator()
-	menu.Add("Sair").OnClick(func(_ *application.Context) {
-		app.Quit()
+	menu.Add("Sair…").OnClick(func(_ *application.Context) {
+		// Mesmo fluxo do X: pergunta (ou aplica lembrete) — não mata a
+		// janela à força sem o utilizador escolher bandeja vs desligar.
+		prefs := guiprefs.Load()
+		if prefs.CloseBehavior == guiprefs.CloseAsk || prefs.CloseBehavior == "" {
+			host.emitCloseChoice()
+			return
+		}
+		applyCloseBehavior(prefs.CloseBehavior, false)
 	})
 	tray.SetMenu(menu)
 

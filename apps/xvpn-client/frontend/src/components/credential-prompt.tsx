@@ -109,10 +109,11 @@ export function CredentialPrompt({
             <div className="mb-4 flex items-start justify-between gap-2">
               <div>
                 <h2 id="xvpn-connect-title" className="font-display text-[17px] font-semibold tracking-tight">
-                  Autenticar
+                  Conta do portal
                 </h2>
                 <p className="mt-1 font-display text-[12px] leading-snug text-muted-foreground">
-                  Conta do painel{host ? ` · ${host}` : ''}
+                  Utilizador e senha XVPN{host ? ` · ${host}` : ''}. Não é a senha Samba nem LDAP
+                  directo — se a org usa AD, entra com a mesma conta do portal.
                 </p>
               </div>
               <button
@@ -132,7 +133,7 @@ export function CredentialPrompt({
                   htmlFor="xvpn-connect-username"
                   className="font-display text-[10px] uppercase tracking-[0.14em] text-muted-foreground/80"
                 >
-                  Usuário
+                  Utilizador do portal
                 </Label>
                 <Input
                   ref={userRef}
@@ -140,6 +141,7 @@ export function CredentialPrompt({
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   autoComplete="username"
+                  placeholder="ex.: joao"
                   className="rounded-xl border-white/10 bg-black/35"
                   required
                   disabled={submitting}
@@ -150,7 +152,7 @@ export function CredentialPrompt({
                   htmlFor="xvpn-connect-password"
                   className="font-display text-[10px] uppercase tracking-[0.14em] text-muted-foreground/80"
                 >
-                  Senha
+                  Senha do portal
                 </Label>
                 <Input
                   id="xvpn-connect-password"

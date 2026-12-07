@@ -8,6 +8,11 @@ import { WatchPageHeader, WatchShell } from '@/components/watch-chrome'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import {
+  type CloseBehavior,
+  loadCloseBehavior,
+  saveCloseBehavior,
+} from '@/lib/close-behavior'
 
 interface SettingsPageProps {
   onBack: () => void
@@ -23,6 +28,7 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [refreshOk, setRefreshOk] = useState<string | null>(null)
+  const [closeBehavior, setCloseBehavior] = useState<CloseBehavior>(() => loadCloseBehavior())
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -37,6 +43,7 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
       setAutostart(a)
       setMtu(m)
       setMtuDraft(m === 0 ? '' : String(m))
+      setCloseBehavior(loadCloseBehavior())
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -161,6 +168,27 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
               checked={autostart ?? false}
               onCheckedChange={toggleAutostart}
             />
+            <div className="watch-complication rounded-[18px] px-3.5 py-3">
+              <p className="font-display text-[13px] font-semibold tracking-tight">Ao fechar a janela</p>
+              <p className="mt-1 font-display text-[11px] leading-snug text-muted-foreground">
+                Botão X e «Sair…» na bandeja. «Perguntar» mostra as três opções (bandeja, app fora / VPN
+                ligada, ou desligar).
+              </p>
+              <select
+                value={closeBehavior}
+                onChange={(e) => {
+                  const next = e.target.value as CloseBehavior
+                  setCloseBehavior(next)
+                  saveCloseBehavior(next)
+                }}
+                className="mt-3 w-full rounded-xl border border-white/10 bg-black/35 px-3 py-2 font-display text-[13px] text-foreground outline-none focus:border-primary/50"
+              >
+                <option value="ask">Perguntar sempre</option>
+                <option value="tray">Continuar na bandeja</option>
+                <option value="quit_keep">Fechar o app (VPN continua)</option>
+                <option value="quit_disconnect">Desligar a VPN e sair</option>
+              </select>
+            </div>
             <div className="watch-complication rounded-[18px] px-3.5 py-3">
               <p className="font-display text-[13px] font-semibold tracking-tight">MTU do túnel</p>
               <p className="mt-1 font-display text-[11px] leading-snug text-muted-foreground">
